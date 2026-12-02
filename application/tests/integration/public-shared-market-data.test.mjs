@@ -1578,13 +1578,14 @@ test("Hardened provider config limits, BharatStock index+Nifty mapping, /api/mar
 
   const scanRoute = await h.load("app/api/strategy/scan/route.ts");
   h.setUser({ userId: "alice" });
-  const draw = await scanRoute.POST(new Request("https://site.invalid/api/strategy/scan", {
+  const postDraw = (extra = {}) => scanRoute.POST(new Request("https://site.invalid/api/strategy/scan", {
     method: "POST",
     headers: { origin: "https://site.invalid", "content-type": "application/json" },
     body: JSON.stringify({
       action: "run-draw-scan",
       scanRequestVersion: 2,
       name: "Derived only Draw fixture",
+      description: "Verify the same Draw recipe through immediate and durable execution.",
       instrumentIds: ["NSE:RELIANCE"],
       universe: "CONNECTED_MARKETS",
       universePreset: "MARKET",
@@ -1593,8 +1594,14 @@ test("Hardened provider config limits, BharatStock index+Nifty mapping, /api/mar
       minPatternFit: 45,
       strokePoints: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
       requestId: randomUUID(),
+      ...extra,
     }),
   }));
+  const malformedDraw = await postDraw({ windowBars: "invalid" });
+  assert.equal(malformedDraw.status, 400);
+  assert.match((await malformedDraw.json()).error, /8–60 bar lookback/);
+  assert.equal(h.sql.prepare("SELECT count(*) AS n FROM x51_scan_reservations WHERE subject='alice'").get().n, 0);
+  const draw = await postDraw();
   const drawResult = await draw.json();
   assert.equal(draw.status, 200, JSON.stringify(drawResult));
   assert.equal(drawResult.results.matches, 1);
@@ -1602,6 +1609,26 @@ test("Hardened provider config limits, BharatStock index+Nifty mapping, /api/mar
   assert.equal(drawResult.results.results[0].metrics, undefined);
   assert.equal(drawResult.drawReport, undefined);
   assert.equal(drawResult.redaction.mode, "DERIVED_ONLY");
+
+  h.setUser({ userId: "bob" });
+  const queuedDraw = await postDraw({ async: true });
+  const queuedDrawResult = await queuedDraw.json();
+  assert.equal(queuedDraw.status, 202, JSON.stringify(queuedDrawResult));
+  const { jobId } = queuedDrawResult;
+  const jobRow = () => h.sql.prepare("SELECT input FROM x78_market_scan_jobs WHERE id=?").get(jobId);
+  assert.deepEqual(JSON.parse(jobRow().input).draw, {
+    points: [{ x: 0, y: 0 }, { x: 1, y: 1 }], windowBars: 8, minPatternFit: 45,
+  });
+  let durableDraw = queuedDrawResult;
+  for (let poll = 0; poll < 3 && durableDraw.state !== "COMPLETE"; poll++) {
+    const status = await scanRoute.GET(new Request(`https://site.invalid/api/strategy/scan?jobId=${jobId}`));
+    assert.equal(status.status, 200);
+    durableDraw = await status.json();
+  }
+  assert.equal(durableDraw.state, "COMPLETE", JSON.stringify(durableDraw));
+  assert.equal(durableDraw.redactionMode, "DERIVED_ONLY");
+  assert.equal(durableDraw.coverage.evaluated, 1);
+  assert.equal(jobRow().input, "{}");
 
   // Upgrade to display + redistribution (version 2) with cacheSeconds: 0 -> private, no-store on /api/markets/public
   await dataService.configureProvider("owner", {

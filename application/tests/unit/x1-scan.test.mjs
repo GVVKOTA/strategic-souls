@@ -1,6 +1,7 @@
+import "../../tooling/ts-node-hooks.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
+const {
   compileFormula,
   compileRules,
   renderFormula,
@@ -9,7 +10,7 @@ import {
   requiredScanBars,
   RULE_VERSION,
   FormulaError,
-} from "../../backend/engines/scan.ts";
+} = await import("../../backend/engines/scan.ts");
 const day = (n) => new Date(Date.UTC(2026, 0, 1 + n)).toISOString();
 function data(values, extra = {}) {
   return {

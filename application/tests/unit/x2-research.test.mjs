@@ -1,11 +1,12 @@
 /** Explicit synthetic mathematical/security fixtures, never market observations or UI results. */
+import "../../tooling/ts-node-hooks.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
-import { compileFormula, evaluateScan } from "../../backend/engines/scan.ts";
+const { compileFormula, evaluateScan } = await import("../../backend/engines/scan.ts");
 const output = ts
   .transpileModule(readFileSync("backend/services/research/research.ts", "utf8"), {
     compilerOptions: {

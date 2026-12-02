@@ -14,8 +14,9 @@ On 2 December 2026, the live Cloudflare monitor passed seven read-only checks. C
 - Shared commercial chart JSON rechecks rights on every request and uses a private, no-store response. Keyless official references keep their public cache. Nifty coverage counts distinct eligible constituents. Durable shared scans use ingested snapshots and keep the private broker separate.
 - Soul Scan rejects oversized inputs, mixed dataset scopes and symbols outside the selected universe or watchlist before reserving allowance. An existing request can be recovered after a grant changes, with results projected through current rights. Classic, Advanced and Draw require a name. Retry reuses the request ID, cancellation displays server-confirmed state, and recovery shows the stored scope and timeframe.
 - The durable job insert enforces the three-active-scan limit atomically. Rejected submissions release their reservation and duplicates recover the committed job.
+- Classic, Discover and Build use the canonical formula AST. Draw compiles its geometry into a structured rule handled by the same deterministic evaluation entry point. Existing saved Draw recipes and history labels remain compatible.
 - Search keeps results tied to their request and scope, distinguishes upstream failure from no results, and preserves usable results when an independent source fails. Keyboard active-result state and mobile result layout were addressed.
-- Fullscreen Draw uses a native modal, returns focus on exit and preserves committed strokes. New one-time email links keep tokens in browser URL fragments, and the relevant forms consume and scrub both current and legacy links before the user confirms.
+- Fullscreen Draw uses a native modal, returns focus on exit and preserves committed strokes. New one-time email links keep tokens in browser URL fragments. The forms consume and scrub current and legacy links, and the Security page retains the email verification link through sign-in.
 - Release smoke checks now run the existing production monitor against the same candidate override. The source and build scanner recognizes canonical key literals. The local preview can bind distinct loopback ports when the defaults are already occupied.
 - Existing D1 migrations, branding assets, approved colors, private broker topology, external release gates and compatibility routes remain intact. The execution uses no new schema changes, licensed feed activation, purchases or production writes.
 
@@ -59,7 +60,7 @@ PASS applies only to the evidence named in its row. FIXED+VERIFIED identifies a 
 | 3 | BLOCKED_EXTERNAL | Supported adapter and private gateway fixtures pass. Live licensed NSE/BSE/MCX/global activation requires written rights and a privately provisioned key. |
 | 4 | PASS | x1-market, x51-engines-and-calendar and x55-market-data-contracts exercise status, market boundaries, precision and source semantics. Vendor live observations remain unverified. |
 | 5 | FIXED+VERIFIED | Durable Nifty runs and Markets/Draw scope regression fixtures exercise real accounting and cache-only coverage on isolated D1. |
-| 6 | NOT_VERIFIED | Classic, Discover and Build share the existing AST, and Draw has deterministic geometry matching. Full cross-editor equivalence and interaction parity remain unverified. |
+| 6 | FIXED+VERIFIED | Formula modes use the expression AST and Draw uses a structured AST variant through the same evaluator. Geometry, cutoff and existing records are preserved. Complete cross-editor browser parity remains unverified. |
 | 7 | PASS | x2-data and chart fixtures exercise supported history, ordering and missing series. Complete interval interaction and vendor parity remain unverified. |
 | 8 | FIXED+VERIFIED | Scoped search request, error and keyboard changes. x4-search and market-gateway tests exercise instrument identity. |
 | 9 | FIXED+VERIFIED | x2-data tests atomic provider budget reservations and Retry-After plus shared chart revocation/no-store. |
@@ -73,7 +74,7 @@ PASS applies only to the evidence named in its row. FIXED+VERIFIED identifies a 
 | 17 | FIXED+VERIFIED | Search result layout and touch sizing updated. Viewport checks cover 320–1440 px. Physical keyboard/device QA remains outstanding. |
 | 18 | PASS | Intro tests cover one-shot, dismiss, cap and reduced motion. Lab timing recorded separately. |
 | 19 | NOT_VERIFIED | Existing WebGL/MapLibre behavior and fallback fixtures pass. Comparable GPU frame pacing and physical touch performance remain open. |
-| 20 | NOT_VERIFIED | Existing motion and globe lifecycle assertions pass. Repeat-navigation resource profiling remains open. |
+| 20 | PASS | In a Chromium software-rendering probe, 20 Global–Strategy–Global cycles released each WebGL context and resumed with one context. The globe drew zero frames during a 750 ms fully offscreen sample. Background-tab and full heap profiles remain open. |
 | 21 | PASS | Palette and visual-excellence invariants pass. Existing typography and color tokens retained. |
 | 22 | NOT_VERIFIED | Search states were streamlined. Complete navigation and copy review remains open. |
 | 23 | PASS | Workspace keeps the dashboard and Strategy entry, then the visible Soul Scan route. |
@@ -146,6 +147,7 @@ A cold official-reference request exceeded the browser harness's 15-second limit
 ### Motion and capacity observations
 
 - Eclipse eligibility-to-unmount activity in the browser was 1,015 ms on baseline and 1,022 ms on the exact candidate. No repeat instance became eligible on reload. Chrome WebGL rendered natural-color Earth and changed from 1.00× to 1.38× on a zoom action under the user's system reduced-motion setting. Forced WebGL-disabled Chromium showed the static Earth with accessible info and retry. A short unthrottled headed rotation sample captured two frame changes in 1.8 seconds. It did not establish a stable frame rate or an acceptable frame pacing score.
+- A separate `a08b2ff` build check ran 20 Global–Strategy–Global cycles on Chromium with SwiftShader. Each unmount released its WebGL context, each return rendered with exactly one context, and the probe observed zero frames during 750 ms fully offscreen. Returning the globe to view resumed rendering. With WebGL disabled, the archival NASA image loaded and the Info dialog was accessible by keyboard. Physical GPU pacing and full heap retention remain unverified.
 - In a 390 px cold Chromium emulation at 4× CPU slowdown, 75 ms latency and 200 KB/s downstream, two baseline LCP samples ranged from 2.52 to 2.88 s and two candidate samples from 2.65 to 2.66 s. Both measured CLS approximately 0.001. JavaScript transfer was 259,068 and 259,133 bytes, respectively. Samples were collected before the final wording-only changes. The sample is too small for a trend or INP estimate. Large build chunk warnings remain.
 - The single-run local D1 health probe returned 1/1, 10/10 and 100/100 successful at the respective concurrency levels. Baseline p95s were 20, 156 and 2,312 ms. Candidate p95s were 24, 146 and 1,521 ms. See the market-data guide for explicitly assumed cost scenarios. Neither the latency sample nor the cache-only scan fixtures establish production concurrency capacity.
 

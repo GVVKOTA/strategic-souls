@@ -2,7 +2,7 @@ import "../../tooling/ts-node-hooks.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 
-const { compileFormula, evaluateScan } = await import("../../backend/engines/scan.ts");
+const { compileDrawRule, compileFormula, evaluateScan } = await import("../../backend/engines/scan.ts");
 const {
   CLASSIC_50_PRESETS,
   CLASSIC_CATEGORY_COUNTS,
@@ -185,11 +185,16 @@ test("Interactive Draw engine matches W-shape cleanly with Pattern Fit >= 90, pe
   const invertedDs = buildSyntheticDataset("TEST:INVERTED_M", 20, (i) => 100 + (1 - targetSeries[i]) * 25);
   const shortDs = buildSyntheticDataset("TEST:TOO_SHORT", 8);
 
-  const report = matchDrawnPattern(doubleBottom.points, [exactDs, invertedDs, shortDs], {
-    windowBars: 20,
-    minPatternFit: 65,
-    asOf: "2026-11-22T00:00:00.000Z",
-  });
+  const datasets = [exactDs, invertedDs, shortDs];
+  const asOf = "2026-11-22T00:00:00.000Z";
+  const recipe = { points: doubleBottom.points, windowBars: 20, minPatternFit: 65 };
+  const rule = compileDrawRule(recipe);
+  assert.deepEqual(rule.ast, { ...recipe, kind: "draw-pattern" });
+  assert.notEqual(rule.ast.points, recipe.points);
+  assert.throws(() => compileDrawRule({ ...recipe, windowBars: 61 }), /8–60 bar lookback/);
+  assert.throws(() => compileFormula("drawPattern(20, 65)"), /Unknown function/);
+  const report = evaluateScan(rule, datasets, asOf);
+  assert.deepEqual(report, matchDrawnPattern(recipe.points, datasets, { ...recipe, asOf }));
 
   assert.equal(report.evaluated, 2);
   assert.equal(report.insufficientBarsCount, 1);

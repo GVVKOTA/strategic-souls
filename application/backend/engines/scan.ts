@@ -1,4 +1,6 @@
 /** X1's bounded, deterministic rule language. No JavaScript, SQL or dynamic code evaluation. */
+import { matchDrawnPattern, validateStrokePoints, type DrawPoint, type DrawScanReport } from "./pattern-draw";
+
 export const RULE_VERSION = "x1-rule-1" as const;
 export type Category =
   | "Technical"
@@ -22,6 +24,36 @@ export type CanonicalRule = {
   dependencies: string[];
   categories: Category[];
 };
+type DrawRecipe = {
+  points: readonly DrawPoint[];
+  windowBars: number;
+  minPatternFit: number;
+};
+export type CanonicalDrawRule = {
+  version: typeof RULE_VERSION;
+  kind: "draw";
+  ast: DrawRecipe & { kind: "draw-pattern" };
+};
+
+function validateDrawRecipe({ points, windowBars, minPatternFit }: DrawRecipe) {
+  if (!Array.isArray(points) || points.length > 400)
+    throw new Error("Draw a shape or choose a pattern template.");
+  if (
+    !Number.isInteger(windowBars) || windowBars < 8 || windowBars > 60 ||
+    !Number.isFinite(minPatternFit) || minPatternFit < 35 || minPatternFit > 95
+  ) throw new Error("Use an 8–60 bar lookback and 35–95% similarity.");
+}
+
+export function compileDrawRule(recipe: DrawRecipe): CanonicalDrawRule {
+  validateDrawRecipe(recipe);
+  const points = validateStrokePoints(recipe.points).map(({ x, y }) => ({ x, y }));
+  return {
+    version: RULE_VERSION,
+    kind: "draw",
+    ast: { kind: "draw-pattern", points, windowBars: recipe.windowBars, minPatternFit: recipe.minPatternFit },
+  };
+}
+
 export type SimpleRule = {
   id?: string;
   field: string;
@@ -1033,7 +1065,28 @@ export function evaluateScan(
   rule: CanonicalRule,
   datasets: ScanDataset[],
   asOf: string,
-): ScanReport {
+): ScanReport;
+export function evaluateScan(
+  rule: CanonicalDrawRule,
+  datasets: ScanDataset[],
+  asOf: string,
+): DrawScanReport;
+export function evaluateScan(
+  rule: CanonicalRule | CanonicalDrawRule,
+  datasets: ScanDataset[],
+  asOf: string,
+): ScanReport | DrawScanReport {
+  if (rule && typeof rule === "object" && "kind" in rule) {
+    if (rule.version !== RULE_VERSION || rule.kind !== "draw" || rule.ast?.kind !== "draw-pattern")
+      throw new Error("Unsupported rule version or invalid rule.");
+    if (!Number.isFinite(timestamp(asOf)))
+      throw new Error("Use a valid as-of timestamp with an explicit timezone.");
+    if (!Array.isArray(datasets) || datasets.length > LIMITS.datasets)
+      throw new Error(`A scan supports up to ${LIMITS.datasets} datasets.`);
+    validateDrawRecipe(rule.ast);
+    const { points, windowBars, minPatternFit } = rule.ast;
+    return matchDrawnPattern(points, datasets, { windowBars, minPatternFit, asOf });
+  }
   if (
     !rule ||
     rule.version !== RULE_VERSION ||

@@ -3,6 +3,7 @@ import { archivalScanRows } from "./scan-retention";
 import { database } from "../../../database/queries/repository";
 import { digest } from "../../engines/engine";
 import {
+  compileDrawRule,
   compileFormula,
   computeScanMetrics,
   evaluateScan,
@@ -11,7 +12,6 @@ import {
   type ScanResult,
 } from "../../engines/scan";
 import {
-  matchDrawnPattern,
   validateStrokePoints,
   type DrawPoint,
   type DrawScanReport,
@@ -197,19 +197,16 @@ function parseInput(raw: Record<string, unknown>): Input {
       const points = validateStrokePoints(raw.strokePoints as DrawPoint[]);
       const windowBars = Number(raw.windowBars ?? 20);
       const minPatternFit = Number(raw.minPatternFit ?? 75);
-      if (
-        !Number.isInteger(windowBars) || windowBars < 8 || windowBars > 60 ||
-        !Number.isFinite(minPatternFit) || minPatternFit < 35 || minPatternFit > 95
-      )
-        throw new Error("Use an 8–60 bar lookback and 35–95% similarity.");
+      const draw = { points, windowBars, minPatternFit };
+      const rule = compileDrawRule(draw);
       const definition = validateResearch({
         ...definitionInput,
         mode: "ADVANCED",
         formula: "close > 0",
         outcome: { family: "POSITIVE_RETURN", horizon: 10, threshold: 0, target: 5, stop: 3, costBps: 0 },
       });
-      matchDrawnPattern(points, [], { windowBars, minPatternFit });
-      return { definition, origin: "DRAW", draw: { points, windowBars, minPatternFit } };
+      evaluateScan(rule, [], new Date().toISOString());
+      return { definition, origin: "DRAW", draw };
     }
     const definition = validateResearch(definitionInput);
     const rerunOfScanId =
@@ -621,8 +618,7 @@ export function evaluateMarketBatch(
   const rows = new Map<string, Outcome>();
   let drawReport: DrawScanReport | undefined;
   if (input.draw) {
-    const { points, windowBars, minPatternFit } = input.draw;
-    drawReport = matchDrawnPattern(points, datasets, { windowBars, minPatternFit, asOf: cutoff });
+    drawReport = evaluateScan(compileDrawRule(input.draw), datasets, cutoff);
     const matches = new Map(drawReport.matches.map((row) => [row.instrumentId, row]));
     const excluded = new Map(drawReport.excluded.map((row) => [row.instrumentId, row.reason]));
     for (const dataset of datasets) {
