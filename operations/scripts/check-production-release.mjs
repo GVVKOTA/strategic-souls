@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { runProductionMonitor } from "../monitoring/monitor.mjs";
 import { appRoot, repoRoot } from "./repo-paths.mjs";
 
 const worker = "strategic-souls";
@@ -112,8 +113,17 @@ async function smoke(version, sha, override) {
       await response.body?.cancel();
     }));
   }
+  // Keep the health, entitlement and anonymous isolation checks identical to the scheduled monitor.
+  const monitor = await runProductionMonitor({
+    targetUrl: origin,
+    fetchImpl: (url, init) => fetch(url, { ...init, headers: { ...init.headers, ...headers }, redirect: "error" }),
+  });
+  verify(monitor.ok, `Release monitoring failed: ${monitor.checks.filter((check) => !check.ok).map((check) => check.id).join(", ")}.`);
+  verify(monitor.releaseMetadata?.buildCommit === sha && monitor.releaseMetadata?.workerVersionId === version,
+    "Release monitoring returned a different commit or Worker version.");
   return { release: identity.release, marker: identity.revisionMarker, guestCards: cards.length,
-    publicDataCards: cards.filter((card) => card.value !== null).length, assets: assets.length };
+    publicDataCards: cards.filter((card) => card.value !== null).length, assets: assets.length,
+    monitoringChecks: monitor.summary.passed };
 }
 
 try {

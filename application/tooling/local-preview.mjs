@@ -12,8 +12,17 @@ configureToolEnvironment(root);
 const mode = process.argv[2];
 if (!['setup', 'serve', 'launch'].includes(mode) || process.argv.length !== 3)
   throw new Error('Use npm run dev, local:setup, or local:serve. No remote mode is supported.');
-const publicPort = 5173;
-const workerPort = 8787;
+function localPort(name, defaultPort) {
+  const value = process.env[name];
+  if (value === undefined) return defaultPort;
+  if (!/^\d{1,5}$/.test(value) || Number(value) < 1024 || Number(value) > 65535)
+    throw new Error(`${name} must be an integer between 1024 and 65535.`);
+  return Number(value);
+}
+
+const publicPort = localPort('SS_LOCAL_PREVIEW_PORT', 5173);
+const workerPort = localPort('SS_LOCAL_PREVIEW_WORKER_PORT', 8787);
+if (publicPort === workerPort) throw new Error('Local preview and Worker must use different ports.');
 const upstream = `http://127.0.0.1:${workerPort}`;
 const configPath = resolve('.sites-runtime/local-preview.json');
 const statePath = resolve('.wrangler/local-preview');

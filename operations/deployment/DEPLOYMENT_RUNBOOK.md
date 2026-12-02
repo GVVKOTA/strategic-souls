@@ -78,7 +78,7 @@ Before merging any branch into `main`:
    ```
    The artifact check verifies Worker `strategic-souls`, D1 `ss`, the existing VPC service (`MARKET_DATA_ADAPTER`), version provenance, generated assets, and the India API host inside `application/dist/server/wrangler.json`.
 4. **Local Isolated Compiled-Worker Preview QA:**
-   Launch `cd application && node tooling/local-preview.mjs launch`, open `http://127.0.0.1:5173`, verify 0 console errors, natural-color 3D Earth, unchanged UI text colors, mobile responsiveness (`320px`–`1440px`), standalone auth, watchlists, portfolios, 3-level Soul Scan, and Community. Stop server (`Ctrl + C`) when done.
+   Launch `cd application && node tooling/local-preview.mjs launch`, open `http://127.0.0.1:5173`, verify 0 console errors, natural-color 3D Earth, unchanged UI text colors, mobile responsiveness (`320px`–`1440px`), standalone auth, watchlists, portfolios, 3-level Soul Scan, and Community. If the default ports are occupied, set `SS_LOCAL_PREVIEW_PORT` and `SS_LOCAL_PREVIEW_WORKER_PORT` to distinct free loopback ports before launch. Stop the owned server (`Ctrl + C`) when done.
 5. **CI & Review:** Push branch (`git push -u origin <branch>`), verify `.github/workflows/verify.yml` passes on GitHub, and respect branch protections/reviews before merging to `main`.
 
 ---
@@ -106,7 +106,7 @@ Production secrets are stored **only** in Cloudflare Worker Secrets (`Workers & 
 | --- | --- | --- |
 | `X2_OWNER_SUBJECT` | Verified owner account ID authorizing owner-only Data Connections | Optional (fail-closed if unset) |
 | `MARKET_ADAPTER_AUTH_TOKEN` | Owner-only VPC adapter credential | Required in production |
-| `MARKET_DATA_API_KEY` | Universal X 3.0 provider-neutral commercial market-data API key | Recommended for universal gateway (falls back cleanly to provider-specific keys) |
+| `MARKET_DATA_API_KEY` | Universal X 3.0 provider-neutral commercial market-data API key | Recommended for universal gateway (the selected commercial provider uses this key exclusively) |
 | `BHARATSTOCK_API_KEY` | Encrypted BharatStock credential | Preserved by the release gate |
 | `INDIA_API_KEY` | Encrypted Indian API credential | Preserved by the release gate |
 | `X2_EODHD_API_TOKEN` | Licensed EODHD market-data API token | Optional (keyless fallback active) |

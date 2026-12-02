@@ -1,0 +1,120 @@
+# Strategic Souls Flagship Ultra handoff
+
+## Release status
+
+Baseline was GitHub main commit cf610cfa9fc05c19061d88c091e6dac166911b2c, dated 28 November 2026. On 2 December 2026, the signed-in Cloudflare dashboard showed Worker version 8d29cb64-7410-40c9-97b3-8b64638d72a3 at 100% traffic. The public /api/release and /api/health matched the commit and version, and the database and all three heartbeat checks were healthy. The [baseline GitHub workflow](https://github.com/GVVKOTA/strategic-souls/actions/runs/46135117660) passed. The existing deployment is the rollback anchor for any future promotion.
+
+The candidate was developed in an isolated worktree for review into main. Production promotion is blocked by the high-severity dependency audit gate. The installed graph still contains the critical development-only cross-spawn advisory [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m). npm lists the first patched 7.x version, 7.1.0, as published 28 November 2026 at 18:48:48 UTC. The repository's 10,080-minute release-age policy makes it eligible from 5 December 2026 at 18:48:48 UTC, subject to registry metadata and the live audit. Install an eligible patched version, rerun frozen install, the audit and local verification, then follow the PR and staging gates in the [deployment runbook](../operations/deployment/DEPLOYMENT_RUNBOOK.md). The policy was preserved. The candidate removes the two high findings and two moderate findings by updating the existing ws and minimatch overrides and adding the terser patch. Old esbuild and Satori moderate findings remain in the development and OG dependency graph.
+
+## Implementation and verified scope
+
+- The selected commercial provider uses MARKET_DATA_API_KEY exclusively. Its owner status uses the same credential resolver. Legacy chart requests now share atomic quota reservations and Retry-After handling. An upstream authentication failure starts a bounded cooldown. A replacement Worker secret can be picked up by the next eligible scheduled attempt under the same grant.
+- Shared commercial chart JSON rechecks rights on every request and uses a private, no-store response. Keyless official references keep their public cache. Nifty coverage counts distinct eligible constituents. Durable shared scans use ingested snapshots and keep the private broker separate.
+- Soul Scan rejects oversized inputs, mixed dataset scopes and symbols outside the selected universe or watchlist before reserving allowance. An existing request can be recovered after a grant changes, with results projected through current rights. Classic, Advanced and Draw require a name. Retry reuses the request ID, cancellation displays server-confirmed state, and recovery shows the stored scope and timeframe.
+- Search keeps results tied to their request and scope, distinguishes upstream failure from no results, and preserves usable results when an independent source fails. Keyboard active-result state and mobile result layout were addressed.
+- Release smoke checks now run the existing production monitor against the same candidate override. The source and build scanner recognizes canonical key literals. The local preview can bind distinct loopback ports when the defaults are already occupied.
+- Existing D1 migrations, branding assets, approved colors, private broker topology, external release gates and compatibility routes remain intact. The execution uses no new schema changes, licensed feed activation, purchases or production writes.
+
+### Defects reproduced and addressed
+
+| Severity | Reproduction and cause | Fix and evidence |
+| --- | --- | --- |
+| P1 | Select the canonical provider and leave its key missing or malformed. The previous resolver silently selected a legacy credential, while owner health judged readiness separately. | The resolver fails closed for the selected adapter. Owner health shares it. Provider unit and integration fixtures cover missing, malformed, selected, legacy, and replacement values. |
+| P1 | Reject an ingestion key upstream, then change only the key. The failed task previously waited for contract expiry. | A bounded provider cooldown permits a subsequent scheduled attempt. Fixtures verify a 401, no calls while cooling down, and a successful snapshot with only the key replaced. |
+| P1 | Read licensed shared commercial chart data before rights change. A public intermediary could retain a response beyond the server's rights decision. | Commercial responses send private, no-store. Rights are checked per read. Fixture verifies revocation and keyless reference cache behavior. |
+| P1 | Count licensed dashboard indices or isolated bars in Nifty coverage, or ask the owner readiness endpoint with the private broker enabled. | Coverage uses distinct approved constituent memberships and excludes incompatible working history. Public readiness derives from shared history. Fixture covers full 501-member and partial scopes. |
+| P1 | Submit a scope exceeding 1,000 instruments or an explicit Nifty selection outside approved membership. The earlier path sliced or accepted inputs and could understate coverage. | Validate scope and exact IDs before reservation. Fixtures confirm rejection and unchanged allowance, strict failure, opt-in partial coverage, and replay. |
+| P1 | Return a synchronous Draw response under derived-only rights, then sign out with an authenticated search-history write still pending. The Draw response returned unprojected series, and the search completion could overwrite guest recents. | Immediate Draw output uses the existing rights serializer. The search component remounts across the private/guest boundary. Targeted fixtures cover both. |
+| P2 | Search one term, change scope or query while requests are in flight, or fail a community request. Old results or an empty state could outlive the request. | Request-keyed snapshots, independent error states, scoped retry and keyboard result updates. Browser evidence covers out-of-order and failed requests where exercised. |
+| P2 | Run a fresh compiled preview while another checkout occupies ports 5173/8787. The preview could not start. | Distinct configurable loopback ports, with rejection of invalid or duplicate port values. |
+
+## Design and data
+
+The private Figma Design Review file now has an editable search-state page and a 390 px auto-layout specimen, added in the signed-in Chrome session. Existing eight-page design material, its Action state variants and foundation variables were inspected. The scope added here is search and an interaction contract. [Search states in Figma](https://www.figma.com/design/oJWZpyiTNywlyf6MYfwnhd/Strategic-Souls-X-3.0---Design-Review?node-id=2026743819-3)
+
+| Design element | Production implementation |
+| --- | --- |
+| Search field, scope selector, results, retry, loading and empty state | application/frontend/components/workspace/universal-search.tsx and scoped search rules in application/frontend/styles/x2.css |
+| Existing action states and neutral/raised surfaces | application/frontend/styles/globals.css, x2.css, x51.css and visual-excellence.css |
+| Existing scan controls and result/status region | application/frontend/features/strategy/workspace.tsx, draw-canvas.tsx and scan-helpers.ts |
+| Existing signature motion | application/frontend/components/workspace/eclipse-intro.tsx, application/frontend/features/global/globe-canvas.tsx and application/frontend/styles/globe-visual.css |
+
+The [market-data guide](MARKET_DATA.md) contains the one-key setup, provider capability and rights matrix, feature-to-source routing, and checks for a licensed rollout. The [security and data rights document](SECURITY_AND_DATA_RIGHTS.md) lists remaining regulatory, privacy and commercial gates. No private provider or contract details were included in this handoff.
+
+## Task ledger
+
+PASS applies only to the evidence named in its row. FIXED+VERIFIED identifies a change exercised in tests or documented browser checks. NOT_VERIFIED identifies outstanding or partially covered scope. BLOCKED_EXTERNAL identifies an external dependency. All outputs and fixtures used for verification were dated 2 December 2026.
+
+| # | Status | Evidence or blocker |
+| --: | --- | --- |
+| 1 | NOT_APPLICABLE | Explicitly excluded API purchase or subscription upgrade. |
+| 2 | FIXED+VERIFIED | public-shared-market-data integration verifies approved membership, exact IDs, and full/partial Nifty readiness. Real permission and constituent source require approved evidence. |
+| 3 | BLOCKED_EXTERNAL | Supported adapter and private gateway fixtures pass. Live licensed NSE/BSE/MCX/global activation requires written rights and a privately provisioned key. |
+| 4 | PASS | x1-market, x51-engines-and-calendar and x55-market-data-contracts exercise status, market boundaries, precision and source semantics. Vendor live observations remain unverified. |
+| 5 | FIXED+VERIFIED | Durable Nifty runs and Markets/Draw scope regression fixtures exercise real accounting and cache-only coverage on isolated D1. |
+| 6 | NOT_VERIFIED | Classic, Discover and Build share the existing AST, and Draw has deterministic geometry matching. Full cross-editor equivalence and interaction parity remain unverified. |
+| 7 | PASS | x2-data and chart fixtures exercise supported history, ordering and missing series. Complete interval interaction and vendor parity remain unverified. |
+| 8 | FIXED+VERIFIED | Scoped search request, error and keyboard changes. x4-search and market-gateway tests exercise instrument identity. |
+| 9 | FIXED+VERIFIED | x2-data tests atomic provider budget reservations and Retry-After plus shared chart revocation/no-store. |
+| 10 | BLOCKED_EXTERNAL | Active main and Worker match. Critical transitive audit prevents candidate staging and promotion. |
+| 11 | PASS | x31-market-gateway exercises the retained owner-only VPC path. No evidence established permanent disuse. |
+| 12 | FIXED+VERIFIED | Central secret resolution, updated templates and canonical literal scanning. |
+| 13 | NOT_VERIFIED | No dependency or source files removed on insufficient parity evidence. |
+| 14 | NOT_VERIFIED | Search styles consolidated locally. Whole-style-layer cascade cleanup remains outstanding. |
+| 15 | PASS | Repository layout checker verifies five visible directories, .github and root README. |
+| 16 | PASS | Active legacy compatibility surfaces, standalone auth and route guards retained. No broad retirement performed. |
+| 17 | FIXED+VERIFIED | Search result layout and touch sizing updated. Viewport checks cover 320–1440 px. Physical keyboard/device QA remains outstanding. |
+| 18 | PASS | Intro tests cover one-shot, dismiss, cap and reduced motion. Lab timing recorded separately. |
+| 19 | NOT_VERIFIED | Existing WebGL/MapLibre behavior and fallback fixtures pass. Comparable GPU frame pacing and physical touch performance remain open. |
+| 20 | NOT_VERIFIED | Existing motion and globe lifecycle assertions pass. Repeat-navigation resource profiling remains open. |
+| 21 | PASS | Palette and visual-excellence invariants pass. Existing typography and color tokens retained. |
+| 22 | NOT_VERIFIED | Search states were streamlined. Complete navigation and copy review remains open. |
+| 23 | PASS | Workspace keeps the dashboard and Strategy entry, then the visible Soul Scan route. |
+| 24 | PASS | x56-premium-ui-50-formulas-banners-states and public /api/release verify 50 Classic presets. |
+| 25 | FIXED+VERIFIED | Exact scope, Nifty interval requirements and meaningful input validation. Existing AST/parser fixtures pass. |
+| 26 | FIXED+VERIFIED | Retry IDs, resolved state, saved scope and timeframe, confirmed cancellation, reload recovery and coverage exercised by scan fixtures and client checks. |
+| 27 | FIXED+VERIFIED | Oversized, wrong-member and strict partial cases do not consume additional allowance. Idempotent repeat returns prior work. |
+| 28 | PASS | Soul Memory cutoff, consent, reset and reproducibility tested in x3-wave3 fixtures. |
+| 29 | PASS | Existing Graveyard and append-only history retained. The restore drill verifies immutability triggers. |
+| 30 | PASS | Formula and quantitative engine fixtures exercise math, units and missing inputs. Full browser walkthrough remains open. |
+| 31 | NOT_VERIFIED | Portfolio math has existing fixture coverage. Portfolio FX, charts and manual edits were not fully exercised end to end. |
+| 32 | NOT_VERIFIED | Retained watchlist behavior and scope validation. Cross-device synchronization remains unverified. |
+| 33 | PASS | x53-market-vox-and-navigation and calendar engine fixtures cover timing and unavailable states. |
+| 34 | NOT_VERIFIED | Existing public visibility, opt-in and profile tests pass. Populated discovery browser journeys remain open. |
+| 35 | NOT_VERIFIED | Existing community tests pass. Delivery, unread state and cross-device timing were not fully exercised. |
+| 36 | PASS | Profile, avatar, banner, state and Body ID fixtures pass unchanged. |
+| 37 | PASS | Existing community integration tests cover report, block and membership gates. Full abuse/load assessment remains open. |
+| 38 | PASS | Auth tests and isolated browser registration/session confirm standalone auth and ordinary-user exclusion from owner settings. |
+| 39 | BLOCKED_EXTERNAL | Token and reset route fixtures pass. Delivery needs an authorized configured mail transport and live verification. |
+| 40 | PASS | Selected route, research projection, auth, community and ownership fixtures pass. Full endpoint and persona matrix remains unverified. |
+| 41 | FIXED+VERIFIED | Canonical key literal detection, no-store commercial data, redacted credential status and access guards. |
+| 42 | NOT_VERIFIED | Shared coverage query and quota reuse verified. D1 query-plan/index and storage measurement remains open. |
+| 43 | PASS | Isolated restore validates 22 migrations, 73 tables, 83 indexes, 18 triggers, foreign keys and immutability. Live production restore was not run. |
+| 44 | NOT_VERIFIED | No new runtime dependency. Build still warns about large chunks, and a verified bundle-size reduction remains open. |
+| 45 | FIXED+VERIFIED | Stale search requests, bounded provider cooldown and request accounting. Full lifecycle tracing remains open. |
+| 46 | FIXED+VERIFIED | Search keyboard navigation, active result, retry and touch targets. Complete accessibility audit remains open. |
+| 47 | PASS | Local app, operations, quant and compiled-browser verification executed. Browser scope and failures are described below. |
+| 48 | NOT_VERIFIED | Isolated 1/10/100-request D1 health probe performed. Concurrent scans, provider quota modeling and staging capacity remain open. |
+| 49 | PASS | Existing security/data-rights and legal release gates preserved and linked. No legal certification is asserted. |
+| 50 | PASS | Existing commercial launch, billing and advertising gates stay disabled. Domain readiness and activation remain subject to owner decisions. |
+| 51 | NOT_VERIFIED | Added editable private Figma search specimen to existing design system. Full system and page-by-page renewal remain open. |
+| 52 | FIXED+VERIFIED | Search layout checked in mobile and desktop browsers with tablet viewport coverage. Product-wide variants remain open. |
+| 53 | FIXED+VERIFIED | Improved search result hierarchy, spacing, active state and mixed-source errors. |
+| 54 | NOT_VERIFIED | Search error and empty states streamlined. No broad layout sections removed on insufficient evidence. |
+| 55 | PASS | Existing GVV visual assets and theme verified and preserved. An across-product redesign is unverified. |
+| 56 | FIXED+VERIFIED | Search UI correspondence documented. Full library-to-React mapping remains open. |
+| 57 | FIXED+VERIFIED | Shared jobs use D1 ingestion snapshots. Existing provider quota path reused, with official references and private broker retained. |
+| 58 | FIXED+VERIFIED | MARKET_DATA_API_KEY precedence and binding status exercised in provider fixtures. No Worker secret changed. |
+| 59 | FIXED+VERIFIED | MARKET_DATA_PROVIDER selects supported adapters; invalid selection does not fall back. |
+| 60 | NOT_VERIFIED | Canonical routing and rights enforced for modified consumers, with full consumer map in market-data guide. Live feature parity remains open. |
+| 61 | FIXED+VERIFIED | Config, invalid/missing key, upstream auth, quota cooldown and rights status distinguished by resolver/fixtures. |
+| 62 | FIXED+VERIFIED | Existing shared ingestion, atomic budgets and bounded Retry-After used by legacy chart service. Complete request-coalescing/burst matrix remains open. |
+| 63 | FIXED+VERIFIED | Existing owner-only Data Connections now reports canonical connection status from the resolver. Ordinary browser user denied. |
+| 64 | NOT_VERIFIED | Removed redundant legacy quota increments. Private broker and other compatibility code remain pending parity evidence. |
+| 65 | BLOCKED_EXTERNAL | Local regression can be verified. Candidate CI, version-override authenticated acceptance and live promotion require a green release gate first. |
+
+## Verification evidence
+
+Baseline and candidate were exercised against the frozen lockfile, using Node 26.13.1 on Windows and local Wrangler D1. All browser fixture accounts and portable screenshots are outside the repository. The local load probe exercises D1 health and Worker request handling. It does not establish concurrent scan capacity, resource costs, or entitlement.
+
+<!-- Verification results are recorded after the integrated check. -->
