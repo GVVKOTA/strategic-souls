@@ -77,8 +77,8 @@ PASS applies only to the evidence named in its row. FIXED+VERIFIED identifies a 
 | 28 | PASS | Soul Memory cutoff, consent, reset and reproducibility tested in x3-wave3 fixtures. |
 | 29 | PASS | Existing Graveyard and append-only history retained. The restore drill verifies immutability triggers. |
 | 30 | PASS | Formula and quantitative engine fixtures exercise math, units and missing inputs. Full browser walkthrough remains open. |
-| 31 | NOT_VERIFIED | Portfolio math has existing fixture coverage. Portfolio FX, charts and manual edits were not fully exercised end to end. |
-| 32 | NOT_VERIFIED | Retained watchlist behavior and scope validation. Cross-device synchronization remains unverified. |
+| 31 | NOT_VERIFIED | Same-currency moving-average cost, fees, partial sale, private persistence and currency rejection passed. FX and allocation-chart flows remain unverified. |
+| 32 | NOT_VERIFIED | Watchlist data persisted across separate authenticated reads and stayed isolated between accounts. Cross-device synchronization remains unverified. |
 | 33 | PASS | x53-market-vox-and-navigation and calendar engine fixtures cover timing and unavailable states. |
 | 34 | NOT_VERIFIED | Existing public visibility, opt-in and profile tests pass. Populated discovery browser journeys remain open. |
 | 35 | NOT_VERIFIED | Existing community tests pass. Delivery, unread state and cross-device timing were not fully exercised. |
@@ -117,4 +117,34 @@ PASS applies only to the evidence named in its row. FIXED+VERIFIED identifies a 
 
 Baseline and candidate were exercised against the frozen lockfile, using Node 26.13.1 on Windows and local Wrangler D1. All browser fixture accounts and portable screenshots are outside the repository. The local load probe exercises D1 health and Worker request handling. It does not establish concurrent scan capacity, resource costs, or entitlement.
 
-<!-- Verification results are recorded after the integrated check. -->
+### Local and production checks recorded on 2 December 2026
+
+| Check | Baseline | Candidate |
+| --- | --- | --- |
+| Build source | cf610cfa9fc05c19061d88c091e6dac166911b2c | 670eaf176fe6d6ba9dc71ea7ff0116b1d4690bf7 |
+| TypeScript, ESLint, app tests | Passed, 414/414 | Passed, 417/417 |
+| Operations and quant | Operations 13/13 and quant 29/29 | Operations 13/13 and quant 29/29 |
+| Frozen install and production artifact | Passed | Passed including generated Worker, D1, VPC, static assets and commit identity |
+| Source and generated-bundle scans | Source checks passed | Secret scan passed across 736 files. V3 source scan and layout check passed. |
+| High severity dependency gate | 1 critical, 2 high, 4 moderate | 1 critical, 0 high, 2 moderate. The release audit exits nonzero. |
+| Compiled Chromium smoke | 24 route assertions and 24 page/viewport checks | 24 route assertions and 24 page/viewport checks after rerun |
+| Read-only production monitor | 7/7 checks on cf610cf | Pending because candidate staging is gated |
+
+There were no application changes after the candidate build listed here. The documentation checkpoint records evidence from that exact build. A separate trial of the official cross-spawn 7.1.0 patch in an isolated copy failed with ERR_PNPM_NO_MATURE_MATCHING_VERSION under the unchanged policy. The original user checkout and earlier one-key worktree were preserved.
+
+The six Chromium widths were 320, 360, 390, 768, 1024 and 1440 px. The main sweep covered Global, Strategy, Community and sign-in. Search also passed injected stale-response and service error cases at 320, 390, 768 and 1440 px. At 320 and 390 px the popup now starts 8 px below its input. The baseline overlapped the input by 33 px. An authenticated search-history write resolving after sign-out previously displayed two member rows. The candidate showed zero member rows and one guest result. Test accounts A and B verified private list persistence and access isolation, sign-out and standalone registration. The ledger returned a remaining quantity of 2, basis of 202 INR and realized profit of 18 INR for the local deposit/buy/partial-sell fixture. A mixed-currency transaction returned 400 and the other account's edit returned 404.
+
+A cold official-reference request exceeded the browser harness's 15-second limit on the first candidate pass. It subsequently returned HTTP 200 and the whole route matrix passed on rerun. CDN/provider cold behavior under load remains unverified. Real authorization and licensed upstream testing require approved fixture accounts, a privately provisioned entitlement and approved constituent provenance. Physical devices, Firefox/WebKit, complete cross-feature personas and live email remain unverified.
+
+### Motion and capacity observations
+
+- Eclipse eligibility-to-unmount activity in the browser was 1,015 ms on baseline and 1,022 ms on the exact candidate. No repeat instance became eligible on reload. Chrome WebGL rendered natural-color Earth and changed from 1.00× to 1.38× on a zoom action under the user's system reduced-motion setting. Forced WebGL-disabled Chromium showed the static Earth with accessible info and retry. A short unthrottled headed rotation sample captured two frame changes in 1.8 seconds. It did not establish a stable frame rate or an acceptable frame pacing score.
+- In a 390 px cold Chromium emulation at 4× CPU slowdown, 75 ms latency and 200 KB/s downstream, two baseline LCP samples ranged from 2.52 to 2.88 s and two candidate samples from 2.65 to 2.66 s. Both measured CLS approximately 0.001. JavaScript transfer was 259,068 and 259,133 bytes, respectively. Samples were collected before the final wording-only changes. The sample is too small for a trend or INP estimate. Large build chunk warnings remain.
+- The single-run local D1 health probe returned 1/1, 10/10 and 100/100 successful at the respective concurrency levels. Baseline p95s were 20, 156 and 2,312 ms. Candidate p95s were 24, 146 and 1,521 ms. See the market-data guide for explicitly assumed cost scenarios. Neither the latency sample nor the cache-only scan fixtures establish production concurrency capacity.
+
+Before/after viewport and search images, browser reports, build logs, dependency audit, the isolated D1 restore report and the WebGL fallback capture are saved outside Git in the task workspace. No migration files were added or modified. If release resumes, recheck the current Cloudflare traffic and rollback anchor, rerun all gates and exercise the 0% version before any traffic change.
+
+## Conclusion
+
+The candidate contains exercised fixes for market-data rights, Soul Scan, search, and release verification, and the task ledger identifies the remaining scope.
+GitHub main and Cloudflare production remain at cf610cf while the dependency audit and the required release gates are pending.
