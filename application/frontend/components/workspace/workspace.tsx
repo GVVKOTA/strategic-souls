@@ -835,8 +835,9 @@ export default function X1Workspace() {
               </div>
               <div className="x51-topbar-search-wrap">
                 <UniversalSearch
+                  key={memberWorkspace ? "member" : "guest"}
                   data={data}
-                  authenticated={isSignedIn && accepted === true}
+                  authenticated={memberWorkspace}
                   onAsset={setAsset}
                   onCommunity={(query) => {
                     const trimmed = query.trim();

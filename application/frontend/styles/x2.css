@@ -78,12 +78,22 @@
   height: 42px;
   font-size: 0.875rem;
 }
+.x2-omnisearch input::-webkit-search-cancel-button {
+  appearance: none;
+}
 .x2-omnisearch input::placeholder {
   color: var(--x1-text-muted);
 }
 .x2-omnisearch button {
   min-height: 44px;
-  min-width: 34px;
+  min-width: 44px;
+}
+.x2-search-clear {
+  flex: 0 0 44px;
+  margin-inline-end: -8px;
+}
+.x2-omnisearch > svg {
+  flex-shrink: 0;
 }
 .x2-search-results {
   position: absolute;
@@ -99,8 +109,16 @@
   overflow: auto;
   box-shadow: 0 14px 30px rgb(0 0 0 / 0.5);
 }
-.x2-search-results > button {
+.x2-search-result-row {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+.x2-search-result {
   width: 100%;
+  min-width: 0;
+  flex: 1;
+  font-size: 0.875rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -108,6 +126,30 @@
   gap: 10px;
   padding: 10px;
   border-bottom: 1px solid var(--x1-divider);
+}
+.x2-search-result > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.x2-search-result > svg {
+  flex-shrink: 0;
+}
+.x2-search-result:hover,
+.x2-search-result:focus-visible {
+  background: var(--x1-surface-1);
+}
+.x2-search-result:focus-visible {
+  outline-offset: -2px;
+}
+.x2-search-recovery {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.x2-search-recovery button {
+  flex-shrink: 0;
+  font-size: 0.875rem;
 }
 .x2-search-results small {
   display: block;
@@ -129,8 +171,16 @@
   font-size: 0.75rem;
   color: var(--x1-text-secondary);
 }
+.x2-scope > span {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
 .x2-scope select {
-  min-height: 40px;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  font-size: 0.875rem;
   background: var(--x1-surface-1);
   border: 1px solid var(--x1-divider);
   border-radius: 6px;
@@ -364,11 +414,10 @@
     gap: 10px;
   }
   .x2-search-results {
-    position: fixed;
-    top: 68px;
-    left: 12px;
-    right: 12px;
-    max-height: 65dvh;
+    max-height: min(65dvh, max(4rem, calc(100dvh - 8rem - env(safe-area-inset-bottom))));
+  }
+  .x2-scope select {
+    font-size: 1rem;
   }
   .x1-app .x1-community-grid {
     gap: 18px;
