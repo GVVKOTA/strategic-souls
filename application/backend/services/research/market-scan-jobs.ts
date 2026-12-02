@@ -67,6 +67,15 @@ const JOB_MS = 4 * 60 * 60_000;
 const WORKER_LEASE_MS = 60_000;
 const MAX_ATTEMPTS = 3;
 const MAX_ACTIVE_JOBS_PER_USER = 3;
+const ACTIVE_JOB_COUNT = `SELECT count(*) AS n FROM x78_market_scan_jobs
+  WHERE subject=? AND state IN ('QUEUED','RUNNING') AND deadline>?`;
+
+function activeJobLimitError() {
+  return new HttpError(
+    429,
+    `You already have ${MAX_ACTIVE_JOBS_PER_USER} active market scans in progress. Wait for one to finish or cancel an active scan before starting another.`,
+  );
+}
 
 type Input = {
   definition: ResearchDefinition;
@@ -409,17 +418,13 @@ export async function submitMarketScan(subject: string, raw: Record<string, unkn
   if (existing) return confirm(existing);
 
   const activeCountRow = await db
-    .prepare(
-      `SELECT count(*) AS n FROM x78_market_scan_jobs
-       WHERE subject=? AND state IN ('QUEUED','RUNNING') AND deadline>?`,
-    )
+    .prepare(ACTIVE_JOB_COUNT)
     .bind(subject, new Date().toISOString())
     .first<{ n: number }>();
   if (Number(activeCountRow?.n ?? 0) >= MAX_ACTIVE_JOBS_PER_USER) {
-    throw new HttpError(
-      429,
-      `You already have ${MAX_ACTIVE_JOBS_PER_USER} active market scans in progress. Wait for one to finish or cancel an active scan before starting another.`,
-    );
+    const winner = await prior();
+    if (winner) return confirm(winner);
+    throw activeJobLimitError();
   }
 
   const scope = await resolveScope(subject, input.definition);
@@ -466,7 +471,8 @@ export async function submitMarketScan(subject: string, raw: Record<string, unkn
             `INSERT INTO x78_market_scan_jobs
              (id,subject,request_key,request_digest,reservation_id,universe_version,input,cutoff,deadline,scope_members,selected_count,state)
              SELECT ?,?,?,?,?,?,?,?,?,?,?,'QUEUED' WHERE EXISTS
-               (SELECT 1 FROM x51_scan_reservations WHERE id=? AND state='RESERVED' AND lease_expires_at>=?)`,
+               (SELECT 1 FROM x51_scan_reservations WHERE id=? AND state='RESERVED' AND lease_expires_at>=?)
+               AND (${ACTIVE_JOB_COUNT}) < ?`,
           )
           .bind(
             id,
@@ -481,7 +487,10 @@ export async function submitMarketScan(subject: string, raw: Record<string, unkn
             scope.storeExplicitMembers ? JSON.stringify(scope.members) : null,
             scope.members.length,
             reservation.id,
-            new Date().toISOString(),
+            cutoff,
+            subject,
+            cutoff,
+            MAX_ACTIVE_JOBS_PER_USER,
           ),
         db
           .prepare(
@@ -490,7 +499,13 @@ export async function submitMarketScan(subject: string, raw: Record<string, unkn
           )
           .bind(holdUntil, reservation.id, id),
       ]);
-      if (!queued.meta.changes) throw new HttpError(409, "The scan reservation expired. Retry the request.");
+      if (!queued.meta.changes) {
+        const reserved = await db.prepare(
+          "SELECT 1 FROM x51_scan_reservations WHERE id=? AND state='RESERVED' AND lease_expires_at>=?",
+        ).bind(reservation.id, cutoff).first();
+        if (reserved) throw activeJobLimitError();
+        throw new HttpError(409, "The scan reservation expired. Retry the request.");
+      }
       return {
         jobId: id,
         state: "QUEUED" as const,

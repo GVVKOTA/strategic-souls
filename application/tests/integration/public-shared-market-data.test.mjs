@@ -40,6 +40,7 @@ function createTestHarness() {
       .run(user, user, "2026-11-25T00:00:00Z", "2026-11-14-v4", 1, "2026-11-25T00:00:00Z");
   }
 
+  let reservationBarrier = null;
   class Statement {
     constructor(q, args = []) {
       this.q = q;
@@ -49,6 +50,15 @@ function createTestHarness() {
       return new Statement(this.q, args);
     }
     async first(col) {
+      const barrier = reservationBarrier;
+      if (barrier && this.q.includes("SELECT id, tier, state, scan_id FROM x51_scan_reservations")) {
+        barrier.remaining--;
+        if (barrier.remaining === 0) {
+          reservationBarrier = null;
+          barrier.release();
+        }
+        await barrier.ready;
+      }
       const row = sql.prepare(this.q).get(...this.args) ?? null;
       if (!row) return null;
       return col ? row[col] : row;
@@ -228,6 +238,10 @@ function createTestHarness() {
     sql,
     env,
     load,
+    synchronizeReservationReads: (remaining) => {
+      const { promise, resolve: release } = Promise.withResolvers();
+      reservationBarrier = { remaining, ready: promise, release };
+    },
     advanceClock: (ms) => { clock += ms; },
     setUser: (u) => {
       activeUser = u;
@@ -653,6 +667,34 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
   const selectedWatchlistJob = await selectedWatchlist.json();
   assert.equal(selectedWatchlistJob.coverage.selected, 1);
   assert.equal((await jobs.cancelMarketScan("alice", selectedWatchlistJob.jobId)).state, "CANCELLED");
+
+  const smallScope = { instrumentIds: [constituents[0].id], scanTier: "CLASSIC" };
+  const initialJobs = [];
+  for (let slot = 0; slot < 2; slot++) {
+    const queued = await scanRequest(smallScope);
+    assert.equal(queued.status, 202);
+    initialJobs.push((await queued.json()).jobId);
+  }
+  const concurrentIds = Array.from({ length: 6 }, () => randomUUID());
+  h.synchronizeReservationReads(concurrentIds.length);
+  const concurrentScans = await Promise.all(concurrentIds.map((requestId) => scanRequest({ ...smallScope, requestId })));
+  assert.deepEqual(concurrentScans.map(({ status }) => status).sort(), [202, 429, 429, 429, 429, 429]);
+  const acceptedIndex = concurrentScans.findIndex(({ status }) => status === 202);
+  const acceptedJob = await concurrentScans[acceptedIndex].json();
+  const rejectedIndex = concurrentScans.findIndex(({ status }) => status === 429);
+  assert.match((await concurrentScans[rejectedIndex].json()).error, /3 active market scans/);
+  assert.equal((await workspace.workspaceState("alice")).scanQuota.classic.remaining, 17);
+  const replay = await scanRequest({ ...smallScope, requestId: concurrentIds[acceptedIndex] });
+  assert.equal(replay.status, 202);
+  assert.equal((await replay.json()).jobId, acceptedJob.jobId);
+  assert.equal((await jobs.cancelMarketScan("alice", acceptedJob.jobId)).state, "CANCELLED");
+  const retry = await scanRequest({ ...smallScope, requestId: concurrentIds[rejectedIndex] });
+  assert.equal(retry.status, 202);
+  const retryJob = await retry.json();
+  for (const jobId of [...initialJobs, retryJob.jobId]) {
+    assert.equal((await jobs.cancelMarketScan("alice", jobId)).state, "CANCELLED");
+  }
+  assert.equal((await workspace.workspaceState("alice")).scanQuota.classic.remaining, 20);
 
   const providerRow = h.sql.prepare("SELECT payload FROM x2_providers WHERE provider='BHARATSTOCK'").get();
   const extended = JSON.parse(providerRow.payload);
