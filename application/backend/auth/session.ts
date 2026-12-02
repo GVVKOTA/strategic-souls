@@ -765,7 +765,7 @@ export async function requestPasswordReset(
         .bind(crypto.randomUUID(), user.id, tokenHash, expiresAt, nowIso),
     ]);
 
-    const resetUrl = `${origin.replace(/\/$/, "")}/signin?reset_token=${encodeURIComponent(rawToken)}`;
+    const resetUrl = `${origin.replace(/\/$/, "")}/signin#reset_token=${encodeURIComponent(rawToken)}`;
     const delivery = await sendSecurityEmail({
       to: user.email,
       purpose: "PASSWORD_RESET",
@@ -956,7 +956,7 @@ export async function requestEmailChange(
       .bind(crypto.randomUUID(), userId, tokenHash, newEmail, expiresAt, nowIso),
   ]);
 
-  const verifyUrl = `${origin.replace(/\/$/, "")}/?view=settings&verify_email=${encodeURIComponent(rawToken)}`;
+  const verifyUrl = `${origin.replace(/\/$/, "")}/?settings=security#verify_email=${encodeURIComponent(rawToken)}`;
   const delivery = await sendSecurityEmail({
     to: newEmail,
     purpose: "EMAIL_VERIFY",

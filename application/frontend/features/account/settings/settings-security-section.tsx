@@ -6,6 +6,7 @@ import type { ActiveSessionItem } from "../../../../backend/auth/session";
 import type { UserProfileSnapshot } from "../../../../backend/services/profile/profile";
 import { APP_RELEASE } from "../../../../backend/services/release-meta";
 import { api, moment, type Notice } from "../../../components/workspace/shared";
+import { useAuthLinkToken } from "../../../lib/use-auth-link-token";
 
 export type EmailStatus = {
   verified: boolean;
@@ -36,6 +37,7 @@ export function SettingsSecuritySection({
   const [emailPassword, setEmailPassword] = useState("");
   const [newEmailInput, setNewEmailInput] = useState("");
   const [emailVerifyToken, setEmailVerifyToken] = useState("");
+  useAuthLinkToken("verify_email", setEmailVerifyToken);
 
   async function handleChangePassword(e: React.FormEvent) {
     e.preventDefault();

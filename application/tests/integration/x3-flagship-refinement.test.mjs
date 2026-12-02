@@ -663,6 +663,10 @@ test("R10: Password reset & email verification enforce single-use tokens, sessio
   assert.equal(resetReq.message, nonExistentReq.message, "Forgot-password response must be non-enumerating");
   assert.equal(sent.length, 1);
   assert.equal(JSON.stringify(resetReq).includes(sent[0].token), false, "Raw token must NEVER appear in response");
+  const resetLink = new URL(sent[0].actionUrl);
+  assert.equal(resetLink.pathname, "/signin");
+  assert.equal(resetLink.search, "", "Reset token must stay out of HTTP request URLs");
+  assert.equal(new URLSearchParams(resetLink.hash.slice(1)).get("reset_token"), sent[0].token);
 
   // 2. Complete reset atomically -> revokes all existing sessions & rejects second reuse
   const completed = await session.completePasswordReset(sent[0].token, "NewStrongPass!2027");
@@ -672,13 +676,10 @@ test("R10: Password reset & email verification enforce single-use tokens, sessio
   await assert.rejects(() => session.completePasswordReset(sent[0].token, "AnotherStrong!2028"));
 
   // 3. Transport failure logs sanitized warning (zero emails or raw tokens!)
-  transport.setTestSecurityEmailTransport(async () => ({
-    delivered: false,
-    configured: true,
-    provider: "resend",
-    statusCode: 502,
-    errorCode: "RESEND_HTTP_502",
-  }));
+  transport.setTestSecurityEmailTransport(async (msg) => {
+    sent.push(msg);
+    return { delivered: false, configured: true, provider: "resend", statusCode: 502, errorCode: "RESEND_HTTP_502" };
+  });
   const emailChg = await session.requestEmailChange(
     regUser.userId,
     "NewStrongPass!2027",
@@ -688,6 +689,9 @@ test("R10: Password reset & email verification enforce single-use tokens, sessio
   assert.equal(emailChg.emailDeliveryConfigured, true);
   assert.equal(emailChg.delivered, false);
   assert.match(emailChg.message, /temporarily unavailable/i);
+  const verifyLink = new URL(sent[1].actionUrl);
+  assert.equal(verifyLink.search, "?settings=security", "Only the settings destination belongs in the HTTP request URL");
+  assert.equal(new URLSearchParams(verifyLink.hash.slice(1)).get("verify_email"), sent[1].token);
   assert.ok(h.warnings.length > 0);
   for (const w of h.warnings) {
     assert.equal(w.includes("newaddr@example.test"), false, "Sanitized logs must never leak emails");
