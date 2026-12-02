@@ -56,7 +56,7 @@ const env = {
   DB,
   X2_OWNER_SUBJECT: "owner-sub",
   MARKET_DATA_PROVIDER: "BHARATSTOCK",
-  MARKET_DATA_API_KEY: "test_canonical_secret_123456",
+  MARKET_DATA_API_KEY: "TEST_CANONICAL_SECRET_123456",
 };
 
 const context = vm.createContext({

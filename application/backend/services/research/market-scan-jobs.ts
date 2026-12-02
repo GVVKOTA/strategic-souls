@@ -24,7 +24,7 @@ import {
   researchUniverse,
   type ResearchUniverse,
 } from "../market-data/data-service";
-import { EXPLICIT_SCOPE_VERSION, niftyUniverse } from "../market-data/nifty-500";
+import { EXPLICIT_SCOPE_VERSION, niftyUniverse, niftyUniverseRightsActive } from "../market-data/nifty-500";
 import {
   canScanExchange,
   scanScopeInstruments,
@@ -36,12 +36,14 @@ import {
 } from "../market-data/timeframes";
 import {
   isScanUniversePreset,
+  MAX_SCAN_INSTRUMENTS,
   scanUniverseForPreset,
   validateResearch,
   validateScanRequestScope,
   type ResearchDefinition,
 } from "./research";
 import {
+  getScanQuotaSummary,
   istCalendarDay,
   releaseScanReservation,
   reserveScanSlot,
@@ -167,26 +169,19 @@ async function jobStatus(job: Job) {
 }
 
 function parseInput(raw: Record<string, unknown>): Input {
-  const requestedPreset = raw.universePreset ?? (raw.universe === "NIFTY_500" ? "NIFTY_500" : "MARKET");
-  const chosen = raw.scopeIntent === "EXPLICIT" || raw.universePreset !== undefined
-    ? requestedPreset
-    : "MARKET";
+  const chosen = raw.universePreset ?? (raw.universe === "NIFTY_500" ? "NIFTY_500" : "MARKET");
   if (!isScanUniversePreset(chosen)) throw new HttpError(400, "Choose a supported scan scope.");
-  const explicitIds = Array.isArray(raw.instrumentIds)
-    ? raw.instrumentIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0)
-    : [];
   const definitionInput = {
     ...raw,
     universe: scanUniverseForPreset(chosen),
     universePreset: chosen,
-    instrumentIds: explicitIds,
     watchlistId: chosen === "MY_WATCHLIST" ? raw.watchlistId : undefined,
     customCsv: undefined,
-    partialPolicy: "ALLOW_UNKNOWN",
+    partialPolicy: raw.partialPolicy ?? "ALLOW_UNKNOWN",
   };
   try {
+    validateScanRequestScope(raw);
     if (chosen === "CUSTOM_CSV") throw new Error("Use the private CSV research workflow.");
-    validateScanRequestScope(definitionInput);
     if (raw.action === "run-draw-scan") {
       if (!Array.isArray(raw.strokePoints) || raw.strokePoints.length > 400)
         throw new Error("Draw a shape or choose a pattern template.");
@@ -208,7 +203,6 @@ function parseInput(raw: Record<string, unknown>): Input {
       return { definition, origin: "DRAW", draw: { points, windowBars, minPatternFit } };
     }
     const definition = validateResearch(definitionInput);
-    compileFormula(definition.formula);
     const rerunOfScanId =
       typeof raw.rerunOfScanId === "string" && /^[a-zA-Z0-9_-]{8,80}$/.test(raw.rerunOfScanId)
         ? raw.rerunOfScanId
@@ -237,7 +231,7 @@ function parseInput(raw: Record<string, unknown>): Input {
 
 async function resolveScope(subject: string, definition: ResearchDefinition) {
   const preset = definition.universePreset ?? "MARKET";
-  if (preset === "NIFTY_500" && definition.instrumentIds.length === 0) {
+  if (preset === "NIFTY_500") {
     const universe = await niftyUniverse();
     if (!universe) {
       throw new ScanActionError(
@@ -247,11 +241,16 @@ async function resolveScope(subject: string, definition: ResearchDefinition) {
         false,
       );
     }
+    const constituentIds = universe.constituents.map((row) => row.id);
+    const requested = new Set(definition.instrumentIds.map((id) => id.toUpperCase()));
+    const members = requested.size ? constituentIds.filter((id) => requested.has(id)) : constituentIds;
+    if (requested.size && members.length !== requested.size) {
+      throw new HttpError(422, "Every requested instrument must belong to the authorized Nifty 500 snapshot. No scan allowance was used.");
+    }
     return {
       version: universe.version,
-      members: universe.constituents.map((row) => row.id),
-      defaultMarket: true,
-      storeExplicitMembers: false,
+      members,
+      storeExplicitMembers: requested.size > 0,
     };
   }
   if (preset === "MARKET" && definition.instrumentIds.length === 0) {
@@ -272,15 +271,14 @@ async function resolveScope(subject: string, definition: ResearchDefinition) {
         false,
       );
     }
-    const bounded = unified.slice(0, 1000);
+    checkScopeBudget(unified);
     const pureNifty =
       !!universe &&
-      bounded.length === niftyIds.length &&
-      bounded.every((id, idx) => id === niftyIds[idx]);
+      unified.length === niftyIds.length &&
+      unified.every((id, idx) => id === niftyIds[idx]);
     return {
       version: universe ? universe.version : EXPLICIT_SCOPE_VERSION,
-      members: pureNifty ? niftyIds : [...bounded].sort(),
-      defaultMarket: true,
+      members: pureNifty ? niftyIds : unified.sort(),
       storeExplicitMembers: !pureNifty,
     };
   }
@@ -299,6 +297,13 @@ async function resolveScope(subject: string, definition: ResearchDefinition) {
           typeof id === "string" && /^[A-Z0-9]+:[A-Z0-9._&^-]{1,60}$/.test(id),
         )
       : [];
+    if (definition.instrumentIds.length) {
+      const selected = new Set(definition.instrumentIds.map((id) => id.toUpperCase()));
+      members = [...new Set(members)].filter((id) => selected.has(id));
+      if (members.length !== selected.size) {
+        throw new HttpError(422, "Every requested instrument must belong to the selected watchlist. No scan allowance was used.");
+      }
+    }
   } else if (definition.instrumentIds.length > 0) {
     members = definition.instrumentIds;
   } else {
@@ -315,27 +320,78 @@ async function resolveScope(subject: string, definition: ResearchDefinition) {
       false,
     );
   }
-  if (members.length > 1000) {
-    throw new HttpError(422, "This scope exceeds the supported 1,000-instrument budget.");
+  checkScopeBudget(members);
+  return { version: EXPLICIT_SCOPE_VERSION, members, storeExplicitMembers: true };
+}
+
+function checkScopeBudget(members: readonly string[]) {
+  if (members.length > MAX_SCAN_INSTRUMENTS) {
+    throw new HttpError(422, "This scope exceeds the supported 1,000-instrument budget. Choose a smaller scope. No scan allowance was used.");
   }
-  return { version: EXPLICIT_SCOPE_VERSION, members, defaultMarket: false, storeExplicitMembers: true };
+}
+
+async function assertExchangeHistory(definition: ResearchDefinition, members: string[]) {
+  if (members.some((id) => !id.startsWith("ECB:")) && await canScanExchange(definition.interval, members)) return;
+  const readiness = await sharedUniverseReadiness();
+  const intraday = isIntradayInterval(definition.interval);
+  const intervalSupported = readiness.eligibleIntervals.includes(definition.interval);
+  if (intraday && readiness.eligibleIntervals.length > 0 && !intervalSupported) {
+    throw new ScanActionError(
+      422,
+      `Intraday ${definition.interval} candles are not supported by the active shared market-data feed. Choose 24H (Daily). Your scan quota was not charged.`,
+      "INTRADAY_NOT_SUPPORTED",
+      false,
+    );
+  }
+  const warming = intraday && intervalSupported && readiness.status === "READY";
+  const code: SharedErrorCode = warming
+    ? "PENDING_INITIAL_INGEST"
+    : readiness.reasonCode ?? (readiness.status === "READY" ? "INSUFFICIENT_HISTORY" : "MISSING_PERMISSION");
+  const retryable = code === "PENDING_INITIAL_INGEST" || code === "PROVIDER_RATE_LIMITED" || code === "SOURCE_DELAYED";
+  const reason = warming
+    ? `Intraday ${definition.interval} snapshots are still warming for this universe. Retry shortly.`
+    : readiness.status === "READY"
+      ? "Completed, entitled history is unavailable for the selected instruments and timeframe."
+      : readiness.reason;
+  throw new ScanActionError(503, `${reason} No scan allowance was used.`, code, retryable, {
+    coverage: readiness.coverage,
+    status: readiness.status,
+    pausedUntil: readiness.pausedUntil,
+  });
+}
+
+export async function preflightNiftyScan(subject: string, raw: Record<string, unknown>) {
+  const input = parseInput(raw);
+  const { definition } = input;
+  if (definition.universePreset !== "NIFTY_500") throw new HttpError(400, "Choose the Nifty 500 scope.");
+  const scope = await resolveScope(subject, definition);
+  await assertExchangeHistory(definition, scope.members);
+  const rule = compileFormula(definition.formula);
+  const quota = await getScanQuotaSummary(database(), subject);
+  const allowance = input.origin === "CLASSIC" ? quota.classic : quota.advanced;
+  return {
+    preflight: {
+      check: "CACHED_HISTORY_AVAILABLE",
+      universeVersion: scope.version,
+      requested: scope.members.length,
+      timeframe: definition.interval,
+      partialPolicy: definition.partialPolicy,
+      eligible: null,
+      minimumBars: requiredScanBars(rule.ast),
+      requiredFields: rule.dependencies,
+      quotaRemaining: allowance.remaining,
+      blocked: allowance.remaining === 0,
+      reason: allowance.remaining === 0
+        ? "Your scan allowance is in use or exhausted. No scan allowance was used."
+        : "Entitled cached history exists in the selected scope. Rule coverage is determined during the scan.",
+    },
+  };
 }
 
 export async function submitMarketScan(subject: string, raw: Record<string, unknown>) {
   const requestKey = raw.requestId;
   if (typeof requestKey !== "string" || !/^[a-zA-Z0-9_-]{16,80}$/.test(requestKey))
     throw new HttpError(400, "Stable request ID required.");
-  if (raw.universePreset === "NIFTY_500" || raw.universe === "NIFTY_500") {
-    const activeNifty = await niftyUniverse().catch(() => null);
-    if (!activeNifty) {
-      throw new ScanActionError(
-        503,
-        "The authorized Nifty 500 constituent snapshot is not yet imported on this deployment. No scan allowance was used.",
-        "NIFTY_UNIVERSE_UNAVAILABLE",
-        false,
-      );
-    }
-  }
   const input = parseInput(raw);
   const signature = await digest(input);
   const db = database();
@@ -373,37 +429,7 @@ export async function submitMarketScan(subject: string, raw: Record<string, unkn
   const referenceIds = refInterval ? scope.members.filter((id) => id.startsWith("ECB:")) : [];
   const allowsReference = referenceIds.length > 0;
   const hasExchange = scope.members.some((id) => !id.startsWith("ECB:"));
-  if (!allowsReference && !(hasExchange && await canScanExchange(input.definition.interval, scope.members))) {
-    const readiness = await sharedUniverseReadiness();
-    if (isIntraday && readiness.eligibleIntervals.length > 0 && !readiness.eligibleIntervals.includes(input.definition.interval)) {
-      throw new ScanActionError(
-        422,
-        `Intraday ${input.definition.interval} candles are not supported by the active shared market-data feed. Choose 24H (Daily) or connect an intraday-licensed feed. Your scan quota was not charged.`,
-        "INTRADAY_NOT_SUPPORTED",
-        false,
-      );
-    }
-    const code: SharedErrorCode =
-      isIntraday && readiness.eligibleIntervals.includes(input.definition.interval) && readiness.status === "READY"
-        ? "PENDING_INITIAL_INGEST"
-        : readiness.reasonCode ?? (readiness.status === "READY" ? "INSUFFICIENT_HISTORY" : "MISSING_PERMISSION");
-    const retryable = code === "PENDING_INITIAL_INGEST" || code === "PROVIDER_RATE_LIMITED" || code === "SOURCE_DELAYED";
-    const reasonText =
-      isIntraday && readiness.eligibleIntervals.includes(input.definition.interval) && readiness.status === "READY"
-        ? `Intraday ${input.definition.interval} snapshots are still warming for this universe. Retry shortly.`
-        : readiness.reason;
-    throw new ScanActionError(
-      503,
-      `${reasonText} No scan allowance was used.`,
-      code,
-      retryable,
-      {
-        coverage: readiness.coverage,
-        status: readiness.status,
-        pausedUntil: readiness.pausedUntil,
-      },
-    );
-  }
+  if (!allowsReference) await assertExchangeHistory(input.definition, scope.members);
 
   const tier: ScanQuotaTier = input.origin === "CLASSIC" ? "CLASSIC" : "ADVANCED";
   try {
@@ -511,13 +537,13 @@ export async function listActiveMarketScans(subject: string) {
     .all<Job>();
   return Promise.all(
     rows.results.map(async (job) => {
-      let name = "Market Scan";
+      const status = await jobStatus(job);
       try {
-        name = (JSON.parse(job.input) as Input).definition?.name ?? name;
+        const { name, interval, universePreset } = (JSON.parse(job.input) as Input).definition;
+        return { ...status, name, interval, universePreset };
       } catch {
-        /* ignore malformed input */
+        return status;
       }
-      return { ...(await jobStatus(job)), name };
     }),
   );
 }
@@ -669,7 +695,8 @@ async function finalize(job: Job, input: Input, ids: string[], now: string) {
     job.cutoff,
   );
   const coverage = recordCoverage(startingCoverage(ids.length), results.results);
-  const state: State = results.eligible === 0 ? "FAILED" : results.unknown ? "PARTIAL" : "COMPLETE";
+  const disallowsUnknown = definition.partialPolicy === "STRICT" && results.unknown > 0;
+  const state: State = !results.eligible || disallowsUnknown ? "FAILED" : results.unknown ? "PARTIAL" : "COMPLETE";
   const id = state === "FAILED" ? null : job.id;
   const chargeQuota = state === "COMPLETE";
   const reports = batches.flatMap((batch) => (batch.drawReport ? [batch.drawReport] : []));
@@ -895,6 +922,11 @@ export async function processMarketScanBatch(
   if (!job) return false;
   try {
     const input = JSON.parse(job.input) as Input;
+    if (job.scope_members && job.universe_version !== EXPLICIT_SCOPE_VERSION &&
+      !await niftyUniverseRightsActive(job.universe_version)) {
+      await failUnusableJob(job);
+      return true;
+    }
     const ids: string[] | undefined = job.scope_members
       ? JSON.parse(job.scope_members)
       : (await niftyUniverse(job.universe_version))?.constituents.map((row) => row.id);

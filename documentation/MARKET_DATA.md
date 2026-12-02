@@ -12,8 +12,8 @@ Strategic Souls separates **keyless public reference feeds**, **owner-only priva
 | **US Treasury Yield Curve (`UST:*`)** | **Yes (Keyless Public)** | Official published daily par yields (`REFERENCE`) | 15-min shared D1 cache (`0020`) |
 | **TradingView Embeds** | **Yes (User-Opt-In)** | Vendor-hosted human viewing widgets with visible attribution; no raw scraping | Client widget mount after consent |
 | **Angel One SmartAPI (`NSE/BSE/MCX`)** | **Owner-Only Pilot** | Strict `X2_OWNER_SUBJECT` + `MARKET_DATA_ADAPTER` VPC; read-only endpoints only | Ephemeral process memory only (zero D1/disk persistence) |
-| **Public NSE / Nifty 500 Daily Scan** | **Gated (`BLOCKED` externally)** | Built & verified in code (`DERIVED_ONLY` + `DISPLAY_AND_DERIVED`), requires paid licensed key + authorized Nifty 500 constituent list | D1 `x78_*`, `x8_shared_history_snapshot`, `x2_providers` (`0` active rows in production) |
-| **BSE / MCX / Intraday (`30m`/`1h`) Public** | **Disabled** | No licensed public commercial feed connected | Returns explicit `UNAVAILABLE` / `INTRADAY_NOT_SUPPORTED` |
+| **Public NSE / Nifty 500 Daily Scan** | **Gated (`BLOCKED` externally)** | Requires a supported credential, verified shared-use rights and authorized Nifty 500 constituents | D1 `x78_*`, `x8_shared_history_snapshot`, `x2_providers` |
+| **BSE / MCX / Intraday (`30m`/`1h`) Public** | **Gated** | Requires a supported mapping, native interval and active display or analysis grant | Explicit `UNAVAILABLE` / `INTRADAY_NOT_SUPPORTED` when unavailable |
 
 ---
 
@@ -49,25 +49,47 @@ pnpm run broker:verify
 
 ## 3. Shared Public Market Data & Capacity Model (`Nifty 500`)
 
-### Architecture & Quota Economics
-- **`O(1)` Upstream Fanout:** `reserveProviderCall()` enforces per-minute (`callsPerMinute`), daily (`dailyCallLimit`), and subscription window (`creditWindow`) budgets atomically in D1. Running a full 501-symbol Nifty 500 scan for 10 or 1,000 concurrent users executes **0** extra upstream calls once daily snapshots populate `x8_shared_history_snapshot`.
-- **Snapshot & Durable Batch Bounds:**
-  - Full OHLCV (~250 daily bars/symbol): `~32–38 KB`/symbol -> `~17.5 MB` active (`~35 MB` with 48h overlap, `< 1%` of D1 Paid `10 GB` limit).
-  - Durable batches (`DEFAULT_BATCH_SIZE = 50`): 501 symbols = 11 batches under a single global D1 lease (`x78_market_scan_jobs`), completing interactively in ~12–18s or via `* * * * *` cron in ~1–2 min.
-  - Derived GRAVEYARD rows (`x1_scans`): raw shared prices stripped via `isSharedExchangeDataset()` & `archivalScanRows()` (`~65–85 KB` per saved scan, capped at `1.5 MB`).
-- **Load Projections (Registered vs. Daily Active):**
+### Shared history and capacity
 
-| Scenario | Registered | Daily Active (10%) | Peak Simultaneous Scans (1m) | Daily Scans | Upstream Calls/Day | Est. D1 Reads/Day | Est. D1 Writes/Day |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Small** | 100 | 10 | 1 | 20 | 501 (fixed) | ~45,000 | ~5,000 |
-| **Medium** | 1,000 | 100 | 2 | 200 | 501 (fixed) | ~180,000 | ~12,000 |
-| **Scale** | 10,000 | 1,000 | 20 | 2,000 | 501 (fixed) | ~1,400,000 | ~70,000 |
+The scheduled ingestion path reserves per-minute, daily and credit-window quota atomically in D1. Two isolated 501-member scans used completed snapshots and consumed zero upstream calls. Provider refresh demand is driven by authorized mappings, intervals, adapter batching and retries. It is separate from scan submissions. At the default 50 instruments per durable batch, a 501-member job requires up to 11 batches. Hosted completion times and D1 billing rows require measurement.
 
-### Finite Owner Checklist to Activate Public Nifty 500 Derived Screening (Zero Code Edits)
-1. **Upgrade Provider Plan:** Indian API Free (`500 req/month`, close-only) and BharatStock Free (`60 req/day`, caching/public forbidden by ToS) are blocked. Upgrade `BHARATSTOCK_API_KEY` to Starter (`1,000/day`) or Growth (`5,000/day`) and update the encrypted Worker secret.
-2. **Import Authorized Constituent Snapshot:** Obtain written permission / subscription from NSE Indices Ltd. (`indices@nseids.co.in`) for `ind_nifty500list.csv` (`501` constituents) and upload via owner **Data Connections** (`PUT /api/strategy/universe`).
-3. **Register Provider Grant (`DERIVED_ONLY`):** Configure `rights = { verified: true, analysis: true, storage: true, derivedDisplay: true, display: false, redistribution: false }`, valid contract reference, expiry, and conservative `dailyCallLimit` (`900` Starter / `4500` Growth).
-4. **Verify Cron Warm-up & Two-Account Separation:** Monitor `/api/strategy/universe` (`status === "READY"`) and verify two ordinary signed-in accounts run full scans receiving derived `PASS`/`FAIL`/`UNKNOWN` outcomes with raw prices withheld.
+For a planning example on 2 December 2026, assume 10% daily active users, 40 Worker requests per active user per day, 5 ms average CPU time per request and two 501-member scans per active user per day. Use a 30-day month.
 
-### Additional Implemented Adapter Skeletons (`EODHD`, `TrueData`)
-Server adapters for `X2_EODHD_API_TOKEN` and `X2_TRUEDATA_BEARER_TOKEN` exist in `application/backend/services/market-data/providers.ts` and remain disabled until encrypted Worker secrets and valid multi-user commercial redistribution grants are supplied via owner Data Connections.
+| Registered | Daily active | Worker requests per month | CPU ms per month | Logical snapshot lookups per day |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 100 | 120,000 | 600,000 | 100,200 |
+| 10,000 | 1,000 | 1,200,000 | 6,000,000 | 1,002,000 |
+
+These illustrative request and CPU totals are within the published Workers Standard $5/month base inclusions if the rest of the account stays within those inclusions. D1 charges depend on actual rows read and written, including index activity, and total storage. Additional plan usage, logging, availability of a provider contract and its fees are separate. The local health probe is not a concurrent scan test. [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) · [D1 pricing and billable rows](https://developers.cloudflare.com/d1/platform/pricing/).
+
+### One-key setup on the existing Worker
+
+1. Select the supported adapter with the nonsecret Worker variable `MARKET_DATA_PROVIDER`. Match the contract and account setup to the adapter ID in the capability table. The Indian API adapter also requires its allowlisted account host in `INDIA_API_HOST`.
+2. With rotation and deployment approval in place, add the encrypted `MARKET_DATA_API_KEY` binding on the existing `strategic-souls` Worker. For a separately staged key-only version, run `pnpm exec wrangler versions secret put MARKET_DATA_API_KEY --name strategic-souls` from `application/` and enter the value at Wrangler's prompt. Windows PowerShell can use `pnpm.cmd`. Review the Worker version and follow the [deployment runbook](../operations/deployment/DEPLOYMENT_RUNBOOK.md). [Cloudflare Worker secret setup](https://developers.cloudflare.com/workers/configuration/secrets/).
+3. In owner Data Connections, save the approved provider mappings, datasets, expiry, quota and legally verified rights. Shared ingestion requires analysis, storage and derived-display rights. Raw shared charts and quotes also require display and redistribution. For Nifty 500, import the versioned constituent snapshot approved by its rights holder using `PUT /api/strategy/universe` through Data Connections.
+4. Run the owner connection test. A successful response verifies the sampled API route and schema. Data Connections reports the binding and configured rights separately. Verify scheduled refresh, exact constituent coverage, and a designated ordinary-account scan. Check that a derived-only grant withholds raw chart candles and quotes.
+
+Rotating a key on the same adapter changes only `MARKET_DATA_API_KEY`. Switching adapters uses a new provider variable and matching grant/mappings. A missing or malformed binding leaves the selected adapter unavailable. Legacy bindings stay usable for other independently mapped providers and for a documented legacy rollback. Key format never selects the adapter. Shared ingestion retries rejected authentication after a bounded cooldown. The owner connection test can clear an older authentication pause after a successful probe.
+
+### Adapter and consumer capabilities in source
+
+| Adapter | Implemented instrument and history capabilities | Separate capabilities and constraints |
+| --- | --- | --- |
+| `BHARATSTOCK` | NSE equities and documented dashboard indices, daily OHLC; equity volume and adjusted close when supplied | Exact mapping; verified credit window for shared history |
+| `INDIANAPI` | NSE equity daily close and available volume | Company report periods with a separate fundamentals grant; verified credit window for shared history |
+| `EODHD` | Configured NSE, BSE and Global mappings, daily OHLCV and supported 1h history | Configured equity fundamentals and news; intraday support varies by instrument |
+| `TRUEDATA` | Configured NSE, BSE and MCX mappings, daily and supported 30m/1h history | Exact futures contract/expiry; current historical-service bearer token |
+| ECB and US Treasury | Keyless official daily reference series | Separate publication source and availability |
+| Owner private adapter | Account-scoped NSE, BSE and MCX search, read-only quotes and compatible history | Requires owner authorization, private gateway and a valid upstream session |
+
+These capabilities describe code paths. Actual availability depends on the instrument, entitlement, publication schedule and compatible source fields. Completed 3h and 6h aggregates use eligible 1h candles. Nifty membership is imported with provenance and an expiry. No commercial adapter supplies constituent rights automatically.
+
+| Consumer | Source and access rule |
+| --- | --- |
+| Global cards and asset charts | Official reference feeds or shared display-authorized snapshots. Commercial chart responses recheck rights on every request. |
+| Watchlist quotes, industry and sector quotes | Licensed shared quotes use stored daily observations and require display and redistribution. |
+| Soul Scan and Graveyard | Durable shared research uses D1 snapshots with analysis/storage/derived-display rights. Nifty daily coverage counts distinct authorized constituents and follows provider priority. Formula warmup, interval and per-instrument coverage are checked by the scan path. |
+| Company reports and legacy asset research | Provider-specific dataset grants are checked at the service. Optional details appear when the source returns a valid result. |
+| Calendar, news, portfolio and alerts | Calendar and keyless context sources keep their own publication contracts. Portfolio supports user-entered ledger data and available authorized references. Alerts require the supported licensed snapshot source. |
+
+Production commercial acceptance requires a supported configured account, current written use/redistribution rights for each operation and, where applicable, separately approved constituent delivery. Test fixtures verify the controls with synthetic observations.

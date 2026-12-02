@@ -23,6 +23,7 @@ export const SCAN_UNIVERSE_PRESETS = [
 ] as const;
 export type ScanUniversePreset = (typeof SCAN_UNIVERSE_PRESETS)[number];
 export const SCAN_REQUEST_VERSION = 2;
+export const MAX_SCAN_INSTRUMENTS = 1000;
 export const DEFAULT_SCAN_UNIVERSE_PRESET: ScanUniversePreset = "MARKET";
 export const SCAN_UNIVERSE_LABEL: Record<ScanUniversePreset, string> = {
   MARKET: "Market",
@@ -41,6 +42,15 @@ export function scanUniverseForPreset(preset: ScanUniversePreset | undefined) {
 
 export function isScanUniversePreset(value: unknown): value is ScanUniversePreset {
   return SCAN_UNIVERSE_PRESETS.some((preset) => preset === value);
+}
+
+export function validateScanInstrumentIds(value: unknown): string[] {
+  const instrumentIds = value ?? [];
+  if (!Array.isArray(instrumentIds) || instrumentIds.length > MAX_SCAN_INSTRUMENTS ||
+      instrumentIds.some((id) => typeof id !== "string" || !/^[A-Za-z0-9_:./!+&^-]{1,160}$/.test(id))) {
+    throw new Error("Choose at most 1,000 exact instrument identifiers.");
+  }
+  return instrumentIds;
 }
 
 export function validateScanRequestScope(input: Record<string, unknown>) {
@@ -296,15 +306,7 @@ export function validateResearch(
   } as OutcomeDefinition;
   if (!Number.isInteger(outcome.horizon))
     throw new Error("Horizon must use whole eligible sessions.");
-  const instrumentIds = input.instrumentIds ?? [];
-  if (
-    !Array.isArray(instrumentIds) ||
-    instrumentIds.length > 1000 ||
-    instrumentIds.some(
-      (x) => typeof x !== "string" || !/^[A-Za-z0-9_:./!+-]{1,160}$/.test(x),
-    )
-  )
-    throw new Error("Choose at most 1,000 exact instrument identifiers.");
+  const instrumentIds = validateScanInstrumentIds(input.instrumentIds);
   return {
     name,
     description,

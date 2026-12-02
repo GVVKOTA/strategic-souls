@@ -343,12 +343,12 @@ test("R02 / D-001: Canonical MARKET_DATA_API_KEY one-key rotation overrides lega
   const h = createHarness({
     BHARATSTOCK_API_KEY: "legacy_bharat_old_key_1111",
     MARKET_DATA_PROVIDER: "BHARATSTOCK",
-    MARKET_DATA_API_KEY: "rotated_canonical_key_9999",
+    MARKET_DATA_API_KEY: "FIXTURE_ROTATED_CANONICAL_KEY_9999",
   });
   const providers = await h.load("backend/services/market-data/providers.ts");
   const gateway = await h.load("backend/services/market-data/universal-gateway.ts");
 
-  assert.equal(providers.secretFrom("BHARATSTOCK", h.env), "rotated_canonical_key_9999");
+  assert.equal(providers.secretFrom("BHARATSTOCK", h.env), "FIXTURE_ROTATED_CANONICAL_KEY_9999");
   const status = gateway.inspectProviderSecretStatus("BHARATSTOCK", h.env);
   assert.equal(status.configured, true);
   assert.equal(status.source, "MARKET_DATA_API_KEY");
@@ -360,13 +360,49 @@ test("R02 / D-001: Canonical MARKET_DATA_API_KEY one-key rotation overrides lega
   assert.equal(readiness.canonicalSecretSet, true);
   assert.equal(readiness.ready, false);
   assert.ok(readiness.missingInputs.some((m) => /BHARATSTOCK/.test(m)));
-  assert.equal(JSON.stringify(readiness).includes("rotated_canonical_key_9999"), false);
+  assert.equal(JSON.stringify(readiness).includes("FIXTURE_ROTATED_CANONICAL_KEY_9999"), false);
+});
+
+test("Selected commercial credentials fail closed and Data Connections only returns binding status", async () => {
+  const h = createHarness({
+    BHARATSTOCK_API_KEY: "fixture_legacy_key",
+    MARKET_DATA_PROVIDER: "  bharatstock ",
+  });
+  const providers = await h.load("backend/services/market-data/providers.ts");
+  const gateway = await h.load("backend/services/market-data/universal-gateway.ts");
+  const service = await h.load("backend/services/market-data/data-service.ts");
+
+  for (const [value, state] of [
+    [undefined, "MISSING"], ["", "MISSING"], ["demo", "MALFORMED"],
+    ["fixture_trailing_newline\n", "MALFORMED"], ["fixture with spaces", "MALFORMED"],
+  ]) {
+    h.env.MARKET_DATA_API_KEY = value;
+    assert.equal(providers.secretFrom("BHARATSTOCK", h.env), null);
+    assert.equal(gateway.inspectProviderSecretStatus("BHARATSTOCK", h.env).envVar, "MARKET_DATA_API_KEY");
+    assert.equal(gateway.inspectProviderSecretStatus("BHARATSTOCK", h.env).configured, false);
+    const settings = await service.providerSettings("owner-flagship");
+    assert.equal(settings.canonicalSecret.keyStatus, state);
+    assert.equal(settings.providers.find(p => p.id === "BHARATSTOCK").secretSource, "MISSING");
+    assert.doesNotMatch(JSON.stringify(settings), /fixture_(legacy|trailing_newline)_key/);
+  }
+
+  h.env.MARKET_DATA_API_KEY = "FIXTURE_REPLACEMENT_KEY";
+  assert.equal(providers.secretFrom("BHARATSTOCK", h.env), "FIXTURE_REPLACEMENT_KEY");
+  assert.equal(providers.secretFrom("TRUEDATA", h.env), null);
+  const settings = await service.providerSettings("owner-flagship");
+  assert.equal(settings.canonicalSecret.providerTarget, "BHARATSTOCK");
+  assert.equal(settings.canonicalSecret.keyStatus, "CONFIGURED");
+  assert.doesNotMatch(JSON.stringify(settings), /FIXTURE_REPLACEMENT_KEY|fixture_legacy_key/);
+
+  h.env.MARKET_DATA_PROVIDER = "unsupported-adapter";
+  assert.equal(gateway.inspectCanonicalActivationReadiness([], NOW, h.env).ready, false);
+  assert.equal(providers.secretFrom("BHARATSTOCK", h.env), "fixture_legacy_key");
 });
 
 test("R03–R06 / D-002 / D-003 / D-011 / D-014: Unified Markets scope & intraday 30m/1h/3h/6h scans succeed end-to-end on licensed TrueData", async () => {
   const h = createHarness({
     MARKET_DATA_PROVIDER: "TRUEDATA",
-    MARKET_DATA_API_KEY: "truedata_canonical_live_token_2026",
+    MARKET_DATA_API_KEY: "FIXTURE_TRUEDATA_CANONICAL_LIVE_TOKEN_2026",
   });
   const dataService = await h.load("backend/services/market-data/data-service.ts");
   const nifty = await h.load("backend/services/market-data/nifty-500.ts");

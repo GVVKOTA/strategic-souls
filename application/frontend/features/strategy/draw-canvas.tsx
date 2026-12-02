@@ -30,7 +30,7 @@ import {
   type Notice,
   type SavedPatternRecord,
 } from "../../components/workspace/shared";
-import { cancelMarketScan, waitForMarketScan, type MarketScanProgress } from "./market-scan-client";
+import { cancelMarketScan, MarketScanStoppedError, waitForMarketScan, type MarketScanProgress } from "./market-scan-client";
 import { triggerGoFeedback } from "../../components/workspace/go-feedback";
 
 type Props = {
@@ -52,6 +52,7 @@ type Props = {
     id: string;
     state?: MarketScanProgress["state"];
     coverage?: MarketScanProgress["coverage"];
+    results?: { matches?: number | null };
     drawReport?: DrawScanReport;
     soulGenome?: SoulGenomeReport;
   }) => Promise<void> | void;
@@ -529,19 +530,19 @@ export default function PatternDrawCanvas({
 
   async function runDrawScan() {
     setShapeError("");
-    const trimmedName = effectiveName.trim() || "Pattern Scan";
+    if (!authenticated) {
+      onRequireAuth?.();
+      return;
+    }
+    const trimmedName = effectiveName.trim();
     if ([...trimmedName].length < 3) {
-      const msg = "Soul names must be 3–100 characters long.";
+      const msg = trimmedName ? "Enter a Soul name of at least 3 characters." : "Enter a Soul name.";
       if (onRequireName) {
         onRequireName(msg);
       } else {
         setLocalNameError(msg);
         localNameRef.current?.focus();
       }
-      return;
-    }
-    if (!authenticated) {
-      onRequireAuth?.();
       return;
     }
     try {
@@ -577,6 +578,7 @@ export default function PatternDrawCanvas({
     setSubmitting(true);
     try {
       const initial = await api<MarketScanProgress & {
+        results?: { matches?: number | null };
         drawReport?: DrawScanReport;
         soulGenome?: SoulGenomeReport;
       }>(
@@ -594,12 +596,11 @@ export default function PatternDrawCanvas({
       request.current = null;
       if (mounted.current) notify(res.state === "PARTIAL" ? "Some market data was unavailable. Partial results were saved." : "Pattern scan complete.");
     } catch (err) {
-      // Clear idempotency key on non-transient/user-canceled errors so subsequent retry gets a fresh key
       const errStatus = (err as { status?: number })?.status;
-      if ((err as Error)?.name === "AbortError" || (typeof errStatus === "number" && errStatus >= 400 && errStatus < 500)) {
+      if (err instanceof MarketScanStoppedError || (typeof errStatus === "number" && errStatus >= 400 && errStatus < 500)) {
         request.current = null;
       }
-      if (!mounted.current) return;
+      if (!mounted.current || ctrl.signal.aborted) return;
       notify(
         err instanceof Error ? err.message : "Pattern scan could not complete.",
         true,
@@ -840,8 +841,13 @@ export default function PatternDrawCanvas({
         <progress aria-label="Draw scan progress" value={job.progress ?? 0} max={100} />
         <button type="button" className="x1-secondary" onClick={() => {
           if (!job.jobId) return;
+          const controller = abortRef.current;
           void cancelMarketScan(job.jobId).then((status) => {
-            if (status.state === "CANCELLED") abortRef.current?.abort();
+            if (status.state === "CANCELLED" && mounted.current && abortRef.current === controller) {
+              request.current = null;
+              controller?.abort();
+              notify("Scan cancelled. Your scan quota was not charged.");
+            }
           }).catch((error: Error) => notify(error.message, true));
         }}>Cancel</button>
       </div>}

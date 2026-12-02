@@ -19,6 +19,7 @@ import {
 } from "./scan-projection";
 import {
   validateResearch,
+  validateScanInstrumentIds,
   validateScanRequestScope,
   isScanUniversePreset,
   preflightResearch,
@@ -1124,8 +1125,10 @@ export async function mutateWorkspace(
         "Draw a shape with 2–400 points or select one of the pattern templates.",
       );
     }
+    let instrumentIds: string[];
     try {
       validateStrokePoints(strokePoints);
+      instrumentIds = validateScanInstrumentIds(input.instrumentIds);
     } catch (err) {
       throw new HttpError(400, (err as Error).message);
     }
@@ -1167,9 +1170,7 @@ export async function mutateWorkspace(
         stop: 3,
         costBps: 0,
       },
-      instrumentIds: Array.isArray(input.instrumentIds)
-        ? input.instrumentIds.filter((x): x is string => typeof x === "string").slice(0, 1000)
-        : [],
+      instrumentIds,
     };
     const signature = await digest({
       kind: "draw",
@@ -1279,11 +1280,13 @@ export async function mutateWorkspace(
         digest: await digest(payload),
         completedAt: asOf,
       });
+      const projection = await projectResearchSnapshot({ ...payload, results }, false);
       return {
         id,
-        results,
-        drawReport,
-        soulGenome,
+        results: projection.payload.results,
+        drawReport: projection.payload.drawReport,
+        soulGenome: projection.payload.soulGenome,
+        redaction: projection.redaction,
         scanQuota: await getScanQuotaSummary(db, subject).catch(() => null),
       };
     } catch (err) {
