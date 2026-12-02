@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   BookmarkPlus,
   Eraser,
@@ -168,6 +168,9 @@ export default function PatternDrawCanvas({
   notify,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const fullscreenDialogRef = useRef<HTMLDialogElement>(null);
+  const fullscreenToggleRef = useRef<HTMLButtonElement>(null);
+  const restoreFullscreenFocus = useRef(false);
   const localNameRef = useRef<HTMLInputElement>(null);
   const activePointerId = useRef<number | null>(null);
   const preStrokeSnapshot = useRef<DrawPoint[] | null>(null);
@@ -203,13 +206,14 @@ export default function PatternDrawCanvas({
     };
   }, []);
 
-  useEffect(() => {
-    if (!fullscreen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setFullscreen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+  useLayoutEffect(() => {
+    const dialog = fullscreenDialogRef.current;
+    if (dialog) dialog.showModal();
+    if (dialog || restoreFullscreenFocus.current) {
+      fullscreenToggleRef.current?.focus({ preventScroll: true });
+    }
+    restoreFullscreenFocus.current = Boolean(dialog);
+    return () => dialog?.close();
   }, [fullscreen]);
 
   const isControlledName = controlledName !== undefined;
@@ -235,8 +239,8 @@ export default function PatternDrawCanvas({
     if (!ctx) return;
 
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const w = Math.max(220, canvas.clientWidth || 440);
-    const h = Math.max(180, canvas.clientHeight || 220);
+    const w = canvas.clientWidth || 440;
+    const h = canvas.clientHeight || 220;
     if (
       canvas.width !== Math.floor(w * dpr) ||
       canvas.height !== Math.floor(h * dpr)
@@ -610,6 +614,19 @@ export default function PatternDrawCanvas({
     }
   }
 
+  function cancelPointerStroke() {
+    activePointerId.current = null;
+    if (preStrokeSnapshot.current) setPoints(preStrokeSnapshot.current);
+    preStrokeSnapshot.current = null;
+  }
+
+  function toggleFullscreen(next: boolean) {
+    if (activePointerId.current !== null) cancelPointerStroke();
+    setFullscreen(next);
+  }
+
+  const CanvasShell = fullscreen ? "dialog" : "div";
+
   return (
     <div className="x51-draw-stage ss-v31-pattern-stage">
       <div className="ss-v31-pattern-head">
@@ -709,13 +726,18 @@ export default function PatternDrawCanvas({
       </div>
 
       {/* Canvas Container (inline or fullscreen modal surface) */}
-      <div
+      <CanvasShell
+        ref={(element: HTMLDivElement | HTMLDialogElement | null) => {
+          fullscreenDialogRef.current = element instanceof HTMLDialogElement ? element : null;
+        }}
         className={
           "ss-v31-canvas-shell" + (fullscreen ? " is-fullscreen" : "")
         }
-        role={fullscreen ? "dialog" : undefined}
-        aria-modal={fullscreen ? "true" : undefined}
         aria-label={fullscreen ? "Fullscreen pattern drawing canvas" : undefined}
+        onCancel={fullscreen ? (event) => {
+          event.preventDefault();
+          toggleFullscreen(false);
+        } : undefined}
       >
         <div className="ss-v31-canvas-toolbar">
           <div className="ss-v31-canvas-tools">
@@ -769,10 +791,11 @@ export default function PatternDrawCanvas({
               <span>{savingPattern ? "Saving…" : "Save"}</span>
             </button>
             <button
+              ref={fullscreenToggleRef}
               type="button"
               className="ss-v31-tool-btn"
               aria-label={fullscreen ? "Exit fullscreen drawing" : "Expand drawing canvas"}
-              onClick={() => setFullscreen((v) => !v)}
+              onClick={() => toggleFullscreen(!fullscreen)}
             >
               {fullscreen ? (
                 <>
@@ -797,14 +820,11 @@ export default function PatternDrawCanvas({
           onPointerMove={handlePointerMove}
           onPointerUp={finishPointer}
           onPointerCancel={(event) => {
-            if (activePointerId.current !== event.pointerId) return;
-            activePointerId.current = null;
-            if (preStrokeSnapshot.current) setPoints(preStrokeSnapshot.current);
-            preStrokeSnapshot.current = null;
+            if (activePointerId.current === event.pointerId) cancelPointerStroke();
           }}
           onLostPointerCapture={finishPointer}
         />
-      </div>
+      </CanvasShell>
 
       {shapeError && (
         <p className="x54-inline-error" role="alert" style={{ margin: 0 }}>
