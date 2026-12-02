@@ -19,7 +19,7 @@ export function useAuthLinkToken(
         fragment.delete(parameter);
         url.hash = fragment.toString();
       }
-      url.searchParams.delete(parameter);
+      if (url.searchParams.has(parameter)) url.searchParams.delete(parameter);
       try {
         window.history.replaceState(window.history.state, "", url);
       } catch {
