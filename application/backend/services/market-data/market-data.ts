@@ -343,11 +343,15 @@ async function fetchText(
       return result;
     } finally {
       clearTimeout(timeout);
-      inFlight.delete(url);
     }
   })();
   inFlight.set(url, task);
-  return task;
+  try {
+    return await task;
+  } finally {
+    // A fresh retained document can return before the upstream request starts.
+    if (inFlight.get(url) === task) inFlight.delete(url);
+  }
 }
 type FxPair = { id: string; base: string; quote: string; derived: boolean };
 export const OFFICIAL_FX_PAIRS: readonly FxPair[] = [
