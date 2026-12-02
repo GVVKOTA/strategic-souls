@@ -117,7 +117,7 @@ Production secrets are stored **only** in Cloudflare Worker Secrets (`Workers & 
 - Never commit secret values, never store them in D1 tables, and never paste them in chat or PRs.
 - Authentication uses first-party Cloudflare D1 email/password accounts only; Google OAuth routes and secrets are retired.
 - `INDIA_API_HOST=stock.indianapi.in` is a server variable tracked in `vite.config.ts`.
-- App middleware logs `pathname` only (never query strings), `auth-panel.tsx` strips `?reset_token=` on load, and Cloudflare Workers Logs query-string redaction should remain enabled in the Cloudflare Dashboard for `strategic-souls`.
+- App middleware logs `pathname` only. New password-reset and email-verification links place one-time codes in browser URL fragments. The recovery and security forms consume and scrub both current fragments and legacy query parameters. Verify Cloudflare Workers Logs query-string redaction in `strategic-souls` before enabling mail transport.
 - Scheduled Cron Triggers (`30 18 * * *` for 00:00 IST SOUL MEMORY reset + `*/15 * * * *` for scan job reaper & reference cache refresh) record heartbeats in `x9_system_heartbeats`, surfaced by `/api/health` and checked by `operations/monitoring/monitor.mjs`.
 
 ---

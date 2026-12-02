@@ -8,6 +8,7 @@ Consolidates the milestone decisions and structural transitions previously scatt
 
 - Closed silent canonical credential fallback, coordinated provider quotas and bounded authentication cooldown, enforced commercial chart no-store, and tightened Nifty constituent coverage and Soul Scan scope and retry handling.
 - Fixed stale and failed search states with keyboard and mobile improvements. Added a private Figma search specimen.
+- Enforced the active-job limit inside the D1 queue insert, moved one-time credentials to browser URL fragments, and fixed fullscreen Draw keyboard focus and shallow mobile layouts. Recorded the Draw keyboard flow in the private Figma design.
 - Patched eligible transitive dependencies. Release remains gated on the critical cross-spawn dependency and the normal GitHub and Cloudflare checks. [Verification and task ledger](FLAGSHIP_ULTRA_HANDOFF.md).
 
 ## 2026-11-26 — Six-Folder Archive Boundary, CI Store Cache Fix, Frontend Consolidation & Production Monitoring (`main`)

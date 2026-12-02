@@ -27,6 +27,10 @@ The native specimen binds the existing raised and secondary variables. The speci
 
 The search panel uses the local catalog while the two same-origin server searches resolve. Instrument and community results are tracked by the current request inputs. Changing query or scope aborts obsolete requests. The UI keeps successful results visible during a partial service failure and only shows the empty state once applicable searches settle successfully. [UniversalSearch React implementation](../application/frontend/components/workspace/universal-search.tsx).
 
+## Fullscreen Draw
+
+The Strategy page records the interaction beside the existing 360, 390, 768 and 1440 px frames. Expand opens a native dialog and focuses Done. Tab and Shift+Tab keep focus within the modal. Escape or Done returns focus to Expand. Finished strokes persist across the transition. [Editable interaction note](https://www.figma.com/design/oJWZpyiTNywlyf6MYfwnhd/Strategic-Souls-X-3.0---Design-Review?node-id=2026743822-2) · [Draw React implementation](../application/frontend/features/strategy/draw-canvas.tsx) · [Layout styles](../application/frontend/styles/ss-v3.css).
+
 ## Scope
 
-New Figma work covers the search interaction specimen. The existing wider product review and prior component set remain available in the same draft. A complete new product-wide variant library, Code Connect publication, responsive Figma product frames, and a clickable end-to-end prototype remain unverified.
+New Figma work covers the search specimen and fullscreen Draw interaction. A complete new product-wide component library, broader responsive product frames, Code Connect publication and a clickable end-to-end prototype remain unverified.

@@ -4,14 +4,18 @@
 
 Baseline was GitHub main commit cf610cfa9fc05c19061d88c091e6dac166911b2c, dated 28 November 2026. On 2 December 2026, the signed-in Cloudflare dashboard showed Worker version 8d29cb64-7410-40c9-97b3-8b64638d72a3 at 100% traffic. The public /api/release and /api/health matched the commit and version, and the database and all three heartbeat checks were healthy. The [baseline GitHub workflow](https://github.com/GVVKOTA/strategic-souls/actions/runs/46135117660) passed. The existing deployment is the rollback anchor for any future promotion.
 
-The candidate was developed in an isolated worktree for review into main. Production promotion is blocked by the high-severity dependency audit gate. The installed graph still contains the critical development-only cross-spawn advisory [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m). npm lists the first patched 7.x version, 7.1.0, as published 28 November 2026 at 18:48:48 UTC. The repository's 10,080-minute release-age policy makes it eligible from 5 December 2026 at 18:48:48 UTC, subject to registry metadata and the live audit. Install an eligible patched version, rerun frozen install, the audit and local verification, then follow the PR and staging gates in the [deployment runbook](../operations/deployment/DEPLOYMENT_RUNBOOK.md). The policy was preserved. The candidate removes the two high findings and two moderate findings by updating the existing ws and minimatch overrides and adding the terser patch. Old esbuild and Satori moderate findings remain in the development and OG dependency graph.
+The candidate is on the isolated `feat/flagship-ultra` branch. The 2 December 2026 dependency audit exits 1 with one critical, zero high and two moderate findings. The critical `cross-spawn` dependency is used by ESLint. Version 7.1.0 addresses the initial advisory and remains affected by a separate high-severity advisory. npm lists version 7.1.1 as the first 7.x release addressing both, which clears the repository's 10,080-minute release-age policy at 23:09:49.985 UTC on 5 December 2026 (04:39:49.985 IST on 6 December). Version 7.1.2 includes a Windows compatibility fix and clears at 03:57:00.653 UTC on 6 December (09:27:00.653 IST). Recheck current advisories and registry metadata, install an eligible patched version, rerun frozen install, the audit and local verification, then follow protected review and 0% candidate validation in the deployment runbook. [Initial advisory](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) · [Follow-up advisory](https://github.com/moxystudio/node-cross-spawn/security/advisories/GHSA-w3gc-668g-rf8f) · [npm metadata](https://registry.npmjs.org/cross-spawn) · [Deployment runbook](../operations/deployment/DEPLOYMENT_RUNBOOK.md).
+
+On 2 December 2026, the live Cloudflare monitor passed seven read-only checks. Cloudflare showed deployment `803be93f-9a6a-48ff-bf11-24b1bc4e82bc`, version 65 at 100% and no Flagship upload. Script settings reported query-string redaction disabled. The active version's binding inventory had no transactional email transport. The candidate moves tokens out of request URLs at the application layer. Verify the Cloudflare redaction setting before enabling transactional email. The historical private ChatGPT Site is a separate deployment at version 12. The Flagship brief names the GitHub-connected Worker and its physical D1 binding as the release target. [Live release provenance](https://strategic-souls.vishnukota20071005.workers.dev/api/release).
 
 ## Implementation and verified scope
 
 - The selected commercial provider uses MARKET_DATA_API_KEY exclusively. Its owner status uses the same credential resolver. Legacy chart requests now share atomic quota reservations and Retry-After handling. An upstream authentication failure starts a bounded cooldown. A replacement Worker secret can be picked up by the next eligible scheduled attempt under the same grant.
 - Shared commercial chart JSON rechecks rights on every request and uses a private, no-store response. Keyless official references keep their public cache. Nifty coverage counts distinct eligible constituents. Durable shared scans use ingested snapshots and keep the private broker separate.
 - Soul Scan rejects oversized inputs, mixed dataset scopes and symbols outside the selected universe or watchlist before reserving allowance. An existing request can be recovered after a grant changes, with results projected through current rights. Classic, Advanced and Draw require a name. Retry reuses the request ID, cancellation displays server-confirmed state, and recovery shows the stored scope and timeframe.
+- The durable job insert enforces the three-active-scan limit atomically. Rejected submissions release their reservation and duplicates recover the committed job.
 - Search keeps results tied to their request and scope, distinguishes upstream failure from no results, and preserves usable results when an independent source fails. Keyboard active-result state and mobile result layout were addressed.
+- Fullscreen Draw uses a native modal, returns focus on exit and preserves committed strokes. New one-time email links keep tokens in browser URL fragments, and the relevant forms consume and scrub both current and legacy links before the user confirms.
 - Release smoke checks now run the existing production monitor against the same candidate override. The source and build scanner recognizes canonical key literals. The local preview can bind distinct loopback ports when the defaults are already occupied.
 - Existing D1 migrations, branding assets, approved colors, private broker topology, external release gates and compatibility routes remain intact. The execution uses no new schema changes, licensed feed activation, purchases or production writes.
 
@@ -27,10 +31,13 @@ The candidate was developed in an isolated worktree for review into main. Produc
 | P1 | Return a synchronous Draw response under derived-only rights, then sign out with an authenticated search-history write still pending. The Draw response returned unprojected series, and the search completion could overwrite guest recents. | Immediate Draw output uses the existing rights serializer. The search component remounts across the private/guest boundary. Targeted fixtures cover both. |
 | P2 | Search one term, change scope or query while requests are in flight, or fail a community request. Old results or an empty state could outlive the request. | Request-keyed snapshots, independent error states, scoped retry and keyboard result updates. Browser evidence covers out-of-order and failed requests where exercised. |
 | P2 | Run a fresh compiled preview while another checkout occupies ports 5173/8787. The preview could not start. | Distinct configurable loopback ports, with rejection of invalid or duplicate port values. |
+| P1 | Six simultaneous Classic submissions raced for one available active-job slot. All six passed the early count and entered the queue. | The insert enforces the cap in D1. The regression exercises one admission, five denials, idempotent replay, cancellation and restoration of all 20 Classic slots. |
+| P1 | Password reset and email verification links included tokens in the request query, and email verification did not load the code from its link. | Tokens now travel in fragments. Browser forms scrub links before submission and keep older links usable. The integration test asserts the outgoing link format and the existing single-use reset contract. |
+| P2 | Keyboard focus could leave fullscreen Draw and returned to the document after Escape. The toolbar wrapped excessively in a shallow viewport. | Native modal focus confinement, focus restoration, viewport-aware layout and local browser checks. |
 
 ## Design and data
 
-The private Figma Design Review file now has an editable search-state page and a 390 px auto-layout specimen, added in the signed-in Chrome session. Existing eight-page design material, its Action state variants and foundation variables were inspected. The scope added here is search and an interaction contract. [Search states in Figma](https://www.figma.com/design/oJWZpyiTNywlyf6MYfwnhd/Strategic-Souls-X-3.0---Design-Review?node-id=2026743819-3)
+The private Figma Design Review file has an editable search-state page and a 390 px auto-layout specimen. The existing Strategy page has 360, 390, 768 and 1440 px frames and a new fullscreen Draw keyboard annotation, verified after reopening the file. [Search states in Figma](https://www.figma.com/design/oJWZpyiTNywlyf6MYfwnhd/Strategic-Souls-X-3.0---Design-Review?node-id=2026743819-3) · [Draw interaction in Figma](https://www.figma.com/design/oJWZpyiTNywlyf6MYfwnhd/Strategic-Souls-X-3.0---Design-Review?node-id=2026743822-2).
 
 | Design element | Production implementation |
 | --- | --- |
@@ -73,7 +80,7 @@ PASS applies only to the evidence named in its row. FIXED+VERIFIED identifies a 
 | 24 | PASS | x56-premium-ui-50-formulas-banners-states and public /api/release verify 50 Classic presets. |
 | 25 | FIXED+VERIFIED | Exact scope, Nifty interval requirements and meaningful input validation. Existing AST/parser fixtures pass. |
 | 26 | FIXED+VERIFIED | Retry IDs, resolved state, saved scope and timeframe, confirmed cancellation, reload recovery and coverage exercised by scan fixtures and client checks. |
-| 27 | FIXED+VERIFIED | Oversized, wrong-member and strict partial cases do not consume additional allowance. Idempotent repeat returns prior work. |
+| 27 | FIXED+VERIFIED | Oversized, wrong-member and strict partial cases preserve allowance. Concurrent admission denials release their reservations and idempotent repeats return prior work. |
 | 28 | PASS | Soul Memory cutoff, consent, reset and reproducibility tested in x3-wave3 fixtures. |
 | 29 | PASS | Existing Graveyard and append-only history retained. The restore drill verifies immutability triggers. |
 | 30 | PASS | Formula and quantitative engine fixtures exercise math, units and missing inputs. Full browser walkthrough remains open. |
@@ -85,14 +92,14 @@ PASS applies only to the evidence named in its row. FIXED+VERIFIED identifies a 
 | 36 | PASS | Profile, avatar, banner, state and Body ID fixtures pass unchanged. |
 | 37 | PASS | Existing community integration tests cover report, block and membership gates. Full abuse/load assessment remains open. |
 | 38 | PASS | Auth tests and isolated browser registration/session confirm standalone auth and ordinary-user exclusion from owner settings. |
-| 39 | BLOCKED_EXTERNAL | Token and reset route fixtures pass. Delivery needs an authorized configured mail transport and live verification. |
+| 39 | BLOCKED_EXTERNAL | Token and reset route fixtures pass. New links keep tokens in fragments and preserve legacy format compatibility. Live delivery needs an authorized mail transport and Cloudflare redaction review. |
 | 40 | PASS | Selected route, research projection, auth, community and ownership fixtures pass. Full endpoint and persona matrix remains unverified. |
 | 41 | FIXED+VERIFIED | Canonical key literal detection, no-store commercial data, redacted credential status and access guards. |
 | 42 | NOT_VERIFIED | Shared coverage query and quota reuse verified. D1 query-plan/index and storage measurement remains open. |
 | 43 | PASS | Isolated restore validates 22 migrations, 73 tables, 83 indexes, 18 triggers, foreign keys and immutability. Live production restore was not run. |
 | 44 | NOT_VERIFIED | No new runtime dependency. Build still warns about large chunks, and a verified bundle-size reduction remains open. |
 | 45 | FIXED+VERIFIED | Stale search requests, bounded provider cooldown and request accounting. Full lifecycle tracing remains open. |
-| 46 | FIXED+VERIFIED | Search keyboard navigation, active result, retry and touch targets. Complete accessibility audit remains open. |
+| 46 | FIXED+VERIFIED | Search keyboard navigation, active result, retry and touch targets. Draw focus confinement, focus restoration and preserved strokes were checked. Complete accessibility audit remains open. |
 | 47 | PASS | Local app, operations, quant and compiled-browser verification executed. Browser scope and failures are described below. |
 | 48 | NOT_VERIFIED | Isolated 1/10/100-request D1 health probe performed. Concurrent scans, provider quota modeling and staging capacity remain open. |
 | 49 | PASS | Existing security/data-rights and legal release gates preserved and linked. No legal certification is asserted. |
@@ -102,7 +109,7 @@ PASS applies only to the evidence named in its row. FIXED+VERIFIED identifies a 
 | 53 | FIXED+VERIFIED | Improved search result hierarchy, spacing, active state and mixed-source errors. |
 | 54 | NOT_VERIFIED | Search error and empty states streamlined. No broad layout sections removed on insufficient evidence. |
 | 55 | PASS | Existing GVV visual assets and theme verified and preserved. An across-product redesign is unverified. |
-| 56 | FIXED+VERIFIED | Search UI correspondence documented. Full library-to-React mapping remains open. |
+| 56 | FIXED+VERIFIED | Search and fullscreen Draw UI correspondence documented. Full library-to-React mapping remains open. |
 | 57 | FIXED+VERIFIED | Shared jobs use D1 ingestion snapshots. Existing provider quota path reused, with official references and private broker retained. |
 | 58 | FIXED+VERIFIED | MARKET_DATA_API_KEY precedence and binding status exercised in provider fixtures. No Worker secret changed. |
 | 59 | FIXED+VERIFIED | MARKET_DATA_PROVIDER selects supported adapters; invalid selection does not fall back. |
@@ -130,7 +137,7 @@ Baseline and candidate were exercised against the frozen lockfile, using Node 26
 | Compiled Chromium smoke | 24 route assertions and 24 page/viewport checks | 24 route assertions and 24 page/viewport checks after rerun |
 | Read-only production monitor | 7/7 checks on cf610cf | Pending because candidate staging is gated |
 
-There were no application changes after the candidate build listed here. The documentation checkpoint records evidence from that exact build. A separate trial of the official cross-spawn 7.1.0 patch in an isolated copy failed with ERR_PNPM_NO_MATURE_MATCHING_VERSION under the unchanged policy. The original user checkout and earlier one-key worktree were preserved.
+This table records the initial candidate at `670eaf1`. The follow-up application commits address one-time links, scan admission and fullscreen Draw. The original user checkout and earlier one-key worktree were preserved.
 
 The six Chromium widths were 320, 360, 390, 768, 1024 and 1440 px. The main sweep covered Global, Strategy, Community and sign-in. Search also passed injected stale-response and service error cases at 320, 390, 768 and 1440 px. At 320 and 390 px the popup now starts 8 px below its input. The baseline overlapped the input by 33 px. An authenticated search-history write resolving after sign-out previously displayed two member rows. The candidate showed zero member rows and one guest result. Test accounts A and B verified private list persistence and access isolation, sign-out and standalone registration. The ledger returned a remaining quantity of 2, basis of 202 INR and realized profit of 18 INR for the local deposit/buy/partial-sell fixture. A mixed-currency transaction returned 400 and the other account's edit returned 404.
 
