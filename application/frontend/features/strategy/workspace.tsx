@@ -2281,11 +2281,11 @@ export default function Strategy({
                 );
               })()
             ) : (
-              <Empty title="Ready for your first scan">
+              <Empty title={exchangeScopeUnavailable ? "Markets data unavailable" : "Ready for your first scan"}>
                 {!authenticated
                   ? `Explore formulas, choose Markets or Watchlist and a timeframe (${TIMEFRAME_LABEL[interval] ?? interval}), then tap Sign in to run this scan.`
                   : exchangeScopeUnavailable
-                    ? "Connected Markets history is awaiting an active exchange provider key. Switch to Watchlist or wait for sync to complete."
+                    ? "Check Source above for the current Markets readiness and available scope."
                     : `${scanTier === "CLASSIC" ? "Classic" : isDrawMode ? "Pattern Scan" : "Advanced"} mode with ${scanSource === "MY_WATCHLIST" ? "Watchlist" : "Markets"} and ${TIMEFRAME_LABEL[interval] ?? interval} is selected — tap ${isDrawMode ? "Find Similar Patterns" : "Run Scan"} above whenever you are ready.`}
               </Empty>
             )}

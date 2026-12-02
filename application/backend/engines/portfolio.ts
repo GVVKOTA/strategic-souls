@@ -1,6 +1,6 @@
 /**
  * Manual ledger accounting only. Cost never implies a current market valuation.
- * Uses exact fixed-point decimal (BigInt scale 10^8) for holdings and cash/cost basis
+ * Uses exact fixed-point decimal (BigInt scale 10^12) for holdings and cash/cost basis
  * so fractional quantities (e.g. buy 0.3, sell 0.1, sell 0.2) close to exact zero,
  * and validates transaction dates against the Asia/Kolkata (IST) business calendar date.
  */
@@ -69,9 +69,9 @@ export function istCalendarDate(now: string | number | Date = Date.now()): strin
 }
 
 /**
- * Parses a finite JS number into an exact scaled BigInt (scale 10^8) without
- * binary floating-point multiplication drift (e.g. 0.3 -> 30000000).
- * Uses half-away-from-zero rounding at the 9th decimal digit.
+ * Parses a finite JS number into an exact scaled BigInt (scale 10^12) without
+ * binary floating-point multiplication drift (e.g. 0.3 -> 300000000000).
+ * Uses half-away-from-zero rounding at the 13th decimal digit.
  */
 export function toScaledDecimal(value: number): bigint {
   if (!Number.isFinite(value)) {
@@ -111,7 +111,7 @@ export function toScaledDecimal(value: number): bigint {
   return negative ? -scaled : scaled;
 }
 
-/** Multiplies two scaled BigInt values (each at scale 10^8) returning a scaled BigInt (half-away-from-zero). */
+/** Multiplies two scaled BigInt values (each at scale 10^12) returning a scaled BigInt (half-away-from-zero). */
 function mulScaled(a: bigint, b: bigint): bigint {
   const prod = a * b;
   const neg = prod < ZERO;
@@ -130,7 +130,7 @@ function divRoundBigInt(num: bigint, den: bigint): bigint {
   return neg ? -q : q;
 }
 
-/** Converts a scaled BigInt back to a clean JS number with up to 8 fractional digits. */
+/** Converts a scaled BigInt back to a clean JS number with up to 12 fractional digits. */
 export function fromScaledDecimal(scaled: bigint): number {
   if (scaled === ZERO) return 0;
   const neg = scaled < ZERO;
@@ -317,7 +317,7 @@ export function summarizePortfolio(
     marketValue: null,
     unrealized: null,
     method:
-      "Exact 8-decimal fixed-point moving average cost including trade fees; nominal same-currency ledger (Asia/Kolkata calendar date). No tax certification.",
+      `Fixed-point moving average cost at ${PORTFOLIO_DECIMAL_PLACES} decimal places including trade fees, in the ledger currency (Asia/Kolkata calendar date).`,
     cashNotice:
       cash < ZERO
         ? "Cash movements may be incomplete; negative recorded cash is not a broker balance."
