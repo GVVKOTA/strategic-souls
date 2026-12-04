@@ -442,6 +442,15 @@
   gap: 10px;
 }
 
+@media (max-width: 680px) {
+  .x51-bell-dropdown {
+    position: fixed;
+    top: 64px;
+    right: 12px;
+    width: min(350px, calc(100vw - 24px));
+  }
+}
+
 /* ---------- Opt-In Private Holdings Ticker Strip ---------- */
 .x51-ticker-bar {
   display: flex;

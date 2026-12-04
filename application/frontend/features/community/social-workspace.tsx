@@ -175,6 +175,10 @@ export function SocialWorkspace({
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [threadSearch, setThreadSearch] = useState("");
   const [older, setOlder] = useState<ChatMessage[]>([]);
+  const olderRef = useRef<ChatMessage[]>([]);
+  useEffect(() => {
+    olderRef.current = older;
+  }, [older]);
   const [editing, setEditing] = useState<ChatMessage | null>(null);
   const [editText, setEditText] = useState("");
   const [report, setReport] = useState<{ kind: string; targetId: string } | null>(
@@ -253,10 +257,11 @@ export function SocialWorkspace({
       }
       setThread((prev) => {
         if (!prev || prev.id !== next.id) return next;
-        // Preserve deeper nextBefore cursor if earlier pages are already loaded
+        // Preserve deeper nextBefore cursor only when older pages are already loaded;
+        // otherwise adopt next.nextBefore so threads growing past page 1 stay scrollable.
         return {
           ...next,
-          nextBefore: prev.nextBefore === null ? null : next.nextBefore,
+          nextBefore: prev.nextBefore !== null && olderRef.current.length > 0 ? prev.nextBefore : next.nextBefore,
           messages: mergeUniqueMessages(
             prev.messages.filter((m) => next.messages.some((nm) => nm.id === m.id)),
             next.messages,
@@ -418,11 +423,13 @@ export function SocialWorkspace({
       }
     }
     const onPop = (e: PopStateEvent) => {
-      // If returning from a nested PublicProfileSheet back to this open chat thread, stay in the thread!
+      // If returning from a nested PublicProfileSheet or clicking a notification for this open thread, stay in the thread!
+      const urlThread = new URLSearchParams(window.location.search).get("thread");
       if (
-        e.state &&
-        typeof e.state === "object" &&
-        (e.state as { x54ChatThread?: string }).x54ChatThread === threadId
+        urlThread === threadId ||
+        (e.state &&
+          typeof e.state === "object" &&
+          (e.state as { x54ChatThread?: string }).x54ChatThread === threadId)
       ) {
         return;
       }

@@ -450,9 +450,16 @@ async function replayOwnedScan(
     .bind(subject, requestId)
     .first<{ id: string; payload: string }>();
   if (!prior) return null;
-  if (JSON.parse(prior.payload).requestDigest !== signature)
+  const parsed = JSON.parse(prior.payload);
+  if (parsed.requestDigest !== signature)
     throw new HttpError(409, "Scan retry ID already used for different inputs.");
-  return { id: prior.id, replayed: true };
+  const projection = await projectResearchSnapshot(parsed, false);
+  return {
+    id: prior.id,
+    replayed: true,
+    results: projection.payload.results,
+    ...(projection.payload.drawReport ? { drawReport: projection.payload.drawReport } : {}),
+  };
 }
 async function scanSource(
   subject: string,
@@ -891,7 +898,7 @@ export async function mutateWorkspace(
         !Array.isArray(input.items) ||
         input.items.length > 80 ||
         input.items.some(
-          (i) => typeof i !== "string" || !/^[A-Za-z0-9:._/!\-]{1,80}$/.test(i),
+          (i) => typeof i !== "string" || !/^[A-Za-z0-9:._/!&\-]{1,80}$/.test(i),
         ) ||
         new Set(input.items).size !== input.items.length
       )
@@ -1218,6 +1225,8 @@ export async function mutateWorkspace(
         },
       );
       const datasetById = new Map(data.datasets.map((d) => [d.instrumentId, d]));
+      const matchedIds = new Set(drawReport.matches.map((m) => m.instrumentId));
+      const excludedIds = new Set(drawReport.excluded.map((e) => e.instrumentId));
       const results = {
         version: "x1-rule-1" as const,
         asOf,
@@ -1240,6 +1249,16 @@ export async function mutateWorkspace(
               ...(ds ? { metrics: computeScanMetrics(ds.observations) } : {}),
             };
           }),
+          ...data.datasets
+            .filter((ds) => !matchedIds.has(ds.instrumentId) && !excludedIds.has(ds.instrumentId))
+            .map((ds) => ({
+              instrumentId: ds.instrumentId,
+              status: "FAIL" as const,
+              reasons: [`Below pattern fit threshold (${minPatternFit}%).`],
+              latestEventAt: ds.observations.at(-1)?.eventAt ?? null,
+              source: ds.source,
+              metrics: computeScanMetrics(ds.observations),
+            })),
           ...drawReport.excluded.map((e) => ({
             instrumentId: e.instrumentId,
             status: "UNKNOWN" as const,
@@ -1298,10 +1317,9 @@ export async function mutateWorkspace(
       name = definition.name,
       formula = definition.formula;
     const scanTier: ScanQuotaTier =
-      input.scanTier === "CLASSIC" ||
-      (input.scanTier !== "ADVANCED" && mode === "SIMPLE")
-        ? "CLASSIC"
-        : "ADVANCED";
+      mode === "ADVANCED" || input.scanTier === "ADVANCED"
+        ? "ADVANCED"
+        : "CLASSIC";
     let rule;
     try {
       rule = compileFormula(formula);

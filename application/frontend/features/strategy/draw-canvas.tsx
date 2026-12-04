@@ -586,7 +586,7 @@ export default function PatternDrawCanvas({
         drawReport?: DrawScanReport;
         soulGenome?: SoulGenomeReport;
       }>(
-        universePreset === "CUSTOM_CSV" ? "/api/x1/workspace" : "/api/strategy/scan",
+        "/api/strategy/scan",
         {
           ...input,
           requestId: request.current.id,
@@ -595,8 +595,22 @@ export default function PatternDrawCanvas({
       );
       const res = await waitForMarketScan(initial, ctrl.signal, setJob);
       if (!mounted.current || !res.id) return;
-      setLastReport(res.drawReport ?? null);
-      await onScanComplete({ ...res, id: res.id });
+      let resolvedReport = res.drawReport ?? null;
+      if (!resolvedReport) {
+        try {
+          const saved = await api<{ payload?: { drawReport?: DrawScanReport } }>(
+            "/api/x1/workspace?scanId=" + encodeURIComponent(res.id),
+            undefined,
+            { signal: ctrl.signal, timeoutMs: 15_000 },
+          );
+          if (!mounted.current || ctrl.signal.aborted) return;
+          resolvedReport = saved?.payload?.drawReport ?? null;
+        } catch {
+          resolvedReport = null;
+        }
+      }
+      setLastReport(resolvedReport);
+      await onScanComplete({ ...res, id: res.id, ...(resolvedReport ? { drawReport: resolvedReport } : {}) });
       request.current = null;
       if (mounted.current) notify(res.state === "PARTIAL" ? "Some market data was unavailable. Partial results were saved." : "Pattern scan complete.");
     } catch (err) {

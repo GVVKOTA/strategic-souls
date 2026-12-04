@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { safeRelativeReturnPath } from "../../backend/auth/session";
 import { documents } from "../../backend/services/legacy/content";
 import AuthPanel from "../../frontend/features/auth/auth-panel";
 
@@ -42,8 +43,7 @@ export default async function ProductPage({
   const { slug } = await params;
   if (slug === "signin") {
     const query = await searchParams;
-    const returnTo =
-      typeof query.return_to === "string" ? query.return_to : "/";
+    const returnTo = safeRelativeReturnPath(query.return_to);
     return (
       <main className="legal-page x2-signin-page">
         <Link className="legal-brand" href="/">

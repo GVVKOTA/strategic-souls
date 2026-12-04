@@ -191,6 +191,7 @@ export function computePortfolioAllocation(input: {
   if (positiveCashIncluded > 0) {
     classBuckets.set("Cash", { amount: positiveCashIncluded, count: 1 });
     sectorBuckets.set("Cash & Liquidity", { amount: positiveCashIncluded, count: 1 });
+    positionBuckets.set("Cash", { amount: positiveCashIncluded, count: 1 });
   } else if (cashIsNegative) {
     cashNote =
       "Manual cash is negative because buy transactions were recorded without a matching cash deposit. Allocation percentages below represent gross invested cost basis (100% across holdings); record a funding deposit if you want net cash tracked.";

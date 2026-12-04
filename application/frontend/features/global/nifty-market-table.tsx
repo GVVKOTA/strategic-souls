@@ -6,7 +6,7 @@ import type { NseSectorIndex } from "../../../backend/services/market-data/secto
 
 type Quote = { id: string; value: number; pctChange: number | null; latestDate: string; referenceDate: string | null;
   volume: number | null; quality: string; attribution: { label: string; url: string } };
-type Coverage = { groups?: NseSectorIndex[]; industryQuotes?: Quote[] };
+type Coverage = { groups?: NseSectorIndex[]; industryQuotes?: Quote[]; status?: string | null };
 
 export default function NiftyMarketTable({ movers = false, openAsset, onScan }: {
   movers?: boolean; openAsset: (id: string) => void; onScan: (id: string) => void;
@@ -31,7 +31,14 @@ export default function NiftyMarketTable({ movers = false, openAsset, onScan }: 
   }, [data]);
   const eligible = rows.filter(({ quote }) => quote?.quality === "PUBLISHED_EOD" && quote.referenceDate !== null && quote.pctChange !== null);
   const session = eligible.map(({ quote }) => quote!.latestDate).sort().at(-1);
-  const baseline = eligible.find(({ quote }) => quote!.latestDate === session)?.quote?.referenceDate;
+  const baseline = (() => {
+    const counts = new Map<string, number>();
+    for (const { quote } of eligible) {
+      if (quote!.latestDate !== session || !quote!.referenceDate) continue;
+      counts.set(quote!.referenceDate, (counts.get(quote!.referenceDate) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0]))[0]?.[0];
+  })();
   const ranked = eligible.filter(({ quote }) => quote!.latestDate === session && quote!.referenceDate === baseline);
   const term = query.trim().toLowerCase();
   const result = (sort === "name" && !movers ? rows : ranked)
@@ -48,7 +55,7 @@ export default function NiftyMarketTable({ movers = false, openAsset, onScan }: 
   return <Panel title={movers ? "Market breadth" : "Nifty 500"} kicker="Completed NSE sessions">
     {!error && !data && <p role="status">Loading verified market coverage…</p>}
     {error && <p role="alert">{error} <button className="x1-text-button" onClick={() => setReload((value) => value + 1)}>Retry</button></p>}
-    {data && !rows.length && <Empty title="Licensed Nifty 500 membership is unavailable">{null}</Empty>}
+    {data && !rows.length && <Empty title={data.status || "Licensed Nifty 500 membership is unavailable"}>{null}</Empty>}
     {!!rows.length && <>
       <p className="x1-caption">
         {ranked.length} of {rows.length} instruments have comparable completed closes{session ? " for " + session : ""}.

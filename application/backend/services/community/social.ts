@@ -198,6 +198,7 @@ async function notification(
   kind: string,
   targetId: string,
   eventKey: string,
+  createdAt = now(),
 ) {
   await database()
     .prepare(
@@ -209,7 +210,7 @@ async function notification(
       kind,
       targetId,
       eventKey,
-      now(),
+      createdAt,
       subject,
     )
     .run();
@@ -604,12 +605,18 @@ export async function mutateSocial(
         .bind(subject, target.subject, target.subject, subject)
         .first();
       if (!existingThread) await resolveBody(subject, handle);
-      await db
-        .prepare(
-          "INSERT OR IGNORE INTO x2_blocks (subject,target,created_at) VALUES (?,?,?)",
-        )
-        .bind(subject, target.subject, time)
-        .run();
+      await db.batch([
+        db
+          .prepare(
+            "INSERT OR IGNORE INTO x2_blocks (subject,target,created_at) VALUES (?,?,?)",
+          )
+          .bind(subject, target.subject, time),
+        db
+          .prepare(
+            "DELETE FROM x51_follows WHERE (follower_subject=? AND target_subject=?) OR (follower_subject=? AND target_subject=?)",
+          )
+          .bind(subject, target.subject, target.subject, subject),
+      ]);
     } else
       await db
         .prepare("DELETE FROM x2_blocks WHERE subject=? AND target=?")
@@ -784,7 +791,7 @@ export async function mutateSocial(
         .bind(c.id, other)
         .first<{ muted: number }>();
       if (!muted?.muted)
-        await notification(other, "MESSAGE", c.id, "message:" + saved.id);
+        await notification(other, "MESSAGE", c.id, "message:" + saved.id, saved.created_at);
     }
     return {
       messageId: saved.id,
@@ -891,9 +898,9 @@ export async function mutateSocial(
       .run();
     await db
       .prepare(
-        "UPDATE x2_notifications SET read_at=? WHERE subject=? AND kind='MESSAGE' AND target_id=? AND created_at<=? AND read_at IS NULL",
+        "UPDATE x2_notifications SET read_at=? WHERE subject=? AND kind='MESSAGE' AND target_id=? AND (created_at<=? OR event_key=?) AND read_at IS NULL",
       )
-      .bind(time, subject, c.id, seen.created_at)
+      .bind(time, subject, c.id, seen.created_at, "message:" + latestId)
       .run();
     const [remainingThread, remainingNotifs] = await Promise.all([
       db
@@ -986,17 +993,19 @@ export async function mutateSocial(
     return { saved: true };
   }
   if (input.action === "report") {
-    const kind = String(input.kind ?? input.targetKind ?? ""),
-      target = id(input.targetId, "Item");
+    const kind = String(input.kind ?? input.targetKind ?? "");
+    let target: string;
     if (kind === "MESSAGE") {
+      target = id(input.targetId, "Item");
       const m = await db
         .prepare("SELECT conversation_id FROM x2_messages WHERE id=?")
         .bind(target)
         .first<{ conversation_id: string }>();
       if (!m) throw missing();
       await thread(subject, m.conversation_id);
-    } else if (kind === "BODY") await resolveBody(subject, target);
-    else throw new HttpError(400, "Report a message or Body.");
+    } else if (kind === "BODY") {
+      target = (await resolveBody(subject, input.targetId)).handle;
+    } else throw new HttpError(400, "Report a message or Body.");
     await rate(subject + ":x2-social-report", 10, 86400000);
     const rawReason =
       typeof input.note === "string" && input.note.trim()

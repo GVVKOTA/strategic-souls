@@ -59,7 +59,7 @@ export async function GET(request: Request): Promise<Response> {
             limit,
             requestUrl: request.url,
           }),
-      exchRaw === "ALL" || exchRaw === "NSE"
+      user && (exchRaw === "ALL" || exchRaw === "NSE")
         ? niftyUniverse().catch(() => null)
         : Promise.resolve(null),
     ]);

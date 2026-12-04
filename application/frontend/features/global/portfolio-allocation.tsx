@@ -55,7 +55,26 @@ export default function PortfolioAllocation({
     const val = report.value;
     if (!val) return [];
     if (groupBy === "sector") return val.bySector;
-    if (groupBy === "position") return val.byPosition.slice(0, 8);
+    if (groupBy === "position") {
+      if (val.byPosition.length <= 8) return val.byPosition;
+      const top = val.byPosition.slice(0, 7);
+      const rest = val.byPosition.slice(7);
+      const otherAmount = Math.round(rest.reduce((sum, s) => sum + s.amount, 0) * 100) / 100;
+      const otherWeight =
+        val.allocationDenominator > 0
+          ? Math.round((otherAmount / val.allocationDenominator) * 10000) / 100
+          : null;
+      return [
+        ...top,
+        {
+          key: "__other__",
+          label: `Other (${rest.length})`,
+          amount: otherAmount,
+          weightPct: otherWeight,
+          holdingCount: rest.reduce((sum, s) => sum + s.holdingCount, 0),
+        },
+      ];
+    }
     return val.byAssetClass;
   }, [report, groupBy]);
 

@@ -82,9 +82,9 @@ export function RuleEditor({
       {tree.kind === "condition" ? (
         <div className="x2-condition-fields">
           <label>
-            <span className="x1-sr-only">Rule {path} field</span>
+            <span className="ss-rule-label">Indicator</span>
             <select
-              aria-label={`Rule ${path} field`}
+              aria-label={`Rule ${path} indicator`}
               value={tree.rule.field}
               onChange={(e) =>
                 onChange({
@@ -101,7 +101,7 @@ export function RuleEditor({
             </select>
           </label>
           <label>
-            <span className="x1-sr-only">Rule {path} comparison</span>
+            <span className="ss-rule-label">Comparison</span>
             <select
               value={tree.rule.op}
               aria-label={`Rule ${path} comparison`}
@@ -121,7 +121,7 @@ export function RuleEditor({
             </select>
           </label>
           <label>
-            <span className="x1-sr-only">Rule {path} threshold</span>
+            <span className="ss-rule-label">Threshold</span>
             <input
               type="number"
               step="any"
@@ -164,7 +164,7 @@ export function RuleEditor({
         <>
           <div className="x2-rule-group-title">
             <label>
-              Group{" "}
+              <span className="ss-rule-label">Group</span>
               <select
                 aria-label={`Group ${path} match`}
                 value={tree.kind}
@@ -176,7 +176,7 @@ export function RuleEditor({
                 <option value="ANY">ANY / OR</option>
               </select>
             </label>
-            <span>{tree.children.length} rules</span>
+            <span className="ss-rule-count">{tree.children.length} {tree.children.length === 1 ? "rule" : "rules"}</span>
           </div>
           {tree.children.map((child, i) => (
             <div

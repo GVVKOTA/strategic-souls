@@ -134,8 +134,16 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
         });
     };
     refresh();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
     const timer = window.setInterval(refresh, 300_000);
-    return () => { controller.abort(); window.clearInterval(timer); };
+    return () => {
+      controller.abort();
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.clearInterval(timer);
+    };
   }, [revision]);
 
   useEffect(() => {
@@ -166,7 +174,7 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
     for (const q of [...(data?.quotes ?? []), ...(data?.yields ?? [])]) {
       map.set(q.id.toUpperCase(), {
         value: q.value,
-        pctChange: q.changeUnit === "%" ? q.change : null,
+        pctChange: q.state !== "STALE" && q.changeUnit === "%" ? q.change : null,
         unit: q.unit,
         provider: q.provider,
       });
@@ -445,6 +453,7 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
                         className="x1-text-button"
                         onClick={() => {
                           setExpandedSectorId(null);
+                          changeHeatPeriod("1D");
                           onOpenAsset(t.id);
                         }}
                       >
@@ -464,6 +473,7 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
                   className={`${toneClass(t.tone)} x52-hm-expanded-tile`}
                   onClick={() => {
                     setExpandedSectorId(null);
+                    changeHeatPeriod("1D");
                     onOpenAsset(t.id);
                   }}
                 >

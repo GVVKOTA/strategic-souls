@@ -57,7 +57,7 @@ const DEFAULT_EQUITY_IDS = [
   "BSE:RELIANCE",
 ];
 
-const DEFAULT_MCX_IDS = ["MCX:GOLD04DEC26FUT", "MCX:CRUDEOIL18DEC26FUT"];
+const DEFAULT_MCX_IDS = ["MCX:GOLD", "MCX:CRUDEOIL"];
 
 const DEFAULT_ALL_IDS = [...DEFAULT_EQUITY_IDS, ...DEFAULT_MCX_IDS];
 
@@ -94,7 +94,13 @@ export default function PrivateMarketPanel({
   );
   const [totp, setTotp] = useState("");
   const [totpBusy, setTotpBusy] = useState(false);
+  const [clockMs, setClockMs] = useState(() => Date.now());
   const lastLoadMs = useRef(0);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setClockMs(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const loadFeed = useCallback(
     async (idsToFetch: readonly string[], force = false) => {
@@ -287,15 +293,21 @@ export default function PrivateMarketPanel({
             {q.expiry ? ` · Exp ${q.expiry}` : ""}
           </span>
         </button>
-        <span
-          className={
-            "x1-badge x31-quality-badge" +
-            (q.isLive ? " is-live" : "")
-          }
-          title={q.freshnessReason}
-        >
-          {q.qualityLabel}
-        </span>
+        {(() => {
+          const retrievedMs = Date.parse(q.retrievalTimestampUTC);
+          const freshLive = q.isLive && Number.isFinite(retrievedMs) && clockMs - retrievedMs <= 60_000;
+          return (
+            <span
+              className={
+                "x1-badge x31-quality-badge" +
+                (freshLive ? " is-live" : "")
+              }
+              title={q.freshnessReason}
+            >
+              {q.isLive && !freshLive ? "STALE QUOTE" : q.qualityLabel}
+            </span>
+          );
+        })()}
       </div>
 
       <div className="x31-quote-price-row">

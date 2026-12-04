@@ -5,8 +5,6 @@ import {
   ArrowRight,
   BookmarkPlus,
   Check,
-  ChevronDown,
-  ChevronUp,
   Compass,
   Download,
   Info,
@@ -64,6 +62,8 @@ import { triggerGoFeedback } from "../../components/workspace/go-feedback";
 import { ResearchInfo, RuleEditor } from "./controls";
 import FormulaPickerModal from "./formula-picker-modal";
 import GraveyardPanel from "./graveyard-panel";
+import { useGraveyardHistory } from "./graveyard-history";
+import EvaluatedSnapshot from "./evaluated-snapshot";
 import SoulMemoryStrip from "./soul-memory-strip";
 import StrategyScopeBar, { type X3Timeframe } from "./strategy-scope-bar";
 import {
@@ -90,6 +90,7 @@ import {
 } from "./scan-helpers";
 import "./research.css";
 import "./scanner-x54.css";
+import "./strategy-workspace.css";
 
 const FormulaLab = lazy(() => import("./formula-lab"));
 const PatternDrawCanvas = lazy(() => import("./draw-canvas"));
@@ -347,15 +348,23 @@ export default function Strategy({
     "ALL" | "CLASSIC" | "ADVANCED" | "RETIRED"
   >("ALL");
   const [graveyardQuery, setGraveyardQuery] = useState("");
+  const [linkedScan, setLinkedScan] = useState<ScanRun | null>(null);
+  const [paramDrafts, setParamDrafts] = useState<Record<string, string>>({});
   const [review, setReview] = useState<ScanRun | null>(null);
   useEffect(() => {
     if (!initialRunId || !authenticated) return;
     const controller = new AbortController();
     void api<ScanRun>("/api/x1/workspace?scanId=" + encodeURIComponent(initialRunId), undefined, { signal: controller.signal })
-      .then((record) => { if (!controller.signal.aborted) setReview(record); })
+      .then((record) => {
+        if (controller.signal.aborted) return;
+        setLinkedScan(record);
+        setSelectedScanId(record.id);
+        setJustCompletedId(record.id);
+        void reload();
+      })
       .catch(() => { if (!controller.signal.aborted) notify("This saved Soul is unavailable.", true); });
     return () => controller.abort();
-  }, [initialRunId, authenticated, notify]);
+  }, [initialRunId, authenticated, notify, reload]);
   const [publishingId, setPublishingId] = useState<string | null>(null);
   const [reviewBusy, setReviewBusy] = useState(false);
 
@@ -545,15 +554,23 @@ export default function Strategy({
   const dailyOnlyScope =
     scanSource === "MARKET" && niftyReady && !isOwner && !sharedSupportsIntraday;
 
+  useEffect(() => {
+    if (dailyOnlyScope && interval !== "1d") {
+      queueMicrotask(() => setInterval("1d"));
+    }
+  }, [dailyOnlyScope, interval]);
+
   // Select latest scan cleanly, prioritizing explicit completed scan
-  const scans = useMemo(() => workspace?.scans ?? [], [workspace?.scans]);
+  const graveyard = useGraveyardHistory(authenticated ? workspace : null);
+  const scans = graveyard.scans;
   const activeScan = useMemo(() => {
     if (selectedScanId) {
       const found = scans.find((s) => s.id === selectedScanId);
       if (found) return found;
+      if (linkedScan?.id === selectedScanId) return linkedScan;
     }
-    return scans[0] ?? null;
-  }, [scans, selectedScanId]);
+    return scans[0] ?? linkedScan ?? null;
+  }, [scans, selectedScanId, linkedScan]);
 
   // Smooth-scroll to Scan Results ONLY after an explicit Run Scan completes
   useEffect(() => {
@@ -1076,7 +1093,7 @@ export default function Strategy({
   );
 
   return (
-    <div className="x53-focused-stack">
+    <div className="x53-focused-stack ss-strategy-workspace">
       {/* Top Strategy Section Switcher: Soul Scan vs Formula Lab */}
       <div
         className="x52-full-tabs-2"
@@ -1267,15 +1284,26 @@ export default function Strategy({
                             step="any"
                             min={/period|lookback|window|bars/i.test(param.label) ? 1 : 0}
                             max={/period|lookback|window|bars/i.test(param.label) ? 400 : 1000000}
-                            value={param.value}
+                            value={paramDrafts[param.id] ?? param.value}
                             onChange={(e) => {
                               const nextVal = e.target.value;
-                              if (/^\d+(?:\.\d+)?$/.test(nextVal)) {
-                                setClassicFormula((cur) =>
-                                  replaceFormulaToken(cur, param, nextVal),
-                                );
-                                setScanError("");
+                              if (nextVal === "" || /^\d*\.?\d*$/.test(nextVal)) {
+                                setParamDrafts((prev) => ({ ...prev, [param.id]: nextVal }));
+                                if (/^\d+(?:\.\d+)?$/.test(nextVal)) {
+                                  setClassicFormula((cur) =>
+                                    replaceFormulaToken(cur, param, nextVal),
+                                  );
+                                  setScanError("");
+                                }
                               }
+                            }}
+                            onBlur={() => {
+                              setParamDrafts((prev) => {
+                                if (!(param.id in prev)) return prev;
+                                const copy = { ...prev };
+                                delete copy[param.id];
+                                return copy;
+                              });
                             }}
                           />
                         </label>
@@ -1505,10 +1533,11 @@ export default function Strategy({
                       tree={tree}
                       onChange={(nextTree) => {
                         setTree(nextTree);
+                        setScanError("");
                         try {
                           setAdvancedFormula(compileTree(nextTree).formula);
                         } catch {
-                          /* Keep last valid formula while editing */
+                          setAdvancedFormula("");
                         }
                       }}
                     />
@@ -1638,6 +1667,7 @@ export default function Strategy({
             <div>
               <h2
                 id="ss-v3-results-heading"
+                tabIndex={-1}
                 className="ss-v3-results-title ss-v31-heading-white"
               >
                 Scan Results
@@ -1675,9 +1705,9 @@ export default function Strategy({
                   </div>
                 );
               })() : activeScan ? (
-                <p className="ss-v3-results-context">
-                  {activeScan.name} ·{" "}
-                  {activeScan.mode === "SIMPLE" ? "Classic" : "Advanced"} ·{" "}
+                <div className="ss-v3-results-context">
+                  <strong>{activeScan.name}</strong>
+                  <p>{activeScan.mode === "SIMPLE" ? "Classic" : "Advanced"} ·{" "}
                   {sourceBadgeLabel(
                     (activeScan.payload as { research?: { universePreset?: string } })
                       .research?.universePreset,
@@ -1690,8 +1720,8 @@ export default function Strategy({
                       activeScan.payload.interval ??
                       "1d"
                   ] ?? "Daily"}{" "}
-                  · {moment(activeScan.payload.results?.asOf ?? activeScan.created_at)}
-                </p>
+                  · {moment(activeScan.payload.results?.asOf ?? activeScan.created_at)}</p>
+                </div>
               ) : (
                 <p className="ss-v3-results-context">
                   Run a scan above to see matching instruments here.
@@ -1716,13 +1746,23 @@ export default function Strategy({
                   activeScan.payload as {
                     soulMemory?: {
                       status?: string;
-                      rankings?: { instrumentId: string; score: number }[];
+                      rankings?: {
+                        instrumentId: string;
+                        researchRankingIndex?: number;
+                        score?: number;
+                      }[];
                     };
                   }
                 ).soulMemory;
                 const soulScoreById = new Map<string, number>();
                 for (const rk of soulMemoryPayload?.rankings ?? []) {
-                  soulScoreById.set(rk.instrumentId, rk.score);
+                  const score =
+                    typeof rk.researchRankingIndex === "number"
+                      ? rk.researchRankingIndex
+                      : rk.score;
+                  if (typeof score === "number" && Number.isFinite(score)) {
+                    soulScoreById.set(rk.instrumentId, score);
+                  }
                 }
                 const baseMatched = sortScanRows(matchedRaw, resultSort);
                 const sortedMatched =
@@ -1734,7 +1774,8 @@ export default function Strategy({
                       )
                     : baseMatched;
                 const sortedEvaluated = sortScanRows(evaluatedRows, resultSort);
-                const nonMatchCount = res?.failed ?? 0;
+                const outcomesWithheld = res?.matches === null || allRows.some(row => row.status === "WITHHELD");
+                const nonMatchCount = outcomesWithheld ? evaluatedRows.length - matchedRaw.length : res?.failed;
                 const unknownCount = res?.unknown ?? 0;
                 const accounting = (
                   activeScan.payload as {
@@ -1795,11 +1836,10 @@ export default function Strategy({
                   <>
                     <div className="ss-v32-results-headline">
                       <div className="ss-v3-results-count">
-                        {sortedMatched.length === 0
-                          ? "0 instruments matched"
+                        {outcomesWithheld ? "Match totals withheld" : res?.eligible === 0 ? "No eligible instruments"
                           : `${sortedMatched.length} instrument${sortedMatched.length === 1 ? "" : "s"} matched`}
                       </div>
-                      {allRows.length > 0 && (
+                      {allRows.some(row => row.status !== "WITHHELD") && (
                         <div className="ss-v32-results-controls">
                           <label className="ss-v32-sort-wrap" htmlFor="ss-v32-result-sort">
                             <span className="x2-sr-only">Sort scan results</span>
@@ -1843,12 +1883,16 @@ export default function Strategy({
 
                     {/* Truthful Disjoint Breakdown (never labels non-matches as "Failed"!) */}
                     <div className="ss-v31-breakdown-row" aria-label="Scan coverage breakdown">
-                      <span className="ss-v31-stat-chip is-pos">
-                        Matched: {sortedMatched.length}
-                      </span>
-                      <span className="ss-v31-stat-chip">
-                        Did not match: {nonMatchCount}
-                      </span>
+                      {(!outcomesWithheld || sortedMatched.length > 0) && (
+                        <span className="ss-v31-stat-chip is-pos">
+                          {outcomesWithheld ? "Visible matches" : "Matched"}: {sortedMatched.length}
+                        </span>
+                      )}
+                      {typeof nonMatchCount === "number" && (!outcomesWithheld || nonMatchCount > 0) && (
+                        <span className="ss-v31-stat-chip">
+                          {outcomesWithheld ? "Visible non-matches:" : "Did not match:"} {nonMatchCount}
+                        </span>
+                      )}
                       {unknownCount > 0 && (
                         <span className="ss-v31-stat-chip">
                           Insufficient data: {unknownCount}
@@ -2127,7 +2171,7 @@ export default function Strategy({
                           );
                         })}
                       </div>
-                    ) : (
+                    ) : !outcomesWithheld && (res?.eligible ?? 0) > 0 ? (
                       <div className="ss-v32-zero-match-box">
                         <p className="x1-caption" style={{ margin: 0 }}>
                           Checked {res?.eligible ?? 0} eligible instrument
@@ -2165,117 +2209,13 @@ export default function Strategy({
                           </div>
                         )}
                       </div>
-                    )}
+                    ) : null}
 
-                    {/* Full Evaluated Market Snapshot Table (Actionable Technical Context for ALL Scanned Instruments) */}
                     {sortedEvaluated.length > 0 && (
-                      <div className="ss-v32-snapshot-wrap">
-                        <button
-                          type="button"
-                          className="ss-v32-snapshot-toggle"
-                          aria-expanded={showSnapshotTable}
-                          onClick={() => setUniverseTableOpen(!showSnapshotTable)}
-                        >
-                          <span>
-                            Evaluated Market Snapshot ({sortedEvaluated.length}{" "}
-                            {sortedEvaluated.length === 1 ? "instrument" : "instruments"})
-                          </span>
-                          {showSnapshotTable ? (
-                            <ChevronUp size={16} aria-hidden="true" />
-                          ) : (
-                            <ChevronDown size={16} aria-hidden="true" />
-                          )}
-                        </button>
-                        {showSnapshotTable && (
-                          <div className="ss-v32-table-scroll">
-                            <table className="ss-v32-table">
-                              <thead>
-                                <tr>
-                                  <th>Instrument</th>
-                                  <th>Status</th>
-                                  <th className="ss-v32-num">Close</th>
-                                  <th className="ss-v32-num">1-Bar %</th>
-                                  <th className="ss-v32-num">RSI(14)</th>
-                                  <th className="ss-v32-num">vs EMA20</th>
-                                  <th className="ss-v32-num">Vol ×</th>
-                                  <th className="ss-v32-num">20B Pos</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {sortedEvaluated.map((row) => {
-                                  const [venue, sym] = row.instrumentId.includes(":")
-                                    ? row.instrumentId.split(":", 2)
-                                    : ["MKT", row.instrumentId];
-                                  const m = row.metrics;
-                                  const moveCls =
-                                    typeof m?.changePct === "number"
-                                      ? m.changePct > 0
-                                        ? "is-pos"
-                                        : m.changePct < 0
-                                          ? "is-neg"
-                                          : "is-flat"
-                                      : "is-flat";
-                                  const emaCls =
-                                    typeof m?.distEma20Pct === "number"
-                                      ? m.distEma20Pct > 0
-                                        ? "is-pos"
-                                        : m.distEma20Pct < 0
-                                          ? "is-neg"
-                                          : "is-flat"
-                                      : "is-flat";
-                                  return (
-                                    <tr key={row.instrumentId}>
-                                      <td>
-                                        <button
-                                          type="button"
-                                          className="x1-text-button ss-v32-tbl-sym"
-                                          title={`Open ${sym} chart`}
-                                          onClick={() => openAsset(row.instrumentId)}
-                                        >
-                                          <strong>{sym}</strong>
-                                          <span className="ss-v32-tbl-venue">{venue}</span>
-                                        </button>
-                                      </td>
-                                      <td>
-                                        <span
-                                          className={
-                                            "ss-v32-status-pill" +
-                                            (row.status === "PASS" ? " is-pass" : "")
-                                          }
-                                        >
-                                          {row.status === "PASS" ? "Match" : "Checked"}
-                                        </span>
-                                      </td>
-                                      <td className="ss-v32-num">
-                                        {formatScanPrice(row.instrumentId, m?.close)}
-                                      </td>
-                                      <td className={`ss-v32-num ss-v31-delta ${moveCls}`}>
-                                        {formatSignedPct(m?.changePct)}
-                                      </td>
-                                      <td className="ss-v32-num">
-                                        {typeof m?.rsi14 === "number" ? m.rsi14.toFixed(1) : "—"}
-                                      </td>
-                                      <td className={`ss-v32-num ss-v31-delta ${emaCls}`}>
-                                        {formatSignedPct(m?.distEma20Pct)}
-                                      </td>
-                                      <td className="ss-v32-num">
-                                        {typeof m?.volRatio === "number"
-                                          ? `${m.volRatio.toFixed(2)}×`
-                                          : "—"}
-                                      </td>
-                                      <td className="ss-v32-num">
-                                        {typeof m?.rangePosPct === "number"
-                                          ? `${m.rangePosPct.toFixed(0)}%`
-                                          : "—"}
-                                      </td>
-                                    </tr>
-                                  );
-                                })}
-                              </tbody>
-                            </table>
-                          </div>
-                        )}
-                      </div>
+                      <EvaluatedSnapshot title="Evaluated Market Snapshot"
+                        itemCount={`${sortedEvaluated.length} ${sortedEvaluated.length === 1 ? "instrument" : "instruments"}`}
+                        rows={sortedEvaluated} expanded={showSnapshotTable}
+                        onToggle={() => setUniverseTableOpen(!showSnapshotTable)} openAsset={openAsset} />
                     )}
                   </>
                 );
@@ -2299,12 +2239,20 @@ export default function Strategy({
             graveyardQuery={graveyardQuery}
             setGraveyardQuery={setGraveyardQuery}
             graveyardScans={graveyardScans}
+            expanded={graveyard.expanded}
+            hasMore={graveyard.hasMore}
+            loadingOlder={graveyard.loading}
+            olderFailed={graveyard.failed}
+            onToggleExpanded={() => graveyard.setExpanded(!graveyard.expanded)}
+            onRetryOlder={graveyard.retry}
             activeScanId={activeScan?.id ?? null}
             publishingId={publishingId}
             timeframeLabel={TIMEFRAME_LABEL}
             onSelectScan={(scanId) => {
               setSelectedScanId(scanId);
               setUniverseTableOpen(null);
+              resultsRef.current?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
+              resultsRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
             }}
             onPublishScan={(s) => void publishScanToCommunity(s)}
             onOpenReview={setReview}

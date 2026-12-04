@@ -58,8 +58,11 @@ export type ChatThread = {
 
 const STATUS_RANK: Record<string, number> = {
   SENT: 1,
+  SENT_TO_SERVER: 1,
   DELIVERED: 2,
+  RECEIVED: 2,
   READ: 3,
+  RETRACTED: 4,
 };
 
 function mergeMessagePair(existing: ChatMessage, incoming: ChatMessage): ChatMessage {

@@ -420,7 +420,7 @@ export function buildMarketOverviewCards(
         sparkline: spark,
         sparklinePeriodLabel: spark ? `${spark.length}D` : null,
         sparklineReturnPct: sparklineReturn(spark),
-        contractLabel: null,
+        contractLabel: point.assetClass === "FUTURE" ? point.derivation : null,
         marketTimezone: session.timezone,
         isLive: false,
         provider: point.provider,
@@ -594,7 +594,20 @@ export async function getMarketOverviewPayload(
       readSharedHistoryBatch(ids, "1d", grants, { now: checkedAt, requireDisplay: true }),
     ]);
     for (const [id, quote] of daily) {
-      if (id !== quote.instrument.id ||
+      const sharedExpiry =
+        id !== quote.instrument.id && quote.instrument.expiry
+          ? quote.instrument.expiry
+          : null;
+      const resolvedContractLabel = sharedExpiry
+        ? formatContractMonth(sharedExpiry)
+        : null;
+      const isAllowedSharedAlias =
+        id === quote.instrument.id ||
+        ((id === "MCX:GOLD" || id === "MCX:SILVER" || id === "GLOBAL:CL") &&
+          quote.instrument.type === "FUTURE" &&
+          quote.instrument.symbol === id.split(":")[1] &&
+          (id !== "GLOBAL:CL" || quote.instrument.mic === "XNYM"));
+      if (!isAllowedSharedAlias ||
           (quote.instrument.type !== "INDEX" && quote.instrument.type !== "FUTURE") ||
           !Number.isFinite(quote.value) || quote.value <= 0) continue;
       const series = history.get(id);
@@ -612,7 +625,7 @@ export async function getMarketOverviewPayload(
         sourceUrl: quote.attribution.url, rightsUrl: quote.attribution.url,
         eventAt: quote.latestDate, sourceDate: quote.latestDate, eventTimePrecision: "DATE",
         retrievedAt: quote.receivedAt, state: quote.quality, frequency: "DAILY_CLOSE",
-        reason: "Licensed, published daily close.", derivation: null, change: quote.pctChange, previousSessionClose: quote.priorClose,
+        reason: "Licensed, published daily close.", derivation: resolvedContractLabel, change: quote.pctChange, previousSessionClose: quote.priorClose,
         changeUnit: "%", canAnalyze: false,
       });
     }
