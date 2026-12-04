@@ -6,8 +6,11 @@
 # Required to unlock owner-only Data Connections & private broker market-data routes
 X2_OWNER_SUBJECT=REPLACE_WITH_YOUR_LOCAL_OR_PROD_USER_ID
 
-# Runtime feature flags (safe defaults: private owner only, public exchange quotes OFF, demo OFF)
+# Legacy default is angelone. For a local commercial fixture choose a supported adapter ID and one server-side key.
 MARKET_DATA_PROVIDER=angelone
+# MARKET_DATA_API_KEY=
+
+# Runtime feature flags (safe defaults: private owner only, public exchange quotes OFF, demo OFF)
 MARKET_DATA_MODE=private
 ENABLE_PRIVATE_BROKER_DATA=true
 ENABLE_PUBLIC_EXCHANGE_QUOTES=false

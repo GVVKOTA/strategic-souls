@@ -2,10 +2,8 @@
  * Strategic Souls X 3.0 — Universal Provider-Neutral Market Data Gateway (Contract C).
  *
  * Consolidates shared market-data contracts behind one typed provider-neutral facade:
- *   - Canonical secret resolution: when MARKET_DATA_PROVIDER targets a provider and canonical
- *     MARKET_DATA_API_KEY is set, it takes precedence for one-key rotation; legacy provider-specific
- *     secrets (BHARATSTOCK_API_KEY, INDIA_API_KEY, X2_EODHD_API_TOKEN, X2_TRUEDATA_BEARER_TOKEN)
- *     remain supported fallbacks. Provider identity is never guessed from key format.
+ *   - The provider selected by MARKET_DATA_PROVIDER uses only MARKET_DATA_API_KEY.
+ *     Legacy bindings remain available for other independently configured providers.
  *   - Strict entitlement boundaries: separates DISPLAY_AND_DERIVED, DERIVED_ONLY, PRIVATE_OWNER_FEED,
  *     OFFICIAL_REFERENCE, and NONE (fail-closed). Never exposes raw prices/candles to unauthorized viewers.
  *   - In-flight request coalescing & immutable cache keying by provider/version/instrument/interval/rights/cutoff.
@@ -21,7 +19,7 @@ import type {
 } from "./data-types";
 import { registryInstrument } from "./instrument-registry";
 import { loadOfficialReferences } from "./official-references";
-import { PROVIDERS } from "./providers";
+import { canonicalCredentialStatus, inspectProviderSecretStatus as providerSecretStatus, PROVIDERS } from "./providers";
 import {
   readSharedDailyQuotes,
   readSharedHistoryBatch,
@@ -182,39 +180,8 @@ function coalesce<T>(key: string, fn: () => Promise<T>): Promise<T> {
   return p;
 }
 
-function parseCanonicalTargetProvider(environment: Record<string, unknown>): ProviderId | null {
-  const raw = typeof environment.MARKET_DATA_PROVIDER === "string"
-    ? environment.MARKET_DATA_PROVIDER.trim().toUpperCase()
-    : "";
-  return raw === "BHARATSTOCK" || raw === "INDIANAPI" || raw === "EODHD" || raw === "TRUEDATA"
-    ? raw
-    : null;
-}
-
-/**
- * Resolves the canonical secret source without ever returning or logging the secret value.
- * Canonical MARKET_DATA_API_KEY takes precedence when MARKET_DATA_PROVIDER targets `provider`.
- */
-export function inspectProviderSecretStatus(
-  provider: ProviderId,
-  environment: Record<string, unknown> = runtimeEnv(),
-): { configured: boolean; source: "PROVIDER_SECRET" | "MARKET_DATA_API_KEY" | "MISSING"; envVar: string } {
-  const targetProvider = parseCanonicalTargetProvider(environment);
-  const canonicalVal = environment.MARKET_DATA_API_KEY;
-  if (
-    targetProvider === provider &&
-    typeof canonicalVal === "string" &&
-    canonicalVal !== "demo" &&
-    /^\S{8,2048}$/.test(canonicalVal)
-  ) {
-    return { configured: true, source: "MARKET_DATA_API_KEY", envVar: "MARKET_DATA_API_KEY" };
-  }
-  const specificKey = PROVIDERS[provider].secret;
-  const specificVal = environment[specificKey];
-  if (typeof specificVal === "string" && specificVal !== "demo" && /^\S{8,2048}$/.test(specificVal)) {
-    return { configured: true, source: "PROVIDER_SECRET", envVar: specificKey };
-  }
-  return { configured: false, source: "MISSING", envVar: targetProvider === provider ? "MARKET_DATA_API_KEY" : specificKey };
+export function inspectProviderSecretStatus(provider: ProviderId, environment = runtimeEnv()) {
+  return providerSecretStatus(provider, environment);
 }
 
 export function inspectCanonicalActivationReadiness(
@@ -222,10 +189,8 @@ export function inspectCanonicalActivationReadiness(
   now = Date.now(),
   environment: Record<string, unknown> = runtimeEnv(),
 ): CanonicalActivationReadiness {
-  const targetProvider = parseCanonicalTargetProvider(environment);
-  const canonicalRaw = environment.MARKET_DATA_API_KEY;
-  const canonicalSecretSet =
-    typeof canonicalRaw === "string" && canonicalRaw !== "demo" && /^\S{8,2048}$/.test(canonicalRaw);
+  const { providerTarget: targetProvider, keyConfigured: canonicalSecretSet, keyStatus } =
+    canonicalCredentialStatus(environment);
   const matchingConfig = targetProvider ? configs.find((c) => c.provider === targetProvider) ?? null : null;
   const rightsOk = matchingConfig ? sharedRightsMode(matchingConfig, now) !== "NONE" : false;
   const missingInputs: string[] = [];
@@ -233,7 +198,9 @@ export function inspectCanonicalActivationReadiness(
     missingInputs.push("Set Worker variable MARKET_DATA_PROVIDER to BHARATSTOCK, TRUEDATA, EODHD, or INDIANAPI.");
   }
   if (!canonicalSecretSet) {
-    missingInputs.push("Set Worker secret MARKET_DATA_API_KEY (or the provider-specific secret).");
+    missingInputs.push(keyStatus === "MALFORMED"
+      ? "Replace the malformed MARKET_DATA_API_KEY binding."
+      : "Set Worker secret MARKET_DATA_API_KEY.");
   }
   if (targetProvider && !matchingConfig) {
     missingInputs.push(`Save verified license metadata and instrument mappings for ${targetProvider} in Data Connections.`);

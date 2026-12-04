@@ -343,12 +343,12 @@ test("R02 / D-001: Canonical MARKET_DATA_API_KEY one-key rotation overrides lega
   const h = createHarness({
     BHARATSTOCK_API_KEY: "legacy_bharat_old_key_1111",
     MARKET_DATA_PROVIDER: "BHARATSTOCK",
-    MARKET_DATA_API_KEY: "rotated_canonical_key_9999",
+    MARKET_DATA_API_KEY: "FIXTURE_ROTATED_CANONICAL_KEY_9999",
   });
   const providers = await h.load("backend/services/market-data/providers.ts");
   const gateway = await h.load("backend/services/market-data/universal-gateway.ts");
 
-  assert.equal(providers.secretFrom("BHARATSTOCK", h.env), "rotated_canonical_key_9999");
+  assert.equal(providers.secretFrom("BHARATSTOCK", h.env), "FIXTURE_ROTATED_CANONICAL_KEY_9999");
   const status = gateway.inspectProviderSecretStatus("BHARATSTOCK", h.env);
   assert.equal(status.configured, true);
   assert.equal(status.source, "MARKET_DATA_API_KEY");
@@ -360,13 +360,49 @@ test("R02 / D-001: Canonical MARKET_DATA_API_KEY one-key rotation overrides lega
   assert.equal(readiness.canonicalSecretSet, true);
   assert.equal(readiness.ready, false);
   assert.ok(readiness.missingInputs.some((m) => /BHARATSTOCK/.test(m)));
-  assert.equal(JSON.stringify(readiness).includes("rotated_canonical_key_9999"), false);
+  assert.equal(JSON.stringify(readiness).includes("FIXTURE_ROTATED_CANONICAL_KEY_9999"), false);
+});
+
+test("Selected commercial credentials fail closed and Data Connections only returns binding status", async () => {
+  const h = createHarness({
+    BHARATSTOCK_API_KEY: "fixture_legacy_key",
+    MARKET_DATA_PROVIDER: "  bharatstock ",
+  });
+  const providers = await h.load("backend/services/market-data/providers.ts");
+  const gateway = await h.load("backend/services/market-data/universal-gateway.ts");
+  const service = await h.load("backend/services/market-data/data-service.ts");
+
+  for (const [value, state] of [
+    [undefined, "MISSING"], ["", "MISSING"], ["demo", "MALFORMED"],
+    ["fixture_trailing_newline\n", "MALFORMED"], ["fixture with spaces", "MALFORMED"],
+  ]) {
+    h.env.MARKET_DATA_API_KEY = value;
+    assert.equal(providers.secretFrom("BHARATSTOCK", h.env), null);
+    assert.equal(gateway.inspectProviderSecretStatus("BHARATSTOCK", h.env).envVar, "MARKET_DATA_API_KEY");
+    assert.equal(gateway.inspectProviderSecretStatus("BHARATSTOCK", h.env).configured, false);
+    const settings = await service.providerSettings("owner-flagship");
+    assert.equal(settings.canonicalSecret.keyStatus, state);
+    assert.equal(settings.providers.find(p => p.id === "BHARATSTOCK").secretSource, "MISSING");
+    assert.doesNotMatch(JSON.stringify(settings), /fixture_(legacy|trailing_newline)_key/);
+  }
+
+  h.env.MARKET_DATA_API_KEY = "FIXTURE_REPLACEMENT_KEY";
+  assert.equal(providers.secretFrom("BHARATSTOCK", h.env), "FIXTURE_REPLACEMENT_KEY");
+  assert.equal(providers.secretFrom("TRUEDATA", h.env), null);
+  const settings = await service.providerSettings("owner-flagship");
+  assert.equal(settings.canonicalSecret.providerTarget, "BHARATSTOCK");
+  assert.equal(settings.canonicalSecret.keyStatus, "CONFIGURED");
+  assert.doesNotMatch(JSON.stringify(settings), /FIXTURE_REPLACEMENT_KEY|fixture_legacy_key/);
+
+  h.env.MARKET_DATA_PROVIDER = "unsupported-adapter";
+  assert.equal(gateway.inspectCanonicalActivationReadiness([], NOW, h.env).ready, false);
+  assert.equal(providers.secretFrom("BHARATSTOCK", h.env), "fixture_legacy_key");
 });
 
 test("R03–R06 / D-002 / D-003 / D-011 / D-014: Unified Markets scope & intraday 30m/1h/3h/6h scans succeed end-to-end on licensed TrueData", async () => {
   const h = createHarness({
     MARKET_DATA_PROVIDER: "TRUEDATA",
-    MARKET_DATA_API_KEY: "truedata_canonical_live_token_2026",
+    MARKET_DATA_API_KEY: "FIXTURE_TRUEDATA_CANONICAL_LIVE_TOKEN_2026",
   });
   const dataService = await h.load("backend/services/market-data/data-service.ts");
   const nifty = await h.load("backend/services/market-data/nifty-500.ts");
@@ -627,6 +663,10 @@ test("R10: Password reset & email verification enforce single-use tokens, sessio
   assert.equal(resetReq.message, nonExistentReq.message, "Forgot-password response must be non-enumerating");
   assert.equal(sent.length, 1);
   assert.equal(JSON.stringify(resetReq).includes(sent[0].token), false, "Raw token must NEVER appear in response");
+  const resetLink = new URL(sent[0].actionUrl);
+  assert.equal(resetLink.pathname, "/signin");
+  assert.equal(resetLink.search, "", "Reset token must stay out of HTTP request URLs");
+  assert.equal(new URLSearchParams(resetLink.hash.slice(1)).get("reset_token"), sent[0].token);
 
   // 2. Complete reset atomically -> revokes all existing sessions & rejects second reuse
   const completed = await session.completePasswordReset(sent[0].token, "NewStrongPass!2027");
@@ -636,13 +676,10 @@ test("R10: Password reset & email verification enforce single-use tokens, sessio
   await assert.rejects(() => session.completePasswordReset(sent[0].token, "AnotherStrong!2028"));
 
   // 3. Transport failure logs sanitized warning (zero emails or raw tokens!)
-  transport.setTestSecurityEmailTransport(async () => ({
-    delivered: false,
-    configured: true,
-    provider: "resend",
-    statusCode: 502,
-    errorCode: "RESEND_HTTP_502",
-  }));
+  transport.setTestSecurityEmailTransport(async (msg) => {
+    sent.push(msg);
+    return { delivered: false, configured: true, provider: "resend", statusCode: 502, errorCode: "RESEND_HTTP_502" };
+  });
   const emailChg = await session.requestEmailChange(
     regUser.userId,
     "NewStrongPass!2027",
@@ -652,6 +689,9 @@ test("R10: Password reset & email verification enforce single-use tokens, sessio
   assert.equal(emailChg.emailDeliveryConfigured, true);
   assert.equal(emailChg.delivered, false);
   assert.match(emailChg.message, /temporarily unavailable/i);
+  const verifyLink = new URL(sent[1].actionUrl);
+  assert.equal(verifyLink.search, "?settings=security", "Only the settings destination belongs in the HTTP request URL");
+  assert.equal(new URLSearchParams(verifyLink.hash.slice(1)).get("verify_email"), sent[1].token);
   assert.ok(h.warnings.length > 0);
   for (const w of h.warnings) {
     assert.equal(w.includes("newaddr@example.test"), false, "Sanitized logs must never leak emails");

@@ -1,7 +1,8 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Eye, EyeOff, Lock } from "lucide-react";
 import { api } from "../../components/workspace/shared";
+import { useAuthLinkToken } from "../../lib/use-auth-link-token";
 
 export type AuthSessionResponse = {
   authenticated: boolean;
@@ -77,34 +78,11 @@ export default function AuthPanel({
   const [infoMessage, setInfoMessage] = useState("");
   const submitLock = useRef(false);
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    const tok = params.get("reset_token");
-    if (tok && tok.trim().length >= 32) {
-      // Immediately scrub sensitive single-use reset token from browser address bar & history.
-      params.delete("reset_token");
-      const nextSearch = params.toString();
-      const scrubbed =
-        window.location.pathname +
-        (nextSearch ? `?${nextSearch}` : "") +
-        window.location.hash;
-      try {
-        window.history.replaceState(window.history.state, "", scrubbed);
-      } catch {
-        // Ignore history restrictions in sandboxed frames.
-      }
-      let alive = true;
-      queueMicrotask(() => {
-        if (!alive) return;
-        setResetToken(tok.trim());
-        setMode("reset");
-      });
-      return () => {
-        alive = false;
-      };
-    }
+  const openReset = useCallback((token: string) => {
+    setResetToken(token);
+    setMode("reset");
   }, []);
+  useAuthLinkToken("reset_token", openReset);
 
   useEffect(() => {
     if (!onAuthenticated) return;

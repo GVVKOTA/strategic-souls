@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   Search,
   X,
@@ -29,11 +29,13 @@ type SocialResults = {
   callerDiscoverable?: boolean;
 };
 
-type RemoteInstrumentResponse = {
-  source?: string;
-  accessScope?: string;
-  instruments?: SearchableInstrument[];
+type SearchResult<T> = {
+  key: string;
+  items: T;
+  failed: boolean;
 };
+
+const SOCIAL_SCOPES = ["all", "bodies", "groups", "souls"];
 
 const SCOPE_OPTIONS = [
   { id: "all", label: "All" },
@@ -86,12 +88,10 @@ export default function UniversalSearch({
 }) {
   const [query, setQuery] = useState(""),
     [focused, setFocused] = useState(false),
-    [scope, setScope] = useState<string>("all"),
-    [social, setSocial] = useState<SocialResults | null>(null),
-    [remoteAssets, setRemoteAssets] = useState<SearchableInstrument[]>([]),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
-    [activeIndex, setActiveIndex] = useState(-1),
+    [selectedScope, setScope] = useState<string>("all"),
+    [social, setSocial] = useState<SearchResult<SocialResults> | null>(null),
+    [remote, setRemote] = useState<SearchResult<SearchableInstrument[]> | null>(null),
+    [retry, setRetry] = useState(0),
     [history, setHistory] = useState<SearchHistoryState>({
       recents: [],
       favorites: [],
@@ -101,18 +101,19 @@ export default function UniversalSearch({
   const [registry, setRegistry] = useState<SearchableInstrument[]>([
     ...X2_INSTRUMENTS,
   ]);
-  const [lastSocialKey, setLastSocialKey] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const resultsId = useId();
 
   // Close dropdown on outside click
   useEffect(() => {
-    const onDocClick = (ev: MouseEvent) => {
+    const onDocClick = (ev: PointerEvent) => {
       if (containerRef.current && !containerRef.current.contains(ev.target as Node)) {
         setFocused(false);
       }
     };
-    document.addEventListener("mousedown", onDocClick);
-    return () => document.removeEventListener("mousedown", onDocClick);
+    document.addEventListener("pointerdown", onDocClick);
+    return () => document.removeEventListener("pointerdown", onDocClick);
   }, []);
 
   // Load Smart Search History [11]
@@ -237,43 +238,39 @@ export default function UniversalSearch({
   }, [authenticated]);
 
   const q = query.trim();
+  const scope = !authenticated && ["groups", "souls"].includes(selectedScope)
+    ? "all"
+    : selectedScope;
 
-  // Debounced server-side instrument discovery (/api/market/instruments) with AbortController
+  const shouldFetchAssets =
+    focused && q.length >= 2 && !q.startsWith("@") &&
+    !["bodies", "groups", "souls"].includes(scope);
+  const remoteKey = shouldFetchAssets ? JSON.stringify([q, authenticated, retry]) : "";
+  const currentRemote = remoteKey && remote?.key === remoteKey ? remote : null;
+
   useEffect(() => {
-    const cleanQ = q.replace(/^@/, "");
-    if (
-      cleanQ.length < 2 ||
-      ["bodies", "groups", "souls"].includes(scope) ||
-      q.startsWith("@")
-    ) {
-      return;
-    }
+    if (!remoteKey) return;
     const controller = new AbortController();
-    const timer = setTimeout(() => {
-      fetch(
-        "/api/market/instruments?q=" +
-          encodeURIComponent(cleanQ) +
-          "&limit=20",
-        {
-          cache: "no-store",
-          signal: controller.signal,
-        },
-      )
-        .then((res) =>
-          res.ok ? (res.json() as Promise<RemoteInstrumentResponse>) : null,
-        )
-        .then((payload) => {
-          if (!controller.signal.aborted && Array.isArray(payload?.instruments)) {
-            setRemoteAssets(payload.instruments);
-          }
-        })
-        .catch(() => {});
+    const timer = window.setTimeout(async () => {
+      try {
+        const payload = await api<{ instruments: SearchableInstrument[] }>(
+          "/api/market/instruments?q=" + encodeURIComponent(q) + "&limit=20",
+          undefined,
+          { signal: controller.signal, timeoutMs: 6_000 },
+        );
+        if (!Array.isArray(payload?.instruments)) throw new Error("Invalid instruments");
+        if (!controller.signal.aborted) {
+          setRemote({ key: remoteKey, items: payload.instruments, failed: false });
+        }
+      } catch {
+        if (!controller.signal.aborted) setRemote({ key: remoteKey, items: [], failed: true });
+      }
     }, 160);
     return () => {
-      clearTimeout(timer);
+      window.clearTimeout(timer);
       controller.abort();
     };
-  }, [q, scope]);
+  }, [q, remoteKey]);
 
   const connectedIds = useMemo(() => {
     const set = new Set<string>();
@@ -306,9 +303,9 @@ export default function UniversalSearch({
     }));
 
     const combined: SearchableInstrument[] = [
-      ...remoteAssets,
+      ...(currentRemote?.items ?? []),
       ...livePoints,
-      ...registry,
+      ...(authenticated ? registry : []),
       ...X2_INSTRUMENTS,
     ];
 
@@ -337,116 +334,79 @@ export default function UniversalSearch({
       );
     }
     return ranked;
-  }, [data, q, registry, remoteAssets, scope]);
+  }, [authenticated, currentRemote, data, q, registry, scope]);
 
-  const socialScopes = ["all", "bodies", "groups", "souls"];
   const cleanSocialQ = q.replace(/^@/, "").trim();
   const shouldFetchSocial =
-    cleanSocialQ.length >= 1 &&
-    socialScopes.includes(scope) &&
+    focused && cleanSocialQ.length >= 1 &&
+    SOCIAL_SCOPES.includes(scope) &&
     (authenticated || scope === "all" || scope === "bodies");
-  const currentSocialKey = shouldFetchSocial
-    ? `${scope}:${cleanSocialQ}:${authenticated ? 1 : 0}`
+  const socialKind = scope === "all" && q.startsWith("@") ? "bodies" : scope;
+  const socialKey = shouldFetchSocial
+    ? JSON.stringify([socialKind, cleanSocialQ, authenticated, retry])
     : "";
+  const currentSocial = socialKey && social?.key === socialKey ? social : null;
+  const effectiveSocial = currentSocial?.items;
 
   useEffect(() => {
-    if (!shouldFetchSocial) {
-      return;
-    }
+    if (!socialKey) return;
     const controller = new AbortController();
-    const targetKey = currentSocialKey;
-    const timer = setTimeout(async () => {
-      setBusy(true);
-      setError("");
-      const socialKind = ["bodies", "groups", "souls"].includes(scope)
-        ? scope
-        : "all";
+    const timer = window.setTimeout(async () => {
       const wantsBodies = socialKind === "all" || socialKind === "bodies";
-      try {
-        const [publicRes, privateRes] = await Promise.all([
-          wantsBodies
-            ? api<{
-                researchers?: {
-                  handle: string;
-                  displayName: string;
-                  bio?: string;
-                }[];
-              }>(
-                "/api/community/network?view=search&q=" +
-                  encodeURIComponent(cleanSocialQ),
-                undefined,
-                { signal: controller.signal },
-              ).catch(() => ({ researchers: [] }))
-            : Promise.resolve({ researchers: [] }),
-          authenticated
-            ? api<SocialResults>(
-                "/api/x2/social?view=search&q=" +
-                  encodeURIComponent(cleanSocialQ) +
-                  "&kind=" +
-                  socialKind,
-                undefined,
-                { signal: controller.signal },
-              ).catch(() => null)
-            : Promise.resolve(null),
-        ]);
-        if (controller.signal.aborted) return;
-        const bodyMap = new Map<string, { handle: string; displayName: string }>();
-        for (const r of publicRes.researchers ?? []) {
-          bodyMap.set(r.handle.toLowerCase(), {
-            handle: r.handle,
-            displayName: r.displayName,
-          });
-        }
-        for (const b of privateRes?.bodies ?? []) {
-          bodyMap.set(b.handle.toLowerCase(), {
-            handle: b.handle,
-            displayName: b.displayName,
-          });
-        }
-        setSocial({
-          bodies: [...bodyMap.values()],
-          groups: privateRes?.groups ?? [],
-          souls: privateRes?.souls ?? [],
-          callerHasBody: privateRes?.callerHasBody,
-        });
-        setLastSocialKey(targetKey);
-      } catch {
-        if (!controller.signal.aborted) {
-          setError("Community search is temporarily unavailable.");
-          setLastSocialKey(targetKey);
-        }
-      } finally {
-        if (!controller.signal.aborted) setBusy(false);
+      const searchOptions = { signal: controller.signal, timeoutMs: 6_000 };
+      const [publicSearch, privateSearch] = await Promise.allSettled([
+        wantsBodies
+          ? api<{ researchers: SocialResults["bodies"] }>(
+              "/api/community/network?view=search&q=" + encodeURIComponent(cleanSocialQ),
+              undefined,
+              searchOptions,
+            )
+          : Promise.resolve(null),
+        authenticated
+          ? api<SocialResults>(
+              "/api/x2/social?view=search&q=" + encodeURIComponent(cleanSocialQ) +
+                "&kind=" + socialKind,
+              undefined,
+              searchOptions,
+            )
+          : Promise.resolve(null),
+      ]);
+      if (controller.signal.aborted) return;
+      const publicResults = publicSearch.status === "fulfilled" ? publicSearch.value : null;
+      const privateResults = privateSearch.status === "fulfilled" ? privateSearch.value : null;
+      const publicBodies = Array.isArray(publicResults?.researchers) ? publicResults.researchers : [];
+      const privateBodies = Array.isArray(privateResults?.bodies) ? privateResults.bodies : [];
+      const bodyMap = new Map<string, SocialResults["bodies"][number]>();
+      for (const body of [...publicBodies, ...privateBodies]) {
+        bodyMap.set(body.handle.toLowerCase(), body);
       }
+      setSocial({
+        key: socialKey,
+        items: {
+          bodies: [...bodyMap.values()],
+          groups: privateResults?.groups ?? [],
+          souls: privateResults?.souls ?? [],
+          callerHasBody: privateResults?.callerHasBody,
+        },
+        failed: (wantsBodies && !Array.isArray(publicResults?.researchers)) ||
+          (authenticated && privateSearch.status === "rejected"),
+      });
     }, 170);
     return () => {
-      clearTimeout(timer);
+      window.clearTimeout(timer);
       controller.abort();
     };
-  }, [authenticated, cleanSocialQ, currentSocialKey, scope, shouldFetchSocial]);
+  }, [authenticated, cleanSocialQ, socialKey, socialKind]);
 
-  const effectiveSocial =
-    shouldFetchSocial && lastSocialKey === currentSocialKey ? social : null;
-  const socialPending =
-    shouldFetchSocial && (busy || lastSocialKey !== currentSocialKey);
-
-  const updateQuery = (value: string) => {
-    setQuery(value);
-    setActiveIndex(-1);
-    if (!value.trim()) {
-      setSocial(null);
-      setLastSocialKey("");
-      setRemoteAssets([]);
-      setBusy(false);
-      setError("");
-    }
-  };
+  const pending = Boolean((remoteKey && !currentRemote) || (socialKey && !currentSocial));
+  const failed = currentRemote?.failed || currentSocial?.failed;
+  const showResults = focused && Boolean(q);
 
   const openAssetResult = useCallback(
     (id: string, label: string) => {
       recordSearch({ kind: "ASSET", target: id, label });
       onAsset(id);
-      updateQuery("");
+      setQuery("");
       setFocused(false);
     },
     [onAsset, recordSearch],
@@ -456,7 +416,7 @@ export default function UniversalSearch({
     (kind: "BODY" | "GROUP" | "SOUL" | "QUERY", target: string, label: string) => {
       recordSearch({ kind, target, label });
       onCommunity(target);
-      updateQuery("");
+      setQuery("");
       setFocused(false);
     },
     [onCommunity, recordSearch],
@@ -469,35 +429,6 @@ export default function UniversalSearch({
       openCommunityResult(entry.kind, entry.target, entry.label);
     }
   };
-
-  const actionableItems = useMemo(() => {
-    const list: { key: string; run: () => void }[] = [];
-    for (const a of assets) {
-      list.push({
-        key: `asset:${a.id}`,
-        run: () => openAssetResult(a.id, a.name),
-      });
-    }
-    for (const b of effectiveSocial?.bodies ?? []) {
-      list.push({
-        key: `body:${b.handle}`,
-        run: () => openCommunityResult("BODY", "@" + b.handle, "@" + b.handle),
-      });
-    }
-    for (const g of effectiveSocial?.groups ?? []) {
-      list.push({
-        key: `group:${g.id}`,
-        run: () => openCommunityResult("GROUP", g.name, g.name),
-      });
-    }
-    for (const s of effectiveSocial?.souls ?? []) {
-      list.push({
-        key: `soul:${s.id}`,
-        run: () => openCommunityResult("SOUL", s.title, s.title),
-      });
-    }
-    return list;
-  }, [assets, effectiveSocial, openAssetResult, openCommunityResult]);
 
   function availabilityLabel(item: SearchableInstrument): string {
     const id = item.id.toUpperCase();
@@ -525,46 +456,61 @@ export default function UniversalSearch({
     focused && !q && (history.favorites.length > 0 || history.recents.length > 0 || history.optedOut);
 
   return (
-    <div className="x2-omnisearch" ref={containerRef}>
-      <Search size={18} />
+    <div
+      className="x2-omnisearch"
+      ref={containerRef}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && focused) {
+          event.preventDefault();
+          inputRef.current?.focus();
+          setFocused(false);
+          return;
+        }
+        if (!showResults || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return;
+        const results = Array.from(
+          event.currentTarget.querySelectorAll<HTMLButtonElement>(".x2-search-result"),
+        );
+        const index = results.indexOf(event.target as HTMLButtonElement);
+        if (event.target !== inputRef.current && index === -1) return;
+        if (!results.length) return;
+        event.preventDefault();
+        const next = event.key === "ArrowDown"
+          ? index + 1
+          : index === -1 ? results.length - 1 : index - 1;
+        (results[next] ?? inputRef.current)?.focus();
+      }}
+    >
+      <Search size={18} aria-hidden="true" />
       <input
-        aria-label="Universal search"
-        placeholder="Search markets or @handle…"
+        ref={inputRef}
+        aria-label={authenticated
+          ? "Search markets, researchers, research rooms and Souls"
+          : "Search markets and researchers"}
+        aria-controls={showResults ? resultsId : undefined}
+        placeholder={authenticated ? "Search markets or research…" : "Search markets or @handle…"}
         type="search"
         autoComplete="off"
         value={query}
         onFocus={() => setFocused(true)}
+        onClick={() => setFocused(true)}
         onChange={(e) => {
           setFocused(true);
-          updateQuery(e.target.value);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            updateQuery("");
-            setFocused(false);
-            return;
-          }
-          if (!q || !actionableItems.length) return;
-          if (e.key === "ArrowDown") {
-            e.preventDefault();
-            setActiveIndex((prev) => (prev + 1) % actionableItems.length);
-          } else if (e.key === "ArrowUp") {
-            e.preventDefault();
-            setActiveIndex((prev) =>
-              prev <= 0 ? actionableItems.length - 1 : prev - 1,
-            );
-          } else if (
-            e.key === "Enter" &&
-            activeIndex >= 0 &&
-            actionableItems[activeIndex]
-          ) {
-            e.preventDefault();
-            actionableItems[activeIndex].run();
-          }
+          setQuery(e.target.value);
         }}
       />
       {q && (
-        <button aria-label="Clear search" onClick={() => updateQuery("")}>
+        <button
+          className="x2-search-clear"
+          type="button"
+          aria-label="Clear search"
+          onClick={() => {
+            setQuery("");
+            inputRef.current?.focus();
+          }}
+        >
           <X size={16} />
         </button>
       )}
@@ -685,9 +631,10 @@ export default function UniversalSearch({
         </div>
       )}
 
-      {q && (
+      {showResults && (
         <div
           className="x2-search-results"
+          id={resultsId}
           role="region"
           aria-label="Universal search results"
         >
@@ -698,15 +645,9 @@ export default function UniversalSearch({
             <select
               aria-label="Search scope"
               value={scope}
-              onChange={(e) => {
-                setScope(e.target.value);
-                setActiveIndex(-1);
-                setSocial(null);
-                setBusy(false);
-                setError("");
-              }}
+              onChange={(e) => setScope(e.target.value)}
             >
-              {SCOPE_OPTIONS.map((x) => (
+              {SCOPE_OPTIONS.filter((x) => authenticated || !["groups", "souls"].includes(x.id)).map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.label}
                 </option>
@@ -714,7 +655,7 @@ export default function UniversalSearch({
             </select>
           </div>
 
-          {assets.map((x, idx) => {
+          {assets.map((x) => {
             const marketBadge = (
               x.market ??
               x.exchange ??
@@ -726,11 +667,11 @@ export default function UniversalSearch({
             return (
               <div
                 key={x.id}
-                style={{ display: "flex", alignItems: "center", gap: 4 }}
+                className="x2-search-result-row"
               >
                 <button
-                  style={{ flex: 1 }}
-                  data-active={activeIndex === idx ? "true" : undefined}
+                  className="x2-search-result"
+                  type="button"
                   onClick={() => openAssetResult(x.id, x.name)}
                 >
                   <span>
@@ -763,12 +704,11 @@ export default function UniversalSearch({
             );
           })}
 
-          {effectiveSocial?.bodies.map((x, i) => {
-            const idx = assets.length + i;
-            return (
+          {effectiveSocial?.bodies.map((x) => (
               <button
                 key={x.handle}
-                data-active={activeIndex === idx ? "true" : undefined}
+                className="x2-search-result"
+                type="button"
                 onClick={() =>
                   openCommunityResult("BODY", "@" + x.handle, "@" + x.handle)
                 }
@@ -779,15 +719,13 @@ export default function UniversalSearch({
                 </span>
                 <ArrowUpRight size={14} />
               </button>
-            );
-          })}
+          ))}
 
-          {effectiveSocial?.groups.map((x, i) => {
-            const idx = assets.length + (effectiveSocial?.bodies.length ?? 0) + i;
-            return (
+          {effectiveSocial?.groups.map((x) => (
               <button
                 key={x.id}
-                data-active={activeIndex === idx ? "true" : undefined}
+                className="x2-search-result"
+                type="button"
                 onClick={() => openCommunityResult("GROUP", x.name, x.name)}
               >
                 <span>
@@ -796,19 +734,13 @@ export default function UniversalSearch({
                 </span>
                 <ArrowUpRight size={14} />
               </button>
-            );
-          })}
+          ))}
 
-          {effectiveSocial?.souls.map((x, i) => {
-            const idx =
-              assets.length +
-              (effectiveSocial?.bodies.length ?? 0) +
-              (effectiveSocial?.groups.length ?? 0) +
-              i;
-            return (
+          {effectiveSocial?.souls.map((x) => (
               <button
                 key={x.id}
-                data-active={activeIndex === idx ? "true" : undefined}
+                className="x2-search-result"
+                type="button"
                 onClick={() => openCommunityResult("SOUL", x.title, x.title)}
               >
                 <span>
@@ -817,13 +749,13 @@ export default function UniversalSearch({
                 </span>
                 <ArrowUpRight size={14} />
               </button>
-            );
-          })}
+          ))}
 
           {authenticated &&
             effectiveSocial?.callerHasBody === false &&
             ["groups", "souls"].includes(scope) && (
               <button
+                className="x2-search-result"
                 type="button"
                 onClick={() => openCommunityResult("QUERY", q, q)}
               >
@@ -835,15 +767,27 @@ export default function UniversalSearch({
               </button>
             )}
 
-          {socialPending && <p role="status">Searching…</p>}
-          {error && <p role="status">{error}</p>}
-          {!socialPending &&
-            !assets.length &&
-            !effectiveSocial?.bodies.length &&
-            !effectiveSocial?.groups.length &&
-            !effectiveSocial?.souls.length && (
-              <p>No matching markets or public research found for “{q}”.</p>
-            )}
+          {pending && <p role="status">Searching…</p>}
+          {failed && (
+            <div className="x2-search-recovery">
+              <p role="status">
+                {currentRemote?.failed && currentSocial?.failed
+                  ? "Online search is temporarily unavailable."
+                  : currentRemote?.failed
+                    ? "Online market search is temporarily unavailable."
+                    : "Some community search results may be unavailable."}
+              </p>
+              <button type="button" onClick={() => {
+                inputRef.current?.focus();
+                setRetry((attempt) => attempt + 1);
+              }}>
+                Retry
+              </button>
+            </div>
+          )}
+          {!pending && !failed && totalCount === 0 && (
+            <p role="status">No matches in this search scope.</p>
+          )}
         </div>
       )}
     </div>

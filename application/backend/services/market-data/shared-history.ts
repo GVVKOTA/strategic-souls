@@ -609,8 +609,9 @@ async function refresh(task: Task, config: SharedGrant, fetchHistory: typeof pro
     const transient = kind === "PROVIDER_DOWN";
     const backoff = (transient ? Math.min(30, 2 ** Math.min(task.failures, 5)) : 30) * MINUTE + Math.floor(Math.random() * 15_000);
     const retryAfter = error instanceof ProviderFailure ? error.retryAfterMs ?? 0 : 0;
-    const wait = kind === "LOCAL_RATE_BUDGET" ? Math.max(1000, retryAfter)
-      : Math.max(backoff, retryAfter, kind === "AUTH_FAILED" ? Date.parse(config.rights.expiresAt) - now : 0);
+    // An invalid credential is isolated by the provider lease and cooldown. The
+    // next scheduled attempt can use a rotated key without changing the grant.
+    const wait = kind === "LOCAL_RATE_BUDGET" ? Math.max(1000, retryAfter) : Math.max(backoff, retryAfter);
     await db.batch([
       db.prepare(
         "UPDATE x8_shared_history_task SET next_attempt=?,lease_token=NULL,lease_until=0,failures=failures+1,last_checked=?,last_error=? WHERE " + condition,
@@ -695,13 +696,16 @@ export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedU
   const expiredShared = sharedConfigs.some(
     (c) => c.enabled && c.rights.verified && Date.parse(c.rights.expiresAt) <= now,
   );
-  const membershipIds = membership ? new Set(membership.constituents.map((c) => c.id)) : null;
+  const membershipIds = new Set(membership?.constituents.map(({ id }) => id));
 
   const providerSummaries: SharedUniverseReadiness["providers"] = [];
-  let totalMapped = 0;
-  let totalFetched = 0;
-  let totalReady = 0;
-  let totalStale = 0;
+  const mappedMembers = new Set<string>();
+  const fetchedMembers = new Set<string>();
+  const readyMembers = new Set<string>();
+  let firstDailyGrant: ProviderConfig | null = null;
+  let firstSelectedGrant: ProviderConfig | null = null;
+  let firstReadyGrant: ProviderConfig | null = null;
+  let derivedOnlyCoverage = false;
   let latestEventDate: string | null = null;
   let lastRefreshMs: number | null = null;
   let nextRefreshMs: number | null = null;
@@ -713,7 +717,9 @@ export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedU
     const mode = sharedRightsMode(config, now);
     const secretConfigured = !!secretFrom(config.provider, runtime());
     const active = mode !== "NONE" && secretConfigured;
-    const equityInstruments = config.instruments.filter((i) => i.type === "EQUITY" && (!membershipIds || membershipIds.has(i.id)));
+    const equityInstruments = config.instruments.filter((i) =>
+      i.market === "NSE" && i.type === "EQUITY" && membershipIds.has(i.id),
+    );
     const mappedCount = equityInstruments.length;
     let readyCount = 0;
     let staleCount = 0;
@@ -733,31 +739,24 @@ export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedU
         intervalSet.add("6h");
       }
 
-      const sampleInst = equityInstruments[0] ?? config.instruments[0];
-      const expectedDay = sampleInst ? expectedDailyDate(sampleInst, now, config.sharedHistory.lagMinutes) : null;
+      const dailyMappings = config.sharedHistory.intervals.includes("1d") ? equityInstruments : [];
+      if (dailyMappings.length) firstDailyGrant ??= config;
+      for (const { id } of dailyMappings) mappedMembers.add(id);
+      const expectedDay = dailyMappings.length
+        ? expectedDailyDate(dailyMappings[0], now, config.sharedHistory.lagMinutes) : null;
       try {
-        const [snapStats, planRow, taskRow] = await Promise.all([
-          db.prepare(
-            `WITH latest AS (
-               SELECT s.instrument_id, s.last_event, s.received_at
-               FROM x8_shared_history_snapshot s
-               WHERE s.provider=? AND s.config_version=? AND s.interval='1d'
-                 AND s.expires_at>? AND s.received_at<=?
-                 AND s.rowid = (
-                   SELECT t.rowid FROM x8_shared_history_snapshot t
-                   WHERE t.provider=s.provider AND t.config_version=s.config_version
-                     AND t.instrument_id=s.instrument_id AND t.interval='1d'
-                     AND t.expires_at>? AND t.received_at<=?
-                   ORDER BY t.received_at DESC LIMIT 1
-                 )
-             )
-             SELECT count(*) AS fetched,
-               sum(CASE WHEN ? IS NULL OR last_event >= ? THEN 1 ELSE 0 END) AS fresh,
-               max(last_event) AS max_event,
-               max(received_at) AS max_received
-             FROM latest`,
-          ).bind(config.provider, config.version, now, now, now, now, expectedDay, expectedDay)
-            .first<{ fetched: number; fresh: number | null; max_event: string | null; max_received: number | null }>(),
+        const [snapshots, planRow, taskRow] = await Promise.all([
+          dailyMappings.length ? db.prepare(
+            `WITH wanted(id) AS (SELECT value FROM json_each(?))
+             SELECT s.instrument_id,s.last_event,s.received_at
+             FROM wanted w JOIN x8_shared_history_snapshot s ON s.rowid = (
+               SELECT t.rowid FROM x8_shared_history_snapshot t
+               WHERE t.provider=? AND t.config_version=? AND t.instrument_id=w.id AND t.interval='1d'
+                 AND t.expires_at>? AND t.received_at<=?
+               ORDER BY t.received_at DESC LIMIT 1
+             ) WHERE EXISTS(SELECT 1 FROM x2_providers p WHERE p.provider=s.provider AND p.version=s.config_version)`,
+          ).bind(JSON.stringify(dailyMappings.map(({ id }) => id)), config.provider, config.version, now, now)
+            .all<{ instrument_id: string; last_event: string; received_at: number }>() : { results: [] },
           db.prepare("SELECT paused_until, last_error FROM x8_shared_history_plan WHERE provider=? AND config_version=?")
             .bind(config.provider, config.version)
             .first<{ paused_until: number; last_error: string | null }>(),
@@ -765,27 +764,38 @@ export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedU
             .bind(config.provider, config.version)
             .first<{ next_at: number | null; last_chk: number | null }>(),
         ]);
-        const fetched = Number(snapStats?.fetched ?? 0);
-        readyCount = Number(snapStats?.fresh ?? 0);
-        staleCount = Math.max(0, fetched - readyCount);
-        totalMapped = Math.max(totalMapped, mappedCount);
-        totalFetched = Math.max(totalFetched, fetched);
-        totalReady = Math.max(totalReady, readyCount);
-        totalStale = Math.max(totalStale, staleCount);
-        if (snapStats?.max_event && (!latestEventDate || snapStats.max_event > latestEventDate)) {
-          latestEventDate = snapStats.max_event;
+        let latestReceivedAt = 0;
+        for (const snapshot of snapshots.results) {
+          const fresh = expectedDay !== null && snapshot.last_event >= expectedDay;
+          if (fresh) readyCount++;
+          else staleCount++;
+          // This matches the scan reader's first available snapshot by provider priority.
+          if (!fetchedMembers.has(snapshot.instrument_id)) {
+            fetchedMembers.add(snapshot.instrument_id);
+            firstSelectedGrant ??= config;
+            if (fresh) {
+              readyMembers.add(snapshot.instrument_id);
+              firstReadyGrant ??= config;
+              if (mode === "DERIVED_ONLY") derivedOnlyCoverage = true;
+            }
+            if (!latestEventDate || snapshot.last_event > latestEventDate) latestEventDate = snapshot.last_event;
+          }
+          latestReceivedAt = Math.max(latestReceivedAt, snapshot.received_at);
         }
-        const checked = Math.max(Number(snapStats?.max_received ?? 0), Number(taskRow?.last_chk ?? 0));
-        if (checked > 0 && (!lastRefreshMs || checked > lastRefreshMs)) lastRefreshMs = checked;
-        if (taskRow?.next_at && (!nextRefreshMs || taskRow.next_at < nextRefreshMs)) nextRefreshMs = taskRow.next_at;
+        const checked = Math.max(latestReceivedAt, Number(taskRow?.last_chk ?? 0));
         if (planRow && planRow.paused_until > now) {
           pPaused = planRow.paused_until;
           pError = planRow.last_error;
-          if (!pausedUntilMs || pPaused > pausedUntilMs) pausedUntilMs = pPaused;
-          if (pError) lastError = pError;
         } else if (planRow?.last_error) {
           pError = planRow.last_error;
-          lastError ??= pError;
+        }
+        if (dailyMappings.length) {
+          if (checked > 0 && (!lastRefreshMs || checked > lastRefreshMs)) lastRefreshMs = checked;
+          if (taskRow?.next_at && (!nextRefreshMs || taskRow.next_at < nextRefreshMs)) nextRefreshMs = taskRow.next_at;
+          if (pPaused && (!pausedUntilMs || pPaused > pausedUntilMs)) {
+            pausedUntilMs = pPaused;
+            lastError = pError;
+          } else if (!pausedUntilMs) lastError ??= pError;
         }
       } catch {
         /* Fail closed with zero ready count if shared tables are unavailable */
@@ -806,10 +816,15 @@ export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedU
     });
   }
 
-  const primaryGrant = activeGrants[0] ?? null;
-  const rightsMode: SharedRightsMode = primaryGrant ? sharedRightsMode(primaryGrant, now) : "NONE";
+  const primaryGrant = firstReadyGrant ?? firstSelectedGrant ?? firstDailyGrant;
+  const rightsMode: SharedRightsMode = derivedOnlyCoverage ? "DERIVED_ONLY"
+    : primaryGrant ? sharedRightsMode(primaryGrant, now) : "NONE";
   const expected = membership?.distinctCount ?? 500;
-  const unavailable = Math.max(0, (totalMapped || expected) - totalReady - totalStale);
+  const totalMapped = mappedMembers.size;
+  const totalFetched = fetchedMembers.size;
+  const totalReady = readyMembers.size;
+  const totalStale = totalFetched - totalReady;
+  const unavailable = expected - totalFetched;
   const pct = expected > 0 ? Math.round((totalReady / expected) * 1000) / 10 : 0;
 
   let status: SharedUniverseReadiness["status"];
@@ -819,15 +834,17 @@ export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedU
     status = "BLOCKED_BY_UNIVERSE";
     reasonCode = "NIFTY_UNIVERSE_UNAVAILABLE";
     reason = "An authorized, unexpired Nifty 500 constituent snapshot has not been imported yet.";
-  } else if (!primaryGrant) {
-    if (expiredShared) {
+  } else if (!firstDailyGrant) {
+    if (!activeGrants.length && expiredShared) {
       status = "EXPIRED";
       reasonCode = "DATA_EXPIRED";
       reason = "The configured shared market-data entitlement has expired. Renew rights before scanning.";
     } else {
       status = "BLOCKED_BY_DATA_RIGHTS";
       reasonCode = "MISSING_PERMISSION";
-      reason = "No active shared NSE market-data provider grant is configured for standard accounts.";
+      reason = activeGrants.length
+        ? "Active shared provider grants have no daily mappings for the authorized Nifty 500 constituents."
+        : "No active shared NSE market-data provider grant is configured for standard accounts.";
     }
   } else if (totalReady === 0) {
     if (pausedUntilMs && pausedUntilMs > now && (lastError === "RATE_LIMITED" || lastError === "LOCAL_RATE_BUDGET")) {
@@ -837,14 +854,14 @@ export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedU
     } else {
       status = "WARMING";
       reasonCode = "PENDING_INITIAL_INGEST";
-      reason = `Preparing Nifty 500 daily data — ${totalFetched} of ${totalMapped || expected} instruments cached; scans will unlock once completed history is indexed.`;
+      reason = `Preparing Nifty 500 daily data. ${totalFetched} of ${expected} constituents cached. ${totalMapped} mapped.`;
     }
   } else {
     status = "READY";
     reasonCode = null;
-    reason = totalReady < (totalMapped || expected)
-      ? `Nifty 500 daily data is warming (${totalReady} of ${totalMapped || expected} instruments ready).`
-      : `Nifty 500 daily data ready (${totalReady} of ${expected} instruments).`;
+    reason = totalReady < expected
+      ? `Partial Nifty 500 daily coverage. ${totalReady} of ${expected} constituents have fresh history.`
+      : `Nifty 500 daily data ready (${totalReady} of ${expected} constituents).`;
   }
 
   return {
@@ -863,7 +880,7 @@ export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedU
     reasonCode,
     reason,
     rightsMode,
-    warming: status === "WARMING" || (status === "READY" && totalReady < (totalMapped || expected)),
+    warming: status === "WARMING" || (status === "READY" && totalReady < expected),
     sourceQuality: totalReady > 0 ? "PUBLISHED_EOD" : totalStale > 0 ? "STALE" : "UNAVAILABLE",
     eligibleIntervals: [...intervalSet],
     latestEventDate,
@@ -871,7 +888,7 @@ export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedU
     nextRefreshAt: nextRefreshMs ? new Date(nextRefreshMs).toISOString() : null,
     pausedUntil: pausedUntilMs ? new Date(pausedUntilMs).toISOString() : null,
     lastError,
-    attribution: primaryGrant
+    attribution: primaryGrant?.sharedHistory
       ? { label: primaryGrant.sharedHistory.attribution, url: primaryGrant.sharedHistory.attributionUrl }
       : null,
     coverage: {

@@ -104,6 +104,40 @@ test('15 minute cache and single flight bound provider subscriptions and duplica
   clearMarketCacheForTests();const f=fetchFixture();await Promise.all([marketSnapshot(f.fetcher,NOW),marketSnapshot(f.fetcher,NOW)]);assert.equal(f.calls.length,2);
   await marketSnapshot(f.fetcher,NOW+1000);assert.equal(f.calls.length,2);
 });
+test("a fresh shared reference releases its in-flight slot so the next expiry refreshes once", async () => {
+  clearMarketCacheForTests();
+  const fixture = fetchFixture();
+  const storedAt = new Date(NOW - 30_000).toISOString();
+  const sharedReads = [];
+  const sharedWrites = [];
+  const shared = {
+    async read(url) {
+      sharedReads.push(url);
+      return { text: url.includes("ecb") ? ecb() : treasury(), retrievedAt: storedAt };
+    },
+    async write(url, entry) {
+      sharedWrites.push({ url, retrievedAt: entry.retrievedAt });
+    },
+  };
+  const first = await marketSnapshot(fixture.fetcher, NOW, shared);
+  assert.deepEqual(first.providers.slice(0, 2).map(provider => provider.lastSuccessAt), [storedAt, storedAt]);
+  assert.equal(fixture.calls.length, 0);
+  assert.equal(sharedReads.length, 2);
+  assert.equal(sharedWrites.length, 0);
+
+  const refreshTime = NOW + 16 * 60_000;
+  const expectedTime = new Date(refreshTime).toISOString();
+  const [refreshed, concurrent] = await Promise.all([
+    marketSnapshot(fixture.fetcher, refreshTime, shared),
+    marketSnapshot(fixture.fetcher, refreshTime, shared),
+  ]);
+  assert.equal(fixture.calls.length, 2, "each expired source must refresh once across both requests");
+  assert.equal(sharedReads.length, 4);
+  assert.equal(sharedWrites.length, 2);
+  assert.ok(sharedWrites.every(entry => entry.retrievedAt === expectedTime));
+  assert.deepEqual(refreshed.providers.slice(0, 2).map(provider => provider.lastSuccessAt), [expectedTime, expectedTime]);
+  assert.deepEqual(concurrent, refreshed);
+});
 test('failed refresh retains last good source with STALE status and one-minute backoff',async()=>{
   clearMarketCacheForTests();const f=fetchFixture();const good=await marketSnapshot(f.fetcher,NOW);
   const bad=fetchFixture({ecbFail:true,treasuryFail:true});const next=await marketSnapshot(bad.fetcher,NOW+16*60_000);

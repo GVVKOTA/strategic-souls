@@ -15,6 +15,8 @@ Strategic Souls turns market hypotheses into immutable, audit-stamped research r
 
 ## Current Verified Status & Explicit Limitations
 
+[Flagship Ultra verification and release handoff](documentation/FLAGSHIP_ULTRA_HANDOFF.md) records the 2 December 2026 baseline, candidate changes and remaining release gates.
+
 - **Active Keyless Functionality:** Official daily **ECB Euro FX reference rates** (`13` currency pairs) and **US Treasury par yields** (15-minute shared D1 cache with source dates and retrieval timestamps), interactive 3D NASA Earth globe (`24` ISO 10383 MIC exchanges + lazy regional MapLibre map), consent-gated TradingView widgets, manual watchlists, manual multi-currency portfolio ledger, deterministic Formula Lab, Classic (`50` presets) & Advanced (`Discover` / `Build` / `Draw`) Soul Scan, immutable Graveyard reviews, and standalone D1 email/password authentication + private community Chats/Rooms.
 - **Private Owner Broker Path:** Read-only Angel One SmartAPI connectivity (`NSE`, `BSE`, `MCX`) operates exclusively for the configured owner (`X2_OWNER_SUBJECT`) through the `MARKET_DATA_ADAPTER` Cloudflare Workers VPC binding and loopback adapter.
 - **Honest External Limits (Gated / Unavailable):** Public multi-user NSE / Nifty 500 scanning, raw commercial OHLCV charts, BSE/MCX public feeds, intraday `30m`/`1h` public scans, billing/checkout, payments, and advertisements remain **disabled or blocked** until commercial exchange/constituent redistribution licences and legal/SEBI/DPDP reviews are completed. No security certifications, live market claims without entitlement, or simulated prices are made.
@@ -38,7 +40,7 @@ strategic-souls/
 │   ├── tests/                #    Unit & integration test suites (D1 SQLite + PGlite Postgres)
 │   └── tooling/              #    App-local build, local-preview, pnpm install & release check runners
 ├── archive/                  # 3. Non-runtime historical reference material only (no code/SQL/secrets)
-├── database/                 # 4. Canonical 21 D1 SQL migrations (0000–0020) + optional V3 Supabase migrations
+├── database/                 # 4. Canonical 22 D1 SQL migrations (0000–0021) + optional V3 Supabase migrations
 ├── documentation/            # 5. Authoritative architecture, setup, market data, rights, changelog & specs
 ├── operations/               # 6. Deployment/rollback runbooks, operational scripts & production monitoring
 └── README.md                 # Sole root-level file; repository navigation entry

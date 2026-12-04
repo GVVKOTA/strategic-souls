@@ -9,7 +9,7 @@ import {
   summarizePortfolio,
   type Transaction,
 } from "../../engines/portfolio";
-import { compileFormula, computeScanMetrics, requiredScanBars } from "../../engines/scan";
+import { compileDrawRule, compileFormula, computeScanMetrics, evaluateScan, requiredScanBars } from "../../engines/scan";
 import { exchangeScanAvailable, researchUniverse, type ResearchUniverse } from "../market-data/data-service";
 import { backtestResearch } from "../../engines/backtest";
 import {
@@ -19,6 +19,7 @@ import {
 } from "./scan-projection";
 import {
   validateResearch,
+  validateScanInstrumentIds,
   validateScanRequestScope,
   isScanUniversePreset,
   preflightResearch,
@@ -56,7 +57,6 @@ import {
 import { parseDiscoverQuery } from "./discover-parser";
 import { CLASSIC_50_PRESETS } from "./classic-presets";
 import {
-  matchDrawnPattern,
   validateStrokePoints,
   type DrawPoint,
 } from "../../engines/pattern-draw";
@@ -1124,11 +1124,6 @@ export async function mutateWorkspace(
         "Draw a shape with 2–400 points or select one of the pattern templates.",
       );
     }
-    try {
-      validateStrokePoints(strokePoints);
-    } catch (err) {
-      throw new HttpError(400, (err as Error).message);
-    }
     const windowBars = Math.max(
       8,
       Math.min(60, Math.round(Number(input.windowBars ?? 20))),
@@ -1137,6 +1132,15 @@ export async function mutateWorkspace(
       35,
       Math.min(95, Math.round(Number(input.minPatternFit ?? 75))),
     );
+    let drawRule;
+    let instrumentIds: string[];
+    try {
+      drawRule = compileDrawRule({ points: strokePoints, windowBars, minPatternFit });
+      evaluateScan(drawRule, [], now);
+      instrumentIds = validateScanInstrumentIds(input.instrumentIds);
+    } catch (err) {
+      throw new HttpError(400, (err as Error).message);
+    }
     const horizonBars = Math.max(
       1,
       Math.min(60, Math.round(Number(input.horizonBars ?? 10))),
@@ -1167,9 +1171,7 @@ export async function mutateWorkspace(
         stop: 3,
         costBps: 0,
       },
-      instrumentIds: Array.isArray(input.instrumentIds)
-        ? input.instrumentIds.filter((x): x is string => typeof x === "string").slice(0, 1000)
-        : [],
+      instrumentIds,
     };
     const signature = await digest({
       kind: "draw",
@@ -1198,11 +1200,7 @@ export async function mutateWorkspace(
         );
       }
       const asOf = new Date().toISOString();
-      const drawReport = matchDrawnPattern(strokePoints, data.datasets, {
-        windowBars,
-        minPatternFit,
-        asOf,
-      });
+      const drawReport = evaluateScan(drawRule, data.datasets, asOf);
       if (drawReport.evaluated === 0) {
         await releaseScanReservation(db, reservation.id, subject, "FAILED");
         throw new HttpError(
@@ -1279,11 +1277,13 @@ export async function mutateWorkspace(
         digest: await digest(payload),
         completedAt: asOf,
       });
+      const projection = await projectResearchSnapshot({ ...payload, results }, false);
       return {
         id,
-        results,
-        drawReport,
-        soulGenome,
+        results: projection.payload.results,
+        drawReport: projection.payload.drawReport,
+        soulGenome: projection.payload.soulGenome,
+        redaction: projection.redaction,
         scanQuota: await getScanQuotaSummary(db, subject).catch(() => null),
       };
     } catch (err) {

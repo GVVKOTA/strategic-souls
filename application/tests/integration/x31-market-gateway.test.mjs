@@ -457,15 +457,21 @@ test("owner Classic coverage uses longer candle history and saves a daily scan o
     ["preflight-scan", "NIFTY_500"],
     ["run-scan", "NIFTY_500"],
     ["run-draw-scan", "NIFTY_500"],
-    ["run-scan", "ECB_DAILY"],
   ]) {
     const unlicensed = await call(action, "NSE:SBIN", {
       scanRequestVersion: 2, universePreset: "NIFTY_500", universe,
+      ...(action === "run-draw-scan" ? { strokePoints: [{ x: 0, y: 0 }, { x: 1, y: 1 }] } : {}),
       requestId: webcrypto.randomUUID(),
     });
     assert.equal(unlicensed.status, 503);
     assert.match(unlicensed.body.error, /No scan allowance was used/);
   }
+  const mismatchedNifty = await call("run-scan", "NSE:SBIN", {
+    scanRequestVersion: 2, universePreset: "NIFTY_500", universe: "ECB_DAILY",
+    requestId: webcrypto.randomUUID(),
+  });
+  assert.equal(mismatchedNifty.status, 400);
+  assert.match(mismatchedNifty.body.error, /source and requested dataset do not agree/);
   const unsupportedEcbIntraday = await call("run-scan", "ECB:USDINR", {
     scanRequestVersion: 2, universePreset: "ECB_DAILY", universe: "ECB_DAILY",
     interval: "30m", requestId: webcrypto.randomUUID(),

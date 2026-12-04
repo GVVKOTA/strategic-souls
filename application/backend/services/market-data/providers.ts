@@ -290,24 +290,43 @@ export function rightsActive(
     Date.parse(config.rights.expiresAt) > now
   );
 }
-export function secretFrom(
-  provider: ProviderId,
-  environment: Record<string, unknown>,
-): string | null {
-  const valid = (v: unknown): string | null =>
-    typeof v === "string" && v !== "demo" && /^\S{8,2048}$/.test(v) ? v : null;
-  // Canonical single-secret rotation (Contract C / R02): when MARKET_DATA_PROVIDER
-  // explicitly targets this provider and MARKET_DATA_API_KEY is valid, it takes
-  // immediate precedence over legacy provider-specific secrets so rotating one key works cleanly.
-  const targetProvider =
-    typeof environment.MARKET_DATA_PROVIDER === "string"
-      ? environment.MARKET_DATA_PROVIDER.trim().toUpperCase()
-      : "";
-  if (targetProvider === provider) {
-    const canonical = valid(environment.MARKET_DATA_API_KEY);
-    if (canonical) return canonical;
-  }
-  return valid(environment[PROVIDERS[provider].secret]);
+const CANONICAL_SECRET = "MARKET_DATA_API_KEY";
+
+function validSecret(value: unknown): value is string {
+  return typeof value === "string" && value.length >= 8 && value.length <= 2048 && !/\s/.test(value);
+}
+
+export function canonicalCredentialStatus(environment: Record<string, unknown>) {
+  const raw = environment.MARKET_DATA_PROVIDER;
+  const target = typeof raw === "string" ? raw.trim().toUpperCase() : "";
+  const providerTarget = Object.hasOwn(PROVIDERS, target) ? target as ProviderId : null;
+  const value = environment[CANONICAL_SECRET];
+  const keyStatus =
+    value === undefined || value === null || value === "" ? "MISSING"
+      : validSecret(value) ? "CONFIGURED" : "MALFORMED";
+  return { providerTarget, keyConfigured: keyStatus === "CONFIGURED", keyStatus } as const;
+}
+
+function credentialBinding(provider: ProviderId, environment: Record<string, unknown>) {
+  const name = canonicalCredentialStatus(environment).providerTarget === provider
+    ? CANONICAL_SECRET
+    : PROVIDERS[provider].secret;
+  const value = environment[name];
+  return { name, value: validSecret(value) ? value : null };
+}
+
+export function secretFrom(provider: ProviderId, environment: Record<string, unknown>): string | null {
+  // An explicitly selected provider never falls back to its legacy secret.
+  return credentialBinding(provider, environment).value;
+}
+
+export function inspectProviderSecretStatus(provider: ProviderId, environment: Record<string, unknown>) {
+  const { name, value } = credentialBinding(provider, environment);
+  return {
+    configured: value !== null,
+    source: !value ? "MISSING" : name === CANONICAL_SECRET ? CANONICAL_SECRET : "PROVIDER_SECRET",
+    envVar: name,
+  } as const;
 }
 export class ProviderFailure extends Error {
   constructor(
@@ -370,7 +389,8 @@ export async function fetchProviderJson(
         "Provider response exceeds the data budget.",
       );
     const reader = response.body?.getReader();
-    if (!reader) throw new Error();
+    if (!reader)
+      throw new ProviderFailure("INVALID_DATA", "Provider returned an empty response.");
     const chunks: Uint8Array[] = [];
     let size = 0;
     while (true) {
@@ -378,8 +398,8 @@ export async function fetchProviderJson(
       if (done) break;
       size += value.length;
       if (size > 800000) {
-        await reader.cancel();
-        throw new Error();
+        await reader.cancel().catch(() => {});
+        throw new ProviderFailure("INVALID_DATA", "Provider response exceeds the data budget.");
       }
       chunks.push(value);
     }
@@ -389,7 +409,11 @@ export async function fetchProviderJson(
       all.set(chunk, offset);
       offset += chunk.length;
     }
-    return JSON.parse(new TextDecoder("utf8", { fatal: true }).decode(all));
+    try {
+      return JSON.parse(new TextDecoder("utf8", { fatal: true }).decode(all));
+    } catch {
+      throw new ProviderFailure("INVALID_DATA", "Provider returned invalid JSON.");
+    }
   } catch (e) {
     if (e instanceof ProviderFailure) throw e;
     throw new ProviderFailure(

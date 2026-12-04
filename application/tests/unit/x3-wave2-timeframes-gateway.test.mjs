@@ -186,16 +186,16 @@ test("X3-129 Contract C / R02: canonical MARKET_DATA_API_KEY rotation takes prec
   assert.equal(
     secretFrom("BHARATSTOCK", {
       BHARATSTOCK_API_KEY: "legacy_specific_key_1234",
-      MARKET_DATA_API_KEY: "canonical_rotated_key_9999",
+      MARKET_DATA_API_KEY: "FIXTURE_CANONICAL_ROTATED_KEY_9999",
       MARKET_DATA_PROVIDER: "BHARATSTOCK",
     }),
-    "canonical_rotated_key_9999",
+    "FIXTURE_CANONICAL_ROTATED_KEY_9999",
   );
   // Legacy provider-specific secret remains active fallback when canonical targets another provider or is unset
   assert.equal(
     secretFrom("BHARATSTOCK", {
       BHARATSTOCK_API_KEY: "legacy_specific_key_1234",
-      MARKET_DATA_API_KEY: "canonical_truedata_9999",
+      MARKET_DATA_API_KEY: "FIXTURE_CANONICAL_TRUEDATA_9999",
       MARKET_DATA_PROVIDER: "TRUEDATA",
     }),
     "legacy_specific_key_1234",
@@ -203,22 +203,22 @@ test("X3-129 Contract C / R02: canonical MARKET_DATA_API_KEY rotation takes prec
   // Canonical MARKET_DATA_API_KEY works when MARKET_DATA_PROVIDER matches without any legacy key
   assert.equal(
     secretFrom("BHARATSTOCK", {
-      MARKET_DATA_API_KEY: "canonical_key_9999",
+      MARKET_DATA_API_KEY: "FIXTURE_CANONICAL_KEY_9999",
       MARKET_DATA_PROVIDER: "BHARATSTOCK",
     }),
-    "canonical_key_9999",
+    "FIXTURE_CANONICAL_KEY_9999",
   );
   // Does NOT leak to a different provider or guess provider from key format
   assert.equal(
     secretFrom("EODHD", {
-      MARKET_DATA_API_KEY: "canonical_key_9999",
+      MARKET_DATA_API_KEY: "FIXTURE_CANONICAL_KEY_9999",
       MARKET_DATA_PROVIDER: "BHARATSTOCK",
     }),
     null,
   );
   assert.equal(
     secretFrom("TRUEDATA", {
-      MARKET_DATA_API_KEY: "canonical_key_9999",
+      MARKET_DATA_API_KEY: "FIXTURE_CANONICAL_KEY_9999",
     }),
     null,
   );

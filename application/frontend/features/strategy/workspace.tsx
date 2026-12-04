@@ -70,6 +70,7 @@ import {
   cancelMarketScan,
   fetchActiveMarketScans,
   fetchUniverseReadiness,
+  MarketScanStoppedError,
   resultPhase,
   waitForMarketScan,
   type MarketScanProgress,
@@ -325,7 +326,9 @@ export default function Strategy({
   // Explicit scan execution lifecycle & cancellation
   const [scanPhase, setScanPhase] = useState<ScanPhase>("IDLE");
   const [busy, setBusy] = useState(false);
+  const [cancelPending, setCancelPending] = useState(false);
   const [scanError, setScanError] = useState("");
+  const [nameError, setNameError] = useState("");
   const [selectedScanId, setSelectedScanId] = useState<string | null>(null);
   const [justCompletedId, setJustCompletedId] = useState<string | null>(null);
   const [runningContext, setRunningContext] = useState<{
@@ -359,8 +362,10 @@ export default function Strategy({
   const lock = useRef(false);
   const runSeqRef = useRef(0);
   const scanAbortRef = useRef<AbortController | null>(null);
+  const scanRequestRef = useRef<{ signature: string; id: string } | null>(null);
   const reviewKeyRef = useRef<{ sig: string; id: string } | null>(null);
   const resultsRef = useRef<HTMLElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
 
   // Fetch Nifty 500 shared universe readiness & recover any in-flight durable job on mount/reload
   useEffect(() => {
@@ -374,21 +379,24 @@ export default function Strategy({
       .then(async (jobs) => {
         const running = jobs[0];
         if (!alive || !running?.jobId || lock.current) return;
+        const seq = ++runSeqRef.current;
+        scanAbortRef.current = ctrl;
         lock.current = true;
         setBusy(true);
         setScanPhase("RUNNING");
         setActiveJob(running);
         setRunningContext({
           name: running.name || "Market Scan",
-          sourceLabel: "Nifty 500",
-          timeframeLabel: "Daily",
+          sourceLabel: running.universePreset ? sourceBadgeLabel(running.universePreset) : "Saved scope",
+          timeframeLabel: running.interval ? TIMEFRAME_LABEL[running.interval] ?? running.interval : "",
         });
         try {
           const completed = await waitForMarketScan(running, ctrl.signal, (st) => {
-            if (alive) setActiveJob(st);
+            if (alive && seq === runSeqRef.current) setActiveJob(st);
           });
-          if (!alive) return;
+          if (!alive || seq !== runSeqRef.current) return;
           await reload();
+          if (!alive || seq !== runSeqRef.current) return;
           if (completed.id) {
             setSelectedScanId(completed.id);
             setJustCompletedId(completed.id);
@@ -396,12 +404,13 @@ export default function Strategy({
           setScanPhase(resultPhase(completed) as ScanPhase);
           notify("Resumed scan completed and archived to GRAVEYARD.");
         } catch (err) {
-          if (!alive || ctrl.signal.aborted) return;
-          setScanPhase("FAILED");
+          if (!alive || ctrl.signal.aborted || seq !== runSeqRef.current) return;
+          setScanPhase(err instanceof MarketScanStoppedError && err.state === "CANCELLED" ? "CANCELED" : "FAILED");
           setScanErrorRetryable(false);
           setScanError(err instanceof Error ? err.message : "Resumed scan did not complete.");
         } finally {
-          if (alive) {
+          if (alive && seq === runSeqRef.current) {
+            scanAbortRef.current = null;
             lock.current = false;
             setBusy(false);
             setActiveJob(null);
@@ -413,6 +422,10 @@ export default function Strategy({
     return () => {
       alive = false;
       ctrl.abort();
+      if (scanAbortRef.current === ctrl) {
+        scanAbortRef.current = null;
+        lock.current = false;
+      }
     };
   }, [authenticated, reload, notify]);
 
@@ -564,6 +577,7 @@ export default function Strategy({
       scanAbortRef.current = null;
       lock.current = false;
       setBusy(false);
+      setActiveJob(null);
       setRunningContext(null);
       setScanPhase("CANCELED");
     }
@@ -589,7 +603,6 @@ export default function Strategy({
   }
 
   function handleScopeChange(nextScope: "MARKET" | "MY_WATCHLIST") {
-    invalidatePendingRun();
     if (nextScope !== scanSource) setScopedInstrument("");
     setScanSource(nextScope);
     setScanError("");
@@ -707,20 +720,34 @@ export default function Strategy({
     }
   }
 
-  function handleCancelScan() {
-    if (!busy) return;
+  function requireScanName(message: string) {
+    setNameError(message);
+    nameRef.current?.focus();
+  }
+
+  async function handleCancelScan() {
+    if (!busy || cancelPending) return;
     const jobId = activeJob?.jobId;
-    if (jobId) {
-      void cancelMarketScan(jobId).catch(() => {});
+    if (!jobId) {
+      invalidatePendingRun();
+      setScanErrorRetryable(true);
+      setScanError("Stopped waiting in this tab. Retry the same request to confirm whether the scan finished.");
+      return;
     }
-    invalidatePendingRun();
-    setActiveJob(null);
-    setScanErrorRetryable(false);
-    setScanError(
-      jobId
-        ? "Scan cancelled on the server. Your scan quota was not charged."
-        : "Stopped waiting in this tab. If the server had already finished saving the scan, it will appear in GRAVEYARD after refresh.",
-    );
+    const seq = runSeqRef.current;
+    setCancelPending(true);
+    try {
+      const status = await cancelMarketScan(jobId);
+      if (seq !== runSeqRef.current || status.state !== "CANCELLED") return;
+      invalidatePendingRun();
+      scanRequestRef.current = null;
+      setScanErrorRetryable(false);
+      setScanError("Scan cancelled. Your scan quota was not charged.");
+    } catch {
+      if (seq === runSeqRef.current) notify("Cancellation could not be confirmed. Checking the scan status.", true);
+    } finally {
+      setCancelPending(false);
+    }
   }
 
   async function executeScan() {
@@ -743,8 +770,12 @@ export default function Strategy({
       return;
     }
 
-    const enteredName = name.trim();
-    const cleanName = enteredName.length >= 3 ? enteredName : "Untitled scan";
+    const cleanName = name.trim();
+    if ([...cleanName].length < 3) {
+      requireScanName(cleanName ? "Enter a Soul name of at least 3 characters." : "Enter a Soul name.");
+      return;
+    }
+    setNameError("");
 
     if (scanSource === "MY_WATCHLIST" && watchlistItems.length === 0) {
       setScanPhase("BLOCKED");
@@ -805,6 +836,17 @@ export default function Strategy({
     scanAbortRef.current?.abort();
     const ctrl = new AbortController();
     scanAbortRef.current = ctrl;
+    const request = {
+      action: "run-scan",
+      scanRequestVersion: SCAN_REQUEST_VERSION,
+      scanTier,
+      origin: scanTier === "CLASSIC" ? "CLASSIC" : advancedEntry,
+      ...requestDef,
+    };
+    const signature = JSON.stringify(request);
+    if (scanRequestRef.current?.signature !== signature) {
+      scanRequestRef.current = { signature, id: crypto.randomUUID() };
+    }
 
     try {
       const initial = await api<
@@ -814,14 +856,7 @@ export default function Strategy({
         }
       >(
         "/api/strategy/scan",
-        {
-          action: "run-scan",
-          scanRequestVersion: SCAN_REQUEST_VERSION,
-          scanTier,
-          origin: scanTier === "CLASSIC" ? "CLASSIC" : advancedEntry,
-          ...requestDef,
-          requestId: crypto.randomUUID(),
-        },
+        { ...request, requestId: scanRequestRef.current.id },
         { signal: ctrl.signal, timeoutMs: 65_000 },
       );
       if (seq !== runSeqRef.current) return;
@@ -836,6 +871,7 @@ export default function Strategy({
         if (status) setUniverseReadiness(status);
       });
       if (seq !== runSeqRef.current) return;
+      scanRequestRef.current = null;
       const scanId = res.id ?? null;
       if (scanId) {
         setSelectedScanId(scanId);
@@ -853,7 +889,17 @@ export default function Strategy({
       notify("Scan completed and archived to GRAVEYARD.");
     } catch (err) {
       if (seq !== runSeqRef.current) return;
-      const typed = err as Error & { errorCode?: string; retryable?: boolean };
+      const typed = err as Error & { errorCode?: string; retryable?: boolean; status?: number };
+      if (err instanceof MarketScanStoppedError ||
+        (typeof typed.status === "number" && typed.status >= 400 && typed.status < 500 && !typed.retryable)) {
+        scanRequestRef.current = null;
+      }
+      if (err instanceof MarketScanStoppedError && err.state === "CANCELLED") {
+        setScanPhase("CANCELED");
+        setScanErrorRetryable(false);
+        setScanError(err.message);
+        return;
+      }
       const msg =
         err instanceof Error
           ? err.message
@@ -871,6 +917,7 @@ export default function Strategy({
       setScanError(msg);
     } finally {
       if (seq === runSeqRef.current) {
+        scanAbortRef.current = null;
         lock.current = false;
         setBusy(false);
         setActiveJob(null);
@@ -1013,7 +1060,6 @@ export default function Strategy({
       onSelectSource={handleScopeChange}
       interval={interval}
       onSelectInterval={(tf) => {
-        invalidatePendingRun();
         setInterval(tf);
         setScanError("");
       }}
@@ -1419,6 +1465,7 @@ export default function Strategy({
                       <PatternDrawCanvas
                         authenticated={authenticated}
                         onRequireAuth={onRequireAuth}
+                        onRequireName={requireScanName}
                         scanName={name}
                         universe={scanUniverseForPreset(scanSource)}
                         universePreset={scanSource}
@@ -1436,9 +1483,7 @@ export default function Strategy({
                           setJustCompletedId(res.id);
                           setSoulMemoryRefreshNonce((n) => n + 1);
                           setScanPhase(
-                            (res.drawReport?.matches?.length ?? 0) > 0
-                              ? "COMPLETE"
-                              : "NO_MATCHES",
+                            resultPhase(res, res.drawReport?.matches?.length ?? res.results?.matches ?? undefined),
                           );
                         }}
                         onOpenAsset={openAsset}
@@ -1503,14 +1548,21 @@ export default function Strategy({
               </label>
               <input
                 id="ss-v3-soul-name"
+                ref={nameRef}
                 name="soulName"
                 type="text"
                 className="x54-name-input"
                 value={name}
                 maxLength={100}
-                onChange={(e) => setName(e.target.value)}
+                aria-invalid={nameError ? true : undefined}
+                aria-describedby={nameError ? "ss-v3-soul-name-error" : undefined}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  setNameError("");
+                }}
                 placeholder="Name your Soul scan"
               />
+              {nameError && <p id="ss-v3-soul-name-error" className="x54-inline-error" role="alert">{nameError}</p>}
             </div>
 
             {scanError && (
@@ -1540,7 +1592,7 @@ export default function Strategy({
             )}
 
             {/* 5. Primary Run Scan CTA (Guest CTA always enabled: "Sign in to run this scan") */}
-            {!isDrawMode && (
+            {(!isDrawMode || busy) && (
               <div className="ss-v31-run-row" data-scan-phase={scanPhase}>
                 <button
                   type="button"
@@ -1565,10 +1617,11 @@ export default function Strategy({
                   <button
                     type="button"
                     className="x1-secondary ss-v31-cancel-btn"
-                    onClick={handleCancelScan}
+                    disabled={cancelPending}
+                    onClick={() => void handleCancelScan()}
                   >
                     <X size={15} aria-hidden="true" />
-                    <span>Cancel</span>
+                    <span>{cancelPending ? "Cancelling…" : "Cancel"}</span>
                   </button>
                 )}
               </div>
@@ -2228,11 +2281,11 @@ export default function Strategy({
                 );
               })()
             ) : (
-              <Empty title="Ready for your first scan">
+              <Empty title={exchangeScopeUnavailable ? "Markets data unavailable" : "Ready for your first scan"}>
                 {!authenticated
                   ? `Explore formulas, choose Markets or Watchlist and a timeframe (${TIMEFRAME_LABEL[interval] ?? interval}), then tap Sign in to run this scan.`
                   : exchangeScopeUnavailable
-                    ? "Connected Markets history is awaiting an active exchange provider key. Switch to Watchlist or wait for sync to complete."
+                    ? "Check Source above for the current Markets readiness and available scope."
                     : `${scanTier === "CLASSIC" ? "Classic" : isDrawMode ? "Pattern Scan" : "Advanced"} mode with ${scanSource === "MY_WATCHLIST" ? "Watchlist" : "Markets"} and ${TIMEFRAME_LABEL[interval] ?? interval} is selected — tap ${isDrawMode ? "Find Similar Patterns" : "Run Scan"} above whenever you are ready.`}
               </Empty>
             )}

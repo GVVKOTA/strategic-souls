@@ -1,4 +1,5 @@
 import { api } from "../../components/workspace/shared";
+import type { ResearchDefinition, ScanUniversePreset } from "../../../backend/services/research/research";
 
 export type MarketScanCoverage = {
   selected: number;
@@ -15,6 +16,8 @@ export type MarketScanProgress = {
   jobId?: string;
   id?: string;
   name?: string;
+  interval?: ResearchDefinition["interval"];
+  universePreset?: ScanUniversePreset;
   universeVersion?: string;
   redactionMode?: "NONE" | "DERIVED_ONLY" | "WITHHELD";
   state?: "QUEUED" | "RUNNING" | "COMPLETE" | "PARTIAL" | "FAILED" | "CANCELLED";
@@ -62,6 +65,14 @@ export function resultPhase(result: MarketScanProgress, immediateMatches?: numbe
 
 const SCAN_ENDPOINT = "/api/strategy/scan";
 
+export class MarketScanStoppedError extends Error {
+  constructor(public readonly state: "FAILED" | "CANCELLED") {
+    super(state === "FAILED"
+      ? "The scan could not save an eligible result. Your scan quota was not charged."
+      : "Scan cancelled. Your scan quota was not charged.");
+  }
+}
+
 export async function waitForMarketScan<T extends MarketScanProgress>(
   initial: T,
   signal: AbortSignal,
@@ -90,8 +101,7 @@ export async function waitForMarketScan<T extends MarketScanProgress>(
     job = await api<MarketScanProgress>(path, undefined, { signal });
   }
   update(job);
-  if (job.state === "FAILED") throw new Error("Market history was unavailable. Your scan quota was not charged.");
-  if (job.state === "CANCELLED") throw new Error("Scan cancelled. Your scan quota was not charged.");
+  if (job.state === "FAILED" || job.state === "CANCELLED") throw new MarketScanStoppedError(job.state);
   if (!job.id) throw new Error("The completed scan could not be confirmed.");
   return { ...initial, ...job };
 }

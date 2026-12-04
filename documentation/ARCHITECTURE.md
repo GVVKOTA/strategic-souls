@@ -22,7 +22,7 @@ strategic-souls/
 │   ├── tests/                # Node unit & integration suites (D1 SQLite + PGlite Postgres)
 │   └── tooling/              # App-local build, preview, pnpm install, and verification runners
 ├── archive/                  # Non-runtime historical reference material only (enforced by CI)
-├── database/                 # Canonical 21 D1 SQL migrations (0000–0020) + Supabase V3 migrations
+├── database/                 # Canonical 22 D1 SQL migrations (0000–0021) + Supabase V3 migrations
 ├── documentation/            # Consolidated architecture, setup, market-data, rights & specs
 ├── operations/               # Deployment/rollback runbook, operational scripts & production monitoring
 └── README.md                 # Developer entry point
@@ -48,11 +48,11 @@ flowchart LR
    - Core APIs: `/api/health`, `/api/auth/[...action]`, `/api/release`, `/api/markets/overview`, `/api/markets/public`, `/api/market/*`, `/api/strategy/scan`, `/api/strategy/universe`, `/api/profile`, `/api/community/*`, `/api/x1/*`, `/api/x2/*`, `/api/earth/conflicts`, `/api/calendar/events`, `/api/intelligence`, `/api/media/upload`, `/api/notifications`, `/api/polls`, `/api/search/history`, `/api/compare`, `/api/v3/[...segments]` (optional V3 Supabase API / legal projection).
 3. **Domain Engines & Services (`application/backend/`):**
    - **Engines (`backend/engines/`):** Deterministic Soul Scan AST compiler & evaluator (`scan.ts`), portfolio/ledger math (`portfolio.ts`), pattern drawing (`pattern-draw.ts`), chart analytics, probability/backtest helpers, price alerts.
-   - **Market Data (`backend/services/market-data/`):** Official ECB FX & US Treasury 15-minute D1 reference cache (`official-references.ts`), 24 ISO 10383 MIC exchange clock & calendar math (`exchanges.ts`, `globe.ts`), shared history & Nifty 500 grant/quota orchestrator (`providers.ts`, `shared-history.ts`, `data-service.ts`), and strictly read-only owner-gated Angel One VPC adapter (`angelone/*`).
+   - **Market Data (`backend/services/market-data/`):** Official ECB FX & US Treasury 15-minute D1 reference cache (`official-references.ts`), 24 ISO 10383 MIC exchange clock & calendar math (`exchanges.ts`, `globe.ts`), shared history & Nifty 500 grant/quota orchestrator (`providers.ts`, `shared-history.ts`, `data-service.ts`), and strictly read-only owner-gated Angel One VPC adapter (`angelone/*`). Commercial credentials and quota reservations are resolved by the backend. Durable shared scans read eligible D1 snapshots while the scheduled ingestion path contacts providers. See [Market Data](MARKET_DATA.md).
    - **Optional Python Quant (`backend/quant/`):** Offline/local vectorized Parquet/DuckDB quantitative evaluation engine (`souls_quant`) tested independently via `pytest`.
 4. **Database Split (`application/database/` vs `database/`):**
    - Runtime TypeScript Drizzle tables and query helpers live in `application/database/schemas/` and `application/database/queries/`.
-   - Authoritative SQL migration history (`0000_bent_reptil.sql`–`0020_official_reference_cache.sql` + `meta/`) lives in top-level [`database/migrations/`](../database/migrations/) alongside optional local V3 PostgreSQL migrations in [`database/supabase/`](../database/supabase/).
+   - Authoritative SQL migration history (`0000_bent_reptil.sql`–`0021_x3_soul_memory_and_repro.sql` + `meta/`) lives in top-level [`database/migrations/`](../database/migrations/) alongside optional local V3 PostgreSQL migrations in [`database/supabase/`](../database/supabase/).
 
 ---
 

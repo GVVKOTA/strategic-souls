@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   BookmarkPlus,
   Eraser,
@@ -30,7 +30,7 @@ import {
   type Notice,
   type SavedPatternRecord,
 } from "../../components/workspace/shared";
-import { cancelMarketScan, waitForMarketScan, type MarketScanProgress } from "./market-scan-client";
+import { cancelMarketScan, MarketScanStoppedError, waitForMarketScan, type MarketScanProgress } from "./market-scan-client";
 import { triggerGoFeedback } from "../../components/workspace/go-feedback";
 
 type Props = {
@@ -52,6 +52,7 @@ type Props = {
     id: string;
     state?: MarketScanProgress["state"];
     coverage?: MarketScanProgress["coverage"];
+    results?: { matches?: number | null };
     drawReport?: DrawScanReport;
     soulGenome?: SoulGenomeReport;
   }) => Promise<void> | void;
@@ -167,6 +168,9 @@ export default function PatternDrawCanvas({
   notify,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const fullscreenDialogRef = useRef<HTMLDialogElement>(null);
+  const fullscreenToggleRef = useRef<HTMLButtonElement>(null);
+  const restoreFullscreenFocus = useRef(false);
   const localNameRef = useRef<HTMLInputElement>(null);
   const activePointerId = useRef<number | null>(null);
   const preStrokeSnapshot = useRef<DrawPoint[] | null>(null);
@@ -202,13 +206,14 @@ export default function PatternDrawCanvas({
     };
   }, []);
 
-  useEffect(() => {
-    if (!fullscreen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setFullscreen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+  useLayoutEffect(() => {
+    const dialog = fullscreenDialogRef.current;
+    if (dialog) dialog.showModal();
+    if (dialog || restoreFullscreenFocus.current) {
+      fullscreenToggleRef.current?.focus({ preventScroll: true });
+    }
+    restoreFullscreenFocus.current = Boolean(dialog);
+    return () => dialog?.close();
   }, [fullscreen]);
 
   const isControlledName = controlledName !== undefined;
@@ -234,8 +239,8 @@ export default function PatternDrawCanvas({
     if (!ctx) return;
 
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const w = Math.max(220, canvas.clientWidth || 440);
-    const h = Math.max(180, canvas.clientHeight || 220);
+    const w = canvas.clientWidth || 440;
+    const h = canvas.clientHeight || 220;
     if (
       canvas.width !== Math.floor(w * dpr) ||
       canvas.height !== Math.floor(h * dpr)
@@ -529,19 +534,19 @@ export default function PatternDrawCanvas({
 
   async function runDrawScan() {
     setShapeError("");
-    const trimmedName = effectiveName.trim() || "Pattern Scan";
+    if (!authenticated) {
+      onRequireAuth?.();
+      return;
+    }
+    const trimmedName = effectiveName.trim();
     if ([...trimmedName].length < 3) {
-      const msg = "Soul names must be 3–100 characters long.";
+      const msg = trimmedName ? "Enter a Soul name of at least 3 characters." : "Enter a Soul name.";
       if (onRequireName) {
         onRequireName(msg);
       } else {
         setLocalNameError(msg);
         localNameRef.current?.focus();
       }
-      return;
-    }
-    if (!authenticated) {
-      onRequireAuth?.();
       return;
     }
     try {
@@ -577,6 +582,7 @@ export default function PatternDrawCanvas({
     setSubmitting(true);
     try {
       const initial = await api<MarketScanProgress & {
+        results?: { matches?: number | null };
         drawReport?: DrawScanReport;
         soulGenome?: SoulGenomeReport;
       }>(
@@ -594,12 +600,11 @@ export default function PatternDrawCanvas({
       request.current = null;
       if (mounted.current) notify(res.state === "PARTIAL" ? "Some market data was unavailable. Partial results were saved." : "Pattern scan complete.");
     } catch (err) {
-      // Clear idempotency key on non-transient/user-canceled errors so subsequent retry gets a fresh key
       const errStatus = (err as { status?: number })?.status;
-      if ((err as Error)?.name === "AbortError" || (typeof errStatus === "number" && errStatus >= 400 && errStatus < 500)) {
+      if (err instanceof MarketScanStoppedError || (typeof errStatus === "number" && errStatus >= 400 && errStatus < 500)) {
         request.current = null;
       }
-      if (!mounted.current) return;
+      if (!mounted.current || ctrl.signal.aborted) return;
       notify(
         err instanceof Error ? err.message : "Pattern scan could not complete.",
         true,
@@ -608,6 +613,19 @@ export default function PatternDrawCanvas({
       if (mounted.current) { setSubmitting(false); setJob(null); }
     }
   }
+
+  function cancelPointerStroke() {
+    activePointerId.current = null;
+    if (preStrokeSnapshot.current) setPoints(preStrokeSnapshot.current);
+    preStrokeSnapshot.current = null;
+  }
+
+  function toggleFullscreen(next: boolean) {
+    if (activePointerId.current !== null) cancelPointerStroke();
+    setFullscreen(next);
+  }
+
+  const CanvasShell = fullscreen ? "dialog" : "div";
 
   return (
     <div className="x51-draw-stage ss-v31-pattern-stage">
@@ -708,13 +726,18 @@ export default function PatternDrawCanvas({
       </div>
 
       {/* Canvas Container (inline or fullscreen modal surface) */}
-      <div
+      <CanvasShell
+        ref={(element: HTMLDivElement | HTMLDialogElement | null) => {
+          fullscreenDialogRef.current = element instanceof HTMLDialogElement ? element : null;
+        }}
         className={
           "ss-v31-canvas-shell" + (fullscreen ? " is-fullscreen" : "")
         }
-        role={fullscreen ? "dialog" : undefined}
-        aria-modal={fullscreen ? "true" : undefined}
         aria-label={fullscreen ? "Fullscreen pattern drawing canvas" : undefined}
+        onCancel={fullscreen ? (event) => {
+          event.preventDefault();
+          toggleFullscreen(false);
+        } : undefined}
       >
         <div className="ss-v31-canvas-toolbar">
           <div className="ss-v31-canvas-tools">
@@ -768,10 +791,11 @@ export default function PatternDrawCanvas({
               <span>{savingPattern ? "Saving…" : "Save"}</span>
             </button>
             <button
+              ref={fullscreenToggleRef}
               type="button"
               className="ss-v31-tool-btn"
               aria-label={fullscreen ? "Exit fullscreen drawing" : "Expand drawing canvas"}
-              onClick={() => setFullscreen((v) => !v)}
+              onClick={() => toggleFullscreen(!fullscreen)}
             >
               {fullscreen ? (
                 <>
@@ -796,14 +820,11 @@ export default function PatternDrawCanvas({
           onPointerMove={handlePointerMove}
           onPointerUp={finishPointer}
           onPointerCancel={(event) => {
-            if (activePointerId.current !== event.pointerId) return;
-            activePointerId.current = null;
-            if (preStrokeSnapshot.current) setPoints(preStrokeSnapshot.current);
-            preStrokeSnapshot.current = null;
+            if (activePointerId.current === event.pointerId) cancelPointerStroke();
           }}
           onLostPointerCapture={finishPointer}
         />
-      </div>
+      </CanvasShell>
 
       {shapeError && (
         <p className="x54-inline-error" role="alert" style={{ margin: 0 }}>
@@ -840,8 +861,13 @@ export default function PatternDrawCanvas({
         <progress aria-label="Draw scan progress" value={job.progress ?? 0} max={100} />
         <button type="button" className="x1-secondary" onClick={() => {
           if (!job.jobId) return;
+          const controller = abortRef.current;
           void cancelMarketScan(job.jobId).then((status) => {
-            if (status.state === "CANCELLED") abortRef.current?.abort();
+            if (status.state === "CANCELLED" && mounted.current && abortRef.current === controller) {
+              request.current = null;
+              controller?.abort();
+              notify("Scan cancelled. Your scan quota was not charged.");
+            }
           }).catch((error: Error) => notify(error.message, true));
         }}>Cancel</button>
       </div>}

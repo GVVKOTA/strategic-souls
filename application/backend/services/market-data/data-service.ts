@@ -20,6 +20,8 @@ import {
   EMPTY_HEALTH,
   PROVIDERS,
   ProviderFailure,
+  canonicalCredentialStatus,
+  inspectProviderSecretStatus,
   indianDailyPrices,
   providerCandles,
   providerIntradayCandles,
@@ -410,43 +412,26 @@ export async function providerSettings(subject: string) {
     niftyUniverse().catch(() => null),
   ]);
   const envMap = environment();
-  const canonicalTarget =
-    typeof envMap.MARKET_DATA_PROVIDER === "string"
-      ? envMap.MARKET_DATA_PROVIDER.trim().toUpperCase()
-      : "";
-  const canonicalKeySet =
-    typeof envMap.MARKET_DATA_API_KEY === "string" &&
-    envMap.MARKET_DATA_API_KEY !== "demo" &&
-    /^\S{8,2048}$/.test(envMap.MARKET_DATA_API_KEY);
   return {
     isOwner: true,
     providers: Object.entries(PROVIDERS).map(([id, meta]) => {
       const row = rows.results.find((r) => r.provider === id);
-      const usesCanonical = canonicalTarget === id && canonicalKeySet;
-      const resolved = secretFrom(id as ProviderId, envMap);
+      const credential = inspectProviderSecretStatus(id as ProviderId, envMap);
+      const priorHealth: ProviderHealth = row ? JSON.parse(row.health) : EMPTY_HEALTH;
+      const health = !credential.configured && priorHealth.state !== "DISABLED"
+        ? { ...EMPTY_HEALTH, state: "NOT_CONFIGURED", checkedAt: priorHealth.checkedAt }
+        : priorHealth;
       return {
         id,
         ...meta,
-        secretConfigured: !!resolved,
-        secretSource: usesCanonical
-          ? "MARKET_DATA_API_KEY"
-          : resolved
-            ? "PROVIDER_SECRET"
-            : "MISSING",
+        secret: credential.envVar,
+        secretConfigured: credential.configured,
+        secretSource: credential.source,
         config: row ? JSON.parse(row.payload) : null,
-        health: row ? JSON.parse(row.health) : EMPTY_HEALTH,
+        health,
       };
     }),
-    canonicalSecret: {
-      providerTarget:
-        canonicalTarget === "BHARATSTOCK" ||
-        canonicalTarget === "INDIANAPI" ||
-        canonicalTarget === "EODHD" ||
-        canonicalTarget === "TRUEDATA"
-          ? canonicalTarget
-          : null,
-      keyConfigured: canonicalKeySet,
-    },
+    canonicalSecret: canonicalCredentialStatus(envMap),
     sharedIngestion,
     universe: activeUniverse
       ? {
@@ -641,24 +626,9 @@ export async function configureProvider(
 }
 const cache = new Map<
     string,
-    { until: number; secret: string; value: AssetResearch }
+    { until: number; value: AssetResearch }
   >(),
   inflight = new Map<string, Promise<AssetResearch>>();
-async function quota(config: ProviderConfig) {
-  await rate(
-    "x2:provider-minute:" + config.provider,
-    Math.min(config.dailyCallLimit, 30),
-    60000,
-  );
-  await rate(
-    "x2:provider:" +
-      config.provider +
-      ":" +
-      new Date().toISOString().slice(0, 10),
-    config.dailyCallLimit,
-    86400000,
-  );
-}
 async function calls(provider: ProviderId) {
   const r = await database()
     .prepare("SELECT count FROM rate_limits WHERE key=?")
@@ -707,13 +677,9 @@ export async function testProvider(
             WHERE provider=? AND config_version=? AND paused_until>?`).bind(id, c.version, Date.now())
             .first<{ paused_until: number; last_error: string | null }>().catch(() => null);
           if (backoff && backoff.last_error !== "AUTH_FAILED")
-            throw new ProviderFailure("RATE_LIMITED", "Wait for the provider backoff to finish.");
+            throw new ProviderFailure("LOCAL_RATE_BUDGET", "Wait for the provider backoff to finish.");
         }
-        if (c.sharedHistory) {
-          await reserveProviderCall(c);
-        } else {
-          await quota(c);
-        }
+        await reserveProviderCall(c);
         const bars = c.provider === "INDIANAPI"
           ? await indianDailyPrices(instrument.providerSymbol, secret, environment().INDIA_API_HOST)
           : c.datasets.includes("candles")
@@ -734,7 +700,7 @@ export async function testProvider(
         health.accepted.push(instrument.id);
         health.lastEventAt = bars.at(-1)?.date ?? null;
       } catch (e) {
-        if (c.sharedHistory) await recordProviderBackoff(c, e).catch(() => {});
+        await recordProviderBackoff(c, e).catch(() => {});
         health.rejected.push(instrument.id);
         health.state =
           e instanceof ProviderFailure
@@ -761,12 +727,17 @@ export async function testProvider(
     )
     .bind(JSON.stringify(health), new Date().toISOString(), id, c.version)
     .run();
-  if (c.sharedHistory && health.accepted.length) {
-    await database()
-      .prepare("UPDATE x8_shared_history_plan SET paused_until=0,failures=0,last_error=NULL WHERE provider=? AND config_version=?")
-      .bind(id, c.version)
-      .run()
-      .catch(() => {});
+  if (c.sharedHistory && health.accepted.length && !health.rejected.length) {
+    const now = Date.now();
+    const db = database();
+    await db.batch([
+      db.prepare(`UPDATE x8_shared_history_task SET next_attempt=?,failures=0,last_error=NULL
+        WHERE provider=? AND config_version=? AND last_error='AUTH_FAILED' AND lease_until<=?`)
+        .bind(now, id, c.version, now),
+      db.prepare(`UPDATE x8_shared_history_plan SET paused_until=0,failures=0,last_error=NULL
+        WHERE provider=? AND config_version=? AND last_error='AUTH_FAILED'`)
+        .bind(id, c.version),
+    ]).catch(() => {});
   }
   cache.clear();
   return providerSettings(subject);
@@ -1022,7 +993,7 @@ async function sourceResearch(
         includeDetails,
       purposeKey = key + ":" + purpose,
       prior = cache.get(purposeKey);
-    if (prior && prior.until > Date.now() && prior.secret === secret)
+    if (prior && prior.until > Date.now())
       return prior.value;
     const running = inflight.get(purposeKey);
     if (running) return running;
@@ -1042,7 +1013,7 @@ async function sourceResearch(
         const isIntraday = isIntradayInterval(interval);
         const nativeIntra = isIntraday ? (resolveNativeInterval(interval) as "30m" | "1h") : null;
         if (c.datasets.includes("candles")) {
-          await quota(c);
+          await reserveProviderCall(c);
           raw = isIntraday && nativeIntra
             ? await providerIntradayCandles(
                 c,
@@ -1100,11 +1071,12 @@ async function sourceResearch(
           instrument.type === "EQUITY"
         ) {
           try {
-            await quota(c);
+            await reserveProviderCall(c);
             out.statements = await providerFundamentals(instrument, secret);
             out.fundamentals = statementMetrics(out.statements);
             out.capabilities.fundamentals = out.statements.length > 0;
-          } catch {
+          } catch (error) {
+            await recordProviderBackoff(c, error).catch(() => {});
             out.limitations.push(
               "Fundamentals unavailable for this mapping/plan.",
             );
@@ -1116,10 +1088,11 @@ async function sourceResearch(
           c.datasets.includes("news")
         ) {
           try {
-            await quota(c);
+            await reserveProviderCall(c);
             out.events = await providerNews(instrument, secret);
             out.capabilities.events = out.events.length > 0;
-          } catch {
+          } catch (error) {
+            await recordProviderBackoff(c, error).catch(() => {});
             out.limitations.push("News unavailable for this mapping/plan.");
           }
         }
@@ -1154,11 +1127,11 @@ async function sourceResearch(
               Date.now() + c.rights.cacheSeconds * 1000,
               Date.parse(c.rights.expiresAt),
             ),
-            secret,
             value: out,
           });
         return out;
-      } catch {
+      } catch (error) {
+        await recordProviderBackoff(c, error).catch(() => {});
         out.limitations = [
           "Source unavailable, quota reached, expired key or invalid source response. Last-known values are not fabricated.",
         ];
@@ -1542,7 +1515,9 @@ export async function researchUniverse(
   const owner = isDataOwner(subject);
   const grants = await sharedHistoryGrants(Date.now(), "research");
   const eligibleGrants = grants.filter((grant) => grant.sharedHistory.intervals.includes(nativeInterval(interval)));
-  const legacyConfigs = (await providerConfigs()).filter(
+  // Durable shared scans consume ingested snapshots. Keep legacy upstream
+  // requests restricted to explicitly connected-market/provider entry points.
+  const legacyConfigs = options.provider === "SHARED" ? [] : (await providerConfigs()).filter(
     (c) =>
       !c.sharedHistory &&
       c.provider !== "BHARATSTOCK" &&

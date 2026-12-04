@@ -25,6 +25,7 @@ import {
   cancelMarketScan,
   listActiveMarketScans,
   marketScanStatus,
+  preflightNiftyScan,
   submitMarketScan,
 } from "../../../../backend/services/research/market-scan-jobs";
 import { captureFrozenSoulMemory } from "../../../../backend/services/research/soul-memory";
@@ -39,11 +40,11 @@ async function shouldUseDurableJob(userId: string, input: Record<string, unknown
   if (input.async === true) return true;
   const preset = typeof input.universePreset === "string" ? input.universePreset : "";
   const universe = typeof input.universe === "string" ? input.universe : "";
-  if (preset === "CUSTOM_CSV" || preset === "ECB_DAILY" || universe === "ECB_DAILY") {
-    return false;
-  }
   if (preset === "NIFTY_500" || universe === "NIFTY_500") {
     return true;
+  }
+  if (preset === "CUSTOM_CSV" || preset === "ECB_DAILY" || universe === "ECB_DAILY") {
+    return false;
   }
   const explicitIds = Array.isArray(input.instrumentIds) ? input.instrumentIds : [];
   if (preset === "MARKET" && explicitIds.length === 0) {
@@ -153,11 +154,15 @@ async function handle(request: Request): Promise<Response> {
     if (action === "cancel") {
       return Response.json(await cancelMarketScan(user.userId, input.jobId), { headers });
     }
+    if (action === "preflight-scan" && (input.universePreset === "NIFTY_500" || input.universe === "NIFTY_500")) {
+      return Response.json({ ok: true, ...await preflightNiftyScan(user.userId, input) }, { headers });
+    }
     if (action === "run-watchlist-scan" || action === "run-watchlist-draw") {
       const submitted = await submitMarketScan(user.userId, {
         ...input,
         action: action === "run-watchlist-scan" ? "run-scan" : "run-draw-scan",
         scopeIntent: "EXPLICIT",
+        universe: "CONNECTED_MARKETS",
         universePreset: "MY_WATCHLIST",
       });
       console.info({ event: "soul_scan_request", traceId, action, status: 202, durationMs: Date.now() - started });

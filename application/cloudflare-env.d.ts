@@ -4,13 +4,14 @@ declare namespace Cloudflare {
     CF_VERSION_METADATA?: WorkerVersionMetadata;
     BUCKET?: R2Bucket;
     X2_OWNER_SUBJECT?: string;
-    /** Canonical single-secret market-data key (optional precedence alias for configured provider). */
+    /** Required secret for a commercial adapter explicitly selected by MARKET_DATA_PROVIDER. */
     MARKET_DATA_API_KEY?: string;
     BHARATSTOCK_API_KEY?: string;
     INDIA_API_KEY?: string;
     INDIA_API_HOST?: string;
     X2_EODHD_API_TOKEN?: string;
     X2_TRUEDATA_BEARER_TOKEN?: string;
+    /** Commercial adapter selector. Legacy private broker values retain their existing behavior. */
     MARKET_DATA_PROVIDER?: string;
     MARKET_DATA_MODE?: string;
     ENABLE_PRIVATE_BROKER_DATA?: string;

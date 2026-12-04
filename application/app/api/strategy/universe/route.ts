@@ -1,7 +1,6 @@
 import { getAuthenticatedUser } from "../../../../backend/auth/session";
 import { HttpError, body, protectMutation } from "../../../../backend/middleware/security";
 import { isDataOwner, requireDataOwner } from "../../../../backend/services/market-data/data-service";
-import { resolveGatewayConfig } from "../../../../backend/services/market-data/angelone/gateway";
 import { importNiftyUniverse } from "../../../../backend/services/market-data/nifty-500";
 import { sharedUniverseReadiness } from "../../../../backend/services/market-data/shared-history";
 import { rate } from "../../../../database/queries/repository";
@@ -14,8 +13,6 @@ export async function GET(request: Request) {
     const user = await getAuthenticatedUser(request);
     const owner = user ? isDataOwner(user.userId) : false;
     const readiness = await sharedUniverseReadiness();
-    const gw = resolveGatewayConfig(undefined, request.url);
-    const ownerBrokerReady = owner && gw.flags.enablePrivateBrokerData;
     const signedInReady = readiness.status === "READY";
 
     return Response.json(
@@ -38,7 +35,7 @@ export async function GET(request: Request) {
             }
           : null,
         scanReadiness: {
-          owner: signedInReady || ownerBrokerReady,
+          owner: signedInReady,
           signedIn: signedInReady,
         },
         coverage: readiness.coverage,

@@ -339,6 +339,16 @@ export default function X1Workspace() {
     [loadMarket],
   );
 
+  const handleAuthenticated = useCallback((session: AuthSessionResponse) => {
+    setAuthModal(null);
+    void hydrateForSession(session, () => true);
+    notify(
+      session.accepted
+        ? "Signed in to your private workspace."
+        : "Signed in. Confirm research notices to enable saving.",
+    );
+  }, [hydrateForSession, notify]);
+
   useEffect(() => {
     let alive = true;
     const syncLocation = (event?: PopStateEvent) => {
@@ -351,7 +361,8 @@ export default function X1Workspace() {
       settingsLocationOpen.current = isSettingsLocation;
       setSettingsOpen(isSettingsLocation);
       if (isSettingsLocation) {
-        setSettingsSection(settingsSectionFromUrl(settings ?? sec ?? null));
+        const legacyVerification = target === "settings" && params.has("verify_email");
+        setSettingsSection(legacyVerification ? "security" : settingsSectionFromUrl(settings ?? sec ?? null));
       } else if (settingsReturnFocus.current) {
         const trigger = settingsReturnFocus.current;
         settingsReturnFocus.current = null;
@@ -835,8 +846,9 @@ export default function X1Workspace() {
               </div>
               <div className="x51-topbar-search-wrap">
                 <UniversalSearch
+                  key={memberWorkspace ? "member" : "guest"}
                   data={data}
-                  authenticated={isSignedIn && accepted === true}
+                  authenticated={memberWorkspace}
                   onAsset={setAsset}
                   onCommunity={(query) => {
                     const trimmed = query.trim();
@@ -1409,15 +1421,7 @@ export default function X1Workspace() {
         >
           <AuthPanel
             initialMode={authModal}
-            onAuthenticated={(session) => {
-              setAuthModal(null);
-              void hydrateForSession(session, () => true);
-              notify(
-                session.accepted
-                  ? "Signed in to your private workspace."
-                  : "Signed in. Confirm research notices to enable saving.",
-              );
-            }}
+            onAuthenticated={handleAuthenticated}
           />
         </Modal>
       )}
@@ -1521,6 +1525,11 @@ export default function X1Workspace() {
                 onOpenPriceAlerts={() => { closeSettings(true); if (navigate("Global")) selectGlobalView("PRICE_ALERTS"); }}
               />
             </Suspense>
+          ) : settingsSection === "security" ? (
+            <div className="x1-panel">
+              <p>Sign in to continue to Password &amp; Security.</p>
+              <AuthPanel onAuthenticated={handleAuthenticated} />
+            </div>
           ) : (
             <div className="x1-panel">
               <p>Sign in to manage your profile, privacy and preferences.</p>

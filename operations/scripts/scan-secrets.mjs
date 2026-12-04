@@ -29,7 +29,7 @@ const RULES = [
   ],
   [
     "COMMERCIAL_TOKEN_LITERAL",
-    /(?:X2_EODHD_API_TOKEN|X2_TRUEDATA_BEARER_TOKEN|CF_ACCESS_CLIENT_SECRET)[ \t]*[:=][ \t]*["']?(?!REPLACE|YOUR_|CHANGEME|EXAMPLE|DEMO|TEST_|FAKE_|MOCK_|FIXTURE_|ROTATED_|REDACTED|aaaaaaaaaaaaaaaaaaaaaaaa)[A-Za-z0-9_.-]{12,}/,
+    /(?:MARKET_DATA_API_KEY|X2_EODHD_API_TOKEN|X2_TRUEDATA_BEARER_TOKEN|CF_ACCESS_CLIENT_SECRET)[ \t]*[:=][ \t]*["']?(?!REPLACE|YOUR_|CHANGEME|EXAMPLE|DEMO|TEST_|FAKE_|MOCK_|FIXTURE_|ROTATED_|REDACTED|aaaaaaaaaaaaaaaaaaaaaaaa)[A-Za-z0-9_.-]{12,}/,
   ],
 ];
 
@@ -47,7 +47,7 @@ function loadLocalSecretValuesForLeakCheck() {
     const abs = rel;
     if (!existsSync(abs)) continue;
     for (const line of readFileSync(abs, "utf8").split(/\r?\n/)) {
-      const m = /^\s*(ANGELONE_[A-Z0-9_]+|MARKET_ADAPTER_AUTH_TOKEN|X2_EODHD_API_TOKEN|X2_TRUEDATA_BEARER_TOKEN)\s*=\s*(.+)\s*$/.exec(line);
+      const m = /^\s*(ANGELONE_[A-Z0-9_]+|MARKET_ADAPTER_AUTH_TOKEN|MARKET_DATA_API_KEY|X2_EODHD_API_TOKEN|X2_TRUEDATA_BEARER_TOKEN)\s*=\s*(.+)\s*$/.exec(line);
       if (!m) continue;
       const val = m[2].trim().replace(/^["']|["']$/g, "");
       if (val.length >= 6 && !/^(REPLACE|YOUR_|EXAMPLE|DEMO)/i.test(val)) {
@@ -132,13 +132,22 @@ for (const absPath of allTargets) {
 // Check staged git diff too
 let stagedFindings = 0;
 try {
-  const diff = execFileSync("git", ["diff", "--cached", "--unified=0"], {
+  const diff = execFileSync("git", ["diff", "--cached", "--unified=0", "--no-color", "--no-ext-diff"], {
     cwd: root,
     encoding: "utf8",
     maxBuffer: 16 * 1024 * 1024,
   });
+  // Removed lines and file markers are absent from the commit being checked.
+  const additions = [];
+  let inHunk = false;
+  for (const line of diff.split(/\r?\n/)) {
+    if (line.startsWith("diff --git ")) inHunk = false;
+    else if (line.startsWith("@@ ")) inHunk = true;
+    else if (inHunk && line.startsWith("+")) additions.push(line.slice(1));
+  }
+  const stagedContent = additions.join("\n");
   for (const [rule, regex] of RULES) {
-    if (regex.test(diff)) {
+    if (regex.test(stagedContent)) {
       stagedFindings += 1;
       findings.push({
         file: "<git-staged-diff>",
@@ -148,7 +157,7 @@ try {
     }
   }
   for (const secret of localSecrets) {
-    if (diff.includes(secret.value)) {
+    if (stagedContent.includes(secret.value)) {
       stagedFindings += 1;
       findings.push({
         file: "<git-staged-diff>",
@@ -158,7 +167,11 @@ try {
     }
   }
 } catch {
-  /* ignore if no staged changes */
+  findings.push({
+    file: "<git-staged-diff>",
+    rule: "STAGED_SCAN_UNAVAILABLE",
+    remediation: "Resolve the Git index read error and rerun the scan.",
+  });
 }
 
 // Check that no git-tracked files are in .secrets/ or .env / .dev.vars

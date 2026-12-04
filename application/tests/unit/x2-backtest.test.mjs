@@ -1,4 +1,5 @@
 /** Known synthetic arithmetic fixtures; never surfaced as market observations. */
+import "../../tooling/ts-node-hooks.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

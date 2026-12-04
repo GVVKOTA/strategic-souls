@@ -40,6 +40,7 @@ function createTestHarness() {
       .run(user, user, "2026-11-25T00:00:00Z", "2026-11-14-v4", 1, "2026-11-25T00:00:00Z");
   }
 
+  let reservationBarrier = null;
   class Statement {
     constructor(q, args = []) {
       this.q = q;
@@ -49,6 +50,15 @@ function createTestHarness() {
       return new Statement(this.q, args);
     }
     async first(col) {
+      const barrier = reservationBarrier;
+      if (barrier && this.q.includes("SELECT id, tier, state, scan_id FROM x51_scan_reservations")) {
+        barrier.remaining--;
+        if (barrier.remaining === 0) {
+          reservationBarrier = null;
+          barrier.release();
+        }
+        await barrier.ready;
+      }
       const row = sql.prepare(this.q).get(...this.args) ?? null;
       if (!row) return null;
       return col ? row[col] : row;
@@ -134,9 +144,17 @@ function createTestHarness() {
     fxHistory: ecbHistory,
   };
 
+  let clock = NOW;
   const context = vm.createContext({
     console,
-    Date: FixedClock,
+    Date: class extends Date {
+      constructor(...args) {
+        super(...(args.length ? args : [clock]));
+      }
+      static now() {
+        return clock;
+      }
+    },
     TextEncoder,
     TextDecoder,
     URL,
@@ -220,6 +238,11 @@ function createTestHarness() {
     sql,
     env,
     load,
+    synchronizeReservationReads: (remaining) => {
+      const { promise, resolve: release } = Promise.withResolvers();
+      reservationBarrier = { remaining, ready: promise, release };
+    },
+    advanceClock: (ms) => { clock += ms; },
     setUser: (u) => {
       activeUser = u;
     },
@@ -435,6 +458,28 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
   const scanRoute = await h.load("app/api/strategy/scan/route.ts");
   const universeRoute = await h.load("app/api/strategy/universe/route.ts");
   const healthRoute = await h.load("app/api/market/health/route.ts");
+  const scanRequest = (extra = {}) => scanRoute.POST(new Request("https://site.invalid/api/strategy/scan", {
+    method: "POST",
+    headers: { origin: "https://site.invalid", "content-type": "application/json" },
+    body: JSON.stringify({
+      action: "run-scan",
+      scanRequestVersion: 2,
+      name: "Licensed Nifty scope",
+      description: "Verify exact Nifty scope and quota behavior.",
+      formula: "close > 0",
+      mode: "SIMPLE",
+      universe: "NIFTY_500",
+      universePreset: "NIFTY_500",
+      interval: "1d",
+      requestId: randomUUID(),
+      ...extra,
+    }),
+  }));
+
+  h.env.ENABLE_PRIVATE_BROKER_DATA = "true";
+  const ownerUnready = await (await universeRoute.GET(new Request("https://site.invalid/api/strategy/universe"))).json();
+  assert.equal(ownerUnready.scanReadiness.owner, false, "Private broker config cannot activate the shared Nifty universe");
+  h.env.ENABLE_PRIVATE_BROKER_DATA = "false";
 
   // 1. Before universe/provider setup, ordinary user gets exact granular NIFTY_UNIVERSE_UNAVAILABLE & 0 quota charged
   h.setUser({ userId: "alice" });
@@ -584,6 +629,98 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
   assert.equal(uniGet.coverage.ready, 501);
   assert.equal(uniGet.scanReadiness.signedIn, true);
   assert.deepEqual(uniGet.eligibleTimeframes, ["1d", "1wk", "1mo"]);
+
+  const preflight = await scanRequest({ action: "preflight-scan", instrumentIds: [constituents[0].id] });
+  assert.equal(preflight.status, 200);
+  assert.deepEqual((await preflight.json()).preflight, {
+    check: "CACHED_HISTORY_AVAILABLE",
+    universeVersion: uniSaved.version,
+    requested: 1,
+    timeframe: "1d",
+    partialPolicy: "ALLOW_UNKNOWN",
+    eligible: null,
+    minimumBars: 1,
+    requiredFields: ["close"],
+    quotaRemaining: 20,
+    blocked: false,
+    reason: "Entitled cached history exists in the selected scope. Rule coverage is determined during the scan.",
+  });
+  const wrongMember = await scanRequest({ instrumentIds: [constituents[0].id, "NSE:NOT_IN_NIFTY"] });
+  assert.equal(wrongMember.status, 422);
+  assert.match((await wrongMember.json()).error, /authorized Nifty 500 snapshot/);
+  assert.equal((await scanRequest({ universe: "ECB_DAILY" })).status, 400);
+  assert.equal((await scanRequest({ instrumentIds: "NSE:RELIANCE" })).status, 400);
+
+  const watchlist = await workspace.mutateWorkspace("alice", {
+    action: "create-list", requestId: randomUUID(), name: "Scoped scan fixture",
+  });
+  await workspace.mutateWorkspace("alice", {
+    action: "list-items", id: watchlist.id, version: 1, items: [constituents[0].id, constituents[1].id],
+  });
+  const watchlistRequest = {
+    action: "run-watchlist-scan", universe: undefined, universePreset: undefined, watchlistId: watchlist.id,
+  };
+  const outsideWatchlist = await scanRequest({ ...watchlistRequest, instrumentIds: [constituents[2].id] });
+  assert.equal(outsideWatchlist.status, 422);
+  const selectedWatchlist = await scanRequest({ ...watchlistRequest, instrumentIds: [constituents[0].id] });
+  assert.equal(selectedWatchlist.status, 202);
+  const selectedWatchlistJob = await selectedWatchlist.json();
+  assert.equal(selectedWatchlistJob.coverage.selected, 1);
+  assert.equal((await jobs.cancelMarketScan("alice", selectedWatchlistJob.jobId)).state, "CANCELLED");
+
+  const smallScope = { instrumentIds: [constituents[0].id], scanTier: "CLASSIC" };
+  const initialJobs = [];
+  for (let slot = 0; slot < 2; slot++) {
+    const queued = await scanRequest(smallScope);
+    assert.equal(queued.status, 202);
+    initialJobs.push((await queued.json()).jobId);
+  }
+  const concurrentIds = Array.from({ length: 6 }, () => randomUUID());
+  h.synchronizeReservationReads(concurrentIds.length);
+  const concurrentScans = await Promise.all(concurrentIds.map((requestId) => scanRequest({ ...smallScope, requestId })));
+  assert.deepEqual(concurrentScans.map(({ status }) => status).sort(), [202, 429, 429, 429, 429, 429]);
+  const acceptedIndex = concurrentScans.findIndex(({ status }) => status === 202);
+  const acceptedJob = await concurrentScans[acceptedIndex].json();
+  const rejectedIndex = concurrentScans.findIndex(({ status }) => status === 429);
+  assert.match((await concurrentScans[rejectedIndex].json()).error, /3 active market scans/);
+  assert.equal((await workspace.workspaceState("alice")).scanQuota.classic.remaining, 17);
+  const replay = await scanRequest({ ...smallScope, requestId: concurrentIds[acceptedIndex] });
+  assert.equal(replay.status, 202);
+  assert.equal((await replay.json()).jobId, acceptedJob.jobId);
+  assert.equal((await jobs.cancelMarketScan("alice", acceptedJob.jobId)).state, "CANCELLED");
+  const retry = await scanRequest({ ...smallScope, requestId: concurrentIds[rejectedIndex] });
+  assert.equal(retry.status, 202);
+  const retryJob = await retry.json();
+  for (const jobId of [...initialJobs, retryJob.jobId]) {
+    assert.equal((await jobs.cancelMarketScan("alice", jobId)).state, "CANCELLED");
+  }
+  assert.equal((await workspace.workspaceState("alice")).scanQuota.classic.remaining, 20);
+
+  const providerRow = h.sql.prepare("SELECT payload FROM x2_providers WHERE provider='BHARATSTOCK'").get();
+  const extended = JSON.parse(providerRow.payload);
+  const template = extended.instruments[0];
+  extended.instruments.push(...Array.from({ length: 1001 - extended.instruments.length }, (_, idx) => ({
+    ...template,
+    id: `NSE:EXTRA${idx}`,
+    symbol: `EXTRA${idx}`,
+  })));
+  h.sql.prepare("UPDATE x2_providers SET payload=? WHERE provider='BHARATSTOCK'").run(JSON.stringify(extended));
+  const tooBroad = await scanRequest({ universe: "CONNECTED_MARKETS", universePreset: "MARKET" });
+  assert.equal(tooBroad.status, 422);
+  assert.match((await tooBroad.json()).error, /1,000-instrument budget/);
+  h.sql.prepare("UPDATE x2_providers SET payload=? WHERE provider='BHARATSTOCK'").run(providerRow.payload);
+
+  const tooManyDrawIds = await scanRequest({
+    action: "run-draw-scan",
+    universe: "ECB_DAILY",
+    universePreset: "ECB_DAILY",
+    strokePoints: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
+    instrumentIds: Array.from({ length: 1001 }, (_, idx) => `ECB:PAIR${idx}`),
+  });
+  assert.equal(tooManyDrawIds.status, 400);
+  assert.match((await tooManyDrawIds.json()).error, /1,000 exact instrument identifiers/);
+  assert.equal((await workspace.workspaceState("alice")).scanQuota.classic.used, 0);
+  assert.equal((await workspace.workspaceState("alice")).scanQuota.advanced.usedInWindow, 0);
 
   const healthGet = await (await healthRoute.GET(new Request("https://site.invalid/api/market/health"))).json();
   assert.equal(healthGet.accountType, "STANDARD_MEMBER");
@@ -784,6 +921,28 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
   assert.equal(cancelled.state, "CANCELLED");
   assert.equal((await workspace.workspaceState("alice")).scanQuota.classic.used, 1, "Cancelled scan must charge 0 quota");
 
+  const twoMembers = [constituents[0].id, constituents[1].id];
+  h.sql.prepare("DELETE FROM x8_shared_history_snapshot WHERE instrument_id=?").run(twoMembers[1]);
+  const strict = await (await scanRequest({ instrumentIds: twoMembers, partialPolicy: "STRICT" })).json();
+  assert.equal(strict.coverage.selected, 2);
+  const recover = await (await scanRoute.GET(new Request("https://site.invalid/api/strategy/scan"))).json();
+  assert.equal(recover.jobs[0].jobId, strict.jobId);
+  assert.equal(recover.jobs[0].name, "Licensed Nifty scope");
+  assert.equal(recover.jobs[0].interval, "1d");
+  assert.equal(recover.jobs[0].universePreset, "NIFTY_500");
+  const strictStatus = await jobs.marketScanStatus("alice", strict.jobId, true);
+  assert.equal(strictStatus.state, "FAILED");
+  assert.equal(strictStatus.coverage.evaluated, 1);
+  assert.equal(strictStatus.coverage.insufficient, 1);
+  assert.equal(strictStatus.id, undefined);
+
+  const partial = await (await scanRequest({ instrumentIds: twoMembers, partialPolicy: "ALLOW_UNKNOWN" })).json();
+  const partialStatus = await jobs.marketScanStatus("alice", partial.jobId, true);
+  assert.equal(partialStatus.state, "PARTIAL");
+  assert.equal(partialStatus.coverage.insufficient, 1);
+  assert.equal(partialStatus.coverage.evaluated, 1);
+  assert.equal((await workspace.workspaceState("alice")).scanQuota.classic.used, 1, "Strict failures and saved partial results must charge 0 quota");
+
   // 8. Expired provider grant immediately stops public reads, withholds GRAVEYARD outcomes, and keeps ECB alive!
   const storedCfg = JSON.parse(h.sql.prepare("SELECT payload FROM x2_providers WHERE provider='BHARATSTOCK'").get().payload);
   storedCfg.rights.expiresAt = "2026-11-20T00:00:00.000Z";
@@ -796,6 +955,20 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
   const wsAliceExpired = await workspace.workspaceState("alice");
   assert.equal(wsAliceExpired.scans[0].redaction.mode, "WITHHELD");
   assert.equal(wsAliceExpired.scans[0].payload.results.matches, null, "Expired grant must immediately withhold archived outcomes");
+
+  h.sql.prepare("UPDATE x78_market_universes SET rights_expires_at=? WHERE version=?")
+    .run("2026-11-20T00:00:00.000Z", uniSaved.version);
+  const replayAfterExpiry = await scanRequest({
+    requestId: reqIdA,
+    name: "Alice Nifty 500 Trend",
+    description: "Classic close above 20-day SMA across all 501 constituents.",
+    formula: "close > sma(close, 20)",
+  });
+  assert.equal(replayAfterExpiry.status, 202);
+  const expiredReplay = await replayAfterExpiry.json();
+  assert.equal(expiredReplay.jobId, jobA.jobId);
+  assert.equal(expiredReplay.redactionMode, "WITHHELD");
+  assert.equal(expiredReplay.coverage.matched, undefined);
 
   // Unrelated ECB_DAILY scan continues working independently!
   const ecbRes = await scanRoute.POST(
@@ -1225,7 +1398,7 @@ test("Hardened provider config limits, BharatStock index+Nifty mapping, /api/mar
   const baseConfig = {
     provider: "BHARATSTOCK",
     enabled: true,
-    priority: 1,
+    priority: 2,
     version: 0,
     dailyCallLimit: 5000,
     lastWrite: randomUUID(),
@@ -1344,6 +1517,56 @@ test("Hardened provider config limits, BharatStock index+Nifty mapping, /api/mar
   }
   seedSample(1);
 
+  const sharedHistory = await h.load("backend/services/market-data/shared-history.ts");
+  const initialCoverage = await sharedHistory.sharedUniverseReadiness(NOW);
+  assert.equal(initialCoverage.status, "READY", "One fresh member allows a partial scan");
+  assert.equal(initialCoverage.warming, true);
+  assert.equal(initialCoverage.coverage.expected, 501);
+  assert.equal(initialCoverage.coverage.mapped, 501);
+  assert.equal(initialCoverage.coverage.fetched, 1, "The ready Nifty index is not a constituent");
+  assert.equal(initialCoverage.coverage.ready, 1);
+  assert.equal(initialCoverage.coverage.unavailable, 500);
+
+  h.env.X2_EODHD_API_TOKEN = "FIXTURE_EODHD_TOKEN_ONLY";
+  const priorityConfig = {
+    ...baseConfig,
+    provider: "EODHD",
+    priority: 1,
+    lastWrite: randomUUID(),
+    instruments: [baseConfig.instruments.find(({ id }) => id === "NSE:RELIANCE")],
+    rights: { ...baseConfig.rights, display: true, redistribution: true },
+    sharedHistory: {
+      ...baseConfig.sharedHistory,
+      intervals: ["1h"],
+      attribution: "EODHD priority fixture",
+      attributionUrl: "https://eodhd.com/financial-apis",
+    },
+  };
+  await dataService.configureProvider("owner", { config: priorityConfig });
+  const intradayOnlyPriority = await sharedHistory.sharedUniverseReadiness(NOW);
+  assert.equal(intradayOnlyPriority.status, "READY");
+  assert.equal(intradayOnlyPriority.rightsMode, "DERIVED_ONLY", "An intraday grant cannot set the daily coverage rights mode");
+  assert.equal(intradayOnlyPriority.attribution.label, "BharatStock EOD Feed");
+
+  await dataService.configureProvider("owner", {
+    config: {
+      ...priorityConfig,
+      version: 1,
+      lastWrite: randomUUID(),
+      sharedHistory: { ...priorityConfig.sharedHistory, intervals: ["1d"] },
+    },
+  });
+  h.sql.prepare(`INSERT INTO x8_shared_history_snapshot
+    (provider,config_version,instrument_id,interval,received_at,expires_at,first_event,last_event,bar_count,last_close,bars)
+    SELECT 'EODHD',2,instrument_id,interval,received_at,expires_at,first_event,prior_event,bar_count-1,prior_close,json_remove(bars,'$[#-1]')
+    FROM x8_shared_history_snapshot WHERE provider='BHARATSTOCK' AND config_version=1 AND instrument_id='NSE:RELIANCE'`).run();
+  const stalePriority = await sharedHistory.sharedUniverseReadiness(NOW);
+  assert.equal(stalePriority.sourceQuality, "STALE");
+  assert.equal(stalePriority.coverage.stale, 1);
+  assert.equal(stalePriority.latestEventDate, dates.at(-2), "Latest date must use the selected snapshot, including when a lower-priority snapshot is newer");
+  assert.equal(stalePriority.attribution.label, "EODHD priority fixture");
+  delete h.env.X2_EODHD_API_TOKEN;
+
   // DERIVED_ONLY: /api/markets/public stays UNAVAILABLE; assetResearch explains derived-only licence without raw prices
   const publicDerived = await (await publicRoute.GET(new Request("https://site.invalid/api/markets/public?id=NSE:NIFTY"))).json();
   assert.equal(publicDerived.asset.state, "UNAVAILABLE");
@@ -1352,6 +1575,60 @@ test("Hardened provider config limits, BharatStock index+Nifty mapping, /api/mar
   const memberResearchDerived = await dataService.assetResearch("NSE:RELIANCE", "alice", "1d");
   assert.equal(memberResearchDerived.candles.length, 0);
   assert.match(memberResearchDerived.limitations[0], /derived Soul Scans only/i);
+
+  const scanRoute = await h.load("app/api/strategy/scan/route.ts");
+  h.setUser({ userId: "alice" });
+  const postDraw = (extra = {}) => scanRoute.POST(new Request("https://site.invalid/api/strategy/scan", {
+    method: "POST",
+    headers: { origin: "https://site.invalid", "content-type": "application/json" },
+    body: JSON.stringify({
+      action: "run-draw-scan",
+      scanRequestVersion: 2,
+      name: "Derived only Draw fixture",
+      description: "Verify the same Draw recipe through immediate and durable execution.",
+      instrumentIds: ["NSE:RELIANCE"],
+      universe: "CONNECTED_MARKETS",
+      universePreset: "MARKET",
+      interval: "1d",
+      windowBars: 8,
+      minPatternFit: 45,
+      strokePoints: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
+      requestId: randomUUID(),
+      ...extra,
+    }),
+  }));
+  const malformedDraw = await postDraw({ windowBars: "invalid" });
+  assert.equal(malformedDraw.status, 400);
+  assert.match((await malformedDraw.json()).error, /8–60 bar lookback/);
+  assert.equal(h.sql.prepare("SELECT count(*) AS n FROM x51_scan_reservations WHERE subject='alice'").get().n, 0);
+  const draw = await postDraw();
+  const drawResult = await draw.json();
+  assert.equal(draw.status, 200, JSON.stringify(drawResult));
+  assert.equal(drawResult.results.matches, 1);
+  assert.equal(drawResult.results.results[0].status, "PASS");
+  assert.equal(drawResult.results.results[0].metrics, undefined);
+  assert.equal(drawResult.drawReport, undefined);
+  assert.equal(drawResult.redaction.mode, "DERIVED_ONLY");
+
+  h.setUser({ userId: "bob" });
+  const queuedDraw = await postDraw({ async: true });
+  const queuedDrawResult = await queuedDraw.json();
+  assert.equal(queuedDraw.status, 202, JSON.stringify(queuedDrawResult));
+  const { jobId } = queuedDrawResult;
+  const jobRow = () => h.sql.prepare("SELECT input FROM x78_market_scan_jobs WHERE id=?").get(jobId);
+  assert.deepEqual(JSON.parse(jobRow().input).draw, {
+    points: [{ x: 0, y: 0 }, { x: 1, y: 1 }], windowBars: 8, minPatternFit: 45,
+  });
+  let durableDraw = queuedDrawResult;
+  for (let poll = 0; poll < 3 && durableDraw.state !== "COMPLETE"; poll++) {
+    const status = await scanRoute.GET(new Request(`https://site.invalid/api/strategy/scan?jobId=${jobId}`));
+    assert.equal(status.status, 200);
+    durableDraw = await status.json();
+  }
+  assert.equal(durableDraw.state, "COMPLETE", JSON.stringify(durableDraw));
+  assert.equal(durableDraw.redactionMode, "DERIVED_ONLY");
+  assert.equal(durableDraw.coverage.evaluated, 1);
+  assert.equal(jobRow().input, "{}");
 
   // Upgrade to display + redistribution (version 2) with cacheSeconds: 0 -> private, no-store on /api/markets/public
   await dataService.configureProvider("owner", {
@@ -1382,7 +1659,7 @@ test("Hardened provider config limits, BharatStock index+Nifty mapping, /api/mar
   assert.ok(niftyTile && niftyTile.value > 0 && niftyTile.redistributable === true);
   assert.equal(niftyTile.provider, "BharatStock EOD Feed");
 
-  // Upgrade with cacheSeconds: 300 -> bounded public cache header
+  // A storage allowance keeps the D1 snapshot effective, with rights rechecked on each HTTP request.
   await dataService.configureProvider("owner", {
     useNiftyUniverse: true,
     includeBharatStockIndices: true,
@@ -1395,5 +1672,83 @@ test("Hardened provider config limits, BharatStock index+Nifty mapping, /api/mar
   });
   seedSample(3);
   const pubCached = await publicRoute.GET(new Request("https://site.invalid/api/markets/public?id=NSE:NIFTY"));
-  assert.equal(pubCached.headers.get("Cache-Control"), "public, max-age=60, stale-while-revalidate=120");
+  assert.equal(pubCached.headers.get("Cache-Control"), "private, no-store");
+  assert.equal((await pubCached.json()).asset.state, "PUBLISHED_EOD");
+
+  const official = await publicRoute.GET(new Request("https://site.invalid/api/markets/public?id=ECB:USDINR"));
+  assert.match(official.headers.get("Cache-Control"), /^public,/);
+
+  // Simulate revocation without pruning snapshots to exercise the read gate.
+  h.sql.prepare("UPDATE x2_providers SET payload=json_set(payload,'$.rights.display',json('false')) WHERE provider='BHARATSTOCK'").run();
+  const revoked = await publicRoute.GET(new Request("https://site.invalid/api/markets/public?id=NSE:NIFTY"));
+  assert.equal(revoked.headers.get("Cache-Control"), "private, no-store");
+  const revokedView = await revoked.json();
+  assert.equal(revokedView.asset.state, "UNAVAILABLE");
+  assert.equal(revokedView.asset.candles.length, 0);
+});
+
+test("Shared ingestion retries with a replacement canonical key after a bounded authentication cooldown", async () => {
+  const h = createTestHarness();
+  const shared = await h.load("backend/services/market-data/shared-history.ts");
+  const service = await h.load("backend/services/market-data/data-service.ts");
+  h.env.MARKET_DATA_PROVIDER = "BHARATSTOCK";
+  h.env.MARKET_DATA_API_KEY = "FIXTURE_REJECTED_KEY";
+  await service.configureProvider("owner", {
+    config: {
+      provider: "BHARATSTOCK",
+      enabled: true,
+      priority: 1,
+      version: 0,
+      dailyCallLimit: 40,
+      lastWrite: randomUUID(),
+      datasets: ["candles"],
+      instruments: [{
+        id: "NSE:SBIN", name: "State Bank of India", symbol: "SBIN", providerSymbol: "SBIN",
+        market: "NSE", mic: "XNSE", type: "EQUITY", currency: "INR", unit: "INR per share",
+        timezone: "Asia/Kolkata",
+      }],
+      rights: {
+        display: false, analysis: true, storage: true, redistribution: false, derivedDisplay: true,
+        verified: true, cacheSeconds: 60, contractReference: "SYNTHETIC-RIGHTS-FIXTURE",
+        expiresAt: "2027-06-30T23:59:59.000Z",
+      },
+      sharedHistory: {
+        intervals: ["1d"], lagMinutes: 30, retentionHours: 48, dailyLookbackDays: 400,
+        dailyRefreshMinutes: 720, intradayRefreshMinutes: 120,
+        attribution: "Fixture licensed history", attributionUrl: "https://bharatstockapi.com/reference",
+        creditWindow: {
+          startsAt: "2026-11-01T00:00:00.000Z", endsAt: "2026-12-01T00:00:00.000Z",
+          availableCredits: 500, callsPerMinute: 10,
+        },
+      },
+    },
+  });
+
+  h.setFetchReply(() => new Response("Private upstream details", { status: 401 }));
+  await shared.refreshSharedHistory();
+  const pause = h.sql.prepare("SELECT paused_until,last_error FROM x8_shared_history_plan").get();
+  assert.equal(pause.last_error, "AUTH_FAILED");
+  assert.ok(pause.paused_until >= NOW + 30 * 60_000);
+  assert.ok(pause.paused_until <= NOW + 31 * 60_000);
+  assert.equal(h.getFetchCalls().length, 1);
+  assert.equal(h.getFetchCalls()[0].init.headers["X-API-Key"], "FIXTURE_REJECTED_KEY");
+
+  h.env.MARKET_DATA_API_KEY = "FIXTURE_REPLACEMENT_KEY";
+  h.setFetchReply(() => Response.json({ data: [{
+    trade_date: "2026-11-25", open: 100, high: 103, low: 99, close: 102, volume: 2000,
+  }] }));
+  await shared.refreshSharedHistory();
+  assert.equal(h.getFetchCalls().length, 1, "Cooldown blocks repeated requests");
+  h.advanceClock(31 * 60_000);
+  await shared.refreshSharedHistory();
+  assert.equal(h.getFetchCalls().length, 2);
+  assert.equal(h.getFetchCalls()[1].init.headers["X-API-Key"], "FIXTURE_REPLACEMENT_KEY");
+  assert.equal(h.sql.prepare("SELECT config_version FROM x8_shared_history_snapshot").get()?.config_version, 1);
+  assert.equal(h.sql.prepare("SELECT last_error FROM x8_shared_history_plan").get().last_error, null);
+
+  h.sql.prepare("UPDATE x8_shared_history_plan SET paused_until=?,last_error='LOCAL_RATE_BUDGET'").run(NOW + 32 * 60_000);
+  const probed = await service.testProvider("owner", { provider: "BHARATSTOCK" });
+  assert.equal(probed.providers.find((p) => p.id === "BHARATSTOCK").health.state, "RATE_LIMITED");
+  assert.equal(h.getFetchCalls().length, 2);
+  assert.equal(h.sql.prepare("SELECT 1 FROM rate_limits WHERE key='x2:provider-backoff:BHARATSTOCK'").get(), undefined);
 });

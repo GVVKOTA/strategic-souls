@@ -4,6 +4,14 @@ Consolidates the milestone decisions and structural transitions previously scatt
 
 ---
 
+## 2026-12-02 — Flagship Ultra candidate
+
+- Closed silent canonical credential fallback, coordinated provider quotas and bounded authentication cooldown, enforced commercial chart no-store, and tightened Nifty constituent coverage and Soul Scan scope and retry handling.
+- Fixed stale and failed search states with keyboard and mobile improvements. Added a private Figma search specimen.
+- Enforced the active-job limit inside the D1 queue insert, moved one-time credentials to browser URL fragments, and fixed fullscreen Draw keyboard focus and shallow mobile layouts. Recorded the Draw keyboard flow in the private Figma design.
+- Routed Draw geometry through the canonical scan evaluation entry point and kept the verification link active while the user signs in.
+- Patched eligible transitive dependencies. Release remains gated on the critical cross-spawn dependency and the normal GitHub and Cloudflare checks. [Verification and task ledger](FLAGSHIP_ULTRA_HANDOFF.md).
+
 ## 2026-11-26 — Six-Folder Archive Boundary, CI Store Cache Fix, Frontend Consolidation & Production Monitoring (`main`)
 - **CI Store Cache Repair (`.github/actions/setup-app`, `verify.yml`, `verify-v3.yml`):** Fixed the `actions/setup-node@v4` `Post Run` pnpm cache failure by replacing premature root pnpm caching with a composite setup action that reads `packageManager` from `application/package.json`, configures `SITES_PNPM_SHARED_STORE=$RUNNER_TEMP/pnpm-store`, caches explicitly with `actions/cache@v4`, and runs `pnpm install --frozen-lockfile`.
 - **Six-Folder Root & Non-Runtime `archive/`:** Enforced `.github/`, `application/`, `archive/`, `database/`, `documentation/`, `operations/`, plus sole root `README.md` via `operations/scripts/check-repo-layout.mjs` and `check-repo-layout.test.mjs`. Retired `operations/reports/CLEANUP_AND_RESTRUCTURE_MANIFEST.md` into `archive/historical-reports/` and enforced strict non-runtime / zero-coupling checks on `archive/`.

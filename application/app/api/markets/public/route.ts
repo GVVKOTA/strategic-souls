@@ -21,6 +21,12 @@ const PUBLIC_HEADERS = {
   "X-Content-Type-Options": "nosniff",
 };
 
+// Licensed data must check current rights on every request, including after revocation.
+const LICENSED_HEADERS = {
+  "Cache-Control": "private, no-store",
+  "X-Content-Type-Options": "nosniff",
+};
+
 function isPublicOfficialId(id: string): boolean {
   return (
     id.startsWith("ECB:") ||
@@ -29,8 +35,8 @@ function isPublicOfficialId(id: string): boolean {
   );
 }
 
-/** Public, read-only official reference data (ECB daily FX and US Treasury daily yields).
- * Never reads private D1 user tables, layouts, watchlists, or commercial provider secrets.
+/** Read-only official reference data and rights-checked shared snapshots.
+ * This route does not read private user layouts or workspace records.
  */
 export async function GET(request: Request): Promise<Response> {
   try {
@@ -93,17 +99,6 @@ export async function GET(request: Request): Promise<Response> {
         const { providerSymbol: internalMapping, ...publicMapping } = stored.instrument;
         void internalMapping;
         const displayPermitted = hasSharedDisplayRights(stored.config, nowMs);
-        const cacheSeconds = stored.config.rights.cacheSeconds;
-        const responseHeaders =
-          cacheSeconds > 0
-            ? {
-                "Cache-Control": `public, max-age=${Math.min(60, cacheSeconds)}, stale-while-revalidate=${Math.min(120, cacheSeconds * 2)}`,
-                "X-Content-Type-Options": "nosniff",
-              }
-            : {
-                "Cache-Control": "private, no-store",
-                "X-Content-Type-Options": "nosniff",
-              };
         const asset: AssetResearch = {
           schemaVersion: "x2-data-1",
           id,
@@ -153,7 +148,7 @@ export async function GET(request: Request): Promise<Response> {
             },
             publicOnly: true,
           },
-          { headers: responseHeaders },
+          { headers: LICENSED_HEADERS },
         );
       }
 
@@ -203,7 +198,7 @@ export async function GET(request: Request): Promise<Response> {
           },
           publicOnly: true,
         },
-        { headers: PUBLIC_HEADERS },
+        { headers: LICENSED_HEADERS },
       );
     }
 

@@ -38,6 +38,7 @@ type Settings = {
   canonicalSecret?: {
     providerTarget: ProviderId | null;
     keyConfigured: boolean;
+    keyStatus: "MISSING" | "MALFORMED" | "CONFIGURED";
   };
   sharedIngestion?: SharedIngestionRow[];
   universe?: {
@@ -552,6 +553,7 @@ export default function DataControl({
                 <span key={`${row.provider}-${row.config_version}`}>
                   {row.provider} v{row.config_version}: {row.fetched_intervals ?? 0}/
                   {row.mapped_intervals} fetched · {row.due_intervals ?? 0} due
+                  {row.newest_checked ? ` · checked ${new Date(row.newest_checked).toLocaleString()}` : ""}
                   {row.last_error ? ` · last error: ${row.last_error}` : ""}
                 </span>
               ))}
@@ -572,7 +574,11 @@ export default function DataControl({
                 Canonical single-key binding:{" "}
                 {state.canonicalSecret.keyConfigured && state.canonicalSecret.providerTarget
                   ? `MARKET_DATA_API_KEY → ${state.canonicalSecret.providerTarget}`
-                  : "Not set (set MARKET_DATA_PROVIDER + MARKET_DATA_API_KEY for one-key rotation)"}
+                  : state.canonicalSecret.keyStatus === "MALFORMED"
+                    ? "Malformed key binding"
+                    : state.canonicalSecret.providerTarget
+                      ? `${state.canonicalSecret.providerTarget} selected · key missing`
+                      : "Select a supported commercial adapter with MARKET_DATA_PROVIDER"}
               </span>
             )}
             <span>Checked: {current?.health.checkedAt ?? "Never"}</span>
@@ -597,8 +603,9 @@ export default function DataControl({
             <p>
               Configure server-only secrets in Cloudflare Workers Settings →
               Variables and Secrets (or via <code>wrangler secret put</code>).
-              Set the server-only secret <code>{current?.secret}</code>. This
-              page never accepts, stores or returns a provider key.
+              Set the server-only secret <code>{current?.secret}</code> for
+              this adapter. Select the adapter with <code>MARKET_DATA_PROVIDER</code>
+              to use <code>MARKET_DATA_API_KEY</code> for setup and rotation.
             </p>
             <p>
               For TrueData this is a current historical-service Bearer token;

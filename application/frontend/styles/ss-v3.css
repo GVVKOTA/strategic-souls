@@ -1979,12 +1979,27 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
   gap: 8px;
 }
 
+.ss-v31-canvas-shell.is-fullscreen:not([open]) {
+  display: none;
+}
+
 .ss-v31-canvas-shell.is-fullscreen {
   position: fixed;
   inset: 0;
-  z-index: 165;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
   background: var(--ss-bg);
-  padding: calc(14px + env(safe-area-inset-top, 0px)) 14px calc(16px + env(safe-area-inset-bottom, 0px));
+  padding: calc(14px + env(safe-area-inset-top, 0px))
+    calc(14px + env(safe-area-inset-right, 0px))
+    calc(16px + env(safe-area-inset-bottom, 0px))
+    calc(14px + env(safe-area-inset-left, 0px));
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .ss-v31-canvas-toolbar {
@@ -2045,9 +2060,19 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
 }
 
 .ss-v31-draw-canvas.is-fullscreen {
-  flex: 1 1 auto;
-  height: auto;
-  min-height: 320px;
+  flex: 1 1 0;
+  height: 0;
+  min-height: min(180px, 40dvh);
+}
+
+@media (max-width: 600px) {
+  .ss-v31-canvas-shell.is-fullscreen .ss-v31-canvas-toolbar {
+    justify-content: flex-start;
+  }
+
+  .ss-v31-canvas-shell.is-fullscreen .ss-v31-canvas-tools {
+    display: contents;
+  }
 }
 
 .ss-v31-slider-row {
