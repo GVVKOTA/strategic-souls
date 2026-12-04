@@ -496,6 +496,7 @@ export default function X1Workspace() {
       setCommunitySearch("");
     }
     if (view !== next) setDeepLink({ thread: "", room: "", post: "", anchor: "", scan: "", event: "" });
+    if (next === "Global") setGlobalViewState("DASHBOARD");
     setView(next);
     const url = new URLSearchParams({ view: next.toLowerCase() });
     if (next === "Strategy" && nextStrategyPanel === "lab") url.set("panel", "lab");
@@ -762,13 +763,20 @@ export default function X1Workspace() {
 
   const isSignedIn = authenticated === true;
   const memberWorkspace = isSignedIn && accepted === true;
+  const motionPref = authUser?.preferences?.motion ?? "system";
+  const densityPref = authUser?.preferences?.density ?? "comfortable";
+  const earthQualityPref = authUser?.preferences?.earthQuality ?? "auto";
+
+  useEffect(() => {
+    document.documentElement.dataset.motion = motionPref;
+  }, [motionPref]);
 
   return (
     <div
       className={"x1-app" + (mobileChatActive ? " is-mobile-chat-active" : "")}
       data-section={view.toLowerCase()}
-      data-motion="system"
-      data-density="comfortable"
+      data-motion={motionPref}
+      data-density={densityPref}
     >
       {view === "Global" && globalView === "DASHBOARD" && <>
         <link rel="preload" as="image" type="image/webp" href="/eclipse-horizon-mobile.webp" media="(width < 768px)" fetchPriority="high" />
@@ -1205,7 +1213,7 @@ export default function X1Workspace() {
                   intelligenceSubView={intelligenceSubView}
                   onIntelligenceSubViewChange={(sub) => selectGlobalView("INTELLIGENCE", sub)}
                   onNavigate={navigate}
-                  earthQuality="auto"
+                  earthQuality={earthQualityPref}
                   portfolioBackdrop={authUser?.portfolioBackdrop}
                   onProfileSynced={handleProfileSynced}
                   selectedAlert={selectedAlert}

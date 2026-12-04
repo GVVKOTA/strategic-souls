@@ -152,6 +152,13 @@
   padding-inline: 14px;
 }
 
+@media (max-width: 30rem) {
+  .x1-app .x11-header-actions .x6-avatar-trigger-guest {
+    width: 44px;
+    padding-inline: 2px;
+  }
+}
+
 .x1-app .x1-topbar .x51-menu-btn:hover,
 .x1-app .x11-header-actions .x51-bell-btn:hover,
 .x1-app .x11-header-actions .x51-help-btn:hover,

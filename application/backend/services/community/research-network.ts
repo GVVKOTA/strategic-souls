@@ -360,11 +360,11 @@ export function buildShareSafeSoulSummary(
     (l) => l.displayAllowed === false || l.derivedDisplayAllowed === false,
   );
 
-  if (usesPrivateBroker && audience === "PUBLIC") {
+  if (usesPrivateBroker) {
     return {
       allowed: false,
       blockReason:
-        "This scan used private non-redistributable market data, which cannot be published publicly. Run on licensed shared market data to publish.",
+        "This scan used private non-redistributable market data, which cannot be published to Public, Followers, or Groups. Run on licensed shared market data to publish.",
       mode: "CLASSIC",
       formula: "",
       timeframe: "1d",
@@ -1104,10 +1104,15 @@ export async function getPostComments(
        FROM x51_web_soul_comments c
        JOIN x1_bodies b ON b.subject = c.author_subject
        WHERE c.post_id = ? AND c.deleted_at IS NULL
+         AND NOT EXISTS (
+           SELECT 1 FROM x2_blocks z
+           WHERE (z.subject = ? AND z.target = c.author_subject)
+              OR (z.subject = c.author_subject AND z.target = ?)
+         )
        ORDER BY c.created_at ASC, c.id ASC
        LIMIT 100`,
     )
-    .bind(viewerSubject ?? "__guest__", pid)
+    .bind(viewerSubject ?? "__guest__", pid, viewerSubject ?? "__guest__", viewerSubject ?? "__guest__")
     .all<{
       id: string;
       postId: string;
@@ -1592,10 +1597,15 @@ export async function getPendingFollowRequests(subject: string) {
        FROM x51_follows f
        JOIN x1_bodies b ON b.subject = f.follower_subject
        WHERE f.target_subject = ? AND f.state = 'PENDING'
+         AND NOT EXISTS (
+           SELECT 1 FROM x2_blocks z
+           WHERE (z.subject = ? AND z.target = f.follower_subject)
+              OR (z.subject = f.follower_subject AND z.target = ?)
+         )
        ORDER BY f.created_at DESC
        LIMIT 30`,
     )
-    .bind(subject)
+    .bind(subject, subject, subject)
     .all<{
       followerSubject: string;
       handle: string;
@@ -1747,7 +1757,7 @@ export async function mutateResearchNetwork(
     if (!post) throw new HttpError(404, "Published Soul not found.");
 
     const commentId = crypto.randomUUID();
-    await db
+    const inserted = await db
       .prepare(
         `INSERT OR IGNORE INTO x51_web_soul_comments
            (id, post_id, author_subject, author_handle, content, request_key, created_at, deleted_at)
@@ -1755,6 +1765,16 @@ export async function mutateResearchNetwork(
       )
       .bind(commentId, postId, subject, bodyRow.handle, text, key, now)
       .run();
+
+    if (!inserted.meta.changes) {
+      const existing = await db
+        .prepare(
+          "SELECT id FROM x51_web_soul_comments WHERE post_id=? AND author_subject=? AND request_key=?",
+        )
+        .bind(postId, subject, key)
+        .first<{ id: string }>();
+      return { commentId: existing?.id ?? commentId };
+    }
 
     if (post.authorSubject !== subject) {
       await pushNotification(
@@ -1848,6 +1868,29 @@ export async function mutateResearchNetwork(
       throw new HttpError(404, "Body ID not found.");
     }
 
+    const prefs = await db
+      .prepare("SELECT discoverable FROM x2_social_preferences WHERE subject=?")
+      .bind(target.subject)
+      .first<{ discoverable: number }>();
+
+    const visibleFollowCounts = async (viewerIsFollower: boolean) => {
+      if (!prefs?.discoverable && !viewerIsFollower) return undefined;
+      const base = await getSocialCounts(target.subject);
+      const visibleSouls = await db
+        .prepare(
+          `SELECT count(*) AS n FROM x51_web_souls s
+           WHERE s.author_subject=? AND s.deleted_at IS NULL
+             AND (s.audience = 'PUBLIC' OR (? = 1 AND s.audience = 'FOLLOWERS'))`,
+        )
+        .bind(target.subject, viewerIsFollower ? 1 : 0)
+        .first<{ n: number }>();
+      return {
+        followers: base.followers,
+        following: base.following,
+        publishedSouls: Number(visibleSouls?.n ?? 0),
+      };
+    };
+
     if (!active) {
       await db
         .prepare(
@@ -1855,7 +1898,8 @@ export async function mutateResearchNetwork(
         )
         .bind(subject, target.subject)
         .run();
-      return { state: "NONE", counts: await getSocialCounts(target.subject) };
+      const counts = await visibleFollowCounts(false);
+      return counts ? { state: "NONE", counts } : { state: "NONE" };
     }
 
     const existingFollow = await db
@@ -1864,11 +1908,6 @@ export async function mutateResearchNetwork(
       )
       .bind(subject, target.subject)
       .first<{ state: string }>();
-
-    const prefs = await db
-      .prepare("SELECT discoverable FROM x2_social_preferences WHERE subject=?")
-      .bind(target.subject)
-      .first<{ discoverable: number }>();
 
     // Public profiles follow immediately (ACTIVE); legacy private profiles keep PENDING unless already ACTIVE.
     const nextState =
@@ -1894,7 +1933,8 @@ export async function mutateResearchNetwork(
       );
     }
 
-    return { state: nextState, counts: await getSocialCounts(target.subject) };
+    const counts = await visibleFollowCounts(nextState === "ACTIVE");
+    return counts ? { state: nextState, counts } : { state: nextState };
   }
 
   if (action === "respond-follow") {
@@ -1908,6 +1948,9 @@ export async function mutateResearchNetwork(
       .bind(followerHandle)
       .first<{ subject: string }>();
     if (!follower) throw new HttpError(404, "Follow request not found.");
+    if (await isBlocked(subject, follower.subject)) {
+      throw new HttpError(404, "Follow request not found.");
+    }
 
     if (decision === "APPROVE") {
       const res = await db

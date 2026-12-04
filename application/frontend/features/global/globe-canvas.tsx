@@ -1241,7 +1241,7 @@ export default function GlobeCanvas({
         -1.32,
         Math.min(1.32, rotation.current.pitch + dPitch),
       );
-      if (!reduced.matches) {
+      if (!isReducedMotion()) {
         velYaw = dYaw * 0.6;
         velPitch = dPitch * 0.6;
       }
@@ -1386,8 +1386,10 @@ export default function GlobeCanvas({
       start();
     };
 
+    let contextLostByBrowser = false;
     const onLost = (e: Event) => {
       e.preventDefault();
+      contextLostByBrowser = true;
       cancelAnimationFrame(frame);
       frame = 0;
       setSatelliteStage("failed");
@@ -1395,6 +1397,7 @@ export default function GlobeCanvas({
     };
 
     const onRestored = () => {
+      contextLostByBrowser = false;
       setSatelliteStage("preparing");
       setFailure(false);
       setRetryNonce((n) => n + 1);
@@ -1525,9 +1528,23 @@ export default function GlobeCanvas({
       buffers.forEach((b) => gl.deleteBuffer(b));
       shaders.forEach((s) => gl.deleteShader(s));
       gl.deleteProgram(program);
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      if (!contextLostByBrowser) {
+        gl.getExtension("WEBGL_lose_context")?.loseContext();
+      }
     };
   }, [forceFallback, failure, retryNonce]);
+
+  useEffect(() => {
+    const el = canvas.current;
+    if (!el || !failure || forceFallback) return;
+    const onRestored = () => {
+      setSatelliteStage("preparing");
+      setFailure(false);
+      setRetryNonce((n) => n + 1);
+    };
+    el.addEventListener("webglcontextrestored", onRestored);
+    return () => el.removeEventListener("webglcontextrestored", onRestored);
+  }, [failure, forceFallback, retryNonce]);
 
   useEffect(() => {
     canvas.current?.dispatchEvent(new Event("x1-render"));
@@ -1556,8 +1573,9 @@ export default function GlobeCanvas({
       className="x1-satellite-renderer"
       data-earth-stage={showFallback ? "failed" : satelliteStage}
     >
-      {/* Keep <canvas> mounted while hidden on WebGL context loss so webglcontextrestored can auto-recover */}
+      {/* Keep <canvas> mounted while hidden on WebGL context loss so webglcontextrestored can auto-recover; key remounts on explicit retry */}
       <canvas
+        key={retryNonce}
         ref={canvas}
         className="x1-globe-canvas"
         role="img"

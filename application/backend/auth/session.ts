@@ -499,7 +499,7 @@ export function signInPath(returnTo = "/"): string {
 }
 
 export function safeRelativeReturnPath(value: string | null | undefined): string {
-  if (!value || !value.startsWith("/") || value.startsWith("//")) return "/";
+  if (!value || !value.startsWith("/") || value.startsWith("//") || /[\r\n\t\\]/.test(value)) return "/";
   let url: URL;
   try {
     url = new URL(value, "https://app.local");
@@ -509,6 +509,7 @@ export function safeRelativeReturnPath(value: string | null | undefined): string
   if (url.origin !== "https://app.local") return "/";
   if (
     url.pathname === SIGN_IN_PATH ||
+    url.pathname.startsWith(`${SIGN_IN_PATH}/`) ||
     url.pathname.startsWith("/api/auth")
   ) {
     return "/";

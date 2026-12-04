@@ -329,7 +329,7 @@ export default function Global({
       const res = await api<{ ok: boolean; profile: UserProfileSnapshot }>(
         "/api/profile",
         {
-          action: "update-profile",
+          action: "update-preferences",
           portfolioBackdrop: backdropDraft,
         },
       );
@@ -738,7 +738,7 @@ export default function Global({
                   <div className="x53-pw-metrics">
                     <div>
                       <small>Holdings</small>
-                      <strong>{portfolio.summary.holdings.length}</strong>
+                      <strong>{openHoldings.length}</strong>
                     </div>
                     <div>
                       <small>Cost basis</small>
@@ -848,6 +848,8 @@ export default function Global({
           <StrategicGlobe
             data={data}
             hazards={intel?.hazards.events ?? []}
+            usgsStatus={intel?.hazards.usgsStatus}
+            eonetStatus={intel?.hazards.eonetStatus}
             briefing={intel?.briefing ?? null}
             countries={intel?.countries ?? []}
             geopoliticsPathways={intel?.geopoliticsPathways ?? []}
@@ -959,6 +961,8 @@ export default function Global({
           <StrategicGlobe
             data={data}
             hazards={intel?.hazards.events ?? []}
+            usgsStatus={intel?.hazards.usgsStatus}
+            eonetStatus={intel?.hazards.eonetStatus}
             briefing={intel?.briefing ?? null}
             countries={intel?.countries ?? []}
             geopoliticsPathways={intel?.geopoliticsPathways ?? []}
@@ -1095,14 +1099,17 @@ export default function Global({
                 Your lists are private and saved across sessions.
               </Empty>
             )}
-            {!!workspace?.archivedRecords?.length && (
+            {(() => {
+              const archivedWatchlists = (workspace?.archivedRecords ?? []).filter(
+                (r) => r.kind === "watchlist",
+              );
+              if (!archivedWatchlists.length) return null;
+              return (
               <details className="x1-small-details">
                 <summary>
-                  Archived lists ({workspace.archivedRecords.length})
+                  Archived lists ({archivedWatchlists.length})
                 </summary>
-                {workspace.archivedRecords
-                  .filter((r) => r.kind === "watchlist")
-                  .map((r) => (
+                {archivedWatchlists.map((r) => (
                     <div className="x1-panel-head" key={r.id}>
                       <span>{r.name}</span>
                       <button
@@ -1122,7 +1129,8 @@ export default function Global({
                     </div>
                   ))}
               </details>
-            )}
+              );
+            })()}
           </Panel>
           <Panel title="Find an instrument" kicker="Exact identity matters">
             <label className="x1-search">

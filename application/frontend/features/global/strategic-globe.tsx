@@ -78,6 +78,8 @@ type SelectedEntity =
 type Props = {
   data: MarketSnapshot | null;
   hazards: NaturalHazardEvent[];
+  usgsStatus?: "CONNECTED" | "UNAVAILABLE";
+  eonetStatus?: "CONNECTED" | "UNAVAILABLE";
   briefing: {
     asOfUTC: string;
     items: DailyBriefingItem[];
@@ -141,6 +143,8 @@ function DeferredGlobe({
 export default function StrategicGlobe({
   data,
   hazards,
+  usgsStatus,
+  eonetStatus,
   briefing,
   countries,
   geopoliticsPathways,
@@ -280,6 +284,7 @@ export default function StrategicGlobe({
       setMapDestination((previous) => ({ lat, lon, zoom: MAP_START_ZOOM + .55, nonce: (previous?.nonce ?? 0) + 1 }));
       return;
     }
+    if (rendererFallback) return;
     changeZoom(targetZoom, { lat, lon });
     setFocusCoords((prev) => ({
       lat,
@@ -360,13 +365,21 @@ export default function StrategicGlobe({
   useEffect(() => {
     const onFullscreen = () => setFull(document.fullscreenElement === globeStage.current);
     document.addEventListener("fullscreenchange", onFullscreen);
-    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape" && !document.fullscreenElement) setFull(false); };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (activePopover) {
+        event.preventDefault();
+        setActivePopover(null);
+        return;
+      }
+      if (!document.fullscreenElement) setFull(false);
+    };
     window.addEventListener("keydown", closeOnEscape);
     return () => {
       document.removeEventListener("fullscreenchange", onFullscreen);
       window.removeEventListener("keydown", closeOnEscape);
     };
-  }, []);
+  }, [activePopover]);
 
   async function toggleFullscreen() {
     if (document.fullscreenElement === globeStage.current) { await document.exitFullscreen(); return; }
@@ -834,7 +847,7 @@ export default function StrategicGlobe({
                 aria-pressed={showQuakes}
                 onClick={() => setShowQuakes((v) => !v)}
               >
-                USGS Quakes ({hazards.filter((h) => h.kind === "EARTHQUAKE").length})
+                USGS Quakes ({usgsStatus === "UNAVAILABLE" ? "Unavailable" : hazards.filter((h) => h.kind === "EARTHQUAKE").length})
               </button>
               <button
                 type="button"
@@ -842,7 +855,7 @@ export default function StrategicGlobe({
                 aria-pressed={showDisasters}
                 onClick={() => setShowDisasters((v) => !v)}
               >
-                NASA Events ({hazards.filter((h) => h.kind === "DISASTER").length})
+                NASA Events ({eonetStatus === "UNAVAILABLE" ? "Unavailable" : hazards.filter((h) => h.kind === "DISASTER").length})
               </button>
               <button
                 type="button"

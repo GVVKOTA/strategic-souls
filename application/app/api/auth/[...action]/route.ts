@@ -131,6 +131,7 @@ async function handle(request: Request): Promise<Response> {
           .run();
       }
 
+      await revokeSessionFromRequest(request);
       const headers = new Headers();
       headers.append("Set-Cookie", await createSession(user.userId, request));
       return json(await sessionPayload(user), 201, headers);

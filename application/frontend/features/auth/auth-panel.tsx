@@ -53,8 +53,21 @@ type Props = {
 
 function sanitizeReturnTo(value?: string): string {
   if (!value || !value.startsWith("/") || value.startsWith("//")) return "/";
-  if (value === "/signin" || value.startsWith("/api/auth")) return "/";
-  return value;
+  if (/[\r\n\t\\]/.test(value)) return "/";
+  try {
+    const parsed = new URL(value, "https://app.local");
+    if (parsed.origin !== "https://app.local") return "/";
+    if (
+      parsed.pathname === "/signin" ||
+      parsed.pathname.startsWith("/signin/") ||
+      parsed.pathname.startsWith("/api/auth")
+    ) {
+      return "/";
+    }
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return "/";
+  }
 }
 
 export default function AuthPanel({

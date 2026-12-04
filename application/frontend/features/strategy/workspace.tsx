@@ -348,15 +348,23 @@ export default function Strategy({
     "ALL" | "CLASSIC" | "ADVANCED" | "RETIRED"
   >("ALL");
   const [graveyardQuery, setGraveyardQuery] = useState("");
+  const [linkedScan, setLinkedScan] = useState<ScanRun | null>(null);
+  const [paramDrafts, setParamDrafts] = useState<Record<string, string>>({});
   const [review, setReview] = useState<ScanRun | null>(null);
   useEffect(() => {
     if (!initialRunId || !authenticated) return;
     const controller = new AbortController();
     void api<ScanRun>("/api/x1/workspace?scanId=" + encodeURIComponent(initialRunId), undefined, { signal: controller.signal })
-      .then((record) => { if (!controller.signal.aborted) setReview(record); })
+      .then((record) => {
+        if (controller.signal.aborted) return;
+        setLinkedScan(record);
+        setSelectedScanId(record.id);
+        setJustCompletedId(record.id);
+        void reload();
+      })
       .catch(() => { if (!controller.signal.aborted) notify("This saved Soul is unavailable.", true); });
     return () => controller.abort();
-  }, [initialRunId, authenticated, notify]);
+  }, [initialRunId, authenticated, notify, reload]);
   const [publishingId, setPublishingId] = useState<string | null>(null);
   const [reviewBusy, setReviewBusy] = useState(false);
 
@@ -546,6 +554,12 @@ export default function Strategy({
   const dailyOnlyScope =
     scanSource === "MARKET" && niftyReady && !isOwner && !sharedSupportsIntraday;
 
+  useEffect(() => {
+    if (dailyOnlyScope && interval !== "1d") {
+      queueMicrotask(() => setInterval("1d"));
+    }
+  }, [dailyOnlyScope, interval]);
+
   // Select latest scan cleanly, prioritizing explicit completed scan
   const graveyard = useGraveyardHistory(authenticated ? workspace : null);
   const scans = graveyard.scans;
@@ -553,9 +567,10 @@ export default function Strategy({
     if (selectedScanId) {
       const found = scans.find((s) => s.id === selectedScanId);
       if (found) return found;
+      if (linkedScan?.id === selectedScanId) return linkedScan;
     }
-    return scans[0] ?? null;
-  }, [scans, selectedScanId]);
+    return scans[0] ?? linkedScan ?? null;
+  }, [scans, selectedScanId, linkedScan]);
 
   // Smooth-scroll to Scan Results ONLY after an explicit Run Scan completes
   useEffect(() => {
@@ -1269,15 +1284,26 @@ export default function Strategy({
                             step="any"
                             min={/period|lookback|window|bars/i.test(param.label) ? 1 : 0}
                             max={/period|lookback|window|bars/i.test(param.label) ? 400 : 1000000}
-                            value={param.value}
+                            value={paramDrafts[param.id] ?? param.value}
                             onChange={(e) => {
                               const nextVal = e.target.value;
-                              if (/^\d+(?:\.\d+)?$/.test(nextVal)) {
-                                setClassicFormula((cur) =>
-                                  replaceFormulaToken(cur, param, nextVal),
-                                );
-                                setScanError("");
+                              if (nextVal === "" || /^\d*\.?\d*$/.test(nextVal)) {
+                                setParamDrafts((prev) => ({ ...prev, [param.id]: nextVal }));
+                                if (/^\d+(?:\.\d+)?$/.test(nextVal)) {
+                                  setClassicFormula((cur) =>
+                                    replaceFormulaToken(cur, param, nextVal),
+                                  );
+                                  setScanError("");
+                                }
                               }
+                            }}
+                            onBlur={() => {
+                              setParamDrafts((prev) => {
+                                if (!(param.id in prev)) return prev;
+                                const copy = { ...prev };
+                                delete copy[param.id];
+                                return copy;
+                              });
                             }}
                           />
                         </label>
@@ -1720,13 +1746,23 @@ export default function Strategy({
                   activeScan.payload as {
                     soulMemory?: {
                       status?: string;
-                      rankings?: { instrumentId: string; score: number }[];
+                      rankings?: {
+                        instrumentId: string;
+                        researchRankingIndex?: number;
+                        score?: number;
+                      }[];
                     };
                   }
                 ).soulMemory;
                 const soulScoreById = new Map<string, number>();
                 for (const rk of soulMemoryPayload?.rankings ?? []) {
-                  soulScoreById.set(rk.instrumentId, rk.score);
+                  const score =
+                    typeof rk.researchRankingIndex === "number"
+                      ? rk.researchRankingIndex
+                      : rk.score;
+                  if (typeof score === "number" && Number.isFinite(score)) {
+                    soulScoreById.set(rk.instrumentId, score);
+                  }
                 }
                 const baseMatched = sortScanRows(matchedRaw, resultSort);
                 const sortedMatched =
