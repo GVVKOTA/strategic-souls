@@ -171,6 +171,9 @@ const runtimeEnv = () => {
 const inflightRequests = new Map<string, Promise<unknown>>();
 
 function coalesce<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  if (typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers") {
+    return fn();
+  }
   const existing = inflightRequests.get(key) as Promise<T> | undefined;
   if (existing) return existing;
   const p = fn().finally(() => {

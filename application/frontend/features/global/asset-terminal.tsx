@@ -96,7 +96,7 @@ function sanitizeProviderLabel(raw: string | null | undefined): string {
 
 function isIndexInstrument(id: string, asset: AssetResearch | null): boolean {
   if (asset?.instrument?.type === "INDEX") return true;
-  return /^(NSE:(NIFTY50|BANKNIFTY|NIFTYMIDCAP100|MIDCPNIFTY|INDIAVIX)|BSE:SENSEX|GLOBAL:(SPX|NDX))$/i.test(
+  return /^(NSE:(NIFTY|NIFTY50|BANKNIFTY|NIFTYMIDCAP100|MIDCPNIFTY|INDIAVIX)|BSE:SENSEX|GLOBAL:(SPX|NDX))$/i.test(
     id,
   );
 }
@@ -162,6 +162,7 @@ function formatStatusSummary(
   asset: AssetResearch | null,
   ownerQuote: NormalizedMarketQuote | null,
   latestDate: string | null,
+  clockMs: number,
 ): string {
   if (ownerQuote) {
     const timePart = ownerQuote.exchangeTimestampIST
@@ -170,8 +171,18 @@ function formatStatusSummary(
           true,
         ) + " IST"
       : null;
-    if (ownerQuote.isLive && ownerQuote.quality === "VERIFIED_REAL_LIVE" && ownerQuote.marketState === "OPEN") {
+    const retrievedMs = Date.parse(ownerQuote.retrievalTimestampUTC);
+    const liveFresh =
+      ownerQuote.isLive &&
+      ownerQuote.quality === "VERIFIED_REAL_LIVE" &&
+      ownerQuote.marketState === "OPEN" &&
+      Number.isFinite(retrievedMs) &&
+      clockMs - retrievedMs <= 60_000;
+    if (liveFresh) {
       return timePart ? `Live · ${timePart}` : "Live";
+    }
+    if (ownerQuote.isLive && ownerQuote.quality === "VERIFIED_REAL_LIVE") {
+      return timePart ? `Stale · ${timePart}` : "Stale";
     }
     if (ownerQuote.quality === "MARKET_CLOSED_LAST" || ownerQuote.marketState === "HOLIDAY" || ownerQuote.marketState === "CLOSED") {
       const prefix = ownerQuote.marketState === "HOLIDAY" ? "Holiday" : "Closed";
@@ -180,16 +191,22 @@ function formatStatusSummary(
     if (ownerQuote.quality === "VERIFIED_REAL_DELAYED") {
       return timePart ? `Delayed · ${timePart}` : "Delayed";
     }
+    if (ownerQuote.quality === "VERIFIED_LAST_AVAILABLE") {
+      return timePart ? `Last available · ${timePart}` : "Last available";
+    }
     if (ownerQuote.quality === "REAL_BUT_STALE") {
       return timePart ? `Stale · ${timePart}` : "Stale";
     }
   }
   if (!asset) return "Checking market data…";
-  if (asset.id.startsWith("ECB:") && latestDate) {
+  if ((asset.id.startsWith("ECB:") || asset.id.startsWith("UST:") || asset.id.startsWith("TREASURY:")) && latestDate) {
     return `Daily reference · ${formatShortDate(latestDate, false)}`;
   }
   if (asset.state === "PUBLISHED_INTRADAY" && latestDate) {
     return `Intraday · ${formatShortDate(latestDate, true)} IST`;
+  }
+  if (asset.state === "DELAYED" && latestDate) {
+    return `Delayed · ${formatShortDate(latestDate, latestDate.includes("T"))}${latestDate.includes("T") ? " IST" : ""}`;
   }
   if (asset.state === "PUBLISHED_EOD" && latestDate) {
     return `Closed · ${formatShortDate(latestDate, false)}`;
@@ -302,6 +319,12 @@ export default function AssetTerminal({
   const [chartWidth, setChartWidth] = useState(720);
   const [ideas, setIdeas] = useState<PublishedSoulCard[]>([]);
   const [ideasLoading, setIdeasLoading] = useState(false);
+  const [clockMs, setClockMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setClockMs(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const asset = assetEntry?.requestedId === id ? assetEntry.data : null;
   const surface = useRef<HTMLElement>(null);
@@ -369,7 +392,11 @@ export default function AssetTerminal({
           setLayout(v.layout);
           const savedIv = v.layout.payload.interval;
           if (savedIv && savedIv !== interval) {
-            if (!(reqId.startsWith("ECB:") && (savedIv === "30m" || savedIv === "1h"))) {
+            const isSavedIntraday =
+              savedIv === "30m" || savedIv === "1h" || savedIv === "3h" || savedIv === "6h";
+            const allowSavedIntraday =
+              authenticated && !reqId.startsWith("ECB:") && !reqId.startsWith("UST:") && !reqId.startsWith("TREASURY:");
+            if (!isSavedIntraday || allowSavedIntraday) {
               setInterval(savedIv);
             }
           }
@@ -540,8 +567,9 @@ export default function AssetTerminal({
     }
   }
 
-  const isIntraday = interval === "30m" || interval === "1h";
-  const supportsIntraday = !id.startsWith("ECB:") && !id.startsWith("UST:") && !id.startsWith("TREASURY:");
+  const isIntraday = interval === "30m" || interval === "1h" || interval === "3h" || interval === "6h";
+  const supportsIntraday =
+    authenticated && !id.startsWith("ECB:") && !id.startsWith("UST:") && !id.startsWith("TREASURY:");
   const rows = useMemo(() => asset?.references ?? [], [asset]);
 
   // Apply range preset onto genuine loaded observations (never fabricating points)
@@ -880,7 +908,7 @@ export default function AssetTerminal({
           )}
         </div>
         <div className="ss-v31-asset-meta-line">
-          <span>{formatStatusSummary(asset, ownerQuote, latestRow?.date ?? null)}</span>
+          <span>{formatStatusSummary(asset, ownerQuote, latestRow?.date ?? null, clockMs)}</span>
           {rangeMetrics.pct !== null && (
             <span className={`ss-v31-range-chip is-${rangeMetrics.dir}`}>
               {range}: {rangeMetrics.pct >= 0 ? "+" : ""}
@@ -1357,6 +1385,12 @@ export default function AssetTerminal({
               </option>
               <option value="1h" disabled={!supportsIntraday}>
                 1 Hour
+              </option>
+              <option value="3h" disabled={!supportsIntraday}>
+                3 Hours
+              </option>
+              <option value="6h" disabled={!supportsIntraday}>
+                6 Hours
               </option>
               <option value="1d">Daily</option>
               <option value="1wk" disabled={!derivedAllowed}>

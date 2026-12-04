@@ -12,8 +12,8 @@ function sourceFor(url: string): "ECB" | "UST" {
 const cache: OfficialReferenceCache = {
   read(url) {
     return database().prepare(
-      "SELECT document AS text, retrieved_at AS retrievedAt FROM official_reference_cache WHERE source=? AND source_url=?",
-    ).bind(sourceFor(url), url).first<{ text: string; retrievedAt: string }>();
+      "SELECT document AS text, retrieved_at AS retrievedAt FROM official_reference_cache WHERE source=?",
+    ).bind(sourceFor(url)).first<{ text: string; retrievedAt: string }>();
   },
   async write(url, entry) {
     await database().prepare(

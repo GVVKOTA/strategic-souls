@@ -213,6 +213,17 @@ export function parseTreasury(text: string, now: number): TreasuryDay[] {
   return rows.sort((a, b) => a.date.localeCompare(b.date));
 }
 
+function isWorkersRuntime(): boolean {
+  return typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers";
+}
+
+function previousMonthKey(isoUtc: string): string {
+  const year = Number(isoUtc.slice(0, 4));
+  const month = Number(isoUtc.slice(5, 7));
+  if (month <= 1) return `${year - 1}12`;
+  return `${year}${String(month - 1).padStart(2, "0")}`;
+}
+
 async function fetchText(
   url: string,
   fetcher: Fetcher,
@@ -221,8 +232,11 @@ async function fetchText(
 ): Promise<Cached> {
   const local = cache.get(url);
   if (local && (local.expiresAt > now || local.retryAt > now)) return local;
-  const running = inFlight.get(url);
-  if (running) return running;
+  const shareInFlight = !isWorkersRuntime();
+  if (shareInFlight) {
+    const running = inFlight.get(url);
+    if (running) return running;
+  }
   const task = (async () => {
     let prior = local;
     if (shared) {
@@ -345,6 +359,7 @@ async function fetchText(
       clearTimeout(timeout);
     }
   })();
+  if (!shareInFlight) return await task;
   inFlight.set(url, task);
   try {
     return await task;
@@ -512,7 +527,8 @@ export async function marketSnapshot(
 ): Promise<MarketSnapshot> {
   if (!Number.isFinite(now)) throw new Error("Valid server time required.");
   const asOf = new Date(now).toISOString(),
-    month = asOf.slice(0, 7).replace("-", "");
+    month = asOf.slice(0, 7).replace("-", ""),
+    dayOfMonth = Number(asOf.slice(8, 10));
   const treasuryUrl = `https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value_month=${month}`;
   async function load(url: string): Promise<Cached> {
     if (!cacheOnly) return fetchText(url, fetcher, now, shared);
@@ -526,65 +542,73 @@ export async function marketSnapshot(
       lastFailure: usable ? null : "No retained official reference is available.",
     };
   }
-  const [ecb, treasury] = await Promise.all([load(ECB_HISTORY_URL), load(treasuryUrl)]);
+  const [ecbRaw, treasuryInitial] = await Promise.all([load(ECB_HISTORY_URL), load(treasuryUrl)]);
+  let treasuryRaw = treasuryInitial;
+  if (!cacheOnly && dayOfMonth <= 5 && !treasuryRaw.text) {
+    const prevMonthUrl = `https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value_month=${previousMonthKey(asOf)}`;
+    const prevLoaded = await load(prevMonthUrl);
+    if (prevLoaded.text) treasuryRaw = prevLoaded;
+  }
+  let ecbFailure = ecbRaw.lastFailure,
+    treasuryFailure = treasuryRaw.lastFailure;
   let fxDays: EcbDay[] = [],
     yieldDays: TreasuryDay[] = [];
   try {
-    if (ecb.text) fxDays = parseEcb(ecb.text, now);
+    if (ecbRaw.text) fxDays = parseEcb(ecbRaw.text, now);
   } catch {
-    ecb.lastFailure =
+    ecbFailure =
       "Official ECB data could not be verified. Please try again later.";
   }
   try {
-    if (treasury.text) yieldDays = parseTreasury(treasury.text, now);
+    if (treasuryRaw.text) yieldDays = parseTreasury(treasuryRaw.text, now);
   } catch {
-    treasury.lastFailure =
+    treasuryFailure =
       "Official Treasury data could not be verified. Please try again later.";
   }
   const { quotes, fxHistory } = ecbPoints(
     fxDays,
-    fxDays.length ? ecb.retrievedAt : null,
+    fxDays.length ? ecbRaw.retrievedAt : null,
     now,
-    ecb.lastFailure,
+    ecbFailure,
   );
   const yields = treasuryPoints(
     yieldDays,
-    yieldDays.length ? treasury.retrievedAt : null,
+    yieldDays.length ? treasuryRaw.retrievedAt : null,
     now,
-    treasury.lastFailure,
+    treasuryFailure,
   );
   const providers: ProviderStatus[] = [
     {
       id: "ECB",
       label: "European Central Bank",
-      state: fxDays.length && !ecb.lastFailure ? "CONNECTED" : "ERROR",
+      state: fxDays.length && !ecbFailure ? "CONNECTED" : "ERROR",
       sourceUrl: ECB_SOURCE_URL,
       rightsUrl: ECB_RIGHTS_URL,
       lastDataDate: fxDays.at(-1)?.date ?? null,
-      lastSuccessAt: fxDays.length ? ecb.retrievedAt : null,
+      lastSuccessAt: fxDays.length ? ecbRaw.retrievedAt : null,
       reason:
-        ecb.lastFailure ??
+        ecbFailure ??
         "Official reference FX; free reuse with source attribution. Derived cross rates are disclosed.",
       frequency:
         "Usually around 16:00 CET on ECB working days; no transaction quotes.",
       apiFeeUsd: 0,
-      retryAfter: ecb.lastFailure ? new Date(ecb.retryAt).toISOString() : null,
+      retryAfter: ecbFailure ? new Date(ecbRaw.retryAt).toISOString() : null,
     },
     {
       id: "US Treasury",
       label: "US Treasury",
-      state: yieldDays.length && !treasury.lastFailure ? "CONNECTED" : "ERROR",
+      state: yieldDays.length && !treasuryFailure ? "CONNECTED" : "ERROR",
       sourceUrl: TREASURY_SOURCE_URL,
       rightsUrl: TREASURY_RIGHTS_URL,
       lastDataDate: yieldDays.at(-1)?.date ?? null,
-      lastSuccessAt: yieldDays.length ? treasury.retrievedAt : null,
+      lastSuccessAt: yieldDays.length ? treasuryRaw.retrievedAt : null,
       reason:
-        treasury.lastFailure ??
+        treasuryFailure ??
         "Official daily par yield XML; US government factual data. No intraday bond feed.",
       frequency: "Daily publication; date-only observation precision.",
       apiFeeUsd: 0,
-      retryAfter: treasury.lastFailure
-        ? new Date(treasury.retryAt).toISOString()
+      retryAfter: treasuryFailure
+        ? new Date(treasuryRaw.retryAt).toISOString()
         : null,
     },
     {

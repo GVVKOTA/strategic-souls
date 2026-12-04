@@ -635,11 +635,13 @@ export async function hasReadySharedHistory(
   const now = Date.now();
   for (const grant of grants) {
     if (!grant.sharedHistory.intervals.includes(resolution)) continue;
-    const needsCompletedSession = grant.provider === "INDIANAPI" || grant.provider === "BHARATSTOCK";
+    const dailyOnlyProvider = grant.provider === "INDIANAPI" || grant.provider === "BHARATSTOCK";
     if (!grant.instruments.length) continue;
-    const earliest = needsCompletedSession
-      ? expectedDailyDate(grant.instruments[0], now, grant.sharedHistory.lagMinutes) : null;
-    if (needsCompletedSession && (!earliest || isIntradayInterval(interval))) continue;
+    if (dailyOnlyProvider && isIntradayInterval(interval)) continue;
+    const earliest = !isIntradayInterval(interval)
+      ? expectedDailyDate(grant.instruments[0], now, grant.sharedHistory.lagMinutes)
+      : null;
+    if (!isIntradayInterval(interval) && !earliest) continue;
     let ready: number | null = null;
     try {
       ready = await database().prepare(

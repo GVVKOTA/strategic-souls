@@ -52,16 +52,18 @@ export default function DailyMarketPulse({
   const [polls, setPolls] = useState<MarketPulsePollSnapshot[]>([]);
   const [disclosure, setDisclosure] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [busyPollId, setBusyPollId] = useState<string | null>(null);
 
   const loadPolls = useCallback(async () => {
     setLoading(true);
+    setLoadError("");
     try {
       const res = await api<PollsResponse>("/api/polls");
       setPolls(res.polls ?? []);
       setDisclosure(res.disclosure ?? "");
     } catch {
-      /* Stay quiet on transient offline state */
+      setLoadError("Market Vox sessions are temporarily unavailable.");
     } finally {
       setLoading(false);
     }
@@ -123,6 +125,13 @@ export default function DailyMarketPulse({
         <p className="x1-caption" style={{ textAlign: "center" }}>
           Loading active Market Vox sessions…
         </p>
+      ) : loadError && polls.length === 0 ? (
+        <div className="x1-callout" role="status" style={{ justifyContent: "center" }}>
+          <span>{loadError}</span>
+          <button type="button" className="x1-secondary" onClick={() => void loadPolls()}>
+            Retry
+          </button>
+        </div>
       ) : (
         <div className="x52-pulse-grid">
           {polls.map((poll) => {

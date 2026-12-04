@@ -37,6 +37,7 @@ export async function GET(request: Request) {
       const quotes = [];
       for (const id of [sector.id, ...sector.constituents.map((stock) => stock.id)]) {
         const data = await completedResearchPrices(id, user.userId);
+        if (data.dataState === "STALE") continue;
         const latest = data.series.at(-1);
         if (!latest) continue;
         const end = Date.parse(latest.date);
@@ -47,7 +48,7 @@ export async function GET(request: Request) {
             Date.parse(start) - Date.parse(base.date) > 10 * 86_400_000) continue;
         quotes.push({
           id, value: latest.close, pctChange: (latest.close / base.close - 1) * 100,
-          unit: data.currency, provider: data.source, timestamp: null, quality: data.basis,
+          unit: data.currency, provider: data.source, timestamp: null, quality: data.dataState,
           latestDate: latest.date, referenceDate: base.date, volume: null, change: latest.close - base.close,
         });
       }

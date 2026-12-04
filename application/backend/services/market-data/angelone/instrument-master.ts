@@ -848,14 +848,21 @@ export function normalizeScripMasterRow(
   if (exch === "NSE") {
     if (instType === "AMXIDX") {
       const compactRoot = rootName.replace(/\s+/g, "");
+      const upperTrading = tradingSymbol.toUpperCase();
       const canonical =
         rootName === "NIFTY" && tradingSymbol === "Nifty 50"
           ? "NSE:NIFTY"
           : rootName === "BANKNIFTY" && tradingSymbol === "Nifty Bank"
             ? "NSE:BANKNIFTY"
-            : compactRoot === "NIFTYMIDCAP100" || tradingSymbol.toUpperCase() === "NIFTY MIDCAP 100"
+            : compactRoot === "NIFTYMIDCAP100" || upperTrading === "NIFTY MIDCAP 100"
               ? "NSE:NIFTYMIDCAP100"
-              : `NSE:${compactRoot}`;
+              : compactRoot === "NIFTYMIDSELECT" ||
+                  compactRoot === "MIDCPNIFTY" ||
+                  compactRoot === "NIFTYMIDCAPSELECT" ||
+                  upperTrading === "NIFTY MID SELECT" ||
+                  upperTrading === "NIFTY MIDCAP SELECT"
+                ? "NSE:MIDCPNIFTY"
+                : `NSE:${compactRoot}`;
       return {
         id: canonical,
         exchange: "NSE",

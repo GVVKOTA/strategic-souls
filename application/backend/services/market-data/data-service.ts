@@ -624,6 +624,8 @@ export async function configureProvider(
   cache.clear();
   return providerSettings(subject);
 }
+const isWorkersRuntime = () =>
+  typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers";
 const cache = new Map<
     string,
     { until: number; value: AssetResearch }
@@ -668,7 +670,7 @@ export async function testProvider(
       (rightsActive(c, "analysis") && rightsActive(c, "storage")))
   ) {
     const samples = [
-      ...new Map(c.instruments.map((i) => [i.market, i])).values(),
+      ...new Map(c.instruments.map((i) => [`${i.market}:${i.type}`, i])).values(),
     ].slice(0, 4);
     for (const instrument of samples) {
       try {
@@ -995,8 +997,11 @@ async function sourceResearch(
       prior = cache.get(purposeKey);
     if (prior && prior.until > Date.now())
       return prior.value;
-    const running = inflight.get(purposeKey);
-    if (running) return running;
+    const shareInFlight = !isWorkersRuntime();
+    if (shareInFlight) {
+      const running = inflight.get(purposeKey);
+      if (running) return running;
+    }
     const task = (async () => {
       const out = {
         ...result,
@@ -1056,11 +1061,11 @@ async function sourceResearch(
         };
         out.limitations = [
           "Raw OHLC and adjusted close are separate. Do not mix their adjustment bases.",
-          ...(interval === "1d"
-            ? []
-            : [
+          ...(interval === "1wk" || interval === "1mo"
+            ? [
                 "Aggregated daily bars may include a developing latest calendar group, not a completed period.",
-              ]),
+              ]
+            : []),
           "Historical release vintages are unavailable; current history cannot establish point-in-time backtest eligibility.",
           "A successful API read does not verify a commercial licence. Rights are owner-attested.",
         ];
@@ -1137,10 +1142,10 @@ async function sourceResearch(
         ];
         return out;
       } finally {
-        inflight.delete(purposeKey);
+        if (shareInFlight) inflight.delete(purposeKey);
       }
     })();
-    inflight.set(purposeKey, task);
+    if (shareInFlight) inflight.set(purposeKey, task);
     const value = await task;
     if (
       value.capabilities.chart ||
@@ -1244,11 +1249,11 @@ async function sourceResearch(
           },
           limitations: [
             ...series.limitations,
-            ...(interval === "1d" || interval === "1h" || interval === "30m"
-              ? []
-              : [
+            ...(interval === "1wk" || interval === "1mo"
+              ? [
                   "Aggregated daily bars may include a developing latest calendar group, not a completed period.",
-                ]),
+                ]
+              : []),
           ],
         };
       }
