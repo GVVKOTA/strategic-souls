@@ -1,11 +1,14 @@
 "use client";
 
-import { Send } from "lucide-react";
+import { ChevronDown, ChevronUp, Search, Send } from "lucide-react";
 import { Empty, moment, type ScanRun } from "../../components/workspace/shared";
 import { IconGraveyard } from "../../components/workspace/ss-icons";
 import { sourceBadgeLabel } from "./scan-helpers";
 
 type GraveyardFilter = "ALL" | "CLASSIC" | "ADVANCED" | "RETIRED";
+const recentScanCount = 3;
+
+const filterNames = { ALL: "All", CLASSIC: "Classic", ADVANCED: "Advanced", RETIRED: "Retired" } as const;
 
 type Props = {
   totalSavedCount: number;
@@ -14,6 +17,12 @@ type Props = {
   graveyardQuery: string;
   setGraveyardQuery: (q: string) => void;
   graveyardScans: ScanRun[];
+  expanded: boolean;
+  hasMore: boolean;
+  loadingOlder: boolean;
+  olderFailed: boolean;
+  onToggleExpanded: () => void;
+  onRetryOlder: () => void;
   activeScanId: string | null;
   publishingId: string | null;
   timeframeLabel: Record<string, string>;
@@ -29,6 +38,12 @@ export default function GraveyardPanel({
   graveyardQuery,
   setGraveyardQuery,
   graveyardScans,
+  expanded,
+  hasMore,
+  loadingOlder,
+  olderFailed,
+  onToggleExpanded,
+  onRetryOlder,
   activeScanId,
   publishingId,
   timeframeLabel,
@@ -36,6 +51,45 @@ export default function GraveyardPanel({
   onPublishScan,
   onOpenReview,
 }: Props) {
+  const recent = graveyardScans.slice(0, recentScanCount);
+  const canExpand = hasMore || graveyardScans.length > recentScanCount;
+  const filtered = graveyardFilter !== "ALL" || Boolean(graveyardQuery.trim());
+  const olderId = "ss-v31-older-scans";
+
+  function renderScan(scan: ScanRun) {
+    const { research, interval, rule, results } = scan.payload;
+    const timeframe = research?.interval ?? interval ?? "1d";
+    const source = sourceBadgeLabel(research?.universePreset, (scan.payload as { source?: string }).source);
+    const date = moment(scan.created_at);
+    const publishing = publishingId === scan.id;
+    return (
+      <article key={scan.id} className={"x53-graveyard-card" + (activeScanId === scan.id ? " is-selected" : "")}>
+        <button type="button" className="x53-graveyard-main" aria-current={activeScanId === scan.id ? "true" : undefined}
+          aria-label={`Show results for ${scan.name}, ${date}`} onClick={() => onSelectScan(scan.id)}>
+          <div className="x53-graveyard-card-top">
+            <strong>{scan.name}</strong>
+            <time dateTime={scan.created_at}>{date}</time>
+          </div>
+          <div className="ss-archive-meta">
+            <span>{scan.mode === "SIMPLE" ? "Classic" : "Advanced"} · {source} · {timeframeLabel[timeframe] ?? timeframe}</span>
+            {scan.reviewState && <span className="x51-pill x51-pill-amber">{scan.reviewState}</span>}
+          </div>
+          {rule?.formula && <code className="x53-compact-formula">{rule.formula}</code>}
+          {Number.isFinite(results?.matches) && Number.isFinite(results?.eligible) && (
+            <span className="x1-caption ss-archive-counts">{results.matches} matched · {results.eligible} evaluated</span>
+          )}
+        </button>
+        <div className="ss-v3-graveyard-actions">
+          <button type="button" className="x1-secondary" onClick={() => onOpenReview(scan)}>Review Scan</button>
+          <button type="button" className="x51-accent-btn" disabled={publishing} onClick={() => onPublishScan(scan)}>
+            <Send size={14} aria-hidden="true" />
+            <span>{publishing ? "Publishing…" : "Publish Soul"}</span>
+          </button>
+        </div>
+      </article>
+    );
+  }
+
   return (
     <section className="x53-graveyard-shell" aria-labelledby="ss-v3-graveyard-heading">
       <div className="x53-graveyard-head">
@@ -47,7 +101,7 @@ export default function GraveyardPanel({
             GRAVEYARD
           </h2>
         </div>
-        <span className="x51-pill x51-pill-blue">{totalSavedCount} saved</span>
+        <span className="x51-pill x51-pill-blue">{totalSavedCount}{hasMore ? "+" : ""} saved</span>
       </div>
 
       <div className="x51-chip-row" role="group" aria-label="Filter GRAVEYARD">
@@ -59,108 +113,49 @@ export default function GraveyardPanel({
             className={"x51-chip" + (graveyardFilter === f ? " is-active" : "")}
             onClick={() => setGraveyardFilter(f)}
           >
-            {f === "ALL"
-              ? "All"
-              : f === "CLASSIC"
-                ? "Classic"
-                : f === "ADVANCED"
-                  ? "Advanced"
-                  : "Retired"}
+            {filterNames[f]}
           </button>
         ))}
       </div>
 
-      <input
-        id="ss-v31-graveyard-search"
-        name="graveyardSearch"
-        type="search"
-        className="x56-formula-search-input"
-        aria-label="Search GRAVEYARD scans"
-        placeholder="Search saved Souls or formulas…"
-        value={graveyardQuery}
-        onChange={(e) => setGraveyardQuery(e.target.value)}
-      />
+      <label className="ss-archive-search" htmlFor="ss-v31-graveyard-search">
+        <Search size={17} aria-hidden="true" />
+        <input id="ss-v31-graveyard-search" name="graveyardSearch" type="search" className="x56-formula-search-input"
+          aria-label="Search GRAVEYARD scans" placeholder="Search Souls or formulas" value={graveyardQuery}
+          onChange={(event) => setGraveyardQuery(event.target.value)} />
+      </label>
 
-      {graveyardScans.length > 0 ? (
-        <div className="x53-graveyard-list">
-          {graveyardScans.map((s) => {
-            const tfKey =
-              (s.payload as { research?: { interval?: string } }).research?.interval ??
-              s.payload.interval ??
-              "1d";
-            const presetKey = (
-              s.payload as { research?: { universePreset?: string } }
-            ).research?.universePreset;
-            const srcStr = (s.payload as { source?: string }).source;
-            return (
-              <div
-                key={s.id}
-                className={
-                  "x53-graveyard-card" + (activeScanId === s.id ? " is-selected" : "")
-                }
-              >
-                <button
-                  type="button"
-                  className="x53-graveyard-main"
-                  onClick={() => onSelectScan(s.id)}
-                >
-                  <div className="x53-graveyard-card-top">
-                    <strong>{s.name}</strong>
-                    <span className="x51-pill">
-                      {s.mode === "SIMPLE" ? "Classic" : "Advanced"}
-                    </span>
-                    <span className="x51-pill">
-                      {sourceBadgeLabel(presetKey, srcStr)}
-                    </span>
-                    <span className="x51-pill">
-                      {timeframeLabel[tfKey] ?? tfKey}
-                    </span>
-                    {s.reviewState && (
-                      <span className="x51-pill x51-pill-amber">{s.reviewState}</span>
-                    )}
-                  </div>
-                  <code className="x53-compact-formula">
-                    {s.payload.rule?.formula ?? ""}
-                  </code>
-                  <span className="x1-caption">
-                    {s.payload.results?.matches ?? 0} matched ·{" "}
-                    {s.payload.results?.eligible ?? 0} evaluated ·{" "}
-                    {moment(s.created_at)}
-                  </span>
-                </button>
-
-                <div className="ss-v3-graveyard-actions">
-                  <button
-                    type="button"
-                    className="x51-accent-btn"
-                    style={{ minHeight: 40, padding: "0 12px", fontSize: "0.84rem" }}
-                    disabled={publishingId === s.id}
-                    onClick={() => onPublishScan(s)}
-                  >
-                    <Send size={14} aria-hidden="true" />
-                    <span>
-                      {publishingId === s.id ? "Publishing…" : "Publish Soul"}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="x1-secondary"
-                    style={{ minHeight: 40, padding: "0 12px", fontSize: "0.84rem" }}
-                    onClick={() => onOpenReview(s)}
-                  >
-                    Review Scan
-                  </button>
-                </div>
-              </div>
-            );
-          })}
+      <div className="x53-graveyard-list">
+        {recent.length ? recent.map(renderScan) : (
+          <Empty title={filtered ? "No matching scans" : "No saved scans yet"}>
+            {filtered ? (hasMore ? "Try viewing older scans or changing the filters." : "Try a different search or filter.")
+              : "Completed scans appear here automatically."}
+          </Empty>
+        )}
+        {(canExpand || (expanded && (loadingOlder || olderFailed))) && (
+          <div className="ss-archive-disclosure">
+            <span className="x1-caption" aria-live="polite">
+              {expanded
+                ? `${graveyardScans.length} ${filtered ? (graveyardScans.length === 1 ? "matching scan" : "matching scans") : graveyardScans.length === 1 ? "scan" : "scans"} shown`
+                : `Showing ${recent.length} of ${graveyardScans.length}${filtered ? (hasMore ? " loaded matches" : graveyardScans.length === 1 ? " match" : " matches") : hasMore ? "+" : ""}`}
+            </span>
+            <button type="button" className="x1-secondary" aria-controls={olderId} aria-expanded={expanded} onClick={onToggleExpanded}>
+              {expanded ? "Show less" : hasMore ? "View all scans" : `View all ${graveyardScans.length} scans`}
+              {expanded ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+            </button>
+          </div>
+        )}
+        <div id={olderId} className="ss-archive-older" hidden={!expanded}>
+          {loadingOlder && <p className="x1-caption" role="status">Loading older scans…</p>}
+          {olderFailed && <div className="x1-callout"><span role="status">Some older scans could not be loaded.</span>
+            <button type="button" className="x1-secondary" onClick={onRetryOlder}>Retry</button>
+          </div>}
+          {expanded && graveyardScans.slice(recentScanCount).map(renderScan)}
+          {expanded && hasMore && !loadingOlder && !olderFailed && (
+            <button type="button" className="x1-secondary" onClick={onRetryOlder}>Load older scans</button>
+          )}
         </div>
-      ) : (
-        <Empty title="No archived Souls match">
-          Completed Soul scans appear here automatically and stay preserved as
-          immutable records.
-        </Empty>
-      )}
+      </div>
     </section>
   );
 }

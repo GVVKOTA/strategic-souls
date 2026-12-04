@@ -396,9 +396,9 @@ export type ScanRun = {
       asOf: string;
       total: number;
       eligible: number;
-      matches: number;
-      failed: number;
-      unknown: number;
+      matches: number | null;
+      failed: number | null;
+      unknown: number | null;
       results: {
         instrumentId: string;
         status: string;

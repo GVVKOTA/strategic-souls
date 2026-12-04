@@ -1,0 +1,439 @@
+.x1-app[data-section="strategy"] .x1-topbar.x11-header {
+  background: var(--x1-bg);
+  backdrop-filter: none;
+}
+
+.ss-strategy-workspace {
+  --strategy-spacing: clamp(12px, 2vw, 20px);
+  gap: var(--strategy-spacing);
+  min-width: 0;
+  font: 400 1rem/1.5 Inter, "Segoe UI", sans-serif;
+}
+
+.ss-strategy-workspace .ve-strategy-workstation,
+.ss-strategy-workspace .ve-strategy-results-col {
+  display: grid;
+  gap: var(--strategy-spacing);
+  min-width: 0;
+}
+
+.x1-app[data-section="strategy"] .ss-strategy-workspace .ve-strategy-results-col {
+  position: static;
+}
+
+.ss-strategy-workspace :is(.ss-v3-results-card, .x53-graveyard-shell) {
+  scroll-margin-top: 92px;
+}
+
+.ss-strategy-workspace .ss-v3-results-card {
+  container: scan-results / inline-size;
+}
+
+.x1-app[data-section="strategy"] .ss-strategy-workspace :is(#ss-v3-strategy-heading, #ss-v3-results-heading, .x53-graveyard-title) {
+  font: 600 clamp(1.25rem, 1rem + 0.65vw, 1.65rem)/1.2 "Space Grotesk", Inter, sans-serif;
+  letter-spacing: -0.025em;
+}
+
+.ss-strategy-workspace :is(.x54-field-label, .ss-rule-label, .ss-rule-count, .x51-chip) {
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
+.ss-strategy-workspace .x54-field-label {
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.ss-strategy-workspace .x54-field-label .x1-caption {
+  font-size: 0.875rem;
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+
+.ss-strategy-workspace .ss-v3-strategy-head {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+.x1-app[data-section="strategy"] .ss-strategy-workspace :is(.ss-v3-seg-btn, .x54-quota-info-btn, .ss-v31-tool-btn, .x51-chip, .x1-secondary, .x51-accent-btn) {
+  min-height: 44px;
+}
+
+.ss-strategy-workspace .ss-x3-tf-grid-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ss-strategy-workspace .ss-x3-tf-grid-5 .ss-v3-seg-btn {
+  font-size: 0.875rem;
+  padding-inline: 3px;
+}
+
+.ss-strategy-workspace .ss-x3-soul-memory-strip {
+  gap: 10px 14px;
+  align-items: center;
+}
+
+.ss-strategy-workspace .ve-memory-left,
+.ss-strategy-workspace .ss-x3-soul-memory-meta {
+  min-width: 0;
+}
+
+.ss-strategy-workspace .ss-x3-soul-memory-strip > button {
+  justify-self: start;
+  flex: none;
+}
+
+.ss-strategy-workspace .x2-rule-node {
+  min-width: 0;
+  padding: clamp(9px, 2vw, 13px);
+  border-radius: 12px;
+  border-color: var(--ve-hairline-subtle);
+}
+
+.ss-strategy-workspace .x2-rule-group-title {
+  align-items: end;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+
+.ss-strategy-workspace .x2-rule-group-title label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.ss-strategy-workspace .ss-rule-label,
+.ss-strategy-workspace .ss-rule-count {
+  overflow-wrap: normal;
+}
+
+.ss-strategy-workspace .x2-rule-group-title .ss-rule-label {
+  white-space: nowrap;
+}
+
+.ss-strategy-workspace .ss-rule-count {
+  align-self: end;
+  padding-block: 10px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.ss-strategy-workspace .x2-rule-child {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 8px;
+  padding: 10px;
+  background: var(--x1-surface-2);
+  border: 1px solid var(--ve-hairline-subtle);
+  border-radius: 10px;
+  margin-bottom: 8px;
+  container: scan-rule / inline-size;
+}
+
+.ss-strategy-workspace .x2-rule-child > .x2-rule-node,
+.ss-strategy-workspace .x2-condition-fields {
+  grid-column: 1 / -1;
+}
+
+.ss-strategy-workspace .x2-rule-child > .x2-rule-condition {
+  display: contents;
+}
+
+.ss-strategy-workspace .x2-condition-fields {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.ss-strategy-workspace .x2-rule-node .x2-rule-node .x2-condition-fields {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.ss-strategy-workspace .x2-condition-fields > label {
+  display: grid;
+  gap: 5px;
+}
+
+.ss-strategy-workspace .x2-condition-fields > label:first-child {
+  grid-column: 1 / -1;
+}
+
+.ss-strategy-workspace .x2-rule-node :is(input, select) {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  font-size: 1rem;
+  border-radius: 8px;
+}
+
+.ss-strategy-workspace .x2-rule-tools {
+  grid-column: 1 / -1;
+  justify-self: end;
+  align-self: center;
+  display: flex;
+  flex-flow: row wrap;
+  gap: 2px;
+}
+
+.ss-strategy-workspace .x2-rule-child:has(> .x2-rule-condition) > .x2-rule-tools {
+  grid-column: 2;
+}
+
+.ss-strategy-workspace .x2-rule-tools button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.ss-strategy-workspace :is(.x2-negate, .x2-rule-node .x1-actions > button) {
+  min-height: 44px;
+  font-size: 0.875rem;
+  margin-block: 0;
+}
+
+@container scan-rule (min-width: 400px) {
+  .ss-strategy-workspace .x2-rule-child > .x2-rule-condition .x2-condition-fields {
+    grid-template-columns: minmax(0, 1fr) minmax(96px, 0.43fr) minmax(96px, 0.43fr);
+  }
+
+  .ss-strategy-workspace .x2-rule-child > .x2-rule-condition .x2-condition-fields > label:first-child {
+    grid-column: auto;
+  }
+}
+
+@container scan-rule (max-width: 254px) {
+  .ss-strategy-workspace .x2-rule-child:has(> .x2-rule-condition) > .x2-rule-tools {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
+@container scan-rule (max-width: 180px) {
+  .ss-strategy-workspace .x2-rule-child > .x2-rule-condition .x2-condition-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ss-strategy-workspace .ss-v3-results-context {
+  display: grid;
+  gap: 3px;
+  margin-top: 10px;
+}
+
+.ss-strategy-workspace .ss-v3-results-context strong {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ss-strategy-workspace .ss-v3-results-context p {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.ss-strategy-workspace .ss-v32-results-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ss-strategy-workspace .ss-v32-sort-wrap {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.ss-strategy-workspace :is(.ss-v32-sort-select, .ss-v32-snapshot-toggle) {
+  min-height: 44px;
+  width: 100%;
+  gap: 10px;
+  font-size: 1rem;
+}
+
+.ss-strategy-workspace .ss-v32-snapshot-toggle {
+  text-align: left;
+}
+
+.ss-strategy-workspace .ss-evaluated-label {
+  display: none;
+}
+
+@container scan-results (max-width: 560px) {
+  .ss-strategy-workspace .ss-v32-table-scroll {
+    overflow: visible;
+  }
+
+  .ss-strategy-workspace .ss-evaluated-table,
+  .ss-strategy-workspace .ss-evaluated-table tbody {
+    display: block;
+  }
+
+  .ss-strategy-workspace .ss-evaluated-table thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .ss-strategy-workspace .ss-evaluated-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    white-space: normal;
+    padding: 6px 8px 10px;
+    border-bottom: 1px solid var(--ve-hairline-subtle);
+  }
+
+  .ss-strategy-workspace .ss-evaluated-table td {
+    padding: 6px 8px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    border-bottom: 0;
+    font-size: 0.9375rem;
+    text-align: left !important;
+  }
+
+  .ss-strategy-workspace .ss-evaluated-table td:nth-child(2) {
+    align-self: center;
+    justify-self: end;
+  }
+
+  .ss-strategy-workspace .ss-evaluated-table .ss-v32-num {
+    border-top: 1px solid var(--ve-hairline-subtle);
+  }
+
+  .ss-strategy-workspace .ss-evaluated-label {
+    display: block;
+    font-size: 0.875rem;
+    color: var(--ss-text-muted);
+    margin-bottom: 2px;
+  }
+}
+
+.ss-strategy-workspace .x53-graveyard-head {
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+
+.ss-strategy-workspace .ss-archive-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.ss-strategy-workspace .ss-archive-search input {
+  flex: 1;
+  min-width: 0;
+  font-size: 1rem;
+}
+
+.ss-strategy-workspace .x53-graveyard-card {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  min-width: 0;
+  background: var(--x1-surface-2);
+}
+
+.ss-strategy-workspace .x53-graveyard-card-top {
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 3px 12px;
+}
+
+.ss-strategy-workspace .x53-graveyard-card-top strong {
+  font-size: 1.0625rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.ss-strategy-workspace :is(.x53-graveyard-card-top time, .ss-archive-meta, .ss-archive-counts, .ss-archive-disclosure .x1-caption) {
+  font-size: 0.875rem;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.ss-strategy-workspace .x53-graveyard-card-top time {
+  color: var(--x1-text-muted);
+}
+
+.ss-strategy-workspace .ss-archive-meta {
+  display: flex;
+  gap: 5px 8px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  color: var(--x1-text-secondary);
+}
+
+.ss-strategy-workspace .x53-graveyard-main {
+  display: grid;
+  gap: 5px;
+}
+
+.ss-strategy-workspace .x53-graveyard-main code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 400 0.875rem/1.45 "IBM Plex Mono", Consolas, monospace;
+}
+
+.ss-strategy-workspace .ss-v3-graveyard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: start;
+  gap: 7px;
+}
+
+.ss-strategy-workspace .ss-v3-graveyard-actions button {
+  flex: 0 1 auto;
+  padding-inline: 12px;
+  font-size: 0.875rem;
+}
+
+.ss-strategy-workspace .ss-archive-disclosure {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 8px;
+}
+
+.ss-strategy-workspace .ss-archive-disclosure > button[aria-expanded="false"] {
+  background: var(--x51-blue-soft);
+  border-color: var(--x51-blue-border);
+  color: var(--x1-title-blue);
+}
+
+.ss-strategy-workspace .ss-archive-older:not([hidden]) {
+  display: grid;
+  gap: 8px;
+}
+
+@media (max-width: 620px) {
+  .ss-strategy-workspace .ss-x3-soul-memory-strip {
+    flex-wrap: wrap;
+  }
+
+  .ss-strategy-workspace .ve-memory-constellation {
+    display: none;
+  }
+
+  .ss-strategy-workspace .ss-archive-disclosure > button {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 480px) {
+  .ss-strategy-workspace .x52-full-tabs-3 {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 0.75fr);
+  }
+
+  .ss-strategy-workspace .x52-full-tabs-3 .x52-full-tab {
+    flex-direction: column;
+    gap: 3px;
+    min-height: 52px;
+    padding: 5px 3px;
+    font-size: 0.875rem;
+    line-height: 1.3;
+  }
+}
