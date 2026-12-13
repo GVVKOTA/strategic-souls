@@ -8,7 +8,7 @@
 
 Strategic Souls turns market hypotheses into immutable, audit-stamped research records with explicit opposing cases, deterministic rule screening, multi-currency cost accounting, and private research collaboration.
 
-- **Current Product Identity:** `Strategic Souls` (`V3.1` release track, `X 1.1` workspace experience, package `3.1.0`). Internal route/table prefixes (`x1`, `x2`, `x51`, `x78`, `v3`) reflect preserved compatibility and schema contracts rather than separate products.
+- **Current Product Identity:** `Strategic Souls` (`V3.1` release track, `X 3.0` workspace experience as served by `/api/release`, package `3.1.0`). Internal route/table prefixes (`x1`, `x2`, `x51`, `x78`, `v3`) reflect preserved compatibility and schema contracts rather than separate products.
 - **Before editing any file or adding rules:** Read [`application/AGENTS.md`](application/AGENTS.md) and [`documentation/SECURITY_AND_DATA_RIGHTS.md`](documentation/SECURITY_AND_DATA_RIGHTS.md).
 
 ---
@@ -73,7 +73,7 @@ flowchart LR
 ```powershell
 cd application
 corepack enable
-pnpm install --frozen-lockfile
+pnpm install --frozen-lockfile   # Windows PowerShell with restricted execution policy: use pnpm.cmd
 pnpm run verify
 ```
 
@@ -93,6 +93,11 @@ cd application
 pnpm run dev        # Applies database/migrations/* to .wrangler/local-preview -> http://127.0.0.1:5173
 pnpm run test:quant # Optional Python quant tests via uv
 ```
+
+### 5. Troubleshooting (Verified Setup Issues)
+- **Windows PowerShell blocks `pnpm` (`UnauthorizedAccess` on `pnpm.ps1`):** Run `pnpm.cmd` instead of `pnpm` (e.g., `pnpm.cmd install --frozen-lockfile`, `pnpm.cmd run verify`).
+- **Port conflict on `5173` or `8787` during `pnpm run dev`:** Override `SS_LOCAL_PREVIEW_PORT` and `SS_LOCAL_PREVIEW_WORKER_PORT` with two distinct ports in `1024–65535`.
+- **Missing local build before `local:setup` / `local:serve`:** Run `pnpm run build` first (or use `pnpm run dev`, which builds automatically before applying local D1 migrations).
 
 ---
 
@@ -146,11 +151,11 @@ pnpm run test:quant # Optional Python quant tests via uv
 
 ## Environment Variables (Names Only — Never Commit Values)
 
-Local templates live at [`application/.env.example`](application/.env.example) and [`application/.dev.vars.example`](application/.dev.vars.example). Configure real secrets strictly inside Cloudflare Worker Encrypted Secrets or gitignored `application/.secrets/` / `application/.dev.vars`:
+No API keys or secrets are required for local keyless preview (`pnpm run dev`) or unit/integration tests (`pnpm run verify`). Local templates live at [`application/.env.example`](application/.env.example) and [`application/.dev.vars.example`](application/.dev.vars.example). Configure real secrets strictly inside Cloudflare Worker Encrypted Secrets or gitignored `application/.secrets/` / `application/.dev.vars`:
 
-- **Worker Bindings & Vars:** `DB`, `MARKET_DATA_ADAPTER`, `CF_VERSION_METADATA`, `ENABLE_PRIVATE_BROKER_DATA`, `INDIA_API_HOST`
-- **Server-Only Secrets:** `X2_OWNER_SUBJECT`, `MARKET_ADAPTER_AUTH_TOKEN`, `BHARATSTOCK_API_KEY`, `INDIA_API_KEY`, `X2_EODHD_API_TOKEN`, `X2_TRUEDATA_BEARER_TOKEN`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`, `SS_NEWS_API_KEY`
-- **Local Loopback Adapter (`.secrets/angelone.env` only):** `ANGELONE_API_KEY`, `ANGELONE_CLIENT_ID`, `ANGELONE_MPIN`, `ANGELONE_TOTP_SECRET`
+- **Required in Production Worker (Bindings & Vars):** `DB` (Cloudflare D1 binding), `CF_VERSION_METADATA`, plus optional `MARKET_DATA_ADAPTER` (VPC), `ENABLE_PRIVATE_BROKER_DATA`, `INDIA_API_HOST`
+- **Optional Server-Only Secrets (Owner Broker / External Providers):** `X2_OWNER_SUBJECT`, `MARKET_ADAPTER_AUTH_TOKEN`, `BHARATSTOCK_API_KEY`, `INDIA_API_KEY`, `X2_EODHD_API_TOKEN`, `X2_TRUEDATA_BEARER_TOKEN`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`, `SS_NEWS_API_KEY`
+- **Optional Local Loopback Adapter (`.secrets/angelone.env` only):** `ANGELONE_API_KEY`, `ANGELONE_CLIENT_ID`, `ANGELONE_MPIN`, `ANGELONE_TOTP_SECRET`
 - **Optional Local V3 Stack:** `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `V3_LOCAL_DEV`, `V3_QUANT_ENABLED`
 
 ---
