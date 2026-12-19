@@ -2,12 +2,9 @@
  * Provider-specific bounded quotas, single-flight deduplication, transient-only backoff,
  * and circuit breaker to prevent retry storms or accidental Angel One bans.
  */
-
 export type CircuitState = "CLOSED" | "OPEN" | "HALF_OPEN";
-
 export class BoundedRateLimiter {
   private readonly windows = new Map<string, number[]>();
-
   /**
    * Checks and records a call within a rolling window.
    * Returns { allowed: true } or { allowed: false, retryAfterMs }.
@@ -30,32 +27,26 @@ export class BoundedRateLimiter {
     this.windows.set(bucket, timestamps);
     return { allowed: true, remaining: Math.max(0, maxCalls - timestamps.length) };
   }
-
   reset(): void {
     this.windows.clear();
   }
 }
-
 export class CircuitBreaker {
   private failures = 0;
   private openUntil = 0;
   private state: CircuitState = "CLOSED";
-
   private readonly failureThreshold: number;
   private readonly cooldownMs: number;
-
   constructor(failureThreshold = 4, cooldownMs = 30_000) {
     this.failureThreshold = failureThreshold;
     this.cooldownMs = cooldownMs;
   }
-
   currentState(nowMs = Date.now()): CircuitState {
     if (this.state === "OPEN" && nowMs >= this.openUntil) {
       this.state = "HALF_OPEN";
     }
     return this.state;
   }
-
   canAttempt(nowMs = Date.now()): { allowed: boolean; retryAfterMs: number } {
     const st = this.currentState(nowMs);
     if (st === "OPEN") {
@@ -63,13 +54,11 @@ export class CircuitBreaker {
     }
     return { allowed: true, retryAfterMs: 0 };
   }
-
   recordSuccess(): void {
     this.failures = 0;
     this.openUntil = 0;
     this.state = "CLOSED";
   }
-
   recordTransientFailure(nowMs = Date.now()): void {
     this.failures += 1;
     if (this.failures >= this.failureThreshold) {
@@ -77,24 +66,19 @@ export class CircuitBreaker {
       this.openUntil = nowMs + this.cooldownMs;
     }
   }
-
   reset(): void {
     this.failures = 0;
     this.openUntil = 0;
     this.state = "CLOSED";
   }
 }
-
 export class SingleFlightCache<T> {
   private readonly cache = new Map<string, { value: T; expiresAt: number }>();
   private readonly inflight = new Map<string, Promise<T>>();
-
   private readonly maxEntries: number;
-
   constructor(maxEntries = 200) {
     this.maxEntries = maxEntries;
   }
-
   async run(
     key: string,
     ttlMs: number,
@@ -127,12 +111,10 @@ export class SingleFlightCache<T> {
     this.inflight.set(key, promise);
     return promise;
   }
-
   clear(): void {
     this.cache.clear();
   }
 }
-
 export async function retryTransient<T>(
   operation: () => Promise<T>,
   shouldRetry: (error: unknown) => boolean,

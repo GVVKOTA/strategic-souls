@@ -8,7 +8,6 @@ import type {
   ExchangeSessionInfo,
   ExchangeSessionState,
 } from "./types";
-
 export {
   EXCHANGE_CALENDAR_METADATA,
   formatIstTimestamp,
@@ -20,7 +19,6 @@ export {
   isVerifiedCalendarYear,
   previousExchangeSession,
 } from "../exchange-calendar";
-
 export function qualityDisplayLabel(quality: DataQualityState): string {
   switch (quality) {
     case "VERIFIED_REAL_LIVE":
@@ -40,7 +38,6 @@ export function qualityDisplayLabel(quality: DataQualityState): string {
       return "NO DATA";
   }
 }
-
 export function formatDataQualityBadge(quality: DataQualityState): string {
   switch (quality) {
     case "VERIFIED_REAL_LIVE":
@@ -59,7 +56,6 @@ export function formatDataQualityBadge(quality: DataQualityState): string {
       return "NO DATA";
   }
 }
-
 export function classifyQuoteQuality(input: {
   ltp: number | null;
   observationTimeMs: number | null;
@@ -75,7 +71,6 @@ export function classifyQuoteQuality(input: {
       reason: "Explicit DEMO / SYNTHETIC development mode. Not real exchange market data.",
     };
   }
-
   if (input.ltp === null || !Number.isFinite(input.ltp) || input.ltp <= 0) {
     return {
       quality: "NO_DATA",
@@ -83,7 +78,6 @@ export function classifyQuoteQuality(input: {
       reason: "No valid last traded price returned by provider.",
     };
   }
-
   const sessionState: ExchangeSessionState = input.session.state;
   if (sessionState === "CLOSED" || sessionState === "HOLIDAY") {
     return {
@@ -92,7 +86,6 @@ export function classifyQuoteQuality(input: {
       reason: `${input.session.label}. Price reflects the prior trading session, not a live tick.`,
     };
   }
-
   if (sessionState === "SCHEDULE_UNKNOWN") {
     return {
       quality: "VERIFIED_LAST_AVAILABLE",
@@ -100,7 +93,6 @@ export function classifyQuoteQuality(input: {
       reason: `${input.session.reason} Quote is shown as last available rather than LIVE.`,
     };
   }
-
   if (input.observationTimeMs === null || !Number.isFinite(input.observationTimeMs)) {
     return {
       quality: "REAL_BUT_STALE",
@@ -108,7 +100,6 @@ export function classifyQuoteQuality(input: {
       reason: "Provider returned a price without a verified observation timestamp; cannot confirm live freshness.",
     };
   }
-
   const ageMs = input.nowMs - input.observationTimeMs;
   if (ageMs < -120_000) {
     return {
@@ -117,7 +108,6 @@ export function classifyQuoteQuality(input: {
       reason: "Observation timestamp is significantly ahead of server clock (clock skew detected).",
     };
   }
-
   if (sessionState === "PRE_OPEN") {
     return {
       quality: "VERIFIED_LAST_AVAILABLE",
@@ -125,7 +115,6 @@ export function classifyQuoteQuality(input: {
       reason: "Exchange is in pre-open session; quote reflects pre-open/prior close indication.",
     };
   }
-
   // Exchange is scheduled OPEN:
   if (ageMs <= 60_000) {
     return {

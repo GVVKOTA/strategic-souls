@@ -35,7 +35,6 @@ end $$;
 create trigger v3_event_validation before insert on public.v3_soul_events for each row execute function private.v3_guard_event();
 create function private.v3_guard_profile() returns trigger language plpgsql set search_path='' as $$ begin if new.avatar_path is not null and new.avatar_path not like new.id::text||'/%' then raise check_violation;end if;return new;end $$;
 create trigger v3_profile_validation before insert or update on public.v3_bodies for each row execute function private.v3_guard_profile();
-
 create function public.v3_export_account() returns jsonb language plpgsql security invoker set search_path='' as $$
 declare result jsonb;
 begin
@@ -93,7 +92,6 @@ begin
  update public.v3_bodies set handle='deleted_'||substr(replace(me::text,'-',''),1,16),display_name='Deleted researcher',bio='',avatar_path=null,is_public=false where id=me;
  return jsonb_build_object('privateResearchWithdrawn',true,'identityDeleted',false,'notice','Private V3 research removed and profile anonymized. Shared research retains pseudonymous attribution. External Auth identity, legacy D1 records and backups require separate operator-managed retention/deletion.');
 end $$;
-
 revoke execute on function public.v3_export_account(),public.v3_export_team(jsonb),public.v3_erase_account(jsonb) from public,anon;
 grant execute on function public.v3_export_account(),public.v3_export_team(jsonb),public.v3_erase_account(jsonb) to authenticated;
 revoke all on function private.v3_validate_scan(jsonb),private.v3_guard_scan(),private.v3_guard_event(),private.v3_guard_profile() from public,anon,authenticated;

@@ -1,15 +1,11 @@
 "use client";
-
 import { ChevronDown, ChevronUp, Search, Send } from "lucide-react";
 import { Empty, moment, type ScanRun } from "../../components/workspace/shared";
 import { IconGraveyard } from "../../components/workspace/ss-icons";
 import { sourceBadgeLabel } from "./scan-helpers";
-
 type GraveyardFilter = "ALL" | "CLASSIC" | "ADVANCED" | "RETIRED";
 const recentScanCount = 3;
-
 const filterNames = { ALL: "All", CLASSIC: "Classic", ADVANCED: "Advanced", RETIRED: "Retired" } as const;
-
 type Props = {
   totalSavedCount: number;
   graveyardFilter: GraveyardFilter;
@@ -30,7 +26,6 @@ type Props = {
   onPublishScan: (scan: ScanRun) => void;
   onOpenReview: (scan: ScanRun) => void;
 };
-
 export default function GraveyardPanel({
   totalSavedCount,
   graveyardFilter,
@@ -55,7 +50,6 @@ export default function GraveyardPanel({
   const canExpand = hasMore || graveyardScans.length > recentScanCount;
   const filtered = graveyardFilter !== "ALL" || Boolean(graveyardQuery.trim());
   const olderId = "ss-v31-older-scans";
-
   function renderScan(scan: ScanRun) {
     const { research, interval, rule, results } = scan.payload;
     const timeframe = research?.interval ?? interval ?? "1d";
@@ -89,7 +83,6 @@ export default function GraveyardPanel({
       </article>
     );
   }
-
   return (
     <section className="x53-graveyard-shell" aria-labelledby="ss-v3-graveyard-heading">
       <div className="x53-graveyard-head">
@@ -103,7 +96,6 @@ export default function GraveyardPanel({
         </div>
         <span className="x51-pill x51-pill-blue">{totalSavedCount}{hasMore ? "+" : ""} saved</span>
       </div>
-
       <div className="x51-chip-row" role="group" aria-label="Filter GRAVEYARD">
         {(["ALL", "CLASSIC", "ADVANCED", "RETIRED"] as const).map((f) => (
           <button
@@ -117,14 +109,12 @@ export default function GraveyardPanel({
           </button>
         ))}
       </div>
-
       <label className="ss-archive-search" htmlFor="ss-v31-graveyard-search">
         <Search size={17} aria-hidden="true" />
         <input id="ss-v31-graveyard-search" name="graveyardSearch" type="search" className="x56-formula-search-input"
           aria-label="Search GRAVEYARD scans" placeholder="Search Souls or formulas" value={graveyardQuery}
           onChange={(event) => setGraveyardQuery(event.target.value)} />
       </label>
-
       <div className="x53-graveyard-list">
         {recent.length ? recent.map(renderScan) : (
           <Empty title={filtered ? "No matching scans" : "No saved scans yet"}>

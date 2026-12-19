@@ -14,7 +14,6 @@ import {
   type ChatMessage,
   type SharedSoulRef,
 } from "./types";
-
 function ResearchAttachment({
   reference,
   onOpenGroup,
@@ -49,7 +48,6 @@ function ResearchAttachment({
     </div>
   );
 }
-
 type Props = {
   message: ChatMessage;
   highlighted?: boolean;
@@ -62,7 +60,6 @@ type Props = {
   onCopy: (text: string) => void;
   onOpenGroup: (groupId: string) => void;
 };
-
 export default function MessageBubble({
   message,
   highlighted = false,
@@ -79,12 +76,10 @@ export default function MessageBubble({
   const pressTimer = useRef<number | null>(null);
   const startPos = useRef<{ x: number; y: number } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-
   const showConfirmRetract = menuOpen && confirmRetract;
   useEffect(() => () => {
     if (pressTimer.current !== null) window.clearTimeout(pressTimer.current);
   }, []);
-
   useEffect(() => {
     if (!menuOpen) return;
     const onDown = (e: MouseEvent) => {
@@ -106,7 +101,6 @@ export default function MessageBubble({
       document.removeEventListener("keydown", onKey);
     };
   }, [menuOpen, onOpenMenu]);
-
   function clearLongPress() {
     if (pressTimer.current !== null) {
       window.clearTimeout(pressTimer.current);
@@ -114,7 +108,6 @@ export default function MessageBubble({
     }
     startPos.current = null;
   }
-
   function handlePointerDown(e: React.PointerEvent) {
     if (message.retractedAt) return;
     if (e.pointerType !== "touch") return;
@@ -124,7 +117,6 @@ export default function MessageBubble({
       pressTimer.current = null;
     }, 480);
   }
-
   function handlePointerMove(e: React.PointerEvent) {
     if (!startPos.current) return;
     if (
@@ -134,9 +126,7 @@ export default function MessageBubble({
       clearLongPress();
     }
   }
-
   const time = shortClockTime(message.createdAt);
-
   // Single compact tombstone for retracted messages — never duplicated!
   if (message.retractedAt) {
     return (
@@ -156,7 +146,6 @@ export default function MessageBubble({
       </div>
     );
   }
-
   return (
     <div
       id={"ss-message-" + message.id}
@@ -207,7 +196,6 @@ export default function MessageBubble({
             )}
           </span>
         </div>
-
         <div className="x54-msg-menu-anchor" ref={menuRef}>
           <button
             type="button"
@@ -219,7 +207,6 @@ export default function MessageBubble({
           >
             <MoreHorizontal size={15} aria-hidden="true" />
           </button>
-
           {menuOpen && (
             <div
               className={

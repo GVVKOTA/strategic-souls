@@ -26,7 +26,6 @@ import { resolveBannerPreset } from "../../../backend/services/profile/banners";
 import AvatarBadge from "../account/avatar-badge";
 import { api, copyTextSafe, moment, type Notice } from "../../components/workspace/shared";
 import { buildQrSvgString } from "../../lib/qr-svg";
-
 export type PublicSoulItem = {
   id: string;
   authorHandle: string;
@@ -57,7 +56,6 @@ export type PublicSoulItem = {
   savedByMe: boolean;
   isMine: boolean;
 };
-
 export type CanonicalPublicProfile = {
   handle: string;
   displayName: string;
@@ -86,7 +84,6 @@ export type CanonicalPublicProfile = {
   posts: PublicSoulItem[];
   portfolioValueVisibility: "PRIVATE_HIDDEN";
 };
-
 type ConnectionPerson = {
   handle: string;
   displayName: string;
@@ -95,7 +92,6 @@ type ConnectionPerson = {
   followState: "NONE" | "PENDING" | "ACTIVE";
   isMe: boolean;
 };
-
 type Props = {
   handle: string;
   authenticated: boolean;
@@ -108,13 +104,11 @@ type Props = {
   onProfileMutated?: () => void;
   notify: Notice;
 };
-
 function genderGlyph(g?: "MALE" | "FEMALE" | "HIDDEN"): string {
   if (g === "MALE") return "♂";
   if (g === "FEMALE") return "♀";
   return "";
 }
-
 function displayDomain(url: string): string {
   try {
     return new URL(url).hostname.replace(/^www\./, "");
@@ -122,7 +116,6 @@ function displayDomain(url: string): string {
     return url;
   }
 }
-
 /**
  * Canonical Public Researcher Profile surface (X5.4).
  * Opened from every permitted @BodyID tap across Search, Web feed, Comments,
@@ -164,9 +157,7 @@ export default function PublicProfileSheet({
   const profileAbortRef = useRef<AbortController | null>(null);
   const connectionsSeqRef = useRef(0);
   const connectionsAbortRef = useRef<AbortController | null>(null);
-
   const normalizedHandle = handle.trim().replace(/^@+/, "").toLowerCase();
-
   const loadProfile = useCallback(async () => {
     profileAbortRef.current?.abort();
     connectionsAbortRef.current?.abort();
@@ -209,7 +200,6 @@ export default function PublicProfileSheet({
       setProfile(null);
     }
   }, [normalizedHandle]);
-
   useEffect(() => {
     let alive = true;
     queueMicrotask(() => {
@@ -221,7 +211,6 @@ export default function PublicProfileSheet({
       connectionsAbortRef.current?.abort();
     };
   }, [loadProfile]);
-
   // Modal lifecycle: capture & restore opener focus, lock background scroll, and trap Tab focus inside sheet
   useEffect(() => {
     previousFocusRef.current =
@@ -245,7 +234,6 @@ export default function PublicProfileSheet({
       }
     };
   }, []);
-
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -290,7 +278,6 @@ export default function PublicProfileSheet({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [connectionsKind, menuOpen, onClose, qrOpen, reportOpen]);
-
   async function toggleFollow() {
     if (!profile || followBusy) return;
     if (!authenticated) {
@@ -331,7 +318,6 @@ export default function PublicProfileSheet({
       setFollowBusy(false);
     }
   }
-
   async function handleStartMessage() {
     if (!profile || messageBusy) return;
     if (!authenticated) {
@@ -345,7 +331,6 @@ export default function PublicProfileSheet({
       setMessageBusy(false);
     }
   }
-
   async function openConnections(kind: "followers" | "following") {
     if (!profile) return;
     connectionsAbortRef.current?.abort();
@@ -376,7 +361,6 @@ export default function PublicProfileSheet({
       }
     }
   }
-
   async function handleBlock() {
     if (!profile) return;
     if (!authenticated) {
@@ -396,7 +380,6 @@ export default function PublicProfileSheet({
       notify(err instanceof Error ? err.message : "Could not block account.", true);
     }
   }
-
   async function handleReportSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!profile) return;
@@ -422,7 +405,6 @@ export default function PublicProfileSheet({
       notify(err instanceof Error ? err.message : "Could not send report.", true);
     }
   }
-
   async function toggleSaveSoul(post: PublicSoulItem) {
     if (!authenticated) {
       onRequireAuth?.();
@@ -458,12 +440,10 @@ export default function PublicProfileSheet({
       notify(err instanceof Error ? err.message : "Could not update save.", true);
     }
   }
-
   function trySoulFormula(post: PublicSoulItem) {
     notify(`Loaded "${post.title}" into Strategy Builder.`);
     onCopyToStrategy?.(post.formula);
   }
-
   async function togglePinSoul(post: PublicSoulItem) {
     if (!authenticated) return;
     try {
@@ -480,7 +460,6 @@ export default function PublicProfileSheet({
       notify(err instanceof Error ? err.message : "Could not update pin.", true);
     }
   }
-
   async function deleteSoul(post: PublicSoulItem) {
     if (!authenticated) return;
     try {
@@ -496,12 +475,10 @@ export default function PublicProfileSheet({
       notify(err instanceof Error ? err.message : "Could not delete post.", true);
     }
   }
-
   const profileUrl =
     typeof window !== "undefined" && profile
       ? `${window.location.origin}/?view=community&profile=${encodeURIComponent(profile.handle)}`
       : "";
-
   const qrSvg = qrOpen && profileUrl ? (() => {
     try {
       return buildQrSvgString(profileUrl, 176);
@@ -509,7 +486,6 @@ export default function PublicProfileSheet({
       return "";
     }
   })() : "";
-
   async function copyProfileLink() {
     if (!profileUrl) return;
     const ok = await copyTextSafe(profileUrl);
@@ -521,11 +497,9 @@ export default function PublicProfileSheet({
     notify("Copied profile link.");
     window.setTimeout(() => setCopiedLink(false), 2000);
   }
-
   const banner = profile ? resolveBannerPreset(profile.bannerPresetId) : null;
   const visibleSouls =
     tab === "pinned" ? profile?.pinnedSouls ?? [] : profile?.posts ?? [];
-
   return (
     <div
       className="x54-profile-overlay"
@@ -622,7 +596,6 @@ export default function PublicProfileSheet({
             )}
           </div>
         </header>
-
         <div className="x54-profile-scroll">
           {status === "loading" && (
             <div className="x54-profile-skeleton" aria-busy="true">
@@ -639,7 +612,6 @@ export default function PublicProfileSheet({
               </div>
             </div>
           )}
-
           {status === "not_found" && (
             <div className="x54-profile-state">
               <h3>Profile unavailable</h3>
@@ -651,7 +623,6 @@ export default function PublicProfileSheet({
               </button>
             </div>
           )}
-
           {status === "error" && (
             <div className="x54-profile-state" role="alert">
               <h3>Could not load profile</h3>
@@ -670,7 +641,6 @@ export default function PublicProfileSheet({
               </div>
             </div>
           )}
-
           {status === "ready" && profile && banner && (
             <>
               {/* Hero Banner + Overlapping Ringed Avatar */}
@@ -693,7 +663,6 @@ export default function PublicProfileSheet({
                   }}
                 />
               </div>
-
               <div className="x54-profile-identity">
                 <div className="x54-profile-avatar-row">
                   <div className="x54-profile-avatar-ring">
@@ -781,7 +750,6 @@ export default function PublicProfileSheet({
                     )}
                   </div>
                 </div>
-
                 {/* Name + @handle + optional opt-in details + Top-Right State Capsule */}
                 <div className="x54-profile-name-block">
                   <div className="x56-profile-identity-head">
@@ -830,7 +798,6 @@ export default function PublicProfileSheet({
                   {profile.bio && (
                     <p className="x54-profile-bio">{profile.bio}</p>
                   )}
-
                   {(profile.researchInterests.length > 0 ||
                     profile.instagramHandle ||
                     profile.websiteUrl) && (
@@ -865,7 +832,6 @@ export default function PublicProfileSheet({
                     </div>
                   )}
                 </div>
-
                 {/* Horizontal Real Stats Bar */}
                 <div className="x54-profile-stats" role="group" aria-label="Profile statistics">
                   <button
@@ -893,7 +859,6 @@ export default function PublicProfileSheet({
                     <span>Following</span>
                   </button>
                 </div>
-
                 {/* Inline Confirm Block / Report / QR Drawers */}
                 {confirmBlock && !profile.isMe && (
                   <div className="x54-inline-panel" role="alertdialog" aria-label="Confirm block">
@@ -919,7 +884,6 @@ export default function PublicProfileSheet({
                     </div>
                   </div>
                 )}
-
                 {reportOpen && !profile.isMe && (
                   <form className="x54-inline-panel" onSubmit={handleReportSubmit}>
                     <div className="x54-inline-panel-head">
@@ -956,7 +920,6 @@ export default function PublicProfileSheet({
                     </div>
                   </form>
                 )}
-
                 {qrOpen && (
                   <div className="x54-qr-panel">
                     <div className="x54-inline-panel-head">
@@ -990,7 +953,6 @@ export default function PublicProfileSheet({
                   </div>
                 )}
               </div>
-
               {/* Profile Content Tabs: Souls | Pinned | About */}
               <div className="x54-profile-tabs" role="tablist" aria-label="Profile sections">
                 <button
@@ -1021,7 +983,6 @@ export default function PublicProfileSheet({
                   About
                 </button>
               </div>
-
               <div className="x54-profile-tab-body">
                 {(tab === "souls" || tab === "pinned") && (
                   visibleSouls.length > 0 ? (
@@ -1141,7 +1102,6 @@ export default function PublicProfileSheet({
                     </div>
                   )
                 )}
-
                 {tab === "about" && (
                   <div className="x54-profile-about">
                     <div className="x54-about-card">
@@ -1177,7 +1137,6 @@ export default function PublicProfileSheet({
             </>
           )}
         </div>
-
         {/* Permitted Followers / Following Sub-Sheet */}
         {connectionsKind && profile && (
           <div

@@ -38,7 +38,6 @@ import {
   type MarketSessionState,
   type QuoteQuality,
 } from "./nine-card-types";
-
 export {
   ALLOWED_GLOBAL_MARKET_IDS,
   DEFAULT_EIGHT_CARD_IDS,
@@ -49,9 +48,7 @@ export {
   type MarketSessionState,
   type QuoteQuality,
 };
-
 export const MARKET_LAYOUT_RECORD_KIND = "market-layout";
-
 const BROKER_QUOTE_QUALITY: Record<DataQualityState, QuoteQuality | null> = {
   VERIFIED_REAL_LIVE: "REAL_TIME",
   VERIFIED_REAL_DELAYED: "DELAYED",
@@ -61,7 +58,6 @@ const BROKER_QUOTE_QUALITY: Record<DataQualityState, QuoteQuality | null> = {
   NO_DATA: null,
   DEMO: null,
 };
-
 const BROKER_SESSIONS: Record<
   ExchangeSessionState,
   { state: MarketSessionState; label: string }
@@ -72,7 +68,6 @@ const BROKER_SESSIONS: Record<
   PRE_OPEN: { state: "PREMARKET", label: "Pre-open" },
   SCHEDULE_UNKNOWN: { state: "UNKNOWN", label: "Market hours" },
 };
-
 function usablePrivateQuote(quote: NormalizedMarketQuote | null): quote is NormalizedMarketQuote {
   return !!quote && typeof quote.id === "string" && quote.sourceMode === "PRIVATE_OWNER_FEED" &&
     ["NSE", "BSE", "MCX"].includes(quote.exchange) && typeof quote.currency === "string" && typeof quote.unit === "string" &&
@@ -80,7 +75,6 @@ function usablePrivateQuote(quote: NormalizedMarketQuote | null): quote is Norma
     Object.hasOwn(BROKER_SESSIONS, quote.marketState) && Object.hasOwn(BROKER_QUOTE_QUALITY, quote.quality) &&
     (quote.quality !== "VERIFIED_REAL_LIVE" || !!quote.exchangeTimestampUTC && Number.isFinite(Date.parse(quote.exchangeTimestampUTC)));
 }
-
 function resolveSession(
   canonicalId: string,
   market: string,
@@ -90,7 +84,6 @@ function resolveSession(
   const ts = Number.isFinite(nowMs) ? nowMs : Date.now();
   const upperMarket = market.toUpperCase();
   const upperId = canonicalId.toUpperCase();
-
   if (upperMarket === "NSE" || upperMarket === "BSE" || upperMarket === "MCX") {
     const info = getIndianExchangeSession(upperMarket, ts);
     const mapped = BROKER_SESSIONS[info.state];
@@ -118,7 +111,6 @@ function resolveSession(
   }
   return { state: "UNKNOWN", label: "Market hours", timezone: "UTC" };
 }
-
 function sparklineReturn(points: readonly number[] | null): number | null {
   if (!points || points.length < 2) return null;
   const first = points[0];
@@ -126,7 +118,6 @@ function sparklineReturn(points: readonly number[] | null): number | null {
   if (!Number.isFinite(first) || !Number.isFinite(last) || first <= 0) return null;
   return Math.round(((last - first) / first) * 10000) / 100;
 }
-
 function formatContractMonth(expiryIso: string | null | undefined): string | null {
   if (!expiryIso || !/^\d{4}-\d{2}-\d{2}$/.test(expiryIso)) return null;
   const ms = Date.parse(`${expiryIso}T00:00:00Z`);
@@ -137,11 +128,9 @@ function formatContractMonth(expiryIso: string | null | undefined): string | nul
     timeZone: "UTC",
   }).format(new Date(ms));
 }
-
 function layoutRecordId(subject: string): string {
   return "market-layout:" + subject;
 }
-
 export function validateNineCardIds(raw: unknown): string[] {
   if (!Array.isArray(raw) || raw.length !== DEFAULT_EIGHT_CARD_IDS.length) {
     throw new HttpError(
@@ -173,9 +162,7 @@ export function validateNineCardIds(raw: unknown): string[] {
   }
   return normalized;
 }
-
 export const validateMarketGridIds = validateNineCardIds;
-
 export async function getUserMarketLayout(
   subject: string | null,
 ): Promise<MarketLayoutRecord> {
@@ -220,7 +207,6 @@ export async function getUserMarketLayout(
     };
   }
 }
-
 export async function saveUserMarketLayout(
   subject: string,
   expectedVersion: number,
@@ -231,19 +217,16 @@ export async function saveUserMarketLayout(
   if (!Number.isInteger(expectedVersion) || expectedVersion < 0) {
     throw new HttpError(400, "A valid expected layout version is required.");
   }
-
   const db = database();
   const id = layoutRecordId(subject);
   const now = new Date().toISOString();
   const payload = JSON.stringify({ ids, updatedAt: now });
-
   const existing = await db
     .prepare(
       "SELECT version FROM x1_records WHERE id=? AND subject=? AND kind=? AND archived=0",
     )
     .bind(id, subject, MARKET_LAYOUT_RECORD_KIND)
     .first<{ version: number }>();
-
   if (!existing) {
     if (expectedVersion !== 0) {
       throw new HttpError(
@@ -283,28 +266,24 @@ export async function saveUserMarketLayout(
       isDefault: ids.every((x, i) => x === DEFAULT_EIGHT_CARD_IDS[i]),
     };
   }
-
   if (existing.version !== expectedVersion) {
     throw new HttpError(
       409,
       "Market layout was updated in another tab/device. Refresh to avoid overwriting changes.",
     );
   }
-
   const upd = await db
     .prepare(
       "UPDATE x1_records SET payload=?, version=version+1, last_write=?, updated_at=? WHERE id=? AND subject=? AND version=? AND archived=0",
     )
     .bind(payload, crypto.randomUUID(), now, id, subject, expectedVersion)
     .run();
-
   if (!upd.meta.changes) {
     throw new HttpError(
       409,
       "Concurrent layout edit detected. Reload and retry.",
     );
   }
-
   return {
     ids,
     version: expectedVersion + 1,
@@ -312,7 +291,6 @@ export async function saveUserMarketLayout(
     isDefault: ids.every((x, i) => x === DEFAULT_EIGHT_CARD_IDS[i]),
   };
 }
-
 export function buildMarketOverviewCards(
   ids: readonly string[],
   snapshot: MarketSnapshot,
@@ -326,7 +304,6 @@ export function buildMarketOverviewCards(
   const pointMap = new Map(allPoints.map((p) => [p.id.toUpperCase(), p]));
   const histMap = new Map(snapshot.fxHistory.map((h) => [h.id.toUpperCase(), h]));
   const privateQuoteMap = new Map(privateQuotes.filter(usablePrivateQuote).map((quote) => [quote.id, quote]));
-
   return reconciled.map((canonicalId) => {
     const entry = registryInstrument(canonicalId);
     const resolvedQuoteId = mcxAliasMap.get(canonicalId) ?? canonicalId;
@@ -379,7 +356,6 @@ export function buildMarketOverviewCards(
     const hist = histMap.get(canonicalId.toUpperCase());
     const market = entry?.market ?? canonicalId.split(":")[0] ?? "GLOBAL";
     const session = resolveSession(canonicalId, market, snapshot.asOf);
-
     if (point && point.value !== null) {
       const pts = hist?.points.map((p) => p.close) ?? sharedSparklines.get(canonicalId) ?? null;
       const spark = pts && pts.length >= 10 ? pts.slice(-30) : null;
@@ -393,14 +369,12 @@ export function buildMarketOverviewCards(
         prevClose !== null && Number.isFinite(prevClose)
           ? point.value - prevClose
           : null;
-
       const quality: QuoteQuality =
         point.state === "STALE"
           ? "STALE"
           : point.frequency === "DAILY_REFERENCE" || point.frequency === "DAILY_YIELD"
             ? "REFERENCE"
             : "PUBLISHED_EOD";
-
       return {
         canonicalId: entry?.id ?? point.id,
         shortLabel: entry?.label ?? point.label,
@@ -439,7 +413,6 @@ export function buildMarketOverviewCards(
         redistributable: true,
       };
     }
-
     const resolvedUnit = (() => {
       const upper = (entry?.id ?? canonicalId).toUpperCase();
       if (entry?.assetClass === "INDEX") return "pts";
@@ -482,7 +455,6 @@ export function buildMarketOverviewCards(
     };
   });
 }
-
 export async function getMarketOverviewPayload(
   subject: string | null,
   overrideSnapshot?: MarketSnapshot,
@@ -502,7 +474,6 @@ export async function getMarketOverviewPayload(
     const publicAllowed = gw.flags.mode === "public_licensed" && gw.flags.enablePublicExchangeQuotes;
     if (!ownerAllowed && !publicAllowed) return emptyExchange;
     if (!gw.adapterUrl || !gw.adapterAuthToken) throw new Error("Adapter configuration unavailable.");
-
     const access = { authenticated: !!subject, isOwner };
     const nowMs = Date.now();
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(nowMs);
@@ -555,7 +526,6 @@ export async function getMarketOverviewPayload(
     }));
     const uniqueFetchIds = [...new Set(fetchIds.filter((id): id is string => id !== null))];
     if (!uniqueFetchIds.length) return emptyExchange;
-
     const response = await gatewayQuotes({ ...access, ids: uniqueFetchIds, timeoutMs: 3_000 });
     const quotes = Array.isArray(response.quotes) ? response.quotes.filter(usablePrivateQuote) : [];
     const sparklines = new Map<string, number[]>();

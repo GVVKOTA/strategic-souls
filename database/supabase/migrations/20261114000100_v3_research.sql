@@ -47,7 +47,6 @@ create table public.v3_audit_events(id bigint generated always as identity prima
 create table private.v3_rate_limits(body_id uuid not null,bucket text not null,window_at timestamptz not null,count integer not null,primary key(body_id,bucket));
 create table private.v3_legacy_handoffs(token_hash text primary key,legacy_subject_hash text not null,expires_at timestamptz not null,consumed_by uuid unique,consumed_at timestamptz);
 create table private.v3_legacy_links(legacy_subject_hash text primary key,body_id uuid unique not null references public.v3_bodies,created_at timestamptz not null default now());
-
 create index on public.v3_souls(owner_id,created_at desc);
 create index on public.v3_souls(team_id,created_at desc);
 create index on public.v3_soul_versions(soul_id,created_at);
@@ -55,7 +54,6 @@ create index on public.v3_soul_events(soul_id,created_at);
 create index on public.v3_comments(soul_id,created_at);
 create index on public.v3_memberships(body_id,team_id);
 create index on public.v3_scan_versions(scan_id,created_at);
-
 create function private.v3_role(t uuid) returns public.v3_team_role language sql stable security definer set search_path='' as $$ select role from public.v3_memberships where team_id=t and body_id=auth.uid() $$;
 create function private.v3_can_read(o uuid,t uuid) returns boolean language sql stable security definer set search_path='' as $$ select coalesce(auth.uid() is not null and case when t is null then o=auth.uid() else private.v3_role(t) is not null end,false) $$;
 create function private.v3_can_edit(o uuid,t uuid) returns boolean language sql stable security definer set search_path='' as $$ select coalesce(auth.uid() is not null and case when t is null then o=auth.uid() else private.v3_role(t) in ('OWNER','ADMIN','EDITOR') end,false) $$;
@@ -71,7 +69,6 @@ begin
 end $$;
 create function private.v3_immutable() returns trigger language plpgsql set search_path='' as $$ begin raise exception 'Immutable research; append a new version or event.'; end $$;
 do $$ declare t text; begin foreach t in array array['soul_versions','soul_evidence','soul_events','comments','scan_versions','backtest_folds','strategy_outcomes','failure_attributions','dataset_versions','indicator_cache_versions','audit_events','body_handle_history'] loop execute format('create trigger v3_immutable before update on public.v3_%I for each row execute function private.v3_immutable()',t);end loop;end $$;
-
 -- Read policies; writes are restricted to validated RPC transactions below.
 do $$ declare t text; begin for t in select tablename from pg_tables where schemaname='public' and tablename like 'v3_%' loop execute format('alter table public.%I enable row level security',t);execute format('revoke all on public.%I from anon, authenticated',t);execute format('grant select on public.%I to authenticated',t);end loop;end $$;
 create policy own_or_opted_in on public.v3_bodies for select to authenticated using(id=auth.uid() or is_public or exists(select 1 from public.v3_memberships m where m.body_id=id and private.v3_role(m.team_id) is not null));
@@ -96,7 +93,6 @@ create policy own on public.v3_blocks for select to authenticated using(body_id=
 create policy own on public.v3_reports for select to authenticated using(body_id=auth.uid());
 create policy authorized on public.v3_audit_events for select to authenticated using((team_id is null and actor_id=auth.uid()) or private.v3_role(team_id) is not null);
 -- Provider/entitlement/data catalog has no browser SELECT policy until rights are loaded.
-
 create function public.v3_save_profile(p jsonb) returns public.v3_bodies language plpgsql security definer set search_path='' as $$
 declare result public.v3_bodies; old_handle text;
 begin
@@ -111,7 +107,6 @@ begin
  insert into public.v3_audit_events(actor_id,action,resource_id) values(auth.uid(),'PROFILE_SAVED',auth.uid());
  return result;
 end $$;
-
 create function public.v3_create_team(p jsonb) returns public.v3_teams language plpgsql security definer set search_path='' as $$
 declare t public.v3_teams;
 begin perform private.v3_limit('team',10);
@@ -120,7 +115,6 @@ begin perform private.v3_limit('team',10);
  insert into public.v3_memberships values(t.id,auth.uid(),'OWNER',now());
  insert into public.v3_audit_events(actor_id,team_id,action,resource_id) values(auth.uid(),t.id,'TEAM_CREATED',t.id);return t;
 end $$;
-
 create function public.v3_invite(p jsonb) returns jsonb language plpgsql security definer set search_path='' as $$
 declare t uuid:=(p->>'teamId')::uuid;r public.v3_team_role:=(p->>'role')::public.v3_team_role;token text:=replace(gen_random_uuid()::text||gen_random_uuid()::text,'-','');invite_id uuid;
 begin perform private.v3_limit('invite',30);
@@ -156,7 +150,6 @@ begin select team_id into t from private.v3_invites where id=(p->>'id')::uuid fo
  if private.v3_role(t) is null or private.v3_role(t) not in ('OWNER','ADMIN') then raise insufficient_privilege;end if;
  update private.v3_invites set revoked_at=now() where id=(p->>'id')::uuid;
  insert into public.v3_audit_events(actor_id,team_id,action,resource_id) values(auth.uid(),t,'INVITE_REVOKED',(p->>'id')::uuid);return '{"saved":true}'::jsonb;end $$;
-
 -- Database validation is repeated because authenticated users can call REST/RPC directly.
 create function private.v3_validate_soul(p jsonb) returns void language plpgsql set search_path='' as $$
 declare e jsonb;
@@ -228,7 +221,6 @@ begin perform private.v3_limit('task',120);
  if p->>'id' is null then insert into public.v3_research_tasks(soul_id,created_by,assignee_id,title,due_at) values(s.id,auth.uid(),a,p->>'title',nullif(p->>'dueAt','')::timestamptz) returning * into r;
  else update public.v3_research_tasks set state=p->>'state',revision=revision+1 where id=(p->>'id')::uuid and soul_id=s.id and revision=(p->>'expectedRevision')::integer returning * into r;
  if r.id is null then raise serialization_failure;end if;end if;return r;end $$;
-
 create function public.v3_save_scan(p jsonb) returns public.v3_scan_versions language plpgsql security definer set search_path='' as $$
 declare d public.v3_scan_definitions;v public.v3_scan_versions;old public.v3_scan_versions;t uuid:=nullif(p->>'teamId','')::uuid;a jsonb:=p->'ast';c jsonb;
 begin perform private.v3_limit('scan_version',120);
@@ -247,7 +239,6 @@ begin perform private.v3_limit('scan_version',120);
  update public.v3_scan_definitions set head_id=v.id where id=d.id;
  insert into public.v3_audit_events(actor_id,team_id,action,resource_id) values(auth.uid(),d.team_id,'SCAN_VERSION_COMMITTED',v.id);return v;
 end $$;
-
 create function public.v3_record_moderation(p jsonb) returns jsonb language plpgsql security definer set search_path='' as $$
 declare i uuid;begin perform private.v3_limit('moderation',60);insert into public.v3_moderation_cases(body_id,payload) values(auth.uid(),p) returning id into i;return jsonb_build_object('id',i);end $$;
 create function public.v3_appeal(p jsonb) returns jsonb language plpgsql security definer set search_path='' as $$
@@ -256,7 +247,6 @@ create function public.v3_block(p jsonb) returns jsonb language plpgsql security
 begin perform private.v3_limit('block',60);insert into public.v3_blocks values(auth.uid(),(p->>'bodyId')::uuid,now()) on conflict do nothing;return '{"saved":true}'::jsonb;end $$;
 create function public.v3_report(p jsonb) returns jsonb language plpgsql security definer set search_path='' as $$
 begin perform private.v3_limit('report',20);insert into public.v3_reports(body_id,payload) values(auth.uid(),p);return '{"recorded":true,"staffedReview":"NOT_CONFIGURED"}'::jsonb;end $$;
-
 -- One-use legacy handoff registration is operator-only, never email matching.
 create function public.v3_register_handoff(p jsonb) returns void language plpgsql security definer set search_path='' as $$
 begin insert into private.v3_legacy_handoffs(token_hash,legacy_subject_hash,expires_at) values(p->>'tokenHash',p->>'legacySubjectHash',now()+interval '10 minutes');end $$;
@@ -268,13 +258,11 @@ declare h private.v3_legacy_handoffs;begin
  insert into private.v3_legacy_links values(h.legacy_subject_hash,auth.uid(),now());
  update private.v3_legacy_handoffs set consumed_by=auth.uid(),consumed_at=now() where token_hash=h.token_hash;
  return '{"linked":true,"dataImported":false}'::jsonb;end $$;
-
 -- Privileges are explicit. No authenticated user can write tables directly.
 revoke all on all functions in schema private from public,anon,authenticated;
 grant execute on function private.v3_role(uuid),private.v3_can_read(uuid,uuid),private.v3_can_edit(uuid,uuid),private.v3_read_soul(uuid),private.v3_edit_soul(uuid),private.v3_read_scan(uuid) to authenticated;
 do $$ declare f record;begin for f in select p.oid::regprocedure as signature,p.proname from pg_proc p join pg_namespace n on p.pronamespace=n.oid where n.nspname='public' and p.proname like 'v3_%' loop execute format('revoke execute on function %s from public, anon, authenticated',f.signature);if f.proname<>'v3_register_handoff' then execute format('grant execute on function %s to authenticated',f.signature);end if;end loop;end $$;
 grant execute on function public.v3_register_handoff(jsonb) to service_role;
-
 -- Private Storage: only the user's own directory, no public bucket.
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types) values('v3-private','v3-private',false,5242880,array['image/png','image/jpeg','image/webp','application/json','text/plain']) on conflict(id) do nothing;
 create policy v3_private_read on storage.objects for select to authenticated using(bucket_id='v3-private' and (storage.foldername(name))[1]=auth.uid()::text);

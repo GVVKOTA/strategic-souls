@@ -14,7 +14,6 @@ import {
   type ExchangeCode,
   type NormalizedCandleSeries,
 } from "./types";
-
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 const HALF_HOUR_MS = 1_800_000;
@@ -28,7 +27,6 @@ const PERIOD_DAYS: Record<Interval, number> = {
   "1wk": 7,
   "1mo": 31,
 };
-
 function validOhlcv(c: {
   open: number;
   high: number;
@@ -56,7 +54,6 @@ function validOhlcv(c: {
   }
   return true;
 }
-
 export function brokerScanLookbackDays(interval: Interval, minimumBars?: number) {
   if (interval === "30m") {
     const reqBars = minimumBars === undefined ? 120 : minimumBars;
@@ -85,7 +82,6 @@ export function brokerScanLookbackDays(interval: Interval, minimumBars?: number)
       : (targetBars + 2) * PERIOD_DAYS[interval];
   return Math.min(MAX_DAILY_CANDLE_DAYS, Math.max(45, days));
 }
-
 /**
  * Computes the completion instant (UTC ms) for a genuine intraday bar (`30m` or `1h`) starting at `startMs`
  * on an Indian exchange (`NSE`, `BSE`, or `MCX`).
@@ -110,21 +106,18 @@ export function intradayBarCloseMs(
   const barDurationMs = Math.min(maxBarMs, remainingMinutes * MINUTE_MS);
   return startMs + barDurationMs;
 }
-
 export function hourlyBarCloseMs(
   exchange: ExchangeCode,
   startMs: number,
 ): number | null {
   return intradayBarCloseMs(exchange, startMs, "1h");
 }
-
 export function thirtyMinBarCloseMs(
   exchange: ExchangeCode,
   startMs: number,
 ): number | null {
   return intradayBarCloseMs(exchange, startMs, "30m");
 }
-
 /**
  * Filters and validates genuine intraday (`30m` or `1h`) candles from a commercial shared feed
  * without ever synthesizing intraday bars from daily candles or forward-filling gaps.
@@ -172,7 +165,6 @@ export function completedCommercialIntradayObservations(
       fields: { openinterest: c.openInterest },
     }));
 }
-
 export function completedBrokerObservations(
   series: NormalizedCandleSeries,
   interval: Interval,
@@ -181,7 +173,6 @@ export function completedBrokerObservations(
   const retrievalMs = Date.parse(retrievedAt);
   if (!Number.isFinite(retrievalMs)) return [];
   const exchange = series.instrument.exchange;
-
   // Genuine 30m, 1h, or session-anchored 3h/6h derived from native 1h candles — NEVER synthesized from daily bars.
   if (interval === "1h" || interval === "30m" || interval === "3h" || interval === "6h") {
     const expectedSeriesInterval = interval === "30m" ? "30m" : "1h";
@@ -216,7 +207,6 @@ export function completedBrokerObservations(
     }
     return nativeObs;
   }
-
   if (series.interval !== "1d") return [];
   const session = getIndianExchangeSession(exchange, retrievalMs);
   const today = session.localDateIST;
@@ -281,7 +271,6 @@ export function completedBrokerObservations(
     fields: { openinterest: c.openInterest },
   }));
 }
-
 // Grouped observations retain their last constituent's timestamp.
 export const brokerScanFreshnessMs = (interval: Interval) =>
   (PERIOD_DAYS[interval] + 4) * DAY_MS;

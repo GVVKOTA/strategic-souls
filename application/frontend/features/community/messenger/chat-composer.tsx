@@ -2,7 +2,6 @@
 import { useEffect, useRef } from "react";
 import { Check, Send, X } from "lucide-react";
 import type { ChatMessage } from "./types";
-
 type Props = {
   value: string;
   onChange: (value: string) => void;
@@ -15,7 +14,6 @@ type Props = {
   shareSoul?: { id: string; revision: number; title: string } | null;
   onClearShare?: () => void;
 };
-
 export default function ChatComposer({
   value,
   onChange,
@@ -29,22 +27,18 @@ export default function ChatComposer({
   onClearShare,
 }: Props) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
-
   useEffect(() => {
     const el = inputRef.current;
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 112)}px`;
   }, [value]);
-
   useEffect(() => {
     if (editingMessage) {
       inputRef.current?.focus();
     }
   }, [editingMessage]);
-
   const canSend = !disabled && !sending && value.trim().length > 0;
-
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key !== "Enter") return;
     // Desktop: Enter sends, Shift+Enter inserts newline; touch/narrow mobile: Enter inserts newline naturally
@@ -56,7 +50,6 @@ export default function ChatComposer({
       if (canSend) onSubmit();
     }
   }
-
   return (
     <div className="x54-chat-composer-shell">
       {editingMessage && (
@@ -75,7 +68,6 @@ export default function ChatComposer({
           </button>
         </div>
       )}
-
       {!editingMessage && shareSoul && (
         <div className="x54-composer-banner">
           <div className="x54-composer-banner-text">
@@ -92,7 +84,6 @@ export default function ChatComposer({
           </button>
         </div>
       )}
-
       <form
         className="x54-chat-composer"
         onSubmit={(e) => {

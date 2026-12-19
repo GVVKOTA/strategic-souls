@@ -10,12 +10,10 @@ import { DatabaseSync } from 'node:sqlite';
 import ts from 'typescript';
 import { webcrypto, randomUUID } from 'node:crypto';
 import { d1MigrationsDir } from '../helpers/paths.mjs';
-
 const sql = new DatabaseSync(':memory:');
 sql.exec('PRAGMA foreign_keys=ON');
 for (const file of readdirSync(d1MigrationsDir).filter(f => f.endsWith('.sql')).sort()) sql.exec(readFileSync(resolve(d1MigrationsDir, file), 'utf8'));
 assert.ok(sql.prepare("SELECT name FROM sqlite_master WHERE name='x1_bodies'").get(), 'Run the generated additive X1 migration before these tests.');
-
 class Statement {
   constructor(query, args = []) { this.query = query; this.args = args; }
   bind(...args) { return new Statement(this.query, args); }
@@ -68,7 +66,6 @@ const profile = (handle, more = {}) => ({ action: 'profile', handle, displayName
 const content = { title: 'Point-in-time test method', summary: 'Only a methodology fixture, with no performance claim.', formula: 'close > sma(close, 2)' };
 let groupId, betaCode, gammaCode, soulId, postId, post2, commentId;
 test.beforeEach(() => sql.prepare('DELETE FROM rate_limits').run());
-
 test('Community requires native identity, origin, separate consent, and bounded fields', async () => {
   assert.equal((await call(undefined, null)).status, 401);
   assert.equal((await call(profile('alpha_body'), 'alpha', null, { origin: 'https://evil.invalid' })).status, 403);
@@ -81,7 +78,6 @@ test('Community requires native identity, origin, separate consent, and bounded 
   assert.equal(r.data.capabilities.publicPublishing, false); assert.equal(r.data.capabilities.photoUpload, false);
   assert.equal(r.headers.get('cache-control'), 'private, no-store');
 });
-
 test('Body handle collision is case insensitive and database unique under concurrent registration', async () => {
   const runs = await Promise.all([call(profile('Shared_Body'), 'collision1'), call(profile('shared_body'), 'collision2')]);
   assert.equal(runs.filter(r => r.status === 200).length, 1); assert.equal(runs.filter(r => r.status === 409).length, 1);
@@ -90,7 +86,6 @@ test('Body handle collision is case insensitive and database unique under concur
   assert.equal((await call(profile('gamma_body'), 'gamma')).status, 200);
   assert.equal((await call(profile('outside_body'), 'outsider')).status, 200);
 });
-
 test('Private groups hide direct IDs from outsiders and invitation codes are hashed and handle bound', async () => {
   const made = await call({ action: 'create-group', name: 'Isolated research room', description: 'Private test workspace.' });
   assert.equal(made.status, 200); groupId = made.data.groupId;
@@ -112,7 +107,6 @@ test('Private groups hide direct IDs from outsiders and invitation codes are has
   assert.ok(!JSON.stringify(state).includes('owner_subject')); assert.ok(!JSON.stringify(state).includes('author_subject'));
   assert.equal(state.invitations.length, 0);
 });
-
 test('Shared Souls compile through the canonical engine and enforce editor/viewer boundaries', async () => {
   assert.equal((await call({ action: 'create-soul', groupId, ...content }, 'gamma')).status, 403);
   assert.equal((await call({ action: 'create-soul', groupId, ...content, formula: 'globalThis.process.exit()' }, 'beta')).status, 400);
@@ -123,7 +117,6 @@ test('Shared Souls compile through the canonical engine and enforce editor/viewe
   assert.equal(state.revisions[0].authorHandle, 'alpha_body'); assert.equal(state.revisions[0].revision, 1);
   assert.equal((await call({ action: 'revise-soul', soulId, baseRevision: 1, ...content, changeNote: 'Unauthorized edit' }, 'outsider')).status, 404);
 });
-
 test('Optimistic revision batches detect concurrent edits and retain each author and prior content', async () => {
   const revised = await call({ action: 'revise-soul', soulId, baseRevision: 1, ...content, formula: 'close > sma(close, 3)', changeNote: 'Editor extended the window.' }, 'beta');
   assert.equal(revised.status, 200); assert.equal(revised.data.revision, 2);
@@ -140,7 +133,6 @@ test('Optimistic revision batches detect concurrent edits and retain each author
   const restored = (await call(undefined, 'alpha', groupId)).data.souls[0]; assert.equal(restored.revision, 4);
   assert.equal(restored.formula, rows[0].formula);
 });
-
 test('Only group administrators publish the current immutable snapshot; retries return the same post', async () => {
   assert.equal((await call({ action: 'publish', soulId, revision: 4 }, 'beta')).status, 403);
   assert.equal((await call({ action: 'publish', soulId, revision: 3 })).status, 409);
@@ -152,7 +144,6 @@ test('Only group administrators publish the current immutable snapshot; retries 
   assert.equal(page.posts.length, 1); assert.equal(page.posts[0].formula, page.souls[0].formula);
   assert.equal(page.posts[0].superCount, 0); assert.equal(page.posts[0].commentCount, 0);
 });
-
 test('Supers are explicit idempotent desired-state writes, unique per account and unauthorized IDs fail', async () => {
   assert.equal((await call({ action: 'super', postId, active: true }, 'outsider')).status, 404);
   assert.equal((await call({ action: 'super', postId }, 'beta')).status, 400);
@@ -164,7 +155,6 @@ test('Supers are explicit idempotent desired-state writes, unique per account an
   assert.equal((await call({ action: 'super', postId, active: false }, 'beta')).data.superCount, 0);
   assert.equal((await call({ action: 'super', postId, active: true }, 'gamma')).data.superCount, 1);
 });
-
 test('Comments survive reload, retries deduplicate, and parent comments cannot cross posts', async () => {
   const made = await call({ action: 'comment', postId, text: 'Can we explain this window choice?', requestId: 'comment-request-0001' }, 'beta');
   assert.equal(made.status, 200); commentId = made.data.commentId;
@@ -181,7 +171,6 @@ test('Comments survive reload, retries deduplicate, and parent comments cannot c
   assert.equal((await call({ action: 'edit-comment', commentId, text: 'Updated own question.' }, 'beta')).status, 200);
   assert.equal((await call(undefined, 'beta', groupId)).data.comments.find(c => c.id === commentId).text, 'Updated own question.');
 });
-
 test('Reports are private to group administrators and moderation enforces hidden-post permissions', async () => {
   assert.equal((await call({ action: 'report', postId, reason: 'Please review this methodology disclosure.' }, 'beta')).status, 200);
   assert.equal((await call(undefined, 'beta', groupId)).data.reports.length, 0);
@@ -193,7 +182,6 @@ test('Reports are private to group administrators and moderation enforces hidden
   assert.equal((await call({ action: 'comment', postId, text: 'Hidden post comment.' }, 'beta')).status, 404);
   assert.equal((await call({ action: 'moderate', postId, hidden: false })).status, 200);
 });
-
 test('Only owners assign administrative roles, transfer ownership, and handles do not control ownership', async () => {
   assert.equal((await call({ action: 'set-role', groupId, handle: 'gamma_body', role: 'ADMIN' }, 'beta')).status, 403);
   assert.equal((await call({ action: 'set-role', groupId, handle: 'gamma_body', role: 'ADMIN' })).status, 200);
@@ -208,7 +196,6 @@ test('Only owners assign administrative roles, transfer ownership, and handles d
   assert.equal((await call(undefined, 'alpha', groupId)).status, 404);
   assert.equal(plain(await repository.exportCommunityData('alpha')).authoredRevisions.length, 0, 'Removed members cannot export private group methodology snapshots.');
 });
-
 test('Revoked invitations cannot add members and privacy helpers anonymize contributions before cascade erasure', async () => {
   const invite = await call({ action: 'invite', groupId, handle: 'outside_body', role: 'EDITOR' }, 'beta');
   assert.equal(invite.status, 200);
@@ -223,7 +210,6 @@ test('Revoked invitations cannot add members and privacy helpers anonymize contr
   assert.equal(sql.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
   assert.equal(sql.prepare('PRAGMA foreign_key_check').all().length, 0);
 });
-
 test('Community mutation rate cap is atomic and rejected requests do not save profile changes', async () => {
   const runs = await Promise.all(Array.from({ length: 31 }, (_, i) => call(profile('outside_body', { displayName: 'Rate fixture ' + i }), 'outsider')));
   assert.equal(runs.filter(r => r.status === 200).length, 30);

@@ -6,7 +6,6 @@ import {
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 import { accounts } from "./schema";
-
 export const x1Records = sqliteTable(
   "x1_records",
   {

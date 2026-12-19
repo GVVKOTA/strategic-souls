@@ -61,7 +61,6 @@ import {
   rankMatchesWithSoulMemory,
   recordCompletedScanObservations,
 } from "./soul-memory";
-
 const DEFAULT_BATCH_SIZE = 50;
 const JOB_MS = 4 * 60 * 60_000;
 const WORKER_LEASE_MS = 60_000;
@@ -69,14 +68,12 @@ const MAX_ATTEMPTS = 3;
 const MAX_ACTIVE_JOBS_PER_USER = 3;
 const ACTIVE_JOB_COUNT = `SELECT count(*) AS n FROM x78_market_scan_jobs
   WHERE subject=? AND state IN ('QUEUED','RUNNING') AND deadline>?`;
-
 function activeJobLimitError() {
   return new HttpError(
     429,
     `You already have ${MAX_ACTIVE_JOBS_PER_USER} active market scans in progress. Wait for one to finish or cancel an active scan before starting another.`,
   );
 }
-
 type Input = {
   definition: ResearchDefinition;
   origin: "CLASSIC" | "BUILD" | "DISCOVER" | "DRAW";
@@ -110,7 +107,6 @@ type Classification = "matched" | "unmatched" | "insufficient" | "deniedOrFailed
 type Coverage = Record<Classification, number> & { selected: number; evaluated: number };
 type Outcome = ScanResult & { patternFit?: number; classification?: Classification };
 type Batch = { rows: Outcome[]; lineage: ResearchUniverse["lineage"]; drawReport?: DrawScanReport };
-
 const startingCoverage = (selected: number): Coverage => ({
   selected,
   evaluated: 0,
@@ -120,7 +116,6 @@ const startingCoverage = (selected: number): Coverage => ({
   deniedOrFailed: 0,
   deferred: selected,
 });
-
 function recordCoverage(coverage: Coverage, rows: Outcome[]): Coverage {
   const next = { ...coverage };
   for (const row of rows) {
@@ -133,7 +128,6 @@ function recordCoverage(coverage: Coverage, rows: Outcome[]): Coverage {
   next.deferred = next.selected - next.evaluated - next.insufficient - next.deniedOrFailed;
   return next;
 }
-
 async function jobStatus(job: Job) {
   const coverage: Coverage = job.coverage ? JSON.parse(job.coverage) : startingCoverage(job.selected_count);
   const { matched, unmatched, ...counts } = coverage;
@@ -176,7 +170,6 @@ async function jobStatus(job: Job) {
     ...(job.scan_id ? { id: job.scan_id } : {}),
   };
 }
-
 function parseInput(raw: Record<string, unknown>): Input {
   const chosen = raw.universePreset ?? (raw.universe === "NIFTY_500" ? "NIFTY_500" : "MARKET");
   if (!isScanUniversePreset(chosen)) throw new HttpError(400, "Choose a supported scan scope.");
@@ -234,7 +227,6 @@ function parseInput(raw: Record<string, unknown>): Input {
     throw new HttpError(400, (err as Error).message);
   }
 }
-
 async function resolveScope(subject: string, definition: ResearchDefinition) {
   const preset = definition.universePreset ?? "MARKET";
   if (preset === "NIFTY_500") {
@@ -329,13 +321,11 @@ async function resolveScope(subject: string, definition: ResearchDefinition) {
   checkScopeBudget(members);
   return { version: EXPLICIT_SCOPE_VERSION, members, storeExplicitMembers: true };
 }
-
 function checkScopeBudget(members: readonly string[]) {
   if (members.length > MAX_SCAN_INSTRUMENTS) {
     throw new HttpError(422, "This scope exceeds the supported 1,000-instrument budget. Choose a smaller scope. No scan allowance was used.");
   }
 }
-
 async function assertExchangeHistory(definition: ResearchDefinition, members: string[]) {
   if (members.some((id) => !id.startsWith("ECB:")) && await canScanExchange(definition.interval, members)) return;
   const readiness = await sharedUniverseReadiness();
@@ -365,7 +355,6 @@ async function assertExchangeHistory(definition: ResearchDefinition, members: st
     pausedUntil: readiness.pausedUntil,
   });
 }
-
 export async function preflightNiftyScan(subject: string, raw: Record<string, unknown>) {
   const input = parseInput(raw);
   const { definition } = input;
@@ -393,7 +382,6 @@ export async function preflightNiftyScan(subject: string, raw: Record<string, un
     },
   };
 }
-
 export async function submitMarketScan(subject: string, raw: Record<string, unknown>) {
   const requestKey = raw.requestId;
   if (typeof requestKey !== "string" || !/^[a-zA-Z0-9_-]{16,80}$/.test(requestKey))
@@ -413,7 +401,6 @@ export async function submitMarketScan(subject: string, raw: Record<string, unkn
   };
   const existing = await prior();
   if (existing) return confirm(existing);
-
   const activeCountRow = await db
     .prepare(ACTIVE_JOB_COUNT)
     .bind(subject, new Date().toISOString())
@@ -423,16 +410,13 @@ export async function submitMarketScan(subject: string, raw: Record<string, unkn
     if (winner) return confirm(winner);
     throw activeJobLimitError();
   }
-
   const scope = await resolveScope(subject, input.definition);
   const isIntraday = isIntradayInterval(input.definition.interval);
-
   const refInterval = !isIntraday;
   const referenceIds = refInterval ? scope.members.filter((id) => id.startsWith("ECB:")) : [];
   const allowsReference = referenceIds.length > 0;
   const hasExchange = scope.members.some((id) => !id.startsWith("ECB:"));
   if (!allowsReference) await assertExchangeHistory(input.definition, scope.members);
-
   const tier: ScanQuotaTier = input.origin === "CLASSIC" ? "CLASSIC" : "ADVANCED";
   try {
     const reservation = await reserveScanSlot(db, subject, tier, requestKey);
@@ -523,7 +507,6 @@ export async function submitMarketScan(subject: string, raw: Record<string, unkn
     throw err;
   }
 }
-
 export async function marketScanStatus(subject: string, id: unknown, advanceInline = false) {
   const job = await ownedJob(subject, id);
   if (advanceInline && (job.state === "QUEUED" || job.state === "RUNNING")) {
@@ -541,7 +524,6 @@ export async function marketScanStatus(subject: string, id: unknown, advanceInli
   }
   return jobStatus(job);
 }
-
 export async function listActiveMarketScans(subject: string) {
   const rows = await database()
     .prepare("SELECT * FROM x78_market_scan_jobs WHERE subject=? AND state IN ('QUEUED','RUNNING') ORDER BY cutoff")
@@ -559,7 +541,6 @@ export async function listActiveMarketScans(subject: string) {
     }),
   );
 }
-
 async function ownedJob(subject: string, id: unknown) {
   if (typeof id !== "string" || !/^[a-f0-9-]{36}$/.test(id))
     throw new HttpError(404, "Scan job not found.");
@@ -570,7 +551,6 @@ async function ownedJob(subject: string, id: unknown) {
   if (!job) throw new HttpError(404, "Scan job not found.");
   return job;
 }
-
 export async function cancelMarketScan(subject: string, id: unknown) {
   const job = await ownedJob(subject, id);
   const db = database();
@@ -597,7 +577,6 @@ export async function cancelMarketScan(subject: string, id: unknown) {
   ]);
   return marketScanStatus(subject, job.id);
 }
-
 export function evaluateMarketBatch(
   ids: string[],
   input: Input,
@@ -661,7 +640,6 @@ export function evaluateMarketBatch(
     ...(drawReport ? { drawReport } : {}),
   };
 }
-
 function summarize(rows: Outcome[], formula: string, asOf: string): ScanReport {
   const matches = rows.filter((row) => row.status === "PASS").length;
   const failed = rows.filter((row) => row.status === "FAIL").length;
@@ -677,7 +655,6 @@ function summarize(rows: Outcome[], formula: string, asOf: string): ScanReport {
     unknown: rows.length - matches - failed,
   };
 }
-
 async function finalize(job: Job, input: Input, ids: string[], now: string) {
   const db = database();
   const { results: prior } = await db
@@ -875,7 +852,6 @@ async function finalize(job: Job, input: Input, ids: string[], now: string) {
     universeVersion: job.universe_version,
   });
 }
-
 async function failUnusableJob(job: Job) {
   const db = database();
   const coverage = { ...startingCoverage(job.selected_count), deniedOrFailed: job.selected_count, deferred: 0 };
@@ -901,7 +877,6 @@ async function failUnusableJob(job: Job) {
       .bind(job.id, job.id),
   ]);
 }
-
 /** Take one global worker lease so D1 and provider traffic stay strictly bounded across accounts. */
 export async function processMarketScanBatch(
   loadHistory = researchUniverse,
@@ -1052,7 +1027,6 @@ export async function processMarketScanBatch(
     return true;
   }
 }
-
 /**
  * Reaps any abandoned queued/running jobs whose hard deadline has elapsed so no job
  * remains spinning permanently and its quota reservation is cleanly released.

@@ -1,6 +1,26 @@
 import type { ScanUniversePreset } from "../../../backend/services/research/research";
 import type { ScanRun } from "../../components/workspace/shared";
-
+import type { MarketScanProgress } from "./market-scan-client";
+/** A successful reply must identify an archived scan, even on an immediate response. */
+export function confirmedScanId(result: MarketScanProgress): string {
+  const terminal = result.state === "COMPLETE" || result.state === "PARTIAL";
+  if (typeof result.id !== "string" || !result.id.trim() || ((result.jobId || result.state) && !terminal)) {
+    throw new Error("The completed scan could not be confirmed.");
+  }
+  return result.id;
+}
+/** Missing or withheld match counts cannot establish that a scan found zero matches. */
+export function resultPhase(result: MarketScanProgress, drawMatches?: number): "PARTIAL" | "COMPLETE" | "NO_MATCHES" {
+  if (result.state === "PARTIAL" || (result.results?.unknown ?? 0) > 0) return "PARTIAL";
+  if (result.redactionMode === "WITHHELD" || result.results?.matches === null) return "COMPLETE";
+  const matches = result.coverage?.matched ?? result.results?.matches ?? drawMatches;
+  return matches === 0 ? "NO_MATCHES" : "COMPLETE";
+}
+/** An explicit selection must never show a different scan while the archive refreshes. */
+export function selectScan(scans: readonly ScanRun[], selectedId: string | null, linked: ScanRun | null): ScanRun | null {
+  if (!selectedId) return scans[0] ?? null;
+  return scans.find(scan => scan.id === selectedId) ?? (linked?.id === selectedId ? linked : null);
+}
 export type FormulaParamToken = {
   id: string;
   label: string;
@@ -8,7 +28,6 @@ export type FormulaParamToken = {
   start: number;
   end: number;
 };
-
 export type ScanSortKey =
   | "move_desc"
   | "move_asc"
@@ -18,16 +37,13 @@ export type ScanSortKey =
   | "range_desc"
   | "range_asc"
   | "symbol_asc";
-
 export type ScanRowItem = ScanRun["payload"]["results"]["results"][number];
-
 export const INDEX_INSTRUMENT_IDS = new Set([
   "NSE:NIFTY",
   "NSE:BANKNIFTY",
   "NSE:NIFTYMIDCAP100",
   "BSE:SENSEX",
 ]);
-
 const UNIVERSE_LABELS: Record<ScanUniversePreset, string> = {
   MARKET: "Market",
   MY_WATCHLIST: "Watchlist",
@@ -37,7 +53,6 @@ const UNIVERSE_LABELS: Record<ScanUniversePreset, string> = {
   ECB_DAILY: "ECB Reference FX",
   CUSTOM_CSV: "Private Daily CSV",
 };
-
 function formatIndianNumber(value: number | null | undefined, digits = 2): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "—";
   return new Intl.NumberFormat("en-IN", {
@@ -45,7 +60,6 @@ function formatIndianNumber(value: number | null | undefined, digits = 2): strin
     minimumFractionDigits: digits,
   }).format(value);
 }
-
 function formatIstMoment(value: string | null | undefined): string {
   if (!value) return "Unavailable";
   return (
@@ -58,7 +72,6 @@ function formatIstMoment(value: string | null | undefined): string {
     }).format(new Date(value)) + " IST"
   );
 }
-
 export function sourceBadgeLabel(rawPreset?: string, rawSource?: string): string {
   if (rawPreset === "MY_WATCHLIST" || rawSource === "Watchlist") return "Watchlist";
   if (rawPreset === "MARKET") return "Market";
@@ -70,7 +83,6 @@ export function sourceBadgeLabel(rawPreset?: string, rawSource?: string): string
   }
   return rawSource || "Market";
 }
-
 export function formatScanPrice(
   instrumentId: string,
   value: number | null | undefined,
@@ -87,13 +99,11 @@ export function formatScanPrice(
   }
   return formatIndianNumber(value, 2);
 }
-
 export function formatSignedPct(value: number | null | undefined, digits = 2): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "—";
   const prefix = value > 0 ? "+" : "";
   return `${prefix}${value.toFixed(digits)}%`;
 }
-
 export function rsiZoneBadge(rsi: number | null | undefined): {
   label: string;
   tone: "pos" | "neg" | "teal" | "muted";
@@ -105,7 +115,6 @@ export function rsiZoneBadge(rsi: number | null | undefined): {
   if (rsi <= 75) return { label: "Strong", tone: "pos" };
   return { label: "Stretched", tone: "neg" };
 }
-
 export function sortScanRows(rows: readonly ScanRowItem[], sortBy: ScanSortKey): ScanRowItem[] {
   const numOr = (v: number | null | undefined, fallback: number) =>
     typeof v === "number" && Number.isFinite(v) ? v : fallback;
@@ -133,9 +142,7 @@ export function sortScanRows(rows: readonly ScanRowItem[], sortBy: ScanSortKey):
     }
   });
 }
-
 const SAFE_SIGNED_DECIMAL_RE = /^-?\d+(?:\.\d+)?$/;
-
 export function safeCsvCell(raw: string | number | null | undefined): string {
   if (raw === null || raw === undefined) return "";
   if (typeof raw === "number") {
@@ -153,7 +160,6 @@ export function safeCsvCell(raw: string | number | null | undefined): string {
   }
   return neutralized;
 }
-
 export function exportScanResultsCsv(scan: ScanRun): void {
   const rows = scan.payload.results?.results ?? [];
   const derivedOnly =
@@ -245,7 +251,6 @@ export function exportScanResultsCsv(scan: ScanRun): void {
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
 }
-
 export function formatScanBarTimestamp(
   iso: string | null | undefined,
   interval?: string,
@@ -266,7 +271,6 @@ export function formatScanBarTimestamp(
     timeZone: tz,
   }).format(new Date(ms));
 }
-
 /**
  * Extracts editable numeric tokens from a Classic AST formula expression so users can
  * adjust indicator periods or thresholds directly without losing AST syntax.
@@ -305,7 +309,6 @@ export function extractFormulaParameters(formula: string): FormulaParamToken[] {
   }
   return out;
 }
-
 export function replaceFormulaToken(
   formula: string,
   token: FormulaParamToken,

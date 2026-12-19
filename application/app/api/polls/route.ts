@@ -8,9 +8,7 @@ import {
   castDailyPulseVote,
   getDailyPulsePolls,
 } from "../../../backend/services/market-data/daily-pulse";
-
 export const dynamic = "force-dynamic";
-
 function json(data: unknown, status = 200): Response {
   return Response.json(data, {
     status,
@@ -20,7 +18,6 @@ function json(data: unknown, status = 200): Response {
     },
   });
 }
-
 export async function GET(request: Request): Promise<Response> {
   try {
     const user = await getAuthenticatedUser(request).catch(() => null);
@@ -38,7 +35,6 @@ export async function GET(request: Request): Promise<Response> {
     );
   }
 }
-
 export async function POST(request: Request): Promise<Response> {
   try {
     const user = await getAuthenticatedUser(request);

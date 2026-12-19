@@ -9,11 +9,8 @@ import {
   isOfficialEconomicEventId,
 } from "../../../../backend/services/market-data/economic-calendar";
 import { database, rate } from "../../../../database/queries/repository";
-
 export const dynamic = "force-dynamic";
-
 const REMINDERS_RECORD_KIND = "calendar-reminders";
-
 async function getUserCalendarReminders(subject: string): Promise<string[]> {
   try {
     const row = await database()
@@ -31,7 +28,6 @@ async function getUserCalendarReminders(subject: string): Promise<string[]> {
     return [];
   }
 }
-
 async function toggleUserCalendarReminder(
   subject: string,
   eventId: string,
@@ -64,7 +60,6 @@ async function toggleUserCalendarReminder(
     .run();
   return next;
 }
-
 export async function GET(request: Request): Promise<Response> {
   try {
     const params = new URL(request.url).searchParams;
@@ -110,7 +105,6 @@ export async function GET(request: Request): Promise<Response> {
     );
   }
 }
-
 export async function POST(request: Request): Promise<Response> {
   try {
     const user = await getAuthenticatedUser(request);

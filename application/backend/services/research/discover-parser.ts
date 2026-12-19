@@ -5,14 +5,12 @@
  * Never executes arbitrary generated code or fabricates unparsed intent.
  */
 import { compileFormula, type CanonicalRule } from "../../engines/scan";
-
 export type DiscoverClause = {
   matchedText: string;
   formula: string;
   explanation: string;
   assumptions: string[];
 };
-
 export type DiscoverBlueprint = {
   parserVersion: "x51-discover-deterministic-1";
   originalQuery: string;
@@ -27,7 +25,6 @@ export type DiscoverBlueprint = {
   suggestedHorizon: number;
   humanSummary: string;
 };
-
 export const DISCOVER_EXAMPLES: readonly {
   title: string;
   query: string;
@@ -58,11 +55,9 @@ export const DISCOVER_EXAMPLES: readonly {
     query: "Close breaks 20-bar high with volume above 1.5x average",
   },
 ]);
-
 function clampInt(n: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, Math.round(n)));
 }
-
 function detectTimeframe(q: string): "30m" | "1h" | "1d" | "1wk" | "1mo" {
   if (/\b(30\s*m|30\s*min|30\s*minute)\b/i.test(q)) return "30m";
   if (/\b(1\s*h|hourly|60\s*min)\b/i.test(q)) return "1h";
@@ -70,7 +65,6 @@ function detectTimeframe(q: string): "30m" | "1h" | "1d" | "1wk" | "1mo" {
   if (/\b(monthly|1\s*mo)\b/i.test(q)) return "1mo";
   return "1d";
 }
-
 function detectHorizon(q: string): number {
   const m = /\b(?:next|over|horizon(?:\s+of)?)\s+(\d{1,3})\s*(?:bars?|candles?|days?|sessions?)\b/i.exec(
     q,
@@ -78,7 +72,6 @@ function detectHorizon(q: string): number {
   if (m) return clampInt(Number(m[1]), 1, 250);
   return 10;
 }
-
 /**
  * Splits a natural-language research prompt into clauses and translates each recognized
  * technical condition into canonical AST fragments while flagging unrecognized phrases.
@@ -87,7 +80,6 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
   const originalQuery = String(rawQuery ?? "").trim();
   const suggestedTimeframe = detectTimeframe(originalQuery);
   const suggestedHorizon = detectHorizon(originalQuery);
-
   if (!originalQuery || originalQuery.length < 4) {
     return {
       parserVersion: "x51-discover-deterministic-1",
@@ -104,7 +96,6 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
       humanSummary: "No research query provided yet.",
     };
   }
-
   // Strip benign leading prompt boilerplate so remaining unmatched text is flagged honestly
   const stripped = originalQuery
     .replace(
@@ -112,17 +103,14 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
       "",
     )
     .trim();
-
   // Split on logical connectors while keeping clauses readable
   const segments = stripped
     .split(/\s*(?:,|;|\band\b|\bwhile\b|\bwith\b|\bthen\b|\bon\b(?=\s+(?:more\s+than\s+)?\d+(?:\.\d+)?\s*x?\s*vol))\s*/i)
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
-
   const clauses: DiscoverClause[] = [];
   const unsupportedPhrases: string[] = [];
   let sidewaysBars: number | null = null;
-
   for (const seg of segments) {
     const s = seg.trim();
     if (!s) continue;
@@ -137,9 +125,7 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
     ) {
       continue;
     }
-
     let matched = false;
-
     // 1. Sideways / consolidating for N closed candles
     const sideMatch =
       /(?:trading\s+sideways|consolidat(?:ing|ed|ion)|range[\s-]*bound|flat)\s*(?:for\s+)?(\d{1,3})?\s*(?:closed\s+)?(?:bars?|candles?|days?|sessions?)?/i.exec(
@@ -158,7 +144,6 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
       });
       matched = true;
     }
-
     // 2. Breaking resistance / N-bar high or low
     const breakHighMatch =
       /(?:break(?:ing|s|out)?(?:\s+above|\s+out\s+of)?)\s+(?:(?:the\s+)?(?:previous|prior|trailing)?\s*(\d{1,3})[\s-]*(?:bar|candle|day|session)s?\s+high|resistance)/i.exec(
@@ -182,7 +167,6 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
       });
       matched = true;
     }
-
     const breakLowMatch =
       /(?:break(?:ing|s|down)?(?:\s+below)?)\s+(?:(?:the\s+)?(?:previous|prior|trailing)?\s*(\d{1,3})[\s-]*(?:bar|candle|day|session)s?\s+low|support)/i.exec(
         s,
@@ -205,7 +189,6 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
       });
       matched = true;
     }
-
     // 3. Volume multiple (e.g. "more than 1.5x volume", "volume above 2x average")
     const volMatch =
       /(?:volume\s+(?:is\s+)?(?:above|greater\s+than|over|more\s+than|>)\s*(\d+(?:\.\d+)?)\s*x?|(?:more\s+than|above|over|>)?\s*(\d+(?:\.\d+)?)\s*x\s*(?:average\s+)?volume)/i.exec(
@@ -223,7 +206,6 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
       });
       matched = true;
     }
-
     // 4. Daily/overall trend rising / falling
     if (
       !matched &&
@@ -257,7 +239,6 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
       });
       matched = true;
     }
-
     // 5. RSI crosses / thresholds / oversold / overbought
     const rsiCross =
       /rsi(?:\s*\(\s*(\d{1,3})\s*\))?\s*cross(?:es|ed)?\s*(above|below)\s*(\d+(?:\.\d+)?)/i.exec(
@@ -276,7 +257,6 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
       });
       matched = true;
     }
-
     const rsiCmp =
       /rsi(?:\s*\(\s*(\d{1,3})\s*\))?\s*(?:is\s+)?(above|over|greater\s+than|>|>=|below|under|less\s+than|<|<=)\s*(\d+(?:\.\d+)?)/i.exec(
         s,
@@ -301,7 +281,6 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
       });
       matched = true;
     }
-
     if (!matched && /\boversold\b/i.test(s)) {
       clauses.push({
         matchedText: s,
@@ -320,7 +299,6 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
       });
       matched = true;
     }
-
     // 6. MA crosses (e.g. "EMA 9 crosses above EMA 21", "SMA 20 crosses below SMA 50")
     const maCross =
       /(sma|ema)\s*\(?\s*(\d{1,3})\s*\)?\s*cross(?:es|ed)?\s*(above|below)\s*(sma|ema)\s*\(?\s*(\d{1,3})\s*\)?/i.exec(
@@ -341,7 +319,6 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
       });
       matched = true;
     }
-
     // 7. Close above/below SMA/EMA
     const closeMa =
       /(?:close|price)\s*(?:is\s+)?(above|below|over|under|>|<)\s*(sma|ema)\s*\(?\s*(\d{1,3})\s*\)?/i.exec(
@@ -360,7 +337,6 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
       });
       matched = true;
     }
-
     // 8. MACD conditions
     if (!matched && /macd\s+cross(?:es|ed)?\s+above\s+signal/i.test(s)) {
       clauses.push({
@@ -409,7 +385,6 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
       });
       matched = true;
     }
-
     // 9. ADX & Bollinger squeeze
     const adxCmp =
       /adx(?:\s*\(\s*(\d{1,3})\s*\))?\s*(?:is\s+)?(above|over|greater\s+than|>|below|under|less\s+than|<)\s*(\d+(?:\.\d+)?)/i.exec(
@@ -427,7 +402,6 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
       });
       matched = true;
     }
-
     if (!matched && /bollinger\s+(?:band\s+)?squeeze/i.test(s)) {
       clauses.push({
         matchedText: s,
@@ -440,7 +414,6 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
       });
       matched = true;
     }
-
     if (!matched && /stochastic\s+(?:k\s+)?cross(?:es|ed)?\s+above\s+d/i.test(s)) {
       clauses.push({
         matchedText: s,
@@ -450,12 +423,10 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
       });
       matched = true;
     }
-
     if (!matched) {
       unsupportedPhrases.push(s);
     }
   }
-
   if (clauses.length === 0) {
     return {
       parserVersion: "x51-discover-deterministic-1",
@@ -474,19 +445,16 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
         "Could not translate this query into deterministic scan rules. Try supported technical phrases (RSI, SMA/EMA, MACD, ADX, Bollinger squeeze, N-bar breakout, consolidation, volume multiple) or use Build mode.",
     };
   }
-
   const combinedFormula =
     clauses.length === 1
       ? clauses[0].formula
       : `all(${clauses.map((c) => c.formula).join(", ")})`;
-
   const canonicalRule = compileFormula(combinedFormula);
   const assumptions = clauses.flatMap((c) => c.assumptions);
   const confidence: DiscoverBlueprint["interpretationConfidence"] =
     unsupportedPhrases.length === 0 && assumptions.length <= 2
       ? "HIGH"
       : "MEDIUM";
-
   return {
     parserVersion: "x51-discover-deterministic-1",
     originalQuery,

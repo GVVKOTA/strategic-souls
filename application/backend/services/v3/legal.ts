@@ -1,5 +1,4 @@
 import type { LegalDoc } from "../legacy/content";
-
 /**
  * Strategic Souls X 3.0 — Authoritative Privacy Policy and Terms of Use.
  * Truthfully reflects first-party Cloudflare D1 accounts, explicit public Soul publishing,

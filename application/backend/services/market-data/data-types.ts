@@ -84,7 +84,6 @@ export type ProviderCreditWindow = {
   availableCredits: number;
   callsPerMinute: number;
 };
-
 export type SharedHistoryGrant = {
   creditWindow?: ProviderCreditWindow;
   intervals: ("1d" | "30m" | "1h")[];

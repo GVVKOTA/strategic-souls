@@ -3,7 +3,6 @@ import { dirname, resolve } from "node:path";
 import { DEFAULT_PRODUCTION_URL, resolveMonitorConfig } from "./config.mjs";
 import { createGitHubClient, reconcileIncidents } from "./github-incidents.mjs";
 import { runProductionMonitor } from "./monitor.mjs";
-
 function parseArgs(argv) {
   const args = {
     dryRun: false,
@@ -22,7 +21,6 @@ function parseArgs(argv) {
   }
   return args;
 }
-
 function readJsonSafe(filePath) {
   if (!filePath || !existsSync(filePath)) return null;
   try {
@@ -31,7 +29,6 @@ function readJsonSafe(filePath) {
     return null;
   }
 }
-
 function formatStepSummary({ monitorResult, reconcileResult, dryRun, incidentSyncError }) {
   const lines = [
     `## Strategic Souls Production Monitor (${dryRun ? "DRY RUN" : "LIVE"})`,
@@ -59,29 +56,24 @@ function formatStepSummary({ monitorResult, reconcileResult, dryRun, incidentSyn
   }
   return lines.join("\n") + "\n";
 }
-
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const config = resolveMonitorConfig(process.env);
   const previousState = readJsonSafe(args.stateIn);
-
   const monitorResult = await runProductionMonitor({
     targetUrl: args.url,
     config,
   });
-
   const token = process.env.GITHUB_TOKEN;
   const repository = process.env.GITHUB_REPOSITORY;
   const runUrl =
     repository && process.env.GITHUB_RUN_ID
       ? `https://github.com/${repository}/actions/runs/${process.env.GITHUB_RUN_ID}`
       : null;
-
   let github = null;
   if (token && repository && repository.includes("/")) {
     github = createGitHubClient({ token, repository });
   }
-
   let reconcileResult = null;
   let incidentSyncError = null;
   try {
@@ -96,24 +88,20 @@ async function main() {
   } catch (err) {
     incidentSyncError = err instanceof Error ? err.message : String(err);
   }
-
   if (args.stateOut && reconcileResult?.state) {
     const absOut = resolve(args.stateOut);
     mkdirSync(dirname(absOut), { recursive: true });
     writeFileSync(absOut, JSON.stringify(reconcileResult.state, null, 2));
   }
-
   const summaryMarkdown = formatStepSummary({
     monitorResult,
     reconcileResult,
     dryRun: args.dryRun || !github,
     incidentSyncError,
   });
-
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, summaryMarkdown, "utf8");
   }
-
   console.log(
     JSON.stringify(
       {
@@ -126,12 +114,10 @@ async function main() {
       2,
     ),
   );
-
   if (incidentSyncError) {
     process.exitCode = 1;
     return;
   }
-
   if (!args.dryRun && args.failOnIncident && !monitorResult.ok) {
     const hasConfirmedSevere = monitorResult.checks.some(
       (c) => !c.ok && (c.severity === "critical" || c.severity === "high"),
@@ -141,7 +127,6 @@ async function main() {
     }
   }
 }
-
 main().catch((err) => {
   const message = err instanceof Error ? err.message : String(err);
   console.error(`Production monitor failed: ${message}`);

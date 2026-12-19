@@ -1,13 +1,10 @@
 "use client";
-
 import { useEffect, useMemo, useState } from "react";
 import { api, Empty, number, Panel } from "../../components/workspace/shared";
 import type { NseSectorIndex } from "../../../backend/services/market-data/sectors-and-ecosystem";
-
 type Quote = { id: string; value: number; pctChange: number | null; latestDate: string; referenceDate: string | null;
   volume: number | null; quality: string; attribution: { label: string; url: string } };
 type Coverage = { groups?: NseSectorIndex[]; industryQuotes?: Quote[]; status?: string | null };
-
 export default function NiftyMarketTable({ movers = false, openAsset, onScan }: {
   movers?: boolean; openAsset: (id: string) => void; onScan: (id: string) => void;
 }) {

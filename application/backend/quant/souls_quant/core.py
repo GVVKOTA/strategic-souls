@@ -1,5 +1,4 @@
 from __future__ import annotations
-
 from dataclasses import dataclass, asdict, replace
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -7,42 +6,27 @@ from typing import Any, Iterable, Mapping, Sequence
 import json
 import math
 import numpy as np
-
 VERSION = "quant-3.0.0"
 MIN_SAMPLE = 30  # Product reporting floor; does not establish statistical power.
-
 def source_hash() -> str:
     from pathlib import Path
     root=Path(__file__).parent
     return sha256(b"".join(p.name.encode()+p.read_bytes().replace(b"\r\n",b"\n") for p in sorted(root.glob("*.py")))).hexdigest()
-
-
-
 class GateError(ValueError):
     """Required data, rights, or reproducibility evidence is absent."""
-
-
 def utc(value: str | datetime) -> datetime:
     result = datetime.fromisoformat(value.replace("Z", "+00:00")) if isinstance(value, str) else value
     if result.tzinfo is None:
         raise GateError("Explicit timezone required")
     return result.astimezone(timezone.utc)
-
-
 def canonical(value: Any) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False, default=str).encode()
-
-
 def digest(value: Any) -> str:
     return sha256(canonical(value)).hexdigest()
-
-
 def finite(value: Any, name: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
         raise GateError(f"Finite {name} required")
     return float(value)
-
-
 @dataclass(frozen=True)
 class Rights:
     provider: str
@@ -52,7 +36,6 @@ class Rights:
     analysis: bool
     team: bool = False
     test_only: bool = False
-
     def check(self, at: str, *, team: bool = False, allow_test: bool = False) -> None:
         if not self.provider or not self.reference or not self.reviewed_by or not self.analysis:
             raise GateError("Analysis rights have not been established")
@@ -62,8 +45,6 @@ class Rights:
             raise GateError("No Team-derived analysis rights")
         if self.test_only and not allow_test:
             raise GateError("Test fixture cannot enter production research")
-
-
 @dataclass(frozen=True)
 class Bar:
     instrument_id: str
@@ -82,7 +63,6 @@ class Bar:
     delivery_pct: float | None = None
     spread_bps: float | None = None
     impact_bps: float | None = None
-
     def validate(self, as_of: str) -> None:
         if not self.instrument_id or not self.venue or not self.currency:
             raise GateError("Security, venue and currency required")
@@ -99,8 +79,6 @@ class Bar:
                 raise GateError(f"Negative {n}")
         if self.delivery_pct is not None and self.delivery_pct > 100:
             raise GateError("Delivery percentage above 100")
-
-
 def validate_bars(bars: Sequence[Bar], as_of: str) -> None:
     keys: set[tuple[str, str]] = set()
     previous: dict[str, datetime] = {}
@@ -111,14 +89,10 @@ def validate_bars(bars: Sequence[Bar], as_of: str) -> None:
             raise GateError("Duplicate or non-increasing observations")
         keys.add(k)
         previous[b.instrument_id] = utc(b.at)
-
-
 def period(p: int) -> int:
     if isinstance(p, bool) or not isinstance(p, int) or not 2 <= p <= 252:
         raise GateError("Period must be 2-252 bars")
     return p
-
-
 def sma(values: Sequence[float], n: int) -> np.ndarray:
     n = period(n)
     a = np.asarray(values, dtype=float)
@@ -130,8 +104,6 @@ def sma(values: Sequence[float], n: int) -> np.ndarray:
         segment = (sums[n:] - sums[:-n]) / n
         result[n - 1:] = np.where(valid, segment, np.nan)
     return result
-
-
 def ema(values: Sequence[float], n: int) -> np.ndarray:
     n = period(n)
     a = np.asarray(values, dtype=float)
@@ -144,8 +116,6 @@ def ema(values: Sequence[float], n: int) -> np.ndarray:
             continue
         out[i] = (2 / (n + 1)) * a[i] + (1 - 2 / (n + 1)) * out[i - 1]
     return out
-
-
 def rsi(values: Sequence[float], n: int = 14) -> np.ndarray:
     n = period(n)
     a = np.asarray(values, dtype=float)
@@ -163,8 +133,6 @@ def rsi(values: Sequence[float], n: int = 14) -> np.ndarray:
         l = ((n - 1) * l + loss[i - 1]) / n
         out[i] = score(g, l)
     return out
-
-
 def atr(bars: Sequence[Bar], n: int = 14) -> np.ndarray:
     n = period(n)
     out = np.full(len(bars), np.nan)
@@ -175,8 +143,6 @@ def atr(bars: Sequence[Bar], n: int = 14) -> np.ndarray:
     for i in range(n, len(bars)):
         out[i] = ((n-1) * out[i-1] + tr[i]) / n
     return out
-
-
 def volatility(values: Sequence[float], n: int = 20, sessions: int = 252) -> np.ndarray:
     n = period(n)
     a = np.asarray(values, dtype=float)
@@ -186,8 +152,6 @@ def volatility(values: Sequence[float], n: int = 20, sessions: int = 252) -> np.
         if (w > 0).all() and np.isfinite(w).all():
             out[i] = np.std(np.diff(np.log(w)), ddof=1) * np.sqrt(sessions)
     return out
-
-
 def liquid(bars: Sequence[Bar], n: int, *, min_average_value: float | None = None,
            min_median_turnover: float | None = None, min_delivery_pct: float | None = None,
            max_spread_bps: float | None = None, max_impact_bps: float | None = None) -> dict[str, Any]:
@@ -215,8 +179,6 @@ def liquid(bars: Sequence[Bar], n: int, *, min_average_value: float | None = Non
             "averageTradedValue": average, "medianTurnover": median, "bars": n,
             "measureFrequency": "EOD", "valueMethod": "EXCHANGE_VALUE" if all(b.traded_value is not None for b in w) else "CLOSE_TIMES_VOLUME_PROXY",
             "missing": gaps, "notice": "Delivery percentage does not measure immediate execution liquidity."}
-
-
 @dataclass(frozen=True)
 class Action:
     instrument_id: str
@@ -229,8 +191,6 @@ class Action:
     subscription_price: float | None = None
     prior_cum_price: float | None = None
     cash_dividend: float | None = None
-
-
 def adjust(bars: Sequence[Bar], actions: Sequence[Action], as_of: str, *, total_return: bool = False) -> tuple[list[Bar], dict[str, Any]]:
     """Back-adjust only actions effective AND known by cutoff. Raw Bar objects never change."""
     validate_bars(bars, as_of)
@@ -277,13 +237,9 @@ def adjust(bars: Sequence[Bar], actions: Sequence[Action], as_of: str, *, total_
                     "series": "GROSS_DIVIDEND_REINVESTMENT_PROXY" if total_return else "PRICE_SPLIT_BONUS_RIGHTS",
                     "volume": "Split/bonus inverse price factor; rights/dividends retain reported volume",
                     "taxes": "Not included in corporate-action series"}
-
-
 def asof_value(rows: Sequence[Mapping[str, Any]], at: str) -> Mapping[str, Any] | None:
     eligible = [r for r in rows if utc(r["at"]) <= utc(at) and utc(r["known_at"]) <= utc(at)]
     return max(eligible, key=lambda r: (utc(r["at"]), utc(r["known_at"]))) if eligible else None
-
-
 def regime(nifty: Sequence[Mapping[str, Any]], vix: Sequence[Mapping[str, Any]], failed_at: str) -> dict[str, Any]:
     n, v = asof_value(nifty, failed_at), asof_value(vix, failed_at)
     base = {"version": "regime-1", "asOf": failed_at, "thresholds": {"lowVixBelow": 15, "highVixAtLeast": 25},
@@ -295,8 +251,6 @@ def regime(nifty: Sequence[Mapping[str, Any]], vix: Sequence[Mapping[str, Any]],
         raise GateError("Negative VIX")
     return {**base, "status": "KNOWN", "volatility": "HIGH" if vol >= 25 else "LOW" if vol < 15 else "NORMAL",
             "nifty": n["value"], "indiaVix": vol, "niftyObservation": dict(n), "vixObservation": dict(v)}
-
-
 def attribution(returns: Sequence[float], factors: Mapping[str, Sequence[float]], *, source: str, window: str) -> dict[str, Any]:
     """OLS with HC3 standard errors, conservative sample/rank/condition abstention."""
     names = list(factors)
@@ -325,8 +279,6 @@ def attribution(returns: Sequence[float], factors: Mapping[str, Sequence[float]]
             "approx95Intervals": {k: [float(v-1.96*s), float(v+1.96*s)] for k, v, s in zip(["alpha", *names], beta, se)},
             "rSquared": float(1-np.sum(residuals**2)/ss) if ss>0 else None,
             "conditionNumber": float(np.linalg.cond(x)), "serialDependenceAdjusted": False}
-
-
 def stats(returns: Sequence[float], *, min_sample: int = MIN_SAMPLE, seed: int = 7,
           non_overlapping: bool = True) -> dict[str, Any]:
     a = np.asarray(returns, dtype=float)
@@ -355,8 +307,6 @@ def stats(returns: Sequence[float], *, min_sample: int = MIN_SAMPLE, seed: int =
             "bootstrapMean95": np.quantile(boot,[.025,.975]).tolist() if boot else None,
             "bootstrap": "IID diagnostic only; serial dependence and multiple testing remain unresolved",
             "minimumReportingSample": min_sample, "annualizedReturn": None}
-
-
 @dataclass(frozen=True)
 class Fold:
     train: tuple[int, ...]
@@ -364,8 +314,6 @@ class Fold:
     test: tuple[int, ...]
     start: int
     end: int
-
-
 def walk_forward(length: int, train: int, validation: int, test: int, horizon: int, embargo: int) -> list[Fold]:
     values = (length,train,validation,test,horizon,embargo)
     if any(isinstance(v,bool) or not isinstance(v,int) for v in values) or min(train,validation,test,horizon)<1 or embargo<0:
@@ -383,8 +331,6 @@ def walk_forward(length: int, train: int, validation: int, test: int, horizon: i
         folds.append(f)
         start += test
     return folds
-
-
 def sector_strength(histories: Mapping[str, Sequence[Mapping[str, Any]]], benchmark: Sequence[Mapping[str, Any]],
                     memberships: Sequence[Mapping[str, Any]], as_of: str, lookbacks: Iterable[int] = (21,63,126)) -> list[dict[str, Any]]:
     benchmark_pit = {r["at"]: r for r in benchmark if utc(r["known_at"])<=utc(as_of) and utc(r["at"])<=utc(as_of) and r.get("source")}
@@ -409,8 +355,6 @@ def sector_strength(histories: Mapping[str, Sequence[Mapping[str, Any]]], benchm
                        "pointInTimeMembers":members,"status":"COMPUTED" if members and all(v is not None for v in scores.values()) else "INSUFFICIENT_EVIDENCE",
                        "method":"Sector minus benchmark simple return over completed aligned sessions","provenanceRequired":True})
     return sorted(result,key=lambda r: (r["relativeReturn"].get("21") is not None, r["relativeReturn"].get("21") or -1e10),reverse=True)
-
-
 def comparable(a: Mapping[str, Any], b: Mapping[str, Any]) -> dict[str, Any]:
     keys = ("datasetHash","universeHash","windowStart","windowEnd","costs","executionModel","foldsHash","adjustmentVersion","evaluatorVersion","sampleType")
     reasons = [k for k in keys if a.get(k) is None or b.get(k) is None or a[k]!=b[k]]

@@ -14,7 +14,6 @@ import { database } from "../../../database/queries/repository";
 import { digest } from "../../engines/engine";
 import type { ScanResult } from "../../engines/scan";
 import { istCalendarDay, nextIstMidnightUtc } from "./scan-quota";
-
 export const SOUL_MEMORY_VERSION = "sm-x3-v1";
 export const SOUL_MEMORY_MIN_EFFECTIVE_SAMPLES = 3;
 export const SOUL_MEMORY_WEIGHTS = Object.freeze({
@@ -24,17 +23,14 @@ export const SOUL_MEMORY_WEIGHTS = Object.freeze({
   sectorConfirmation: 0.15,
   comparableReliability: 0.10,
 });
-
 export type SoulMemoryStatus =
   | "BASELINE"
   | "LEARNING"
   | "ACTIVE"
   | "INSUFFICIENT"
   | "UNAVAILABLE";
-
 export type SignalDirection = "LONG" | "SHORT" | "NEUTRAL";
 export type ResearchOrigin = "CLASSIC" | "BUILD" | "DISCOVER" | "DRAW";
-
 export type GroupAggregate = {
   ruleSignature: string;
   timeframe: string;
@@ -47,20 +43,17 @@ export type GroupAggregate = {
   avgSignedReturnPct: number | null;
   lastUpdatedAt: string;
 };
-
 export type SectorAggregate = {
   sector: string;
   signals: number;
   confirmed: number;
   evaluated: number;
 };
-
 export type DailySoulMemoryAggregates = {
   groups: Record<string, GroupAggregate>;
   sectors: Record<string, SectorAggregate>;
   seenRequestInstrumentKeys: string[];
 };
-
 export type FrozenSoulMemorySnapshot = {
   subject: string;
   istDay: string;
@@ -74,7 +67,6 @@ export type FrozenSoulMemorySnapshot = {
   aggregates: DailySoulMemoryAggregates;
   scoreVersion: string;
 };
-
 export type AdaptiveComponentBreakdown = {
   signalConfirmation: number | null;
   momentum: number | null;
@@ -82,7 +74,6 @@ export type AdaptiveComponentBreakdown = {
   sectorConfirmation: number | null;
   comparableReliability: number | null;
 };
-
 export type AdaptiveMatchRank = {
   instrumentId: string;
   originalRank: number;
@@ -93,7 +84,6 @@ export type AdaptiveMatchRank = {
   activeWeightSum: number;
   rationale: string;
 };
-
 export type SoulMemoryScanAttachment = {
   version: string;
   istDay: string;
@@ -110,13 +100,11 @@ export type SoulMemoryScanAttachment = {
   rankings: AdaptiveMatchRank[];
   advisoryNotes: string[];
 };
-
 const EMPTY_AGGREGATES = (): DailySoulMemoryAggregates => ({
   groups: {},
   sectors: {},
   seenRequestInstrumentKeys: [],
 });
-
 export function inferSignalDirection(formula: string): SignalDirection {
   const f = formula.toLowerCase();
   const shortHints =
@@ -131,7 +119,6 @@ export function inferSignalDirection(formula: string): SignalDirection {
   if (longHints && !shortHints) return "LONG";
   return "NEUTRAL";
 }
-
 export async function computeRuleSignature(
   formula: string,
   origin: ResearchOrigin,
@@ -142,7 +129,6 @@ export async function computeRuleSignature(
   const h = await digest({ canonical, origin, timeframe, direction });
   return h.slice(0, 24);
 }
-
 export function groupKey(
   ruleSignature: string,
   timeframe: string,
@@ -150,12 +136,10 @@ export function groupKey(
 ): string {
   return `${ruleSignature}|${timeframe}|${direction}`;
 }
-
 function clamp01(v: number): number {
   if (!Number.isFinite(v)) return 0.5;
   return Math.max(0, Math.min(1, v));
 }
-
 /**
  * Computes a deterministic, bounded 0–100 research ranking index using ONLY valid available components.
  * - Missing features (e.g. volume on FX or derived-only feeds) are omitted and weights renormalized,
@@ -178,7 +162,6 @@ export function rankMatchesWithSoulMemory(input: {
   const groupSamples = group?.evaluatedOutcomes ?? 0;
   const hasSufficientEvidence =
     frozen.status === "ACTIVE" || groupSamples >= SOUL_MEMORY_MIN_EFFECTIVE_SAMPLES;
-
   const scored: {
     instrumentId: string;
     originalRank: number;
@@ -191,13 +174,11 @@ export function rankMatchesWithSoulMemory(input: {
     const m = row.metrics;
     const sector = sectorByInstrument?.get(row.instrumentId) ?? null;
     const sectorAgg = sector ? frozen.aggregates.sectors[sector] ?? null : null;
-
     // 1. Observed same-day signal confirmation (Bayesian shrunk toward 0.50 prior, k0=2, n0=4)
     const signalConfirmation: number | null =
       group && group.evaluatedOutcomes > 0
         ? clamp01((group.confirmedOutcomes + 2) / (group.evaluatedOutcomes + 4))
         : null;
-
     // 2. Direction-aligned momentum component from completed-bar metrics (if available)
     let momentum: number | null = null;
     if (m && typeof m.changePct === "number" && Number.isFinite(m.changePct)) {
@@ -211,48 +192,41 @@ export function rankMatchesWithSoulMemory(input: {
           ? clamp01((100 - m.rsi14) / 100)
           : clamp01(m.rsi14 / 100);
     }
-
     // 3. Volume confirmation (omitted when volume ratio unavailable — NEVER zero-filled)
     let volumeConfirmation: number | null = null;
     if (m && typeof m.volRatio === "number" && Number.isFinite(m.volRatio) && m.volRatio > 0) {
       // 1.0x -> 0.50, 2.0x -> 0.85, 3.0x+ -> 1.0
       volumeConfirmation = clamp01(0.15 + Math.min(m.volRatio, 2.5) * 0.34);
     }
-
     // 4. Sector same-day confirmation (shrunk toward 0.50 prior)
     const sectorConfirmation: number | null =
       sectorAgg && sectorAgg.evaluated > 0
         ? clamp01((sectorAgg.confirmed + 1.5) / (sectorAgg.evaluated + 3))
         : null;
-
     // 5. Comparable same-day rule reliability (penalizing observed false breakouts with shrinkage)
     let comparableReliability: number | null = null;
     if (group && group.evaluatedOutcomes >= SOUL_MEMORY_MIN_EFFECTIVE_SAMPLES) {
       const nonFalse = Math.max(0, group.evaluatedOutcomes - group.falseBreakouts);
       comparableReliability = clamp01((nonFalse + 2) / (group.evaluatedOutcomes + 4));
     }
-
     const activePairs: [number, number][] = [];
     if (signalConfirmation !== null) activePairs.push([SOUL_MEMORY_WEIGHTS.signalConfirmation, signalConfirmation]);
     if (momentum !== null) activePairs.push([SOUL_MEMORY_WEIGHTS.momentum, momentum]);
     if (volumeConfirmation !== null) activePairs.push([SOUL_MEMORY_WEIGHTS.volumeConfirmation, volumeConfirmation]);
     if (sectorConfirmation !== null) activePairs.push([SOUL_MEMORY_WEIGHTS.sectorConfirmation, sectorConfirmation]);
     if (comparableReliability !== null) activePairs.push([SOUL_MEMORY_WEIGHTS.comparableReliability, comparableReliability]);
-
     const activeWeightSum = activePairs.reduce((s, [w]) => s + w, 0);
     const normalized =
       activeWeightSum > 0
         ? activePairs.reduce((s, [w, x]) => s + w * x, 0) / activeWeightSum
         : 0.5;
     const researchRankingIndex = Math.round(clamp01(normalized) * 1000) / 10; // 0.0–100.0
-
     const confidence: AdaptiveMatchRank["confidence"] =
       hasSufficientEvidence && signalConfirmation !== null
         ? "ACTIVE"
         : activeWeightSum > 0
           ? "LOW_SAMPLE"
           : "BASELINE";
-
     const parts: string[] = [];
     if (signalConfirmation !== null && group) {
       parts.push(
@@ -263,7 +237,6 @@ export function rankMatchesWithSoulMemory(input: {
     if (volumeConfirmation !== null) parts.push(`volume ${(volumeConfirmation * 100).toFixed(0)}/100`);
     if (sectorConfirmation !== null && sector) parts.push(`sector ${sector} aligned`);
     if (!parts.length) parts.push("baseline order (insufficient same-day observations)");
-
     return {
       instrumentId: row.instrumentId,
       originalRank: idx + 1,
@@ -280,7 +253,6 @@ export function rankMatchesWithSoulMemory(input: {
       rationale: parts.join(" · "),
     };
   });
-
   // Deterministic tie-break: higher researchRankingIndex -> lower originalRank -> instrumentId lexicographical
   const sorted = [...scored].sort(
     (a, b) =>
@@ -288,7 +260,6 @@ export function rankMatchesWithSoulMemory(input: {
       a.originalRank - b.originalRank ||
       a.instrumentId.localeCompare(b.instrumentId),
   );
-
   const rankings: AdaptiveMatchRank[] = sorted.map((item, rankIdx) => ({
     instrumentId: item.instrumentId,
     originalRank: item.originalRank,
@@ -299,11 +270,9 @@ export function rankMatchesWithSoulMemory(input: {
     activeWeightSum: item.activeWeightSum,
     rationale: item.rationale,
   }));
-
   const coveredCount = rankings.filter((r) => r.activeWeightSum > 0).length;
   const coveragePct =
     matches.length > 0 ? Math.round((coveredCount / matches.length) * 100) : 0;
-
   const advisoryNotes: string[] = [];
   if (group && group.evaluatedOutcomes >= SOUL_MEMORY_MIN_EFFECTIVE_SAMPLES) {
     const falseRate = group.falseBreakouts / group.evaluatedOutcomes;
@@ -318,7 +287,6 @@ export function rankMatchesWithSoulMemory(input: {
       `Same-day SOUL MEMORY needs at least ${SOUL_MEMORY_MIN_EFFECTIVE_SAMPLES} matured same-day observations before activating adaptive weighting; original formula matches are shown unchanged.`,
     );
   }
-
   return {
     version: SOUL_MEMORY_VERSION,
     istDay: frozen.istDay,
@@ -343,7 +311,6 @@ export function rankMatchesWithSoulMemory(input: {
     advisoryNotes,
   };
 }
-
 /**
  * Captures the point-in-time frozen daily SOUL MEMORY state for `subject` at `cutoffMs`.
  * Enforces strict IST day-key matching (`ist_day = istCalendarDay(cutoffMs)`) AND
@@ -420,7 +387,6 @@ export async function captureFrozenSoulMemory(
     return { ...baseline, status: "UNAVAILABLE" };
   }
 }
-
 /**
  * Records idempotent observations from a completed scan AFTER finalization.
  * Deduplicates repeat scans of identical `(request_digest, instrument_id)` within the same IST day
@@ -449,7 +415,6 @@ export async function recordCompletedScanObservations(input: {
   if (istDay !== currentIstDay) {
     return { recorded: 0, skippedDuplicates: 0, istDay };
   }
-
   const direction = inferSignalDirection(input.formula);
   const ruleSignature = await computeRuleSignature(
     input.formula,
@@ -459,7 +424,6 @@ export async function recordCompletedScanObservations(input: {
   );
   const db = database();
   const nowIso = new Date().toISOString();
-
   // Load existing daily state so we can update compact incremental aggregates atomically.
   const existingState = await db
     .prepare(
@@ -476,17 +440,14 @@ export async function recordCompletedScanObservations(input: {
       aggregates_json: string;
     }>()
     .catch(() => null);
-
   const aggregates: DailySoulMemoryAggregates = existingState
     ? (JSON.parse(existingState.aggregates_json) as DailySoulMemoryAggregates)
     : EMPTY_AGGREGATES();
   const seenKeys = new Set<string>(aggregates.seenRequestInstrumentKeys ?? []);
-
   const boundedMatches = input.matches.filter((m) => m.status === "PASS").slice(0, 100);
   const insertStmts = [];
   let recorded = 0;
   let skippedDuplicates = 0;
-
   for (const row of boundedMatches) {
     const dedupKey = `${input.requestDigest.slice(0, 16)}:${row.instrumentId}`;
     if (seenKeys.has(dedupKey)) {
@@ -536,7 +497,6 @@ export async function recordCompletedScanObservations(input: {
       aggregates.sectors[sector] = sAgg;
     }
   }
-
   const gKey = groupKey(ruleSignature, input.timeframe, direction);
   const prevGroup = aggregates.groups[gKey] ?? {
     ruleSignature,
@@ -554,11 +514,9 @@ export async function recordCompletedScanObservations(input: {
   prevGroup.lastUpdatedAt = nowIso;
   aggregates.groups[gKey] = prevGroup;
   aggregates.seenRequestInstrumentKeys = [...seenKeys].slice(-500);
-
   const nextScans = (existingState?.scans_analyzed ?? 0) + (recorded > 0 || skippedDuplicates === 0 ? 1 : 0);
   const nextDistinct = (existingState?.distinct_signals ?? 0) + recorded;
   const nextEvaluated = existingState?.evaluated_outcomes ?? 0;
-
   try {
     await db.batch([
       ...insertStmts,
@@ -589,16 +547,13 @@ export async function recordCompletedScanObservations(input: {
   } catch {
     // Non-blocking: failure in SOUL MEMORY must never fail or corrupt the underlying scan archive.
   }
-
   return { recorded, skippedDuplicates, istDay };
 }
-
 export type MaturedBarObservation = {
   eventAt: string;
   closeAt: string;
   close: number;
 };
-
 /**
  * Evaluates PENDING same-day observations strictly against completed bars observed
  * AFTER `signal_cutoff` and AT OR BEFORE `evaluationCutoffMs` (zero look-ahead leakage).
@@ -615,7 +570,6 @@ export async function evaluatePendingSoulMemoryOutcomes(input: {
   const istDay = istCalendarDay(input.evaluationCutoffMs);
   const evalCutoffIso = new Date(input.evaluationCutoffMs).toISOString();
   const db = database();
-
   const pending = await db
     .prepare(
       `SELECT id, rule_signature, direction, timeframe, instrument_id, sector_group, signal_cutoff
@@ -634,12 +588,10 @@ export async function evaluatePendingSoulMemoryOutcomes(input: {
       sector_group: string | null;
       signal_cutoff: string;
     }>();
-
   const rows = pending.results ?? [];
   if (!rows.length) {
     return { evaluated: 0, confirmed: 0, pendingRemaining: 0 };
   }
-
   const stateRow = await db
     .prepare(
       `SELECT state_version, scans_analyzed, distinct_signals, evaluated_outcomes, aggregates_json
@@ -657,13 +609,11 @@ export async function evaluatePendingSoulMemoryOutcomes(input: {
   const aggregates: DailySoulMemoryAggregates = stateRow
     ? (JSON.parse(stateRow.aggregates_json) as DailySoulMemoryAggregates)
     : EMPTY_AGGREGATES();
-
   const updateStmts = [];
   let evaluated = 0;
   let confirmed = 0;
   let pendingRemaining = 0;
   const nowIso = new Date().toISOString();
-
   for (const obs of rows) {
     const bars = await input
       .getSignalAndForwardBars(obs.instrument_id, obs.signal_cutoff, evalCutoffIso)
@@ -691,7 +641,6 @@ export async function evaluatePendingSoulMemoryOutcomes(input: {
     const isFalseBreakout = !isConfirmed && signedRetPct <= -0.5;
     const status = isConfirmed ? "CONFIRMED" : "UNCONFIRMED";
     const roundedRet = Math.round(signedRetPct * 1000) / 1000;
-
     updateStmts.push(
       db
         .prepare(
@@ -701,7 +650,6 @@ export async function evaluatePendingSoulMemoryOutcomes(input: {
         )
         .bind(status, roundedRet, evalCutoffIso, obs.id),
     );
-
     const gKey = groupKey(obs.rule_signature, obs.timeframe, obs.direction);
     const grp = aggregates.groups[gKey] ?? {
       ruleSignature: obs.rule_signature,
@@ -726,7 +674,6 @@ export async function evaluatePendingSoulMemoryOutcomes(input: {
         : Math.round(((grp.avgSignedReturnPct * prevN + roundedRet) / (prevN + 1)) * 1000) / 1000;
     grp.lastUpdatedAt = nowIso;
     aggregates.groups[gKey] = grp;
-
     if (obs.sector_group) {
       const sAgg = aggregates.sectors[obs.sector_group] ?? {
         sector: obs.sector_group,
@@ -738,11 +685,9 @@ export async function evaluatePendingSoulMemoryOutcomes(input: {
       if (isConfirmed) sAgg.confirmed++;
       aggregates.sectors[obs.sector_group] = sAgg;
     }
-
     evaluated++;
     if (isConfirmed) confirmed++;
   }
-
   if (updateStmts.length > 0) {
     await db.batch([
       ...updateStmts,
@@ -771,10 +716,8 @@ export async function evaluatePendingSoulMemoryOutcomes(input: {
         ),
     ]);
   }
-
   return { evaluated, confirmed, pendingRemaining };
 }
-
 /**
  * Daily IST Midnight Reset (Contract D5 — cron `30 18 * * *` = 00:00 IST).
  * Idempotently prunes ONLY prior-day active learning state (`ist_day < currentIstDay`)
@@ -823,7 +766,6 @@ export async function resetExpiredSoulMemoryDailyState(
   }
   return { currentIstDay, prunedStates, prunedObservations };
 }
-
 export async function recordSystemHeartbeat(
   jobKey: string,
   info: {

@@ -15,7 +15,6 @@
   </defs>
   <circle cx="64" cy="64" r="61" fill="url(#bg_b02)"/>
   <g clip-path="url(#clip_b02)">
-    
     <circle cx="64" cy="64" r="42" fill="none" stroke="#677382" stroke-width="1.8"/>
     <circle cx="64" cy="64" r="34" fill="none" stroke="#3B424C" stroke-width="1" stroke-dasharray="2 5"/>
     <line x1="64" y1="18" x2="64" y2="27" stroke="#E8EDF2" stroke-width="2"/>
@@ -25,7 +24,6 @@
     <polygon points="90,38 71,71 57,57" fill="#76C0FF"/>
     <polygon points="38,90 57,57 71,71" fill="#475569"/>
     <circle cx="64" cy="64" r="5" fill="#E8EDF2"/>
-  
   </g>
   <circle cx="64" cy="64" r="60" fill="none" stroke="url(#rim_b02)" stroke-width="2"/>
 </svg>

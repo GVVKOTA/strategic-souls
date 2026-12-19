@@ -1,24 +1,14 @@
 # Database Ownership Area (`database/`)
-
 **Owns:** Cloudflare D1 (SQLite) Drizzle ORM table schemas, runtime D1 connection binding (`getDb(env)`), and reusable parameterized query helpers (`X5.5`).
-
----
-
 ## 1. What Belongs Here vs. What Does Not
-
 ### What Belongs Here
 - Drizzle ORM SQLite schema definitions under `database/schemas/` (`index.ts`, `schema.ts`, `x1-workspace.ts`, `x1-community.ts`, `x2-data.ts`, `x2-social.ts`, `x51-research-network.ts`, `x52-intelligence.ts`, `profile.ts`).
 - Parameterized query and retention helpers under `database/queries/` (`repository.ts`, `notebook-repository.ts`).
-
 ### What Does Not Belong Here
 - Applied chronological Cloudflare D1 SQL migration files (`0000`–`0020`) — these live in top-level [`database/migrations/`](../../database/migrations/) and are referenced by `drizzle.config.ts`, `tooling/local-preview.mjs`, `operations/scripts/backup-*.mjs`, `verify-logical-backup.mjs`, and 19 integration test files.
 - Optional V3 local Supabase PostgreSQL configuration and RLS migrations — these live in top-level [`database/supabase/`](../../database/supabase/) for the Supabase CLI (`--workdir ../database`) and `.github/workflows/verify-v3.yml`.
 - Business logic, auth session tokens, or HTTP route handlers — these belong in [`backend/`](../backend/) and [`app/api/`](../app/api/).
-
----
-
 ## 2. Key Entrypoints & Directory Map
-
 | Path | Responsibility |
 | --- | --- |
 | `database/schemas/index.ts` | `getDb(env)` helper binding Drizzle ORM to Cloudflare Worker `env.DB`. |
@@ -31,11 +21,7 @@
 | `database/schemas/x52-intelligence.ts` | Market Vox polls & 1-vote-per-account votes, pinned Room research, search history, watch regions, and intelligence events (`x52_*`). |
 | `database/schemas/profile.ts` | Extended profile metadata, avatar/banner preset selections, and privacy visibility flags. |
 | `database/queries/repository.ts` & `notebook-repository.ts` | Account, atomic rate-limit, retention, and immutable legacy notebook query helpers. |
-
----
-
 ## 3. Applied Migrations & Production D1 Safety Contract
-
 - **Applied Cloudflare D1 migrations live in top-level [`database/migrations/`](../../database/migrations/) (`0000`–`0020`, 21 SQL migration files):**
   - `0000`–`0003`: Core tables, ownership uniqueness, `workspace_records`, legacy notebook + immutability triggers.
   - `0004`–`0005`: 14 `x1_*` workspace/community tables + immutability triggers preventing edits to `x1_scans`, `x1_ledger`, `x1_scan_events`, and `x1_soul_revisions`.
@@ -44,11 +30,7 @@
   - `0012_x78_market_scans.sql` – `0020_official_reference_cache.sql`: Durable Nifty 500 scans, shared history snapshots, constituent grants, price alerts, soul deletion, portfolio corrections, company reports, notice entitlements, and 15-minute ECB/Treasury official reference cache.
 - **Live Production Database:** Cloudflare D1 database `ss`, runtime binding `DB`, UUID `1cda2b05-6b99-4d04-896f-b3542ad2ce7f`.
 - **NEVER edit, reorder, renumber, squash, or delete applied migrations (`0000`–`0020`)**, and **never reset or wipe live D1 user tables**.
-
----
-
 ## 4. How to Verify Changes (from `application/`)
-
 ```powershell
 node tooling/check-x2-release.mjs
 node tooling/local-preview.mjs setup

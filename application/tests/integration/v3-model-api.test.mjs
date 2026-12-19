@@ -381,7 +381,6 @@ test("verified backend user required; invalid URLs, byte limits, and publish/run
   settings.SUPABASE_URL = "http://external.example";
   assert.equal((await call("session")).status, 503);
 });
-
 test("PostgREST named-row arrays normalize to exactly one saved object", async () => {
   settings.SUPABASE_URL = "http://127.0.0.1:54321";
   const r = await call(

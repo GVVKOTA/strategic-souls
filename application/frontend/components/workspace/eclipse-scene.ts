@@ -5,7 +5,6 @@ void main() {
   vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }`;
-
 const fragment = `#version 300 es
 precision highp float;
 uniform vec2 resolution;
@@ -13,14 +12,12 @@ uniform vec2 pointer;
 uniform float phase;
 uniform float detail;
 out vec4 outputColor;
-
 float dust(vec2 p) {
   vec2 cell = floor(p);
   float seed = fract(sin(dot(cell, vec2(41.7, 289.1))) * 4375.5);
   vec2 pos = vec2(seed, fract(seed * 37.4)) * .72 + .14;
   return step(.79, seed) * (1.0 - smoothstep(.006, .035, length(fract(p) - pos)));
 }
-
 void main() {
   vec2 uv = (2.0 * gl_FragCoord.xy - resolution) / resolution.y;
   float orbit = smoothstep(0.0, .84, phase);
@@ -58,7 +55,6 @@ void main() {
   float vignette = 1.0 - smoothstep(.70, 1.0, length(uv));
   outputColor = vec4(color, aperture * vignette);
 }`;
-
 export function startEclipse(canvas: HTMLCanvasElement, elapsed: () => number, finish: () => void) {
   const gl = canvas.getContext("webgl2", {
     alpha: true, antialias: false, depth: false, stencil: false, premultipliedAlpha: false,

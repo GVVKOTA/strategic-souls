@@ -3,10 +3,8 @@ import test from "node:test";
 import { validateProductionUrl } from "./config.mjs";
 import { reconcileIncidents } from "./github-incidents.mjs";
 import { runProductionMonitor } from "./monitor.mjs";
-
 const SAMPLE_COMMIT = "4c04f31de9fddace1fb316ae09b930e7d81eeefe";
 const SAMPLE_HTML = `<!doctype html><html><head><link rel="stylesheet" href="/_next/static/css/app.css" /></head><body><h1>Strategic Souls</h1><img src="/gvv-approved.jpg" /><script src="/_next/static/chunks/main.js"></script></body></html>`;
-
 function jsonResponse(data, { status = 200, headers = {} } = {}) {
   return new Response(JSON.stringify(data), {
     status,
@@ -17,14 +15,12 @@ function jsonResponse(data, { status = 200, headers = {} } = {}) {
     },
   });
 }
-
 function createHealthyFetch(nowIso = "2026-11-26T17:45:00.000Z") {
   const overviewCards = Array.from({ length: 8 }, (_, idx) => ({
     canonicalId: idx === 7 ? "ECB:USDINR" : `NSE:SYM${idx}`,
     value: idx === 7 ? 84.12 : null,
     redistributable: idx === 7,
   }));
-
   return async (url) => {
     const u = new URL(url);
     const p = `${u.pathname}${u.search}`;
@@ -84,7 +80,6 @@ function createHealthyFetch(nowIso = "2026-11-26T17:45:00.000Z") {
     return new Response("Not Found", { status: 404 });
   };
 }
-
 function createFakeGitHub(initialIssues = []) {
   const issues = structuredClone(initialIssues);
   let nextNum = issues.reduce((m, i) => Math.max(m, i.number), 0) + 1;
@@ -131,7 +126,6 @@ function createFakeGitHub(initialIssues = []) {
   };
   return { client, issues, calls };
 }
-
 test("validateProductionUrl accepts public HTTPS and rejects empty, http, localhost, and private hosts", () => {
   assert.equal(validateProductionUrl("https://strategic-souls.vishnukota20071005.workers.dev/").ok, true);
   assert.equal(validateProductionUrl("").ok, false);
@@ -141,7 +135,6 @@ test("validateProductionUrl accepts public HTTPS and rejects empty, http, localh
   assert.equal(validateProductionUrl("https://192.168.1.10").ok, false);
   assert.equal(validateProductionUrl("https://user:pass@example.com").ok, false);
 });
-
 test("healthy production probes pass including expected 401s, entitlement-blocked null cards, and weekend reference age", async () => {
   const weekendNow = new Date("2026-11-29T12:00:00.000Z"); // Sunday
   const fridayAsOf = "2026-11-27T16:00:00.000Z";
@@ -156,7 +149,6 @@ test("healthy production probes pass including expected 401s, entitlement-blocke
   assert.equal(res.summary.failed, 0);
   assert.equal(res.releaseMetadata.buildCommit, SAMPLE_COMMIT);
 });
-
 test("transient network blip recovers within bounded retries without failing check", async () => {
   const baseFetch = createHealthyFetch();
   let healthAttempts = 0;
@@ -176,7 +168,6 @@ test("transient network blip recovers within bounded retries without failing che
   assert.equal(res.ok, true);
   assert.equal(healthAttempts, 2);
 });
-
 test("malformed JSON, auth fail-open (200 on private route), and non-redistributable guest price trigger critical/high failures", async () => {
   const baseFetch = createHealthyFetch();
   const brokenFetch = async (url, init) => {
@@ -208,7 +199,6 @@ test("malformed JSON, auth fail-open (200 on private route), and non-redistribut
   assert.equal(byId["public-market-overview"].category, "SECURITY_INVARIANT_VIOLATION");
   assert.equal(byId["public-market-overview"].severity, "critical");
 });
-
 test("non-critical failures require 2 confirmed runs, deduplicate updates without comment spam, and auto-close only automation-owned issues after 2 recoveries", async () => {
   const baseFetch = createHealthyFetch();
   let releaseBroken = true;
@@ -218,7 +208,6 @@ test("non-critical failures require 2 confirmed runs, deduplicate updates withou
     }
     return baseFetch(url, init);
   };
-
   // Pre-existing human issue that automation must NEVER touch or close
   const humanIssue = {
     number: 99,
@@ -229,19 +218,16 @@ test("non-critical failures require 2 confirmed runs, deduplicate updates withou
   };
   const gh = createFakeGitHub([humanIssue]);
   const url = "https://strategic-souls.vishnukota20071005.workers.dev";
-
   // Run 1: high severity failure -> PENDING_CONFIRMATION (no issue created yet)
   const m1 = await runProductionMonitor({ targetUrl: url, fetchImpl: toggleFetch, now: new Date("2026-11-26T18:00:00Z"), delayFn: async () => {} });
   const r1 = await reconcileIncidents({ monitorResult: m1, previousState: null, github: gh.client });
   assert.equal(r1.actions[0].type, "PENDING_CONFIRMATION");
   assert.equal(gh.calls.create, 0);
-
   // Run 2: confirmed high severity failure -> OPENED 1 issue
   const m2 = await runProductionMonitor({ targetUrl: url, fetchImpl: toggleFetch, now: new Date("2026-11-26T18:15:00Z"), delayFn: async () => {} });
   const r2 = await reconcileIncidents({ monitorResult: m2, previousState: r1.state, github: gh.client });
   assert.equal(r2.actions[0].type, "OPENED");
   assert.equal(gh.calls.create, 1);
-
   // Run 3: still failing -> UPDATED in place, zero comment spam
   const m3 = await runProductionMonitor({ targetUrl: url, fetchImpl: toggleFetch, now: new Date("2026-11-26T18:30:00Z"), delayFn: async () => {} });
   const r3 = await reconcileIncidents({ monitorResult: m3, previousState: r2.state, github: gh.client });
@@ -249,13 +235,11 @@ test("non-critical failures require 2 confirmed runs, deduplicate updates withou
   assert.equal(gh.calls.create, 1);
   assert.equal(gh.calls.update, 1);
   assert.equal(gh.calls.comment, 0);
-
   // Run 4: 1st recovery -> RECOVERY_PENDING (not closed yet)
   releaseBroken = false;
   const m4 = await runProductionMonitor({ targetUrl: url, fetchImpl: toggleFetch, now: new Date("2026-11-26T18:45:00Z"), delayFn: async () => {} });
   const r4 = await reconcileIncidents({ monitorResult: m4, previousState: r3.state, github: gh.client });
   assert.equal(r4.actions[0].type, "RECOVERY_PENDING");
-
   // Run 5: 2nd verified recovery -> CLOSED with 1 recovery comment; human issue untouched
   const m5 = await runProductionMonitor({ targetUrl: url, fetchImpl: toggleFetch, now: new Date("2026-11-26T19:00:00Z"), delayFn: async () => {} });
   const r5 = await reconcileIncidents({ monitorResult: m5, previousState: r4.state, github: gh.client });
@@ -265,7 +249,6 @@ test("non-critical failures require 2 confirmed runs, deduplicate updates withou
   assert.equal(autoIssue.state, "closed");
   assert.equal(humanIssue.state, "open");
 });
-
 test("dry-run computes actions without issuing any GitHub writes, and GitHub API failure propagates cleanly", async () => {
   const baseFetch = createHealthyFetch();
   const downFetch = async (url, init) => {
@@ -279,13 +262,11 @@ test("dry-run computes actions without issuing any GitHub writes, and GitHub API
     now: new Date("2026-11-26T18:00:00Z"),
     delayFn: async () => {},
   });
-
   // Dry run: zero mutating calls
   const dry = await reconcileIncidents({ monitorResult: m, previousState: null, github: gh.client, dryRun: true });
   assert.equal(dry.actions[0].type, "WOULD_OPEN");
   assert.equal(gh.calls.create, 0);
   assert.equal(gh.calls.ensureLabels, 0);
-
   // GitHub API write failure surfaces explicitly
   const failingClient = {
     ...gh.client,
@@ -298,7 +279,6 @@ test("dry-run computes actions without issuing any GitHub writes, and GitHub API
     /HTTP 403/,
   );
 });
-
 test("X3-102: monitor detects stale/missed Worker cron heartbeats and recovers when fresh", async () => {
   const baseFetch = createHealthyFetch();
   let stale = true;
@@ -332,7 +312,6 @@ test("X3-102: monitor detects stale/missed Worker cron heartbeats and recovers w
     }
     return baseFetch(url, init);
   };
-
   const bad = await runProductionMonitor({
     targetUrl: "https://strategic-souls.vishnukota20071005.workers.dev",
     fetchImpl: hbFetch,
@@ -344,7 +323,6 @@ test("X3-102: monitor detects stale/missed Worker cron heartbeats and recovers w
   assert.ok(hbCheck);
   assert.equal(hbCheck.category, "HEARTBEAT_STALE");
   assert.equal(hbCheck.severity, "high");
-
   stale = false;
   const good = await runProductionMonitor({
     targetUrl: "https://strategic-souls.vishnukota20071005.workers.dev",

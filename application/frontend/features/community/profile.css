@@ -1,10 +1,7 @@
-/* ==========================================================================
-   STRATEGIC SOULS X5.4 — Canonical Public Profile & Compact Community Strip
+/* STRATEGIC SOULS X5.4 — Canonical Public Profile & Compact Community Strip
    Instagram + Snapchat inspired composition with original SS obsidian,
-   silver, SS blue (#76C0FF), and restrained GVV green accents.
-   ========================================================================== */
-
-/* ---------- Compact Top "My Profile" Strip on Community Landing ---------- */
+   silver, SS blue (#76C0FF), and restrained GVV green accents. */
+/* Compact Top "My Profile" Strip on Community Landing */
 .x54-my-strip {
   display: flex;
   align-items: center;
@@ -15,7 +12,6 @@
   border: 1px solid var(--x51-hairline);
   background: var(--x1-surface-1);
 }
-
 .x1-app .x54-my-strip-main,
 .x54-my-strip-main {
   display: flex;
@@ -31,14 +27,12 @@
   text-align: left;
   cursor: pointer;
 }
-
 .x54-my-strip-text {
   display: flex;
   flex-direction: column;
   min-width: 0;
   gap: 1px;
 }
-
 .x54-my-strip-name {
   font-size: 0.92rem;
   font-weight: 600;
@@ -47,7 +41,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
 .x54-my-strip-sub {
   font-size: 0.78rem;
   color: var(--x1-text-muted);
@@ -55,14 +48,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
 .x54-my-strip-actions {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
 }
-
 .x54-strip-btn {
   display: inline-flex;
   align-items: center;
@@ -78,25 +69,21 @@
   cursor: pointer;
   white-space: nowrap;
 }
-
 .x54-strip-btn:hover {
   border-color: var(--x1-title-blue);
 }
-
-/* ---------- X5.5 Full-Width 3-Column Community Tabs & Compact Feed Bar ---------- */
+/* X5.5 Full-Width 3-Column Community Tabs & Compact Feed Bar */
 .x1-segment.x55-comm-tabs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   width: 100%;
   align-self: stretch;
 }
-
 .x1-segment.x55-comm-tabs > button {
   justify-content: center;
   white-space: nowrap;
   min-height: 40px;
 }
-
 .x55-feed-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -104,13 +91,11 @@
   justify-content: space-between;
   gap: 8px;
 }
-
 .x55-feed-selects {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
-
 .x55-feed-select {
   min-height: 36px;
   background: var(--x51-surface-card);
@@ -120,7 +105,6 @@
   padding: 4px 12px;
   font-size: 0.82rem;
 }
-
 @media (max-width: 640px) {
   .x55-feed-selects {
     width: 100%;
@@ -130,13 +114,11 @@
     min-height: 40px;
   }
 }
-
 .x55-feed-skeleton {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
-
 .x55-skel-card {
   height: 152px;
   border-radius: 14px;
@@ -150,18 +132,15 @@
   background-size: 200% 100%;
   animation: x54-pulse 1.4s ease-in-out infinite;
 }
-
 @media (prefers-reduced-motion: reduce) {
   .x55-skel-card {
     animation: none;
   }
 }
-
 html[data-motion="minimal"] .x55-skel-card {
   animation: none;
 }
-
-/* ---------- Legacy Private Opt-In Transition Notice ---------- */
+/* Legacy Private Opt-In Transition Notice */
 .x54-legacy-optin {
   display: flex;
   align-items: center;
@@ -175,8 +154,7 @@ html[data-motion="minimal"] .x55-skel-card {
   font-size: 0.82rem;
   color: var(--x1-text-secondary);
 }
-
-/* ---------- Compact Researcher Search Results List ---------- */
+/* Compact Researcher Search Results List */
 .x54-search-results {
   display: flex;
   flex-direction: column;
@@ -185,7 +163,6 @@ html[data-motion="minimal"] .x55-skel-card {
   background: var(--x1-surface-1);
   overflow: hidden;
 }
-
 .x54-search-results-head {
   display: flex;
   align-items: center;
@@ -195,7 +172,6 @@ html[data-motion="minimal"] .x55-skel-card {
   font-size: 0.76rem;
   color: var(--x1-text-muted);
 }
-
 .x54-search-row {
   display: flex;
   align-items: center;
@@ -205,15 +181,12 @@ html[data-motion="minimal"] .x55-skel-card {
   border-bottom: 1px solid var(--x51-hairline);
   transition: background 120ms ease;
 }
-
 .x54-search-row:last-child {
   border-bottom: 0;
 }
-
 .x54-search-row:hover {
   background: var(--x1-surface-2);
 }
-
 .x1-app .x54-search-row-tap,
 .x54-search-row-tap {
   display: flex;
@@ -229,14 +202,12 @@ html[data-motion="minimal"] .x55-skel-card {
   text-align: left;
   cursor: pointer;
 }
-
 .x54-search-row-meta {
   display: flex;
   flex-direction: column;
   min-width: 0;
   gap: 1px;
 }
-
 .x54-search-row-meta strong {
   font-size: 0.9rem;
   color: var(--x1-text-primary);
@@ -244,7 +215,6 @@ html[data-motion="minimal"] .x55-skel-card {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
 .x54-search-row-meta span {
   font-size: 0.78rem;
   color: var(--x1-text-muted);
@@ -252,12 +222,10 @@ html[data-motion="minimal"] .x55-skel-card {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
 .x54-search-row-handle {
   color: var(--x1-title-blue) !important;
 }
-
-/* ---------- Canonical PublicProfileSheet Overlay ---------- */
+/* Canonical PublicProfileSheet Overlay */
 .x54-profile-overlay {
   position: fixed;
   inset: 0;
@@ -268,7 +236,6 @@ html[data-motion="minimal"] .x55-skel-card {
   justify-content: center;
   padding: 16px;
 }
-
 .x54-profile-sheet {
   position: relative;
   width: 100%;
@@ -283,7 +250,6 @@ html[data-motion="minimal"] .x55-skel-card {
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
   animation: x54SheetIn 180ms ease-out;
 }
-
 @keyframes x54SheetIn {
   from {
     opacity: 0;
@@ -294,7 +260,6 @@ html[data-motion="minimal"] .x55-skel-card {
     transform: translateY(0) scale(1);
   }
 }
-
 .x54-profile-topbar {
   display: flex;
   align-items: center;
@@ -306,7 +271,6 @@ html[data-motion="minimal"] .x55-skel-card {
   background: var(--x1-surface-1);
   flex-shrink: 0;
 }
-
 .x54-profile-topbar-title {
   font-size: 0.94rem;
   font-weight: 600;
@@ -315,13 +279,11 @@ html[data-motion="minimal"] .x55-skel-card {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
 .x54-profile-topbar-right {
   display: flex;
   align-items: center;
   gap: 4px;
 }
-
 .x1-app .x54-icon-circle,
 .x54-icon-circle {
   width: 40px;
@@ -338,17 +300,14 @@ html[data-motion="minimal"] .x55-skel-card {
   justify-content: center;
   cursor: pointer;
 }
-
 .x54-icon-circle:hover,
 .x54-icon-circle:focus-visible {
   background: var(--x1-surface-2);
   border-color: var(--x51-hairline);
 }
-
 .x54-menu-anchor {
   position: relative;
 }
-
 .x54-dropdown-menu {
   position: absolute;
   top: calc(100% + 4px);
@@ -364,7 +323,6 @@ html[data-motion="minimal"] .x55-skel-card {
   flex-direction: column;
   gap: 2px;
 }
-
 .x54-dropdown-menu button {
   display: flex;
   align-items: center;
@@ -380,21 +338,17 @@ html[data-motion="minimal"] .x55-skel-card {
   text-align: left;
   cursor: pointer;
 }
-
 .x54-dropdown-menu button:hover {
   background: var(--x1-surface-3);
 }
-
 .x54-dropdown-menu button.is-danger {
   color: var(--x51-red);
 }
-
 .x54-profile-scroll {
   overflow-y: auto;
   flex: 1 1 auto;
   -webkit-overflow-scrolling: touch;
 }
-
 /* Banner + Avatar Overlap */
 .x54-profile-banner {
   position: relative;
@@ -403,20 +357,17 @@ html[data-motion="minimal"] .x55-skel-card {
   background-size: cover;
   background-position: center;
 }
-
 .x54-profile-banner-veil {
   position: absolute;
   inset: 0;
   background: linear-gradient(180deg, rgba(7, 8, 9, 0.12) 0%, rgba(16, 18, 21, 0.88) 100%);
 }
-
 .x54-profile-identity {
   padding: 0 16px 14px;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
-
 .x54-profile-avatar-row {
   display: flex;
   align-items: flex-end;
@@ -427,7 +378,6 @@ html[data-motion="minimal"] .x55-skel-card {
   z-index: 2;
   flex-wrap: wrap;
 }
-
 .x54-profile-avatar-ring {
   border-radius: 999px;
   padding: 3px;
@@ -435,7 +385,6 @@ html[data-motion="minimal"] .x55-skel-card {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
   display: inline-flex;
 }
-
 .x54-profile-quick-actions {
   display: flex;
   align-items: center;
@@ -444,7 +393,6 @@ html[data-motion="minimal"] .x55-skel-card {
   margin-bottom: 4px;
   flex-wrap: wrap;
 }
-
 .x1-app .x54-btn-primary,
 .x54-btn-primary {
   display: inline-flex;
@@ -463,12 +411,10 @@ html[data-motion="minimal"] .x55-skel-card {
   flex-shrink: 0;
   cursor: pointer;
 }
-
 .x1-app .x54-btn-primary:hover,
 .x54-btn-primary:hover {
   background: rgba(118, 192, 255, 0.24);
 }
-
 .x1-app .x54-btn-ghost,
 .x54-btn-ghost {
   display: inline-flex;
@@ -487,12 +433,10 @@ html[data-motion="minimal"] .x55-skel-card {
   flex-shrink: 0;
   cursor: pointer;
 }
-
 .x1-app .x54-btn-ghost:hover,
 .x54-btn-ghost:hover {
   background: var(--x1-surface-3);
 }
-
 .x1-app .x54-btn-icon,
 .x54-btn-icon {
   width: 38px;
@@ -509,7 +453,6 @@ html[data-motion="minimal"] .x55-skel-card {
   flex-shrink: 0;
   cursor: pointer;
 }
-
 .x1-app .x54-btn-danger,
 .x54-btn-danger {
   display: inline-flex;
@@ -528,13 +471,11 @@ html[data-motion="minimal"] .x55-skel-card {
   flex-shrink: 0;
   cursor: pointer;
 }
-
 .x54-profile-name-block {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
-
 .x56-profile-identity-head {
   display: flex;
   align-items: flex-start;
@@ -542,7 +483,6 @@ html[data-motion="minimal"] .x55-skel-card {
   gap: 10px;
   width: 100%;
 }
-
 .x56-profile-identity-main {
   display: flex;
   flex-direction: column;
@@ -550,7 +490,6 @@ html[data-motion="minimal"] .x55-skel-card {
   min-width: 0;
   flex: 1 1 auto;
 }
-
 .x56-profile-state-capsule {
   display: inline-flex;
   align-items: center;
@@ -568,14 +507,12 @@ html[data-motion="minimal"] .x55-skel-card {
   flex-shrink: 0;
   cursor: help;
 }
-
 .x54-profile-name-line {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
-
 .x54-profile-display-name {
   margin: 0;
   font-size: 1.24rem;
@@ -584,7 +521,6 @@ html[data-motion="minimal"] .x55-skel-card {
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
-
 .x54-profile-meta-chip {
   padding: 1px 7px;
   border-radius: 999px;
@@ -593,20 +529,17 @@ html[data-motion="minimal"] .x55-skel-card {
   font-size: 0.75rem;
   color: var(--x1-text-secondary);
 }
-
 .x54-profile-handle-line {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
-
 .x54-profile-handle {
   font-size: 0.88rem;
   font-weight: 500;
   color: var(--x1-title-blue);
 }
-
 .x54-profile-private-pill {
   padding: 1px 8px;
   border-radius: 999px;
@@ -615,7 +548,6 @@ html[data-motion="minimal"] .x55-skel-card {
   font-size: 0.74rem;
   color: var(--x1-text-muted);
 }
-
 .x54-profile-bio {
   margin: 4px 0 0;
   font-size: 0.9rem;
@@ -624,14 +556,12 @@ html[data-motion="minimal"] .x55-skel-card {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-
 .x54-profile-tags {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 4px;
 }
-
 .x54-interest-pill {
   padding: 3px 9px;
   border-radius: 999px;
@@ -640,7 +570,6 @@ html[data-motion="minimal"] .x55-skel-card {
   font-size: 0.76rem;
   color: var(--x1-text-secondary);
 }
-
 .x54-link-pill {
   display: inline-flex;
   align-items: center;
@@ -653,7 +582,6 @@ html[data-motion="minimal"] .x55-skel-card {
   color: var(--x1-title-blue);
   text-decoration: none;
 }
-
 /* Horizontal Real Stats Bar */
 .x54-profile-stats {
   display: grid;
@@ -664,7 +592,6 @@ html[data-motion="minimal"] .x55-skel-card {
   border: 1px solid var(--x51-hairline);
   background: var(--x1-bg);
 }
-
 .x1-app .x54-stat-cell,
 .x54-stat-cell {
   display: flex;
@@ -680,22 +607,18 @@ html[data-motion="minimal"] .x55-skel-card {
   color: var(--x1-text-primary);
   cursor: pointer;
 }
-
 .x54-stat-cell:hover {
   background: var(--x1-surface-2);
 }
-
 .x54-stat-cell strong {
   font-size: 1.05rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-
 .x54-stat-cell span {
   font-size: 0.76rem;
   color: var(--x1-text-muted);
 }
-
 /* Inline QR / Block / Report drawers */
 .x54-inline-panel,
 .x54-qr-panel {
@@ -708,19 +631,16 @@ html[data-motion="minimal"] .x55-skel-card {
   background: var(--x1-surface-2);
   font-size: 0.85rem;
 }
-
 .x54-inline-panel p {
   margin: 0;
   color: var(--x1-text-secondary);
 }
-
 .x54-inline-panel-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
-
 .x54-mini-close {
   width: 30px;
   height: 30px;
@@ -733,7 +653,6 @@ html[data-motion="minimal"] .x55-skel-card {
   justify-content: center;
   cursor: pointer;
 }
-
 .x54-qr-frame {
   align-self: center;
   padding: 10px;
@@ -741,13 +660,11 @@ html[data-motion="minimal"] .x55-skel-card {
   background: #ffffff;
   line-height: 0;
 }
-
 .x54-qr-link-row {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-
 .x54-qr-url {
   flex: 1 1 auto;
   min-width: 0;
@@ -757,7 +674,6 @@ html[data-motion="minimal"] .x55-skel-card {
   font-size: 0.76rem;
   color: var(--x1-text-muted);
 }
-
 /* Tabs */
 .x54-profile-tabs {
   display: grid;
@@ -769,7 +685,6 @@ html[data-motion="minimal"] .x55-skel-card {
   top: 0;
   z-index: 4;
 }
-
 .x1-app .x54-profile-tab,
 .x54-profile-tab {
   min-height: 44px;
@@ -782,23 +697,19 @@ html[data-motion="minimal"] .x55-skel-card {
   font-weight: 600;
   cursor: pointer;
 }
-
 .x1-app .x54-profile-tab.is-active,
 .x54-profile-tab.is-active {
   color: var(--x1-title-blue);
   border-bottom-color: var(--x1-title-blue);
 }
-
 .x54-profile-tab-body {
   padding: 14px 16px 24px;
 }
-
 .x54-profile-soul-list {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
-
 .x54-profile-soul-card {
   display: flex;
   flex-direction: column;
@@ -808,27 +719,23 @@ html[data-motion="minimal"] .x55-skel-card {
   border: 1px solid var(--x51-hairline);
   background: var(--x1-bg);
 }
-
 .x54-profile-soul-top {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
 }
-
 .x54-profile-soul-top strong {
   font-size: 0.94rem;
   color: var(--x1-text-primary);
   overflow-wrap: anywhere;
 }
-
 .x54-profile-soul-badges {
   display: flex;
   align-items: center;
   gap: 5px;
   flex-shrink: 0;
 }
-
 .x54-mini-pill {
   padding: 2px 7px;
   border-radius: 999px;
@@ -838,12 +745,10 @@ html[data-motion="minimal"] .x55-skel-card {
   color: var(--x1-text-secondary);
   white-space: nowrap;
 }
-
 .x54-mini-pill.is-blue {
   border-color: rgba(118, 192, 255, 0.4);
   color: var(--x1-title-blue);
 }
-
 .x54-profile-soul-summary {
   margin: 0;
   font-size: 0.84rem;
@@ -851,7 +756,6 @@ html[data-motion="minimal"] .x55-skel-card {
   color: var(--x1-text-secondary);
   overflow-wrap: anywhere;
 }
-
 .x54-profile-soul-formula {
   display: block;
   padding: 6px 9px;
@@ -861,14 +765,12 @@ html[data-motion="minimal"] .x55-skel-card {
   font-size: 0.78rem;
   overflow-x: auto;
 }
-
 .x54-profile-soul-symbols {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 5px;
 }
-
 .x54-sym-chip {
   padding: 2px 7px;
   border-radius: 6px;
@@ -878,7 +780,6 @@ html[data-motion="minimal"] .x55-skel-card {
   font-size: 0.75rem;
   font-weight: 500;
 }
-
 .x54-profile-soul-foot {
   display: flex;
   align-items: center;
@@ -888,14 +789,12 @@ html[data-motion="minimal"] .x55-skel-card {
   padding-top: 4px;
   border-top: 1px solid var(--x51-hairline);
 }
-
 .x54-profile-soul-actions {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
 }
-
 .x54-tiny-btn {
   display: inline-flex;
   align-items: center;
@@ -909,16 +808,13 @@ html[data-motion="minimal"] .x55-skel-card {
   font-size: 0.78rem;
   cursor: pointer;
 }
-
 .x54-tiny-btn:hover {
   color: var(--x1-text-primary);
   border-color: var(--x51-hairline-strong);
 }
-
 .x54-tiny-btn.is-danger {
   color: var(--x51-red);
 }
-
 .x54-profile-empty,
 .x54-profile-state {
   text-align: center;
@@ -929,7 +825,6 @@ html[data-motion="minimal"] .x55-skel-card {
   gap: 8px;
   color: var(--x1-text-secondary);
 }
-
 .x54-profile-empty p,
 .x54-profile-state p {
   margin: 0;
@@ -937,33 +832,28 @@ html[data-motion="minimal"] .x55-skel-card {
   font-size: 0.85rem;
   color: var(--x1-text-muted);
 }
-
 .x54-profile-about {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
-
 .x54-about-card {
   padding: 12px;
   border-radius: 12px;
   border: 1px solid var(--x51-hairline);
   background: var(--x1-bg);
 }
-
 .x54-about-card h4 {
   margin: 0 0 6px;
   font-size: 0.84rem;
   color: var(--x1-text-primary);
 }
-
 .x54-about-card p {
   margin: 0;
   font-size: 0.86rem;
   color: var(--x1-text-secondary);
   line-height: 1.48;
 }
-
 /* Connections Sub-Drawer */
 .x54-connections-drawer {
   position: absolute;
@@ -973,13 +863,11 @@ html[data-motion="minimal"] .x55-skel-card {
   display: flex;
   flex-direction: column;
 }
-
 .x54-connections-list {
   flex: 1 1 auto;
   overflow-y: auto;
   padding: 6px 0;
 }
-
 .x54-person-row {
   width: 100%;
   display: flex;
@@ -993,11 +881,9 @@ html[data-motion="minimal"] .x55-skel-card {
   text-align: left;
   cursor: pointer;
 }
-
 .x54-person-row:hover {
   background: var(--x1-surface-2);
 }
-
 .x54-person-meta {
   display: flex;
   flex-direction: column;
@@ -1005,17 +891,14 @@ html[data-motion="minimal"] .x55-skel-card {
   flex: 1 1 auto;
   gap: 1px;
 }
-
 .x54-person-meta strong {
   font-size: 0.9rem;
   color: var(--x1-text-primary);
 }
-
 .x54-person-handle {
   font-size: 0.8rem;
   color: var(--x1-title-blue);
 }
-
 .x54-person-bio {
   font-size: 0.78rem;
   color: var(--x1-text-muted);
@@ -1023,20 +906,17 @@ html[data-motion="minimal"] .x55-skel-card {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
 /* Skeleton */
 .x54-skel-banner {
   height: 136px;
   background: var(--x1-surface-2);
 }
-
 .x54-skel-body {
   padding: 0 16px 20px;
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
-
 .x54-skel-avatar {
   width: 82px;
   height: 82px;
@@ -1045,41 +925,34 @@ html[data-motion="minimal"] .x55-skel-card {
   background: var(--x1-surface-3);
   border: 4px solid var(--x1-surface-1);
 }
-
 .x54-skel-line {
   height: 16px;
   border-radius: 6px;
   background: var(--x1-surface-2);
 }
-
 .x54-skel-line.is-lg {
   width: 55%;
 }
-
 .x54-skel-line.is-sm {
   width: 34%;
 }
-
 .x54-skel-stats {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
   margin-top: 6px;
 }
-
 .x54-skel-box {
   height: 54px;
   border-radius: 10px;
   background: var(--x1-surface-2);
 }
-
 /* Mobile full-screen sheet */
 @media (max-width: 768px) {
   .x54-profile-overlay {
     padding: 0;
     align-items: stretch;
   }
-
   .x54-profile-sheet {
     max-width: 100%;
     max-height: 100dvh;
@@ -1088,12 +961,10 @@ html[data-motion="minimal"] .x55-skel-card {
     border: 0;
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
-
   .x54-profile-banner {
     height: 122px;
   }
 }
-
 @media (prefers-reduced-motion: reduce) {
   .x54-profile-sheet {
     animation: none;

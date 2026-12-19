@@ -8,7 +8,6 @@ import {
   inboxTimeLabel,
   type InboxThread,
 } from "./types";
-
 type Props = {
   items: InboxThread[];
   activeThreadId: string;
@@ -21,7 +20,6 @@ type Props = {
   ) => Promise<{ ok: boolean; error?: string }>;
   busy: boolean;
 };
-
 export default function ChatInbox({
   items,
   activeThreadId,
@@ -36,7 +34,6 @@ export default function ChatInbox({
   const [newChatOpen, setNewChatOpen] = useState(false);
   const [newHandle, setNewHandle] = useState("");
   const [newChatError, setNewChatError] = useState("");
-
   const q = query.trim().replace(/^@+/, "").toLowerCase();
   const filtered = items.filter(
     (c) =>
@@ -45,7 +42,6 @@ export default function ChatInbox({
       c.displayName.toLowerCase().includes(q) ||
       (c.lastMessageText ?? "").toLowerCase().includes(q),
   );
-
   async function submitNewChat(e: React.FormEvent) {
     e.preventDefault();
     const clean = newHandle.trim().replace(/^@+/, "");
@@ -60,7 +56,6 @@ export default function ChatInbox({
       setNewChatError(result?.error || "Unable to start chat. Check the Body ID and try again.");
     }
   }
-
   return (
     <aside className="x54-chat-inbox" aria-label="Direct message inbox">
       <div className="x54-inbox-head">
@@ -87,7 +82,6 @@ export default function ChatInbox({
             </button>
           </div>
         </div>
-
         {infoOpen && (
           <div className="x54-inbox-info-box" role="note">
             <span>
@@ -103,7 +97,6 @@ export default function ChatInbox({
             </button>
           </div>
         )}
-
         {newChatOpen && (
           <div className="x55-new-chat-wrap">
             <form className="x54-new-chat-bar" onSubmit={submitNewChat}>
@@ -132,7 +125,6 @@ export default function ChatInbox({
             )}
           </div>
         )}
-
         <div className="x54-inbox-search">
           <Search size={14} aria-hidden="true" />
           <input
@@ -154,7 +146,6 @@ export default function ChatInbox({
           )}
         </div>
       </div>
-
       <div className="x54-inbox-list" role="list">
         {filtered.map((c) => {
           const isActive = activeThreadId === c.id;
@@ -234,7 +225,6 @@ export default function ChatInbox({
             </div>
           );
         })}
-
         {filtered.length === 0 && (
           <div className="x54-inbox-empty">
             {items.length === 0 ? (

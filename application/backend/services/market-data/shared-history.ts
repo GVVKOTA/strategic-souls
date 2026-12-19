@@ -34,7 +34,6 @@ import {
   isIntradayInterval,
   resolveNativeInterval,
 } from "./timeframes";
-
 import { SHARED_HISTORY_LABEL } from "./data-types";
 export { SHARED_HISTORY_LABEL } from "./data-types";
 const MINUTE = 60_000;
@@ -43,7 +42,6 @@ const LEASE_MS = 75_000;
 const MAX_BARS = 3000;
 const MAX_BYTES = 800_000;
 export type NativeHistoryInterval = "1d" | "30m" | "1h";
-
 export type SharedGrant = ProviderConfig & { sharedHistory: SharedHistoryGrant };
 type Task = {
   provider: ProviderId; config_version: number; instrument_id: string;
@@ -99,7 +97,6 @@ export type SharedUniverseReadiness = {
     lastError: string | null;
   }[];
 };
-
 const runtime = () => env as unknown as Record<string, unknown>;
 export function isOwnerSubject(subject: string) {
   const owner = runtime().X2_OWNER_SUBJECT;
@@ -144,7 +141,6 @@ export async function hasLegacySharedCommercialConfig(now = Date.now()): Promise
 }
 export const nativeInterval = (interval: Interval): NativeHistoryInterval =>
   resolveNativeInterval(interval);
-
 /**
  * Derived-only shared rights permit server-side ingestion, caching, analysis, and returning
  * derived PASS/FAIL/UNKNOWN outcomes without exposing raw exchange prices or OHLCV bars.
@@ -159,7 +155,6 @@ export function hasSharedDerivedRights(config: ProviderConfig, now = Date.now())
     config.rights.derivedDisplay === true
   );
 }
-
 /**
  * Full shared display rights additionally require explicit display and redistribution entitlements.
  */
@@ -170,7 +165,6 @@ export function hasSharedDisplayRights(config: ProviderConfig, now = Date.now())
     config.rights.redistribution === true
   );
 }
-
 export function hasSharedRights(
   config: ProviderConfig,
   now = Date.now(),
@@ -178,13 +172,11 @@ export function hasSharedRights(
 ): config is SharedGrant {
   return mode === "derived" ? hasSharedDerivedRights(config, now) : hasSharedDisplayRights(config, now);
 }
-
 export function sharedRightsMode(config: ProviderConfig, now = Date.now()): SharedRightsMode {
   if (hasSharedDisplayRights(config, now)) return "DISPLAY_AND_DERIVED";
   if (hasSharedDerivedRights(config, now)) return "DERIVED_ONLY";
   return "NONE";
 }
-
 export async function sharedHistoryGrants(
   now = Date.now(),
   purpose: "research" | "display" | "dashboard" | "ingestion" = "display",
@@ -216,13 +208,11 @@ export async function sharedHistoryGrants(
     })
     .sort((a, b) => a.priority - b.priority);
 }
-
 function dateAt(instrument: Instrument, now: number) {
   return instrument.market === "GLOBAL"
     ? new Intl.DateTimeFormat("en-CA", { timeZone: instrument.timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now)
     : getIstDateAndMinutes(now).dateIST;
 }
-
 function sessionClose(instrument: Instrument, day: string) {
   const stamp = Date.parse(day + "T00:00:00Z");
   if (!Number.isFinite(stamp) || new Date(stamp).toISOString().slice(0, 10) !== day) return null;
@@ -234,12 +224,10 @@ function sessionClose(instrument: Instrument, day: string) {
   const window = getExchangeSessionWindowMinutes(instrument.market, day);
   return window ? stamp + (window.closeMinutes - 330) * MINUTE : null;
 }
-
 export function sharedDailyEventAt(instrument: Instrument, day: string) {
   const close = instrument.market === "GLOBAL" ? null : sessionClose(instrument, day);
   return close === null ? day + "T00:00:00.000Z" : new Date(close).toISOString();
 }
-
 function candleClose(instrument: Instrument, interval: NativeHistoryInterval, date: string, now: number) {
   if (interval === "1d") {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
@@ -255,7 +243,6 @@ function candleClose(instrument: Instrument, interval: NativeHistoryInterval, da
   if (!session || (minutesIST - session.openMinutes) % cadence !== 0) return null;
   return intradayBarCloseMs(instrument.market, event, interval);
 }
-
 export function normalizedSharedBars(
   bars: readonly Candle[], instrument: Instrument, interval: NativeHistoryInterval,
   receivedAt: number, lagMinutes: number,
@@ -279,7 +266,6 @@ export function normalizedSharedBars(
   for (const date of duplicate) unique.delete(date);
   return [...unique.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-MAX_BARS);
 }
-
 export function eligibleSharedPeriods<T extends { date: string }>(
   bars: T[], instrument: Instrument, interval: Interval, at: number,
 ): T[] {
@@ -306,7 +292,6 @@ export function eligibleSharedPeriods<T extends { date: string }>(
     return group;
   });
 }
-
 function expectedDailyDate(instrument: Instrument, now: number, lagMinutes: number) {
   const day = dateAt(instrument, now);
   const midnight = Date.parse(day + "T00:00:00Z");
@@ -318,7 +303,6 @@ function expectedDailyDate(instrument: Instrument, now: number, lagMinutes: numb
   }
   return null;
 }
-
 function dataState(
   instrument: Instrument, interval: NativeHistoryInterval, event: string, cutoff: number, lagMinutes: number,
 ): SharedHistory["state"] {
@@ -342,14 +326,12 @@ function dataState(
   const previous = expectedDailyDate(instrument, eligible, 0);
   return previous && eventDate >= previous ? "DELAYED" : "STALE";
 }
-
 type HistoryReadOptions = {
   cutoff?: number;
   provider?: ProviderId;
   now?: number;
   requireDisplay?: boolean;
 };
-
 export async function readSharedHistoryBatch(
   ids: readonly string[], interval: Interval, grants: readonly SharedGrant[],
   options: HistoryReadOptions = {},
@@ -409,7 +391,6 @@ export async function readSharedHistoryBatch(
   }
   return result;
 }
-
 export async function readSharedHistory(
   id: string,
   interval: Interval,
@@ -418,10 +399,8 @@ export async function readSharedHistory(
 ) {
   return (await readSharedHistoryBatch([id], interval, grants, options)).get(id) ?? null;
 }
-
 export const activeContract = (instrument: Instrument, at: number) =>
   instrument.type !== "FUTURE" || (!!instrument.expiry && instrument.expiry >= dateAt(instrument, at));
-
 function resolveSharedInstrument(config: SharedGrant, id: string, now: number) {
   const direct = config.instruments.find((row) => row.id === id && activeContract(row, now));
   if (direct) return direct;
@@ -431,7 +410,6 @@ function resolveSharedInstrument(config: SharedGrant, id: string, now: number) {
     row.type === "FUTURE" && activeContract(row, now) && (id !== "GLOBAL:CL" || row.mic === "XNYM"))
     .sort((a, b) => (a.expiry ?? "").localeCompare(b.expiry ?? "") || a.id.localeCompare(b.id))[0];
 }
-
 type DailySummary = {
   instrument_id: string; received_at: number; expires_at: number; last_event: string; last_close: number;
   prior_close: number | null; prior_event: string | null; last_volume: number | null;
@@ -507,7 +485,6 @@ export async function readSharedDailyQuotes(ids: readonly string[], grants: read
   }
   return result;
 }
-
 async function configurePlan(config: SharedGrant, now: number) {
   const db = database();
   const previous = await db.prepare("SELECT config_version FROM x8_shared_history_plan WHERE provider=?")
@@ -531,7 +508,6 @@ async function configurePlan(config: SharedGrant, now: number) {
     ).bind(config.provider, config.version, config.provider, config.version),
   ]);
 }
-
 async function acquire(config: SharedGrant, now: number) {
   const token = crypto.randomUUID();
   return database().prepare(
@@ -545,12 +521,10 @@ async function acquire(config: SharedGrant, now: number) {
      RETURNING provider,config_version,instrument_id,interval,lease_token,failures`,
   ).bind(token, now + LEASE_MS, config.provider, config.version, now, now, now, config.provider, now).first<Task>();
 }
-
 const providerHistory = (config: SharedGrant, instrument: Instrument, secret: string, interval: NativeHistoryInterval, now: number) =>
   interval === "1d"
     ? providerCandles(config, instrument, secret, fetch, now, config.sharedHistory.dailyLookbackDays)
     : providerIntradayCandles(config, instrument, secret, interval, interval === "30m" ? 10 : 65, fetch, now);
-
 async function refresh(task: Task, config: SharedGrant, fetchHistory: typeof providerHistory) {
   const db = database();
   const instrument = config.instruments.find((row) => row.id === task.instrument_id);
@@ -626,7 +600,6 @@ async function refresh(task: Task, config: SharedGrant, fetchHistory: typeof pro
     console.warn({ event: "shared_history_refresh", outcome: kind, interval: task.interval, elapsedMs: now - started });
   }
 }
-
 export async function hasReadySharedHistory(
   grants: readonly SharedGrant[], interval: Interval, instrumentIds?: readonly string[],
   mode: "some" | "all" = "some",
@@ -663,7 +636,6 @@ export async function hasReadySharedHistory(
   }
   return false;
 }
-
 export async function sharedIngestionHealth() {
   const now = Date.now();
   try {
@@ -679,7 +651,6 @@ export async function sharedIngestionHealth() {
     return [];
   }
 }
-
 export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedUniverseReadiness> {
   const db = database();
   const [membership, rawProviderRows] = await Promise.all([
@@ -699,7 +670,6 @@ export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedU
     (c) => c.enabled && c.rights.verified && Date.parse(c.rights.expiresAt) <= now,
   );
   const membershipIds = new Set(membership?.constituents.map(({ id }) => id));
-
   const providerSummaries: SharedUniverseReadiness["providers"] = [];
   const mappedMembers = new Set<string>();
   const fetchedMembers = new Set<string>();
@@ -714,7 +684,6 @@ export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedU
   let pausedUntilMs: number | null = null;
   let lastError: string | null = null;
   const intervalSet = new Set<Interval>();
-
   for (const config of sharedConfigs) {
     const mode = sharedRightsMode(config, now);
     const secretConfigured = !!secretFrom(config.provider, runtime());
@@ -727,7 +696,6 @@ export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedU
     let staleCount = 0;
     let pPaused: number | null = null;
     let pError: string | null = null;
-
     if (active && config.sharedHistory) {
       if (config.sharedHistory.intervals.includes("1d")) {
         intervalSet.add("1d");
@@ -740,7 +708,6 @@ export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedU
         intervalSet.add("3h");
         intervalSet.add("6h");
       }
-
       const dailyMappings = config.sharedHistory.intervals.includes("1d") ? equityInstruments : [];
       if (dailyMappings.length) firstDailyGrant ??= config;
       for (const { id } of dailyMappings) mappedMembers.add(id);
@@ -803,7 +770,6 @@ export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedU
         /* Fail closed with zero ready count if shared tables are unavailable */
       }
     }
-
     providerSummaries.push({
       provider: config.provider,
       active,
@@ -817,7 +783,6 @@ export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedU
       lastError: pError,
     });
   }
-
   const primaryGrant = firstReadyGrant ?? firstSelectedGrant ?? firstDailyGrant;
   const rightsMode: SharedRightsMode = derivedOnlyCoverage ? "DERIVED_ONLY"
     : primaryGrant ? sharedRightsMode(primaryGrant, now) : "NONE";
@@ -828,7 +793,6 @@ export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedU
   const totalStale = totalFetched - totalReady;
   const unavailable = expected - totalFetched;
   const pct = expected > 0 ? Math.round((totalReady / expected) * 1000) / 10 : 0;
-
   let status: SharedUniverseReadiness["status"];
   let reasonCode: SharedErrorCode | null;
   let reason: string;
@@ -865,7 +829,6 @@ export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedU
       ? `Partial Nifty 500 daily coverage. ${totalReady} of ${expected} constituents have fresh history.`
       : `Nifty 500 daily data ready (${totalReady} of ${expected} constituents).`;
   }
-
   return {
     membership: membership
       ? {
@@ -905,7 +868,6 @@ export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedU
     providers: providerSummaries,
   };
 }
-
 export async function purgeExpiredSharedHistory(now = Date.now()) {
   try {
     await database().prepare(
@@ -915,7 +877,6 @@ export async function purgeExpiredSharedHistory(now = Date.now()) {
     /* Table unavailable in legacy test harness */
   }
 }
-
 export async function refreshSharedHistory(fetchHistory = providerHistory) {
   const now = Date.now();
   await purgeExpiredSharedHistory(now);

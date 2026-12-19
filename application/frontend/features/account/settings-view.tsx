@@ -1,5 +1,4 @@
 "use client";
-
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -37,7 +36,6 @@ import {
   SettingsHelpSection,
   SettingsNotificationsSection,
 } from "./settings/settings-info-section";
-
 type Props = {
   initialSection?: SettingsSection | null;
   isOwner?: boolean;
@@ -47,7 +45,6 @@ type Props = {
   onOpenNotification?: (id: string) => void;
   onOpenPriceAlerts?: () => void;
 };
-
 type ActiveSettingsCategory =
   | "profile"
   | "notifications"
@@ -56,7 +53,6 @@ type ActiveSettingsCategory =
   | "sessions"
   | "help"
   | "about";
-
 type SettingsNavItem = {
   id: ActiveSettingsCategory | "logout";
   label: string;
@@ -64,7 +60,6 @@ type SettingsNavItem = {
   icon: typeof UserRound;
   danger?: boolean;
 };
-
 const SETTINGS_GROUPS: readonly {
   readonly label: string;
   readonly items: readonly SettingsNavItem[];
@@ -134,7 +129,6 @@ const SETTINGS_GROUPS: readonly {
     ],
   },
 ];
-
 function resolveInitialCategory(
   raw: SettingsSection | null | undefined,
 ): ActiveSettingsCategory | null {
@@ -143,7 +137,6 @@ function resolveInitialCategory(
   if (raw === "appearance" || raw === "data") return "profile";
   return raw;
 }
-
 export default function SettingsView({
   initialSection = null,
   notify,
@@ -161,7 +154,6 @@ export default function SettingsView({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
-
   // Editable Profile form state
   const [displayName, setDisplayName] = useState("");
   const [handle, setHandle] = useState("");
@@ -176,12 +168,10 @@ export default function SettingsView({
   const [instagramHandle, setInstagramHandle] = useState("");
   const [websiteUrl, setWebsiteUrl] = useState("");
   const [selectedInterests, setSelectedInterests] = useState<string[]>([]);
-
   // Security & Sessions state
   const [emailStatus, setEmailStatus] = useState<EmailStatus | null>(null);
   const [sessions, setSessions] = useState<ActiveSessionItem[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(false);
-
   const loadProfile = useCallback(
     async (signal?: AbortSignal) => {
       setLoading(true);
@@ -219,7 +209,6 @@ export default function SettingsView({
     },
     [onProfileSynced],
   );
-
   const loadSessionsAndSecurity = useCallback(async () => {
     setSessionsLoading(true);
     try {
@@ -238,7 +227,6 @@ export default function SettingsView({
       setSessionsLoading(false);
     }
   }, [notify]);
-
   useEffect(() => {
     const controller = new AbortController();
     queueMicrotask(() => {
@@ -246,7 +234,6 @@ export default function SettingsView({
     });
     return () => controller.abort();
   }, [loadProfile]);
-
   useEffect(() => {
     if (section !== "sessions" && section !== "security") return;
     let alive = true;
@@ -257,7 +244,6 @@ export default function SettingsView({
       alive = false;
     };
   }, [section, loadSessionsAndSecurity]);
-
   async function saveProfileFields(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
@@ -308,7 +294,6 @@ export default function SettingsView({
       setBusy(false);
     }
   }
-
   async function saveSocialPreference(
     social: Partial<UserProfileSnapshot["social"]>,
     successText: string,
@@ -335,7 +320,6 @@ export default function SettingsView({
       setBusy(false);
     }
   }
-
   async function revokeSingleSession(sessionId: string) {
     if (busy || !window.confirm("Delete this session and sign out the remote device?")) return;
     setBusy(true);
@@ -356,7 +340,6 @@ export default function SettingsView({
       setBusy(false);
     }
   }
-
   async function revokeAllOtherSessions() {
     if (busy || !window.confirm("Delete all other sessions and sign out those devices?")) return;
     setBusy(true);
@@ -380,7 +363,6 @@ export default function SettingsView({
       setBusy(false);
     }
   }
-
   async function markAllNotificationsRead() {
     if (busy) return;
     setBusy(true);
@@ -398,7 +380,6 @@ export default function SettingsView({
       setBusy(false);
     }
   }
-
   async function unblockHandle(targetHandle: string) {
     if (busy) return;
     setBusy(true);
@@ -416,7 +397,6 @@ export default function SettingsView({
       setBusy(false);
     }
   }
-
   async function handleEraseAccount(payload: {
     confirmation: string;
     confirmSharedGroupDeletion: boolean;
@@ -435,7 +415,6 @@ export default function SettingsView({
       setBusy(false);
     }
   }
-
   return (
     <section className="x6-settings ss-x3-settings" aria-label="Settings">
       {error && (
@@ -450,7 +429,6 @@ export default function SettingsView({
           </button>
         </div>
       )}
-
       <div className="x6-settings-layout">
         <nav
           className={"x6-settings-rail" + (section ? "" : " is-mobile-open")}
@@ -513,7 +491,6 @@ export default function SettingsView({
             ))}
           </div>
         </nav>
-
         {section && (
           <div className="x6-settings-content">
             <button
@@ -532,7 +509,6 @@ export default function SettingsView({
               <ArrowLeft size={16} aria-hidden="true" />
               <span>All settings</span>
             </button>
-
             {loading && !profile ? (
               <div className="x3-skeleton" role="status" aria-live="polite">
                 <div className="x3-skeleton-bar is-title" />
@@ -622,7 +598,6 @@ export default function SettingsView({
           </div>
         )}
       </div>
-
       {profile && (
         <AvatarStudio
           open={studioOpen}

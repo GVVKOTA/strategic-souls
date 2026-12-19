@@ -4,7 +4,6 @@
  * Strictly preserves Strategic Souls matte-black/silver/blue heading design system.
  * Never fabricates prices or shows LIVE on weekend/holiday/stale quotes.
  */
-
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, ArrowUpRight, Lock, RefreshCw, Search, ShieldCheck } from "lucide-react";
 import type {
@@ -22,7 +21,6 @@ import {
   fetchMarketQuotes,
   submitManualTotpUnlock,
 } from "./private-market-client";
-
 const formatInr = (value: number | null | undefined, digits = 2) =>
   value === null || value === undefined || !Number.isFinite(value)
     ? "—"
@@ -30,13 +28,11 @@ const formatInr = (value: number | null | undefined, digits = 2) =>
         minimumFractionDigits: digits,
         maximumFractionDigits: digits,
       }).format(value);
-
 const formatSigned = (value: number | null | undefined, suffix = "") => {
   if (value === null || value === undefined || !Number.isFinite(value)) return "—";
   const sign = value > 0 ? "+" : "";
   return `${sign}${formatInr(value, 2)}${suffix}`;
 };
-
 type Props = {
   isOwner: boolean;
   authenticated: boolean;
@@ -47,7 +43,6 @@ type Props = {
   onRequireAuth?: () => void;
   notify?: (text: string, error?: boolean) => void;
 };
-
 const DEFAULT_EQUITY_IDS = [
   "NSE:NIFTY",
   "BSE:SENSEX",
@@ -56,11 +51,8 @@ const DEFAULT_EQUITY_IDS = [
   "BSE:SBIN",
   "BSE:RELIANCE",
 ];
-
 const DEFAULT_MCX_IDS = ["MCX:GOLD", "MCX:CRUDEOIL"];
-
 const DEFAULT_ALL_IDS = [...DEFAULT_EQUITY_IDS, ...DEFAULT_MCX_IDS];
-
 export default function PrivateMarketPanel({
   isOwner,
   authenticated,
@@ -96,12 +88,10 @@ export default function PrivateMarketPanel({
   const [totpBusy, setTotpBusy] = useState(false);
   const [clockMs, setClockMs] = useState(() => Date.now());
   const lastLoadMs = useRef(0);
-
   useEffect(() => {
     const timer = window.setInterval(() => setClockMs(Date.now()), 15_000);
     return () => window.clearInterval(timer);
   }, []);
-
   const loadFeed = useCallback(
     async (idsToFetch: readonly string[], force = false) => {
       if (!authenticated || !isOwner) return;
@@ -142,7 +132,6 @@ export default function PrivateMarketPanel({
     },
     [authenticated, isOwner],
   );
-
   useEffect(() => {
     if (!authenticated || !isOwner) return;
     let alive = true;
@@ -153,7 +142,6 @@ export default function PrivateMarketPanel({
       alive = false;
     };
   }, [authenticated, isOwner, loadFeed, trackedIds]);
-
   useEffect(() => {
     if (!authenticated || !isOwner || compact) return;
     const trimmed = query.trim();
@@ -186,7 +174,6 @@ export default function PrivateMarketPanel({
       clearTimeout(timer);
     };
   }, [authenticated, isOwner, compact, query, exchangeFilter, selectedExchange]);
-
   async function handleTotpUnlock(e: React.FormEvent) {
     e.preventDefault();
     if (totpBusy) return;
@@ -202,7 +189,6 @@ export default function PrivateMarketPanel({
       setTotpBusy(false);
     }
   }
-
   const visibleQuotes = useMemo(() => {
     const list = quoteData?.quotes ?? [];
     return list.filter((q) => {
@@ -212,7 +198,6 @@ export default function PrivateMarketPanel({
       return true;
     });
   }, [quoteData, exchangeFilter, selectedExchange]);
-
   // Public / non-owner experience: honest, calm compliance notice without breaking any public features.
   if (!authenticated || !isOwner) {
     if (compact) return null;
@@ -264,7 +249,6 @@ export default function PrivateMarketPanel({
       </Panel>
     );
   }
-
   const addSymbolAndRefresh = (inst: InstrumentMasterEntry) => {
     setQuery("");
     setSearchResults([]);
@@ -275,7 +259,6 @@ export default function PrivateMarketPanel({
       return next;
     });
   };
-
   const renderQuoteCard = (q: NormalizedMarketQuote) => (
     <article key={q.id} className="x31-quote-card">
       <div className="x31-quote-head">
@@ -309,7 +292,6 @@ export default function PrivateMarketPanel({
           );
         })()}
       </div>
-
       <div className="x31-quote-price-row">
         <strong className="x31-ltp">
           {q.ltp !== null ? `₹${formatInr(q.ltp)}` : "No price"}
@@ -320,7 +302,6 @@ export default function PrivateMarketPanel({
             : "Change unavailable"}
         </span>
       </div>
-
       <dl className="x31-quote-meta">
         <div>
           <dt>Prev close</dt>
@@ -353,7 +334,6 @@ export default function PrivateMarketPanel({
           </div>
         )}
       </dl>
-
       <p className="x1-caption x31-timestamps">
         <span>
           Observed: {q.exchangeTimestampIST ?? "Unavailable"} ({q.marketState})
@@ -363,7 +343,6 @@ export default function PrivateMarketPanel({
           Source: {q.provider} ({q.sourceMode === "DEMO_SYNTHETIC" ? "DEMO / SYNTHETIC" : "Private Owner · Read-Only"})
         </span>
       </p>
-
       {!compact && (
         <div className="x31-quote-actions">
           <button
@@ -388,7 +367,6 @@ export default function PrivateMarketPanel({
       )}
     </article>
   );
-
   return (
     <Panel
       title={
@@ -418,7 +396,6 @@ export default function PrivateMarketPanel({
           synthetic test placeholders, not real NSE/BSE/MCX exchange quotes.
         </div>
       )}
-
       {quoteData?.sessions && (
         <div className="x31-session-strip" aria-label="Exchange session status">
           {(["NSE", "BSE", "MCX"] as const)
@@ -443,7 +420,6 @@ export default function PrivateMarketPanel({
             })}
         </div>
       )}
-
       {!compact && (
         <div className="x31-toolbar">
           {exchangeFilter === "ALL" && (
@@ -498,7 +474,6 @@ export default function PrivateMarketPanel({
           </div>
         </div>
       )}
-
       {error && (
         <div role="alert" className="x31-error-box">
           <strong>
@@ -530,7 +505,6 @@ export default function PrivateMarketPanel({
           )}
         </div>
       )}
-
       {loading && visibleQuotes.length === 0 ? (
         <p role="status" className="x1-caption">
           Fetching authenticated read-only quotes from private broker adapter…
@@ -546,7 +520,6 @@ export default function PrivateMarketPanel({
           </p>
         )
       )}
-
       <div className="x31-footer-note">
         <ShieldCheck size={16} />
         <p className="x1-caption">

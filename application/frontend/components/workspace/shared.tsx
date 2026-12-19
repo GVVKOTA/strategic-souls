@@ -1,23 +1,6 @@
 "use client";
 import { useEffect, useRef, type ReactNode } from "react";
-import { X, ArrowUpRight, Info } from "lucide-react";
-export function InfoTip({
-  label,
-  children,
-}: {
-  label: string;
-  children: ReactNode;
-}) {
-  return (
-    <details className="x2-info">
-      <summary aria-label={label}>
-        <Info size={16} />
-        <span className="x2-sr-only">{label}</span>
-      </summary>
-      <div role="note">{children}</div>
-    </details>
-  );
-}
+import { X, ArrowUpRight } from "lucide-react";
 const pendingWrites = new Map<
   string,
   { body: string; promise: Promise<unknown> }
@@ -112,7 +95,6 @@ export const number = (value: number | null | undefined, digits = 2) =>
         maximumFractionDigits: digits,
         minimumFractionDigits: digits,
       }).format(value);
-
 /** Formats quantities concisely without trailing .0000 noise while preserving true fractional precision. */
 export const formatQuantity = (value: number | null | undefined, maxDigits = 4) =>
   value === null || value === undefined || !Number.isFinite(value)
@@ -121,7 +103,6 @@ export const formatQuantity = (value: number | null | undefined, maxDigits = 4) 
         minimumFractionDigits: 0,
         maximumFractionDigits: maxDigits,
       }).format(value);
-
 /** Formats ledger money cleanly (e.g. ₹10,049.00 for INR, USD 1,250.00 for others). */
 export const formatCurrency = (
   value: number | null | undefined,
@@ -286,67 +267,6 @@ export function Modal({
     </dialog>
   );
 }
-export function Sparkline({
-  values,
-  label,
-  large = false,
-}: {
-  values: number[];
-  label: string;
-  large?: boolean;
-}) {
-  if (values.length < 2) return <p className="x1-muted">History unavailable</p>;
-  const low = Math.min(...values),
-    high = Math.max(...values),
-    span = high - low || 1;
-  const points = values
-    .map(
-      (v, i) =>
-        `${(i / (values.length - 1)) * 400},${100 - ((v - low) / span) * 88}`,
-    )
-    .join(" ");
-  return (
-    <svg
-      className={large ? "x1-chart" : "x1-spark"}
-      viewBox="0 0 400 112"
-      role="img"
-      aria-label={label}
-      preserveAspectRatio="none"
-    >
-      <defs>
-        <linearGradient
-          id={large ? "chart-fill" : "spark-fill"}
-          x1="0"
-          y1="0"
-          x2="0"
-          y2="1"
-        >
-          <stop
-            offset="0%"
-            stopColor="var(--x1-text-secondary)"
-            stopOpacity=".18"
-          />
-          <stop
-            offset="100%"
-            stopColor="var(--x1-text-secondary)"
-            stopOpacity="0"
-          />
-        </linearGradient>
-      </defs>
-      <polygon
-        points={"0,112 " + points + " 400,112"}
-        fill={`url(#${large ? "chart-fill" : "spark-fill"})`}
-      />
-      <polyline
-        points={points}
-        fill="none"
-        stroke="var(--x1-text-secondary)"
-        strokeWidth={large ? 1.5 : 2}
-        vectorEffect="non-scaling-stroke"
-      />
-    </svg>
-  );
-}
 export type WorkspaceRecord = {
   id: string;
   kind: string;
@@ -455,7 +375,6 @@ export type WorkspaceState = {
   }[];
 };
 export type Notice = (message: string, error?: boolean) => void;
-
 /**
  * Truthful clipboard writer — returns true ONLY if the browser actually
  * wrote to the clipboard, never faking success on denied/unsupported environments.

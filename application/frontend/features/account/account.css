@@ -1,6 +1,5 @@
 /* X6 Account Control Center, Avatar Studio & Settings styles.
    Preserves canonical neutral surface & locked text tokens from globals.css. */
-
 .x6-avatar-badge {
   display: inline-flex;
   align-items: center;
@@ -21,7 +20,6 @@
   display: block;
   object-fit: cover;
 }
-
 .x6-account-anchor {
   position: relative;
   display: inline-flex;
@@ -70,7 +68,6 @@
   border: 2px solid var(--x1-bg);
   pointer-events: none;
 }
-
 .x6-quick-backdrop {
   display: none;
 }
@@ -101,7 +98,6 @@
     transform: translateY(0) scale(1);
   }
 }
-
 .x6-quick-header {
   display: flex;
   align-items: center;
@@ -145,7 +141,6 @@
   color: var(--x1-text-secondary);
   flex: none;
 }
-
 .x6-quick-shortcuts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -172,7 +167,6 @@
   background: var(--x1-surface-3);
   border-color: var(--x1-divider-strong);
 }
-
 .x6-quick-list {
   display: flex;
   flex-direction: column;
@@ -209,7 +203,6 @@
 .x6-quick-row-right svg {
   color: var(--x1-text-muted);
 }
-
 .x6-unread-pill {
   display: inline-flex;
   align-items: center;
@@ -224,7 +217,6 @@
   font-size: 12px;
   font-weight: 600;
 }
-
 .x6-quick-foot {
   padding: 8px 10px 10px;
   border-top: 1px solid var(--x1-divider);
@@ -247,7 +239,6 @@
   background: var(--x1-surface-2);
   color: var(--x1-text-primary);
 }
-
 .x6-quick-guest-actions {
   display: grid;
   gap: 8px;
@@ -269,7 +260,6 @@
   align-items: center;
   gap: 6px;
 }
-
 /* Settings sheet */
 html:has(.x11-settings-sheet[open]) { overflow: hidden; }
 .x1-dialog.x11-settings-sheet {
@@ -380,7 +370,6 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   justify-content: space-between;
   margin-bottom: 14px;
 }
-
 .x6-profile-hero-card {
   display: flex;
   align-items: center;
@@ -401,34 +390,29 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   display: grid;
   gap: 16px;
 }
-
-/* ---------- X5.4 Clean Mobile Profile Editor & Preview Header ---------- */
+/* X5.4 Clean Mobile Profile Editor & Preview Header */
 .x54-settings-panel {
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
-
 .x54-settings-preview-card {
   border-radius: 14px;
   border: 1px solid var(--x1-divider);
   background: var(--x1-bg);
   overflow: hidden;
 }
-
 .x54-settings-banner {
   position: relative;
   height: 104px;
   background-size: cover;
   background-position: center;
 }
-
 .x54-settings-banner-veil {
   position: absolute;
   inset: 0;
   background: linear-gradient(180deg, rgba(7, 8, 9, 0.1) 0%, rgba(7, 8, 9, 0.82) 100%);
 }
-
 .x54-settings-preview-body {
   padding: 0 14px 14px;
   display: flex;
@@ -436,7 +420,6 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   align-items: flex-start;
   gap: 10px;
 }
-
 .x54-settings-avatar-ring {
   margin-top: -38px;
   position: relative;
@@ -447,7 +430,6 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
   display: inline-flex;
 }
-
 .x54-settings-preview-meta {
   display: flex;
   flex-direction: column;
@@ -455,31 +437,26 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   min-width: 0;
   width: 100%;
 }
-
 .x54-settings-preview-meta h2 {
   margin: 0;
   font-size: 1.12rem;
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
-
 .x54-settings-preview-meta p {
   margin: 0;
 }
-
 .x54-settings-preview-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   width: 100%;
 }
-
 .x54-settings-form {
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
-
 .x54-settings-group {
   margin: 0;
   padding: 12px 14px 14px;
@@ -490,7 +467,6 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   flex-direction: column;
   gap: 12px;
 }
-
 .x54-settings-group legend {
   padding: 0 6px;
   font-size: 0.78rem;
@@ -498,13 +474,11 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   color: var(--x1-title-blue);
   letter-spacing: 0.02em;
 }
-
 .x54-settings-group input,
 .x54-settings-group select,
 .x54-settings-group textarea {
   font-size: 1rem;
 }
-
 .x54-settings-group .x1-checkbox {
   display: flex;
   flex-direction: row;
@@ -513,7 +487,6 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   gap: 10px;
   cursor: pointer;
 }
-
 .x54-settings-group .x1-checkbox input[type="checkbox"] {
   width: 18px;
   height: 18px;
@@ -521,20 +494,17 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   flex: 0 0 18px;
   margin: 0;
 }
-
 /* Stack vertically on phones (< 640px) so Age/Gender labels NEVER wrap awkwardly! */
 .x54-optional-grid {
   display: grid;
   grid-template-columns: 1fr;
   gap: 12px;
 }
-
 @media (min-width: 640px) {
   .x54-optional-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-
 .x54-r2-status-note {
   display: flex;
   flex-direction: column;
@@ -546,12 +516,10 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   font-size: 0.82rem;
   color: var(--x1-text-secondary);
 }
-
 .x54-r2-status-note strong {
   color: var(--x1-text-primary);
 }
-
-/* ---------- X5.6 Visual Banner Artwork Grid & State Capsule ---------- */
+/* X5.6 Visual Banner Artwork Grid & State Capsule */
 .x54-settings-meta-top {
   display: flex;
   align-items: flex-start;
@@ -559,7 +527,6 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   gap: 10px;
   width: 100%;
 }
-
 .x56-state-capsule {
   display: inline-flex;
   align-items: center;
@@ -577,20 +544,17 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   flex-shrink: 0;
   cursor: help;
 }
-
 .x56-banner-modal-body {
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
-
 .x56-banner-live-preview {
   border-radius: 13px;
   border: 1px solid var(--x1-divider-strong);
   background: var(--x1-bg);
   overflow: hidden;
 }
-
 .x56-banner-live-stage {
   position: relative;
   width: 100%;
@@ -600,13 +564,11 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   background-size: cover;
   background-repeat: no-repeat;
 }
-
 .x56-banner-live-scrim {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
-
 .x56-banner-live-theme-tag {
   position: absolute;
   top: 10px;
@@ -619,7 +581,6 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   font-weight: 600;
   letter-spacing: 0.02em;
 }
-
 .x56-banner-live-identity {
   display: flex;
   align-items: flex-end;
@@ -629,14 +590,12 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   position: relative;
   z-index: 2;
 }
-
 .x56-banner-live-left {
   display: flex;
   align-items: flex-end;
   gap: 10px;
   min-width: 0;
 }
-
 .x56-banner-live-avatar {
   margin-top: -28px;
   padding: 3px;
@@ -646,14 +605,12 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   display: inline-flex;
   flex-shrink: 0;
 }
-
 .x56-banner-live-text {
   display: flex;
   flex-direction: column;
   gap: 1px;
   min-width: 0;
 }
-
 .x56-banner-live-text strong {
   font-size: 0.95rem;
   color: var(--x1-text-primary);
@@ -661,7 +618,6 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
 .x56-banner-live-text span {
   font-size: 0.78rem;
   color: var(--x1-title-blue);
@@ -669,19 +625,16 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
 .x56-banner-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
-
 @media (max-width: 359px) {
   .x56-banner-grid {
     grid-template-columns: 1fr;
   }
 }
-
 .x56-banner-card,
 .x56-banner-card.x51-backdrop-swatch {
   display: flex;
@@ -700,18 +653,15 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   cursor: pointer;
   transition: border-color 140ms ease, transform 120ms ease, box-shadow 140ms ease;
 }
-
 .x56-banner-card:hover,
 .x56-banner-card:focus-visible {
   border-color: var(--x1-title-blue);
 }
-
 .x56-banner-card.is-active {
   border-color: var(--x1-title-blue);
   box-shadow: 0 0 0 1px var(--x1-title-blue);
   background: var(--x1-surface-3);
 }
-
 .x56-banner-thumb {
   position: relative;
   width: 100%;
@@ -721,7 +671,6 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   background-position: center;
   border-bottom: 1px solid var(--x1-divider);
 }
-
 .x56-banner-check {
   position: absolute;
   top: 7px;
@@ -736,7 +685,6 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   align-items: center;
   justify-content: center;
 }
-
 .x56-banner-card-meta {
   display: flex;
   align-items: center;
@@ -746,7 +694,6 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   width: 100%;
   box-sizing: border-box;
 }
-
 .x56-banner-card-title {
   font-size: 0.83rem;
   font-weight: 600;
@@ -755,7 +702,6 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
 .x56-banner-theme-pill {
   padding: 1px 7px;
   border-radius: 999px;
@@ -766,7 +712,6 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   font-weight: 600;
   flex-shrink: 0;
 }
-
 .x56-banner-align-row {
   display: flex;
   align-items: center;
@@ -778,13 +723,11 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   border: 1px solid var(--x1-divider);
   background: var(--x1-surface-2);
 }
-
 .x56-banner-align-label {
   font-size: 0.82rem;
   font-weight: 600;
   color: var(--x1-text-secondary);
 }
-
 .x56-banner-subtle-note {
   margin: 0;
   font-size: 0.76rem;
@@ -813,7 +756,6 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   font-size: 12px;
   color: var(--x1-text-tertiary);
 }
-
 .x6-setting-row {
   display: flex;
   align-items: center;
@@ -836,7 +778,6 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   width: auto;
   min-width: 210px;
 }
-
 .x6-notif-list {
   display: grid;
   gap: 8px;
@@ -866,7 +807,6 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   display: grid;
   gap: 12px;
 }
-
 /* Avatar Studio Modal / Sheet */
 .x6-avatar-dialog {
   width: min(760px, calc(100vw - 24px));
@@ -922,7 +862,6 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   font-size: 12px;
   color: var(--x1-text-muted);
 }
-
 .x6-avatar-collections {
   display: flex;
   align-items: center;
@@ -950,7 +889,6 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   border-color: var(--x1-text-primary);
   color: var(--x1-text-primary);
 }
-
 .x6-avatar-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -1007,7 +945,6 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   display: grid;
   place-items: center;
 }
-
 .x6-avatar-dialog-foot {
   display: flex;
   align-items: center;
@@ -1017,7 +954,6 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
   border-top: 1px solid var(--x1-divider);
   background: var(--x1-surface-1);
 }
-
 /* Compact density preference */
 .x1-app[data-density="compact"] .x1-panel {
   padding: 16px 18px;
@@ -1026,7 +962,6 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
 .x1-app[data-density="compact"] .x1-data-card {
   padding: 14px 16px;
 }
-
 @media (max-width: 840px) {
   .x6-settings-layout {
     grid-template-columns: 1fr;
@@ -1041,7 +976,6 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
     display: inline-flex;
   }
 }
-
 @media (max-width: 680px) {
   .x6-quick-backdrop {
     display: block;
@@ -1079,13 +1013,11 @@ html:has(.x11-settings-sheet[open]) { overflow: hidden; }
     gap: 8px;
   }
 }
-
 @media (max-width: 360px) {
   .x6-avatar-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
-
 @media (prefers-reduced-motion: reduce) {
   .x6-quick-panel {
     animation: none !important;

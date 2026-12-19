@@ -11,7 +11,6 @@ from test_core import bars,scan,RIGHTS
 from souls_quant.core import digest
 from souls_quant.pipeline import ingest,publish_cache,screen
 from souls_quant.evaluation import signal_mask
-
 def main():
     parser=argparse.ArgumentParser();parser.add_argument("--output",type=Path,required=True);args=parser.parse_args()
     root=Path(__file__).resolve().parents[2]/".sites-runtime";root.mkdir(exist_ok=True)

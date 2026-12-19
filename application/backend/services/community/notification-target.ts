@@ -1,10 +1,8 @@
 export type NoticeTarget =
   | { kind: "chat" | "soul" | "room" | "profile" | "scan" | "alert" | "event"; id: string; anchor?: string }
   | { kind: "security" | "system" | "rooms" };
-
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{7,79}$/;
 const HANDLE = /^[a-z][a-z0-9_]{2,23}$/i;
-
 const NOTIFICATION_LABELS: Readonly<Record<string, string>> = Object.freeze({
   MESSAGE: "New direct message",
   MESSAGE_REPLY: "Reply in direct chat",
@@ -30,11 +28,9 @@ const NOTIFICATION_LABELS: Readonly<Record<string, string>> = Object.freeze({
   SYSTEM: "System update",
   ANNOUNCEMENT: "Strategic Souls update",
 });
-
 export function notificationLabel(kind: string): string {
   return NOTIFICATION_LABELS[kind] ?? kind.replaceAll("_", " ").toLowerCase();
 }
-
 export function notificationTarget(kind: string, id: string, key = ""): NoticeTarget | null {
   if (["SECURITY", "ACCOUNT_SECURITY", "ACCOUNT"].includes(kind)) return { kind: "security" };
   if (["SYSTEM", "ANNOUNCEMENT"].includes(kind)) return { kind: "system" };
@@ -57,7 +53,6 @@ export function notificationTarget(kind: string, id: string, key = ""): NoticeTa
     default: return null;
   }
 }
-
 export function notificationHref(target: NoticeTarget) {
   const params = new URLSearchParams();
   switch (target.kind) {

@@ -1,14 +1,8 @@
 # Strategic Souls Architecture
-
 **Owner:** Global Vertex Vectors (GVV)  
 **Production Worker:** `strategic-souls` (`https://strategic-souls.vishnukota20071005.workers.dev/`)
-
----
-
 ## Six-Folder Repository Layout
-
 The Git repository root is organized cleanly into six tracked top-level directories plus a single root `README.md`. The JavaScript/TypeScript/Vinext application root is **`application/`** rather than the Git root.
-
 ```text
 strategic-souls/
 ├── .github/                  # GitHub Actions CI, shared setup action, scheduled monitor & issue templates
@@ -27,11 +21,7 @@ strategic-souls/
 ├── operations/               # Deployment/rollback runbook, operational scripts & production monitoring
 └── README.md                 # Developer entry point
 ```
-
----
-
 ## Request Lifecycle & Runtime Flow
-
 ```mermaid
 flowchart LR
   Browser["Browser (Desktop / Mobile)"] -->|"HTTPS + __ss_session cookie"| Worker["Cloudflare Worker<br/>application/backend/middleware/index.ts"]
@@ -41,7 +31,6 @@ flowchart LR
   Routes -->|"Official Public References (15m D1 cache)"| Official["ECB Eurofxref & US Treasury XML"]
   Routes -->|"Owner-Only VPC (X2_OWNER_SUBJECT)"| VPC["MARKET_DATA_ADAPTER VPC<br/>Private Angel One Gateway"]
 ```
-
 1. **Worker Edge Middleware (`application/backend/middleware/index.ts`):** Enforces security headers (`X-Content-Type-Options: nosniff`, `Referrer-Policy`, CSP, HSTS in production), handles Cloudflare Cron Triggers (`* * * * *` durable scan batch worker; `*/2 * * * *` shared history refresh and expired report purge), and dispatches HTTP traffic to Vinext SSR/RSC routes.
 2. **Routing (`application/app/`):**
    - Primary UI routes: `/`, `/workspace`, `/home` (Workspace), `/legacy` (Retained owner research workspace), `/signin`, `/product`, `/how-it-works`, `/methodology`, `/pricing`, `/trust`, `/terms`, `/help`, `/asset/[label]`, `/legal/[slug]`.
@@ -53,13 +42,8 @@ flowchart LR
 4. **Database Split (`application/database/` vs `database/`):**
    - Runtime TypeScript Drizzle tables and query helpers live in `application/database/schemas/` and `application/database/queries/`.
    - Authoritative SQL migration history (`0000_bent_reptil.sql`–`0021_x3_soul_memory_and_repro.sql` + `meta/`) lives in top-level [`database/migrations/`](../database/migrations/) alongside optional local V3 PostgreSQL migrations in [`database/supabase/`](../database/supabase/).
-
----
-
 ## Cloudflare Worker & Storage Bindings
-
 Defined in [`application/vite.config.ts`](../application/vite.config.ts) and emitted verbatim into `application/dist/server/wrangler.json` on production build:
-
 | Binding / Setting | Configured Value | Purpose |
 | --- | --- | --- |
 | **Worker Name** | `strategic-souls` | Existing production Worker (`nodejs_compat`, `2026-05-15`) |
@@ -69,13 +53,8 @@ Defined in [`application/vite.config.ts`](../application/vite.config.ts) and emi
 | **Version Metadata** | `CF_VERSION_METADATA` | Build/version observability for `/api/release` |
 | **Vars** | `ENABLE_PRIVATE_BROKER_DATA="true"`, `INDIA_API_HOST="stock.indianapi.in"` | Non-secret gateway & API host defaults |
 | **Cron Triggers** | `["* * * * *", "*/2 * * * *"]` | Durable batch scan execution (`* * * * *`) & shared-history ingestion/purge (`*/2 * * * *`) |
-
----
-
 ## Design System & Visual Invariants
-
 Defined in [`application/frontend/styles/globals.css`](../application/frontend/styles/globals.css) and verified by `application/tests/unit/x1-palette.test.mjs`, `x1-motion.test.mjs`, and `x1-globe.test.mjs`:
-
 - **Canonical Neutral Surfaces & Text:** `--x1-bg` (`#070809`), `--x1-surface-1` (`#101215`), `--x1-surface-2` (`#191C20`), `--x1-surface-3` (`#23272D`), `--x1-divider` (`#3B424C`), `--x1-divider-strong` (`#677382`), `--x1-text-primary` (`#E8EDF2`), `--x1-text-secondary` (`#CAD3DC`), `--x1-text-tertiary` (`#B9C3CE`), `--x1-text-muted` (`#A7B1BC`).
 - **Heading-Only Accent:** `--x1-title-blue` (`#76C0FF`) and `--x1-title-blue-alt` (`#94D0FF`) are strictly restricted to real `h1`/`h2`/`h3` elements.
 - **Self-Hosted Fonts (`application/public/fonts/`):** `Space Grotesk` (headings), `Inter` (body/controls), `IBM Plex Mono` (tabular numbers/formulas) with SIL OFL license files alongside the `.woff2` binaries.

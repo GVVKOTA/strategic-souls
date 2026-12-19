@@ -4,7 +4,6 @@
  * - Requires constant-time verified X-SS-Adapter-Token on EVERY endpoint (default deny).
  * - Zero order/trading routes; strictly read-only market-data & manual TOTP session unlock.
  */
-
 import { timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -16,17 +15,14 @@ import { InstrumentMaster, SCRIP_MASTER_URL, type RawScripMasterRow } from "./in
 import { AngelOneReadOnlyProvider, ProviderRequestError } from "./provider";
 import { parseAdapterConfig, redactText } from "./redact";
 import type { CandleInterval, ExchangeCode, SegmentType } from "./types";
-
 const MAX_BODY_BYTES = 2048;
 const SCRIP_CACHE_MAX_AGE_MS = 12 * 3600 * 1000;
-
 function constantTimeMatch(actual: string, expected: string): boolean {
   const a = Buffer.from(actual, "utf8");
   const b = Buffer.from(expected, "utf8");
   if (a.length !== b.length) return false;
   return timingSafeEqual(a, b);
 }
-
 export function loadEnvFile(filePath: string): Record<string, string> {
   if (!existsSync(filePath)) return {};
   const out: Record<string, string> = {};
@@ -44,7 +40,6 @@ export function loadEnvFile(filePath: string): Record<string, string> {
   }
   return out;
 }
-
 function detectLocalNet(): { localIp: string; macAddress: string } {
   const ifaces = networkInterfaces();
   for (const entries of Object.values(ifaces)) {
@@ -62,7 +57,6 @@ function detectLocalNet(): { localIp: string; macAddress: string } {
   }
   return { localIp: "127.0.0.1", macAddress: "00:00:00:00:00:00" };
 }
-
 async function detectPublicIpv4(fallbackIp: string): Promise<string> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);
@@ -81,7 +75,6 @@ async function detectPublicIpv4(fallbackIp: string): Promise<string> {
     clearTimeout(timer);
   }
 }
-
 async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
   let total = 0;
@@ -104,7 +97,6 @@ async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknow
     throw new ProviderRequestError("UPSTREAM_ERROR", "Invalid JSON body.", 400);
   }
 }
-
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
@@ -114,7 +106,6 @@ function sendJson(res: ServerResponse, status: number, payload: unknown): void {
   });
   res.end(body);
 }
-
 async function loadOrFetchScripMaster(
   provider: AngelOneReadOnlyProvider,
   cachePath: string,
@@ -134,7 +125,6 @@ async function loadOrFetchScripMaster(
       }
     }
   }
-
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 30_000);
@@ -155,14 +145,12 @@ async function loadOrFetchScripMaster(
     // Seed instruments remain available if ScripMaster host is temporarily unreachable
   }
 }
-
 export type AdapterServerHandle = {
   port: number;
   host: "127.0.0.1";
   close: () => Promise<void>;
   provider: AngelOneReadOnlyProvider;
 };
-
 export async function startMarketAdapterServer(options: {
   env?: Record<string, string | undefined>;
   secretsFilePath?: string;
@@ -174,7 +162,6 @@ export async function startMarketAdapterServer(options: {
     ...fileEnv,
     ...(options.env ?? process.env),
   };
-
   const parsed = parseAdapterConfig(mergedEnv);
   if (!parsed.ok) {
     throw new Error(parsed.reason);
@@ -185,7 +172,6 @@ export async function startMarketAdapterServer(options: {
   const macAddress =
     config.macAddress !== "00:00:00:00:00:00" ? config.macAddress : detected.macAddress;
   const publicIp = config.publicIp ?? (await detectPublicIpv4(localIp));
-
   const knownSecrets = [
     config.apiKey,
     config.clientId,
@@ -193,7 +179,6 @@ export async function startMarketAdapterServer(options: {
     config.totpSecret ?? "",
     config.authToken,
   ].filter(Boolean);
-
   const auth = new BrokerAuthSession(
     {
       apiKey: config.apiKey,
@@ -213,11 +198,9 @@ export async function startMarketAdapterServer(options: {
     options.fetcher ?? fetch,
     knownSecrets,
   );
-
   if (!options.skipRemoteScripMaster) {
     void loadOrFetchScripMaster(provider, config.scripMasterCachePath);
   }
-
   const server = createServer(async (req, res) => {
     const startedAt = Date.now();
     let scanTrace: string | undefined;
@@ -232,15 +215,12 @@ export async function startMarketAdapterServer(options: {
         });
         return;
       }
-
       const url = new URL(req.url ?? "/", `http://127.0.0.1:${config.port}`);
       const method = req.method ?? "GET";
-
       if (method === "GET" && url.pathname === "/internal/health") {
         sendJson(res, 200, provider.getHealth());
         return;
       }
-
       if (method === "GET" && url.pathname === "/internal/session") {
         const nowMs = Date.now();
         const utc = new Date(nowMs).toISOString();
@@ -252,7 +232,6 @@ export async function startMarketAdapterServer(options: {
         });
         return;
       }
-
       if (method === "GET" && url.pathname === "/internal/instruments") {
         const q = (url.searchParams.get("q") ?? "").slice(0, 60);
         const exchRaw = (url.searchParams.get("exchange") ?? "ALL").toUpperCase();
@@ -277,7 +256,6 @@ export async function startMarketAdapterServer(options: {
         });
         return;
       }
-
       if (method === "GET" && url.pathname === "/internal/quote") {
         const idsParam = url.searchParams.get("ids") ?? "";
         const ids = idsParam
@@ -289,7 +267,6 @@ export async function startMarketAdapterServer(options: {
         sendJson(res, 200, result);
         return;
       }
-
       if (method === "GET" && url.pathname === "/internal/candles") {
         const trace = req.headers["x-ss-scan-trace"];
         if (typeof trace === "string" && /^[a-f0-9-]{36}$/.test(trace)) scanTrace = trace;
@@ -323,7 +300,6 @@ export async function startMarketAdapterServer(options: {
         sendJson(res, 200, result);
         return;
       }
-
       if (method === "POST" && url.pathname === "/internal/auth/totp") {
         const payload = await readJsonBody(req);
         const totp = typeof payload.totp === "string" ? payload.totp.trim() : "";
@@ -335,7 +311,6 @@ export async function startMarketAdapterServer(options: {
         });
         return;
       }
-
       sendJson(res, 404, {
         error: "Read-only adapter endpoint not found.",
         errorCode: "UPSTREAM_ERROR",
@@ -384,7 +359,6 @@ export async function startMarketAdapterServer(options: {
       });
     }
   });
-
   await new Promise<void>((resolveListen, rejectListen) => {
     server.once("error", rejectListen);
     server.listen(config.port, "127.0.0.1", () => {
@@ -392,10 +366,8 @@ export async function startMarketAdapterServer(options: {
       resolveListen();
     });
   });
-
   const addr = server.address();
   const actualPort = typeof addr === "object" && addr ? addr.port : config.port;
-
   return {
     port: actualPort,
     host: "127.0.0.1",

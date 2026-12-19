@@ -1,12 +1,9 @@
 import { database } from "../../../database/queries/repository";
 import type { ProviderConfig } from "./data-types";
 import { ProviderFailure, requiresCreditWindow, verifiedCreditWindow } from "./providers";
-
 const MINUTE = 60_000;
 const DAY = 86_400_000;
-
 function backoffKey(config: ProviderConfig) { return "x2:provider-backoff:" + config.provider; }
-
 export async function recordProviderBackoff(config: ProviderConfig, error: unknown, now = Date.now()) {
   if (!(error instanceof ProviderFailure) || error.code !== "RATE_LIMITED") return;
   const until = Math.min(Number.MAX_SAFE_INTEGER, now + Math.max(MINUTE, error.retryAfterMs ?? 30 * MINUTE));
@@ -14,7 +11,6 @@ export async function recordProviderBackoff(config: ProviderConfig, error: unkno
     ON CONFLICT(key) DO UPDATE SET expires_at=max(rate_limits.expires_at,excluded.expires_at)`)
     .bind(backoffKey(config), until).run();
 }
-
 export async function reserveProviderCall(config: ProviderConfig, now = Date.now()) {
   const window = verifiedCreditWindow(config.sharedHistory?.creditWindow);
   if (requiresCreditWindow(config.provider) && !window)
@@ -35,7 +31,6 @@ export async function reserveProviderCall(config: ProviderConfig, now = Date.now
     buckets.push({ key: "x2:provider-window:" + config.provider + ":" + window.startsAt,
       limit: window.availableCredits, expires: end });
   }
-
   const encoded = JSON.stringify(buckets);
   const db = database();
   const result = await db.prepare(`

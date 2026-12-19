@@ -5,7 +5,6 @@ import { resolve, dirname } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { configureToolEnvironment } from './tool-environment.mjs';
-
 const root = fileURLToPath(new URL('../', import.meta.url));
 process.chdir(root);
 configureToolEnvironment(root);
@@ -19,7 +18,6 @@ function localPort(name, defaultPort) {
     throw new Error(`${name} must be an integer between 1024 and 65535.`);
   return Number(value);
 }
-
 const publicPort = localPort('SS_LOCAL_PREVIEW_PORT', 5173);
 const workerPort = localPort('SS_LOCAL_PREVIEW_WORKER_PORT', 8787);
 if (publicPort === workerPort) throw new Error('Local preview and Worker must use different ports.');
@@ -28,7 +26,6 @@ const configPath = resolve('.sites-runtime/local-preview.json');
 const statePath = resolve('.wrangler/local-preview');
 const wrangler = resolve('node_modules/wrangler/bin/wrangler.js');
 const environmentModule = pathToFileURL(resolve('tooling/sites-env.mjs')).href;
-
 function configuration() {
   if (!existsSync('dist/server/wrangler.json'))
     throw new Error('Build output is missing. Run npm run build before local:setup.');
@@ -51,7 +48,6 @@ function runNode(args) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 if (mode === 'launch') runNode(['tooling/run-framework.mjs', 'build']);
-
 mkdirSync(dirname(configPath), { recursive: true });
 writeFileSync(configPath, JSON.stringify(configuration(), null, 2));
 const args = ['--import', environmentModule, wrangler];
@@ -61,7 +57,6 @@ if (mode !== 'serve') {
   console.log('Local migrations complete. No accounts, messages or market fixtures were seeded.');
   if (mode === 'setup') process.exit(0);
 }
-
 const devVarsPath = resolve('.dev.vars');
 const devEnvArgs = existsSync(devVarsPath) ? ['--env-file', devVarsPath] : [];
 const worker = spawn(process.execPath, [...args, 'dev', '--config', configPath, '--local',

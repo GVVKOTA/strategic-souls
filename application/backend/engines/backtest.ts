@@ -5,7 +5,6 @@ import {
   type ResearchDefinition,
   type ResearchBar,
 } from "../services/research/research";
-
 export function backtestResearch(
   definition: ResearchDefinition,
   dataset: ScanDataset,

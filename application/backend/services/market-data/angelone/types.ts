@@ -2,10 +2,8 @@
  * Provider-neutral and Angel One SmartAPI read-only market-data contracts.
  * Strictly read-only: no order placement, GTT, position mutation, or funds endpoints.
  */
-
 export type ExchangeCode = "NSE" | "BSE" | "MCX";
 export type SegmentType = "EQUITY" | "INDEX" | "FUTURE";
-
 export type DataQualityState =
   | "VERIFIED_REAL_LIVE"
   | "VERIFIED_REAL_DELAYED"
@@ -14,16 +12,13 @@ export type DataQualityState =
   | "MARKET_CLOSED_LAST"
   | "NO_DATA"
   | "DEMO";
-
 export type ExchangeSessionState =
   | "OPEN"
   | "PRE_OPEN"
   | "CLOSED"
   | "HOLIDAY"
   | "SCHEDULE_UNKNOWN";
-
 export type MarketDataMode = "private" | "public_licensed" | "disabled";
-
 export type MarketDataRuntimeFlags = {
   provider: "angelone" | "none";
   mode: MarketDataMode;
@@ -31,7 +26,6 @@ export type MarketDataRuntimeFlags = {
   enablePublicExchangeQuotes: boolean;
   demoMode: boolean;
 };
-
 export type MarketErrorCode =
   | "UNAUTHENTICATED"
   | "PUBLIC_LICENSE_REQUIRED"
@@ -49,7 +43,6 @@ export type MarketErrorCode =
   | "INVALID_SYMBOL"
   | "TIMEOUT"
   | "UPSTREAM_ERROR";
-
 export type InstrumentMasterEntry = {
   /** Canonical compound identity, e.g. NSE:SBIN, BSE:SBIN, MCX:GOLD04DEC26FUT */
   id: string;
@@ -73,7 +66,6 @@ export type InstrumentMasterEntry = {
   tickSize: number | null;
   instrumentType: string;
 };
-
 export type ExchangeSessionInfo = {
   exchange: ExchangeCode;
   mic: "XNSE" | "XBOM" | "XMCX";
@@ -92,7 +84,6 @@ export type ExchangeSessionInfo = {
   calendarVersion?: string;
   calendarSource?: string;
 };
-
 export type NormalizedMarketQuote = {
   id: string;
   exchange: ExchangeCode;
@@ -137,7 +128,6 @@ export type NormalizedMarketQuote = {
   errorCode: MarketErrorCode | null;
   errorMessage: string | null;
 };
-
 export type NormalizedCandle = {
   timestampUTC: string;
   dateIST: string;
@@ -150,7 +140,6 @@ export type NormalizedCandle = {
   provider: string;
   adjustment: "RAW";
 };
-
 export type NormalizedCandleSeries = {
   instrument: InstrumentMasterEntry;
   interval: CandleInterval;
@@ -166,12 +155,10 @@ export type NormalizedCandleSeries = {
   errorCode: MarketErrorCode | null;
   errorMessage: string | null;
 };
-
 export type CandleInterval = "1d" | "1h" | "30m" | "15m" | "5m";
 export const MAX_DAILY_CANDLE_DAYS = 2_000;
 export const MAX_HOURLY_CANDLE_DAYS = 60;
 export const MAX_30M_CANDLE_DAYS = 60;
-
 export type BrokerAuthState =
   | "AUTHENTICATED"
   | "EXPIRED"
@@ -180,7 +167,6 @@ export type BrokerAuthState =
   | "STATIC_IP_BLOCKED"
   | "AUTH_FAILED"
   | "RATE_LIMITED";
-
 export type MarketHealthResponse = {
   ok: boolean;
   provider: string;
@@ -203,14 +189,12 @@ export type MarketHealthResponse = {
   errorCode: MarketErrorCode | null;
   message: string;
 };
-
 export type MarketSessionResponse = {
   serverTimestampUTC: string;
   serverTimestampIST: string;
   timezone: "Asia/Kolkata";
   sessions: Record<ExchangeCode, ExchangeSessionInfo>;
 };
-
 export type MarketQuoteResponse = {
   provider: string;
   sourceMode: "PRIVATE_OWNER_FEED" | "DEMO_SYNTHETIC";
@@ -220,7 +204,6 @@ export type MarketQuoteResponse = {
   unfetched: { id: string; reason: string; errorCode: MarketErrorCode }[];
   sessions: Record<ExchangeCode, ExchangeSessionInfo>;
 };
-
 export type MarketErrorResponse = {
   error: string;
   errorCode: MarketErrorCode;

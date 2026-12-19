@@ -7,7 +7,6 @@ import json
 import os
 from .core import GateError,VERSION
 from .pipeline import load_dataset,publish_cache,screen
-
 def call(name: str, arguments: dict[str,Any]) -> Any:
     url=os.environ.get("SUPABASE_URL","")
     parsed=urlparse(url)
@@ -21,7 +20,6 @@ def call(name: str, arguments: dict[str,Any]) -> Any:
                 headers={"Authorization":"Bearer "+token,"apikey":key,"Content-Type":"application/json"})
     with urlopen(req,timeout=20) as response:
         return json.load(response)
-
 def work_once(catalog_path: Path,cache_root: Path) -> dict[str,Any]:
     """Catalog is operator-controlled local mapping of allowed dataset IDs to private manifests."""
     catalog=json.loads(catalog_path.read_text(encoding="utf-8"))

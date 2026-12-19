@@ -8,7 +8,6 @@ import { DatabaseSync } from "node:sqlite";
 import { webcrypto, randomUUID } from "node:crypto";
 import ts from "typescript";
 import { d1MigrationsDir, resolveRepo } from "../helpers/paths.mjs";
-
 const sql = new DatabaseSync(":memory:");
 sql.exec("PRAGMA foreign_keys=ON");
 for (const file of readdirSync(d1MigrationsDir)
@@ -16,7 +15,6 @@ for (const file of readdirSync(d1MigrationsDir)
   .sort()) {
   sql.exec(readFileSync(resolve(d1MigrationsDir, file), "utf8"));
 }
-
 class Statement {
   constructor(query, args = []) {
     this.query = query;
@@ -42,7 +40,6 @@ class Statement {
     return this.execute();
   }
 }
-
 const DB = {
   prepare: (q) => new Statement(q),
   async batch(statements) {
@@ -57,7 +54,6 @@ const DB = {
     }
   },
 };
-
 const env = { DB };
 let mockFetch = () => {
   throw new Error("Unexpected network fetch in auth tests.");
@@ -91,7 +87,6 @@ const context = vm.createContext({
   atob,
   fetch: (...args) => mockFetch(...args),
 });
-
 const cache = new Map();
 async function load(path) {
   const file = resolve(path);
@@ -106,7 +101,6 @@ async function load(path) {
   cache.set(file, m);
   return m;
 }
-
 async function link(spec, refer) {
   if (spec === "cloudflare:workers") {
     if (!cache.has(spec)) {
@@ -159,12 +153,10 @@ async function link(spec, refer) {
   if (!existsSync(target)) target += ".ts";
   return load(target);
 }
-
 const authRoute = await load("app/api/auth/[...action]/route.ts");
 await authRoute.link(link);
 await authRoute.evaluate();
 const sessionMod = cache.get(resolve("backend/auth/session.ts")).namespace;
-
 async function callAuth(action, input, headers = {}) {
   const method = input === undefined ? "GET" : "POST";
   const req = new Request("https://strategic-souls.test/api/auth/" + action, {
@@ -184,13 +176,11 @@ async function callAuth(action, input, headers = {}) {
     headers: res.headers,
   };
 }
-
 function extractSessionCookie(headers) {
   const raw = headers.get("set-cookie") || "";
   const match = /__ss_session=([^;]+)/.exec(raw);
   return match ? `__ss_session=${match[1]}` : "";
 }
-
 test("unauthenticated session returns 200 authenticated:false and ignores forged OpenAI headers", async () => {
   const res = await callAuth("session", undefined, {
     "oai-authenticated-user-id": "forged-owner-id",
@@ -202,7 +192,6 @@ test("unauthenticated session returns 200 authenticated:false and ignores forged
   assert.equal(res.data.user, null);
   assert.equal("googleEnabled" in res.data, false);
 });
-
 test("registration hashes passwords with PBKDF2, stores only hashed session token, and sets HttpOnly Secure cookie", async () => {
   // Rejects weak password & cross-origin
   assert.equal(
@@ -227,7 +216,6 @@ test("registration hashes passwords with PBKDF2, stores only hashed session toke
     ).status,
     403,
   );
-
   const created = await callAuth("register", {
     email: "Alpha@Example.com",
     password: "StrongPassword123",
@@ -241,13 +229,11 @@ test("registration hashes passwords with PBKDF2, stores only hashed session toke
   assert.equal(created.data.accepted, true);
   assert.equal(created.data.user.email, "alpha@example.com");
   assert.equal(created.data.user.displayName, "Alpha Researcher");
-
   const setCookie = created.headers.get("set-cookie") || "";
   assert.match(setCookie, /__ss_session=/);
   assert.match(setCookie, /HttpOnly/);
   assert.match(setCookie, /SameSite=Lax/);
   assert.match(setCookie, /Secure/);
-
   // Stored password is salted PBKDF2 hex, never plaintext
   const userRow = sql
     .prepare("SELECT * FROM auth_users WHERE email = ?")
@@ -256,7 +242,6 @@ test("registration hashes passwords with PBKDF2, stores only hashed session toke
   assert.notEqual(userRow.password_hash, "StrongPassword123");
   assert.equal(userRow.password_hash.length, 64);
   assert.equal(userRow.password_salt.length, 32);
-
   // Stored session token is SHA-256 hash, never raw cookie value
   const cookieHeader = extractSessionCookie(created.headers);
   const rawToken = cookieHeader.replace("__ss_session=", "");
@@ -264,7 +249,6 @@ test("registration hashes passwords with PBKDF2, stores only hashed session toke
   assert.equal(sessionRows.length, 1);
   assert.notEqual(sessionRows[0].token_hash, rawToken);
   assert.equal(sessionRows[0].token_hash.length, 64);
-
   // Duplicate email rejected with 409
   assert.equal(
     (
@@ -275,13 +259,11 @@ test("registration hashes passwords with PBKDF2, stores only hashed session toke
     ).status,
     409,
   );
-
   // Authenticated session roundtrip succeeds
   const check = await callAuth("session", undefined, { cookie: cookieHeader });
   assert.equal(check.status, 200);
   assert.equal(check.data.authenticated, true);
   assert.equal(check.data.user.email, "alpha@example.com");
-
   // Sign-out revokes session server-side so replaying cookie fails
   const out = await callAuth("signout", {}, { cookie: cookieHeader });
   assert.equal(out.status, 200);
@@ -292,7 +274,6 @@ test("registration hashes passwords with PBKDF2, stores only hashed session toke
   });
   assert.equal(replayed.data.authenticated, false);
 });
-
 test("signin rejects wrong password or unknown email with uniform 401 and succeeds with correct credentials", async () => {
   const wrong = await callAuth("signin", {
     email: "alpha@example.com",
@@ -305,7 +286,6 @@ test("signin rejects wrong password or unknown email with uniform 401 and succee
   assert.equal(wrong.status, 401);
   assert.equal(missing.status, 401);
   assert.equal(wrong.data.error, missing.data.error);
-
   const ok = await callAuth("signin", {
     email: "ALPHA@example.com",
     password: "StrongPassword123",
@@ -314,7 +294,6 @@ test("signin rejects wrong password or unknown email with uniform 401 and succee
   assert.equal(ok.data.authenticated, true);
   const firstCookie = extractSessionCookie(ok.headers);
   assert.ok(firstCookie);
-
   // Re-authenticating with an active session rotates out the old session token in D1.
   const rotated = await callAuth(
     "signin",
@@ -333,11 +312,9 @@ test("signin rejects wrong password or unknown email with uniform 401 and succee
   const freshCheck = await callAuth("session", undefined, { cookie: secondCookie });
   assert.equal(freshCheck.data.authenticated, true);
 });
-
 test("unused third-party OAuth endpoints return 404 and return paths block open redirects", async () => {
   assert.equal((await callAuth("google?return_to=%2Fworkspace")).status, 404);
   assert.equal((await callAuth("google/callback?code=fake&state=fake")).status, 404);
-
   assert.equal(sessionMod.safeRelativeReturnPath("/workspace"), "/workspace");
   assert.equal(sessionMod.safeRelativeReturnPath("/?view=strategy"), "/?view=strategy");
   assert.equal(sessionMod.safeRelativeReturnPath("//evil.example"), "/");
@@ -345,7 +322,6 @@ test("unused third-party OAuth endpoints return 404 and return paths block open 
   assert.equal(sessionMod.safeRelativeReturnPath("/signin"), "/");
   assert.equal(sessionMod.safeRelativeReturnPath("/api/auth/session"), "/");
 });
-
 test("expired sessions are rejected, unauthorized private auth routes return 401, and active sessions stay isolated per account", async () => {
   const regA = await callAuth("register", {
     email: "isolated_a@example.com",
@@ -367,10 +343,8 @@ test("expired sessions are rejected, unauthorized private auth routes return 401
   assert.equal(regB.status, 201);
   const cookieA = extractSessionCookie(regA.headers);
   const cookieB = extractSessionCookie(regB.headers);
-
   // Unauthenticated access to private session listing fails closed with 401
   assert.equal((await callAuth("sessions")).status, 401);
-
   // Each user sees only their own active session(s)
   const sessA = await callAuth("sessions", undefined, { cookie: cookieA });
   const sessB = await callAuth("sessions", undefined, { cookie: cookieB });
@@ -379,7 +353,6 @@ test("expired sessions are rejected, unauthorized private auth routes return 401
   assert.equal(sessA.data.sessions.length, 1);
   assert.equal(sessB.data.sessions.length, 1);
   assert.notEqual(sessA.data.sessions[0].id, sessB.data.sessions[0].id);
-
   // User A cannot revoke User B's session ID
   const crossRevoke = await callAuth(
     "sessions/revoke",
@@ -387,7 +360,6 @@ test("expired sessions are rejected, unauthorized private auth routes return 401
     { cookie: cookieA },
   );
   assert.equal(crossRevoke.status, 404);
-
   // Expired session row in D1 is rejected by getAuthenticatedUser
   sql
     .prepare("UPDATE auth_sessions SET expires_at = ? WHERE user_id = (SELECT id FROM auth_users WHERE email = ?)")
@@ -400,13 +372,11 @@ test("expired sessions are rejected, unauthorized private auth routes return 401
   assert.equal(validB.data.authenticated, true);
   assert.equal(validB.data.user.email, "isolated_b@example.com");
 });
-
 test("OpenAI / ChatGPT authentication artifacts and routes are completely removed from app, backend, and frontend", () => {
   assert.equal(existsSync("backend/auth/chatgpt-auth.ts"), false);
   assert.equal(existsSync(resolveRepo(".openai/hosting.json")), false);
   assert.equal(existsSync(".openai/hosting.json"), false);
   assert.equal(existsSync(resolveRepo("operations/scripts/vite/sites-vite-plugin.ts")), false);
-
   function walk(dir, out = []) {
     for (const entry of readdirSync(dir)) {
       const full = join(dir, entry);
@@ -415,7 +385,6 @@ test("OpenAI / ChatGPT authentication artifacts and routes are completely remove
     }
     return out;
   }
-
   const forbidden = [
     /signin-with-chatgpt/i,
     /signout-with-chatgpt/i,

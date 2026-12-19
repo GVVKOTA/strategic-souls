@@ -10,14 +10,11 @@ import {
   sharedHistoryGrants,
 } from "../../../../backend/services/market-data/shared-history";
 import { account, rate } from "../../../../database/queries/repository";
-
 export const dynamic = "force-dynamic";
-
 const HEADERS = {
   "Cache-Control": "private, no-store",
   "X-Content-Type-Options": "nosniff",
 };
-
 export async function GET(request: Request): Promise<Response> {
   try {
     const user = await getAuthenticatedUser(request);
@@ -36,7 +33,6 @@ export async function GET(request: Request): Promise<Response> {
         current.adult_confirmed === 1 &&
         current.consent_version === "2026-11-14-v4",
     );
-
     const params = new URL(request.url).searchParams;
     const scope = params.get("scope");
     const rawIds = params.get("ids") ?? "";
@@ -44,7 +40,6 @@ export async function GET(request: Request): Promise<Response> {
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
-
     if (scope === "shared") {
       if (ids.length > 160) {
         throw new MarketGatewayError(
@@ -80,7 +75,6 @@ export async function GET(request: Request): Promise<Response> {
       });
       return Response.json({ quotes }, { status: 200, headers: HEADERS });
     }
-
     if (ids.length > 20) {
       throw new MarketGatewayError(
         400,
@@ -89,7 +83,6 @@ export async function GET(request: Request): Promise<Response> {
         "Pass 1 to 20 comma-separated instrument IDs.",
       );
     }
-
     const result = await gatewayQuotes({
       authenticated: true,
       isOwner: isDataOwner(user.userId),

@@ -7,14 +7,11 @@ import {
 import type { CandleInterval } from "../../../../backend/services/market-data/angelone/types";
 import { isDataOwner } from "../../../../backend/services/market-data/data-service";
 import { account, rate } from "../../../../database/queries/repository";
-
 export const dynamic = "force-dynamic";
-
 const HEADERS = {
   "Cache-Control": "private, no-store",
   "X-Content-Type-Options": "nosniff",
 };
-
 export async function GET(request: Request): Promise<Response> {
   try {
     const user = await getAuthenticatedUser(request);
@@ -33,12 +30,10 @@ export async function GET(request: Request): Promise<Response> {
         current.adult_confirmed === 1 &&
         current.consent_version === "2026-11-14-v4",
     );
-
     const params = new URL(request.url).searchParams;
     const id = (params.get("id") ?? "").trim();
     const intervalRaw = (params.get("interval") ?? "1d").trim();
     const daysRaw = Number(params.get("days") ?? "90");
-
     if (!id) {
       throw new MarketGatewayError(
         400,
@@ -55,7 +50,6 @@ export async function GET(request: Request): Promise<Response> {
         "Select a supported interval.",
       );
     }
-
     const result = await gatewayCandles({
       authenticated: true,
       isOwner: isDataOwner(user.userId),

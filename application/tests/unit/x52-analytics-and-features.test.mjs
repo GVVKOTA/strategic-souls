@@ -18,7 +18,6 @@ import {
   GEOPOLITICS_MARKET_PATHWAYS,
 } from "../../backend/services/market-data/sectors-and-ecosystem.ts";
 import { generateQrMatrix, buildQrSvgString } from "../../frontend/lib/qr-svg.ts";
-
 // Load TypeScript module with extensionless relative imports cleanly under Node VM
 const vmCtx = vm.createContext({ console, Date, Intl, Math, URL, AbortController, setTimeout, clearTimeout, crypto });
 const vmCache = new Map();
@@ -44,7 +43,6 @@ const {
   parseEonetEvents,
   buildDailyWorldBriefing,
 } = (await loadTs("backend/services/intelligence/news-and-disasters.ts")).namespace;
-
 function makeSeries(closes) {
   const start = Date.UTC(2026, 6, 1);
   return closes.map((close, idx) => ({
@@ -52,7 +50,6 @@ function makeSeries(closes) {
     close,
   }));
 }
-
 // ── [27] Correlation Lab Exact Quantitative Tests ─────────────────────────────
 test("[27] Correlation Lab: identical series => +1.0, opposite returns => -1.0, rolling windows work", () => {
   const baseReturns = Array.from({ length: 65 }, (_, i) =>
@@ -67,7 +64,6 @@ test("[27] Correlation Lab: identical series => +1.0, opposite returns => -1.0, 
   const sA = makeSeries(closesA);
   const sSame = makeSeries(closesA.map((c) => c * 2.5));
   const sOpp = makeSeries(closesOpp);
-
   const resPos = computeCorrelationLab({
     assetA: { id: "A", label: "Asset A", source: "Fixture", series: sA },
     assetB: { id: "B", label: "Asset B", source: "Fixture", series: sSame },
@@ -81,7 +77,6 @@ test("[27] Correlation Lab: identical series => +1.0, opposite returns => -1.0, 
   assert.equal(resPos.value.pairedReturnCount, 65);
   assert.equal(resPos.value.rollingSeries.length, 65 - 20 + 1);
   assert.equal(resPos.value.rollingSeries.at(-1).rho, 1);
-
   const resNeg = computeCorrelationLab({
     assetA: { id: "A", label: "Asset A", source: "Fixture", series: sA },
     assetB: { id: "C", label: "Asset C", source: "Fixture", series: sOpp },
@@ -93,7 +88,6 @@ test("[27] Correlation Lab: identical series => +1.0, opposite returns => -1.0, 
   assert.equal(resNeg.value.pearsonRho, -1);
   assert.equal(resNeg.value.rollingSeries.length, 65 - 60 + 1);
 });
-
 test("[27] Correlation Lab: constant zero-variance series returns UNDEFINED_CONSTANT_SERIES and <30 pairs returns INSUFFICIENT_COVERAGE (never silent 0)", () => {
   const sVar = makeSeries(Array.from({ length: 40 }, (_, i) => 100 + Math.sin(i) * 5));
   const sConst = makeSeries(Array.from({ length: 40 }, () => 50));
@@ -105,7 +99,6 @@ test("[27] Correlation Lab: constant zero-variance series returns UNDEFINED_CONS
   assert.equal(zeroVar.status, "UNDEFINED_CONSTANT_SERIES");
   assert.equal(zeroVar.value, null);
   assert.equal(pearsonTwoPass([1, 1, 1, 1], [1, 2, 3, 4]), null);
-
   const sShort = makeSeries(Array.from({ length: 15 }, (_, i) => 100 + i));
   const shortRes = computeCorrelationLab({
     assetA: { id: "S1", label: "S1", source: "Fixture", series: sShort },
@@ -116,7 +109,6 @@ test("[27] Correlation Lab: constant zero-variance series returns UNDEFINED_CONS
   assert.equal(shortRes.value, null);
   assert.equal(shortRes.sampleSize, 14);
 });
-
 test("[27] Correlation Lab: detects extreme >5 sigma outlier leverage", () => {
   const closesA = [100];
   const closesB = [100];
@@ -135,7 +127,6 @@ test("[27] Correlation Lab: detects extreme >5 sigma outlier leverage", () => {
   assert.equal(out.value.outlierLeverageDetected, true);
   assert.ok(out.warnings.some((w) => /outlier|5σ/i.test(w)));
 });
-
 // ── [12] Portfolio Allocation Engine ──────────────────────────────────────────
 test("[12] Portfolio Allocation: exact cost-basis %, truthful negative-cash note, and zero-denominator guard", () => {
   const pos = computePortfolioAllocation({
@@ -151,7 +142,6 @@ test("[12] Portfolio Allocation: exact cost-basis %, truthful negative-cash note
   const sumClassPct = pos.value.byAssetClass.reduce((a, s) => a + s.weightPct, 0);
   assert.equal(sumClassPct, 100);
   assert.equal(pos.value.bySector.find((s) => s.label === "Banking & Finance").weightPct, 50);
-
   // Negative manual cash (bought stocks without recording deposit)
   const negCash = computePortfolioAllocation({
     currency: "INR",
@@ -167,7 +157,6 @@ test("[12] Portfolio Allocation: exact cost-basis %, truthful negative-cash note
   assert.equal(negCash.value.allocationDenominator, 40000);
   assert.ok(negCash.value.byPosition.every((p) => p.weightPct > 0));
   assert.equal(negCash.value.byPosition.find((p) => p.label === "NSE:HDFCBANK").weightPct, 75);
-
   // Zero denominator -> UNAVAILABLE (no NaN)
   const empty = computePortfolioAllocation({
     currency: "INR",
@@ -177,7 +166,6 @@ test("[12] Portfolio Allocation: exact cost-basis %, truthful negative-cash note
   assert.equal(empty.status, "UNAVAILABLE");
   assert.equal(empty.value.byAssetClass.length, 0);
 });
-
 // ── [13] Asset Comparison & [14] Event Window Return ──────────────────────────
 test("[13] Asset Comparison: exact 100*(P_t/P_0 - 1), currency mismatch warning, and missing-series guard", () => {
   const sA = [
@@ -200,14 +188,12 @@ test("[13] Asset Comparison: exact 100*(P_t/P_0 - 1), currency mismatch warning,
   assert.equal(comp.value.totalReturnPctB, 5);
   assert.equal(comp.value.spreadPct, 20);
   assert.equal(comp.value.currencyMismatch, true);
-
   const missing = computeAssetComparison({
     assetA: { id: "A", label: "A", currency: "INR", source: "S1", series: sA },
     assetB: { id: "NONE", label: "None", currency: "INR", source: "None", series: [] },
   });
   assert.equal(missing.status, "INSUFFICIENT_COVERAGE");
 });
-
 test("[14] Event Window Return: observed non-causal framing and future event guard", () => {
   const series = [
     { date: "2026-11-10", close: 84.0 },
@@ -222,7 +208,6 @@ test("[14] Event Window Return: observed non-causal framing and future event gua
   assert.equal(past.status, "OK");
   assert.equal(past.value.framingLabel, "Observed after event (not causal)");
   assert.equal(past.value.observedWindowReturnPct, 2);
-
   const future = computeEventWindowReturn({
     eventDate: "2026-12-10",
     announcedDateOnly: true,
@@ -231,7 +216,6 @@ test("[14] Event Window Return: observed non-causal framing and future event gua
   assert.equal(future.status, "INSUFFICIENT_COVERAGE");
   assert.equal(future.value.observedWindowReturnPct, null);
 });
-
 // ── [16] NSE Sectors, [17] Heatmaps, [18] Ecosystem, [22] Geopolitics ─────────
 test("[16][17][18][22] Sectors, zero-fake-color Heatmaps, Company Ecosystem & Geopolitics pathways", () => {
   assert.equal(NSE_SECTOR_INDICES.length, 8);
@@ -240,7 +224,6 @@ test("[16][17][18][22] Sectors, zero-fake-color Heatmaps, Company Ecosystem & Ge
     emptyHms.every((h) => h.connectedCount === 0 && h.tiles.every((t) => t.tone === "UNAVAILABLE")),
     "No fake colored heatmap tiles may render when quotes are unavailable.",
   );
-
   const partialMap = new Map([
     ["NSE:HDFCBANK", { value: 1710, pctChange: 2.1, unit: "INR", provider: "Test" }],
     ["NSE:SBIN", { value: 820, pctChange: -0.8, unit: "INR", provider: "Test" }],
@@ -250,16 +233,13 @@ test("[16][17][18][22] Sectors, zero-fake-color Heatmaps, Company Ecosystem & Ge
   assert.equal(bankHm.advancers, 1);
   assert.equal(bankHm.decliners, 1);
   assert.equal(bankHm.tiles.find((t) => t.id === "NSE:HDFCBANK").tone, "UP_STRONG");
-
   const eco = getCompanyEcosystem("NSE:HDFCBANK");
   assert.ok(eco.edges.some((e) => e.confidenceClass === "DOCUMENTED"));
   assert.ok(eco.edges.some((e) => e.confidenceClass === "INFERRED_EXPOSURE"));
   assert.ok(eco.edges.every((e) => e.sourceCitation && e.evidenceDate));
-
   assert.ok(GEOPOLITICS_MARKET_PATHWAYS.length >= 4);
   assert.ok(GEOPOLITICS_MARKET_PATHWAYS.every((p) => p.evidenceClass === "DOCUMENTED" || p.evidenceClass === "HYPOTHESIS"));
 });
-
 // ── [23] USGS / EONET Parsers + [20] Daily Briefing ───────────────────────────
 test("[23][20] USGS & EONET parsers reject invalid coordinates and build factual Daily Briefing", () => {
   const usgs = parseUsgsGeoJson(
@@ -282,7 +262,6 @@ test("[23][20] USGS & EONET parsers reject invalid coordinates and build factual
   assert.equal(usgs.length, 1);
   assert.equal(usgs[0].magnitude, 5.4);
   assert.equal(usgs[0].regionId, "japan");
-
   const eonet = parseEonetEvents(
     {
       events: [
@@ -298,11 +277,9 @@ test("[23][20] USGS & EONET parsers reject invalid coordinates and build factual
     "2026-11-22T00:00:00Z",
   );
   assert.equal(eonet.length, 1);
-
   const brief = buildDailyWorldBriefing([...usgs, ...eonet], Date.parse("2026-11-22T00:00:00Z"));
   assert.ok(brief.items.length >= 2 && brief.items.length <= 5);
 });
-
 // ── [28] Pure SVG QR Encoder ──────────────────────────────────────────────────
 test("[28] QR encoder generates deterministic self-contained SVG matrix without external CDNs", () => {
   const url = "https://strategic-souls.vishnukota20071005.workers.dev/?view=community&profile=alpha_quant";
@@ -313,23 +290,19 @@ test("[28] QR encoder generates deterministic self-contained SVG matrix without 
   assert.equal(m.modules[0][0], true);
   assert.equal(m.modules[0][6], true);
   assert.equal(m.modules[1][1], false);
-
   const svg = buildQrSvgString(url, 180);
   assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
   assert.doesNotMatch(svg, /https?:\/\/(?!www\.w3\.org)/);
   assert.throws(() => generateQrMatrix("x".repeat(200)), /exceeds/i);
 });
-
 // ── UI Integrity Contracts ([04], [07], Index Units) ──────────────────────────
 test("[04][07] UI source contracts: zero Impact select/badges in Economic Calendar, zero X2 in EclipseIntro, index pts units", () => {
   const calSrc = readFileSync("frontend/features/global/economic-calendar.tsx", "utf8");
   assert.doesNotMatch(calSrc, /Impact:\s*All/i);
   assert.doesNotMatch(calSrc, /importancePillClass/i);
   assert.match(calSrc, /x52-zone-picker/);
-
   const introSrc = readFileSync("frontend/components/workspace/eclipse-intro.tsx", "utf8");
   assert.doesNotMatch(introSrc, /\bX2\b/);
-
   const nineCardSrc = readFileSync("backend/services/market-data/nine-card-markets.ts", "utf8");
   assert.match(nineCardSrc, /assetClass === "INDEX"\)\s*return "pts"/);
 });

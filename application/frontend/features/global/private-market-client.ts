@@ -3,19 +3,14 @@
  * Single typed client for Strategic Souls read-only /api/market/* endpoints.
  * Never holds broker secrets or calls Angel One directly from the browser.
  */
-
 import type {
-  CandleInterval,
   ExchangeCode,
   InstrumentMasterEntry,
   MarketErrorResponse,
   MarketHealthResponse,
   MarketQuoteResponse,
-  MarketSessionResponse,
-  NormalizedCandleSeries,
   SegmentType,
 } from "../../../backend/services/market-data/angelone/types";
-
 export class MarketClientError extends Error {
   constructor(
     public readonly status: number,
@@ -27,7 +22,6 @@ export class MarketClientError extends Error {
     super(message);
   }
 }
-
 async function fetchMarketJson<T>(
   path: string,
   init?: RequestInit,
@@ -88,15 +82,9 @@ async function fetchMarketJson<T>(
     clearTimeout(timer);
   }
 }
-
 export function fetchMarketHealth(): Promise<MarketHealthResponse> {
   return fetchMarketJson<MarketHealthResponse>("/api/market/health", undefined, 10_000);
 }
-
-export function fetchMarketSessions(): Promise<MarketSessionResponse> {
-  return fetchMarketJson<MarketSessionResponse>("/api/market/session", undefined, 8_000);
-}
-
 export function fetchMarketInstruments(params: {
   q?: string;
   exchange?: ExchangeCode | "ALL";
@@ -114,21 +102,10 @@ export function fetchMarketInstruments(params: {
   if (params.limit) qs.set("limit", String(params.limit));
   return fetchMarketJson(`/api/market/instruments?${qs.toString()}`);
 }
-
 export function fetchMarketQuotes(ids?: readonly string[]): Promise<MarketQuoteResponse> {
   const qs = ids && ids.length > 0 ? `?ids=${encodeURIComponent(ids.join(","))}` : "";
   return fetchMarketJson<MarketQuoteResponse>(`/api/market/quote${qs}`, undefined, 15_000);
 }
-
-export function fetchMarketCandles(
-  id: string,
-  interval: CandleInterval = "1d",
-  days = 90,
-): Promise<NormalizedCandleSeries> {
-  const qs = new URLSearchParams({ id, interval, days: String(days) });
-  return fetchMarketJson<NormalizedCandleSeries>(`/api/market/candles?${qs.toString()}`, undefined, 16_000);
-}
-
 export function submitManualTotpUnlock(totp: string): Promise<{
   ok: boolean;
   authenticated: boolean;

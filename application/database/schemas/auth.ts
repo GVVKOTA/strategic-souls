@@ -5,7 +5,6 @@ import {
   uniqueIndex,
   index,
 } from "drizzle-orm/sqlite-core";
-
 export const authUsers = sqliteTable(
   "auth_users",
   {
@@ -25,7 +24,6 @@ export const authUsers = sqliteTable(
     uniqueIndex("auth_users_google_sub_unique").on(t.googleSub),
   ],
 );
-
 export const authSessions = sqliteTable(
   "auth_sessions",
   {

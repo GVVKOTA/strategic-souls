@@ -3,7 +3,6 @@ import { useMemo, useState } from "react";
 import { Table2, PieChart } from "lucide-react";
 import { computePortfolioAllocation } from "../../../backend/engines/analytics";
 import { formatCurrency } from "../../components/workspace/shared";
-
 const SLICE_PALETTE = [
   "#76C0FF",
   "#6EE7B7",
@@ -13,7 +12,6 @@ const SLICE_PALETTE = [
   "#F472B6",
   "#94A3B8",
 ];
-
 type Props = {
   currency: string;
   cash: number;
@@ -24,7 +22,6 @@ type Props = {
   }[];
   onRecordDeposit?: () => void;
 };
-
 /**
  * Portfolio Cost-Basis Allocation — Interactive Vivid SVG Donut + Accessible Table Fallback.
  * Ensures 100% single-slice rings render full palette color (never grayscaled or hairline-gapped)
@@ -40,7 +37,6 @@ export default function PortfolioAllocation({
   );
   const [tableView, setTableView] = useState(false);
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
-
   const report = useMemo(
     () =>
       computePortfolioAllocation({
@@ -50,7 +46,6 @@ export default function PortfolioAllocation({
       }),
     [holdings, cash, currency],
   );
-
   const slices = useMemo(() => {
     const val = report.value;
     if (!val) return [];
@@ -77,10 +72,8 @@ export default function PortfolioAllocation({
     }
     return val.byAssetClass;
   }, [report, groupBy]);
-
   const radius = 56;
   const circumference = 2 * Math.PI * radius;
-
   const segments = useMemo(() => {
     return slices.reduce<
       {
@@ -113,10 +106,8 @@ export default function PortfolioAllocation({
       return acc;
     }, []);
   }, [slices, circumference]);
-
   const activeSlice =
     segments.find((s) => s.key === hoveredKey) ?? segments[0] ?? null;
-
   return (
     <div className="x52-alloc-card" aria-label="Portfolio cost-basis allocation">
       <div
@@ -163,7 +154,6 @@ export default function PortfolioAllocation({
           </button>
         </div>
       </div>
-
       {report.status !== "OK" || !segments.length ? (
         <p className="x1-caption" style={{ margin: 0 }}>
           Record a holding purchase or cash deposit to view cost-basis
@@ -248,7 +238,6 @@ export default function PortfolioAllocation({
               {activeSlice ? activeSlice.label.slice(0, 16) : "Cost Basis"}
             </text>
           </svg>
-
           <div className="x52-alloc-legend" role="list">
             {segments.map((seg) => (
               <div

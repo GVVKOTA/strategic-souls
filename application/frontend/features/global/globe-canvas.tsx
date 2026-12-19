@@ -16,7 +16,6 @@ import {
 } from "../../../backend/services/market-data/globe";
 import type { Exchange } from "../../../backend/services/market-data/exchanges";
 import type { GeographicFocus } from "./globe-projection";
-
 export type GlobePointMarker = {
   id: string;
   lat: number;
@@ -24,14 +23,12 @@ export type GlobePointMarker = {
   kind: "EARTHQUAKE" | "DISASTER" | "COUNTRY" | "CONFLICT";
   label?: string;
 };
-
 export type FocusCoords = {
   lat: number;
   lon: number;
   zoom?: number;
   nonce: number;
 };
-
 type Props = {
   venues: Exchange[];
   selected: Exchange | null;
@@ -56,7 +53,6 @@ type Props = {
   earthQuality?: "auto" | "balanced" | "reduced";
   paused?: boolean;
 };
-
 const vertex = `
 attribute vec3 aPosition;
 uniform vec2 uRotation;
@@ -85,7 +81,6 @@ void main() {
   gl_PointSize = uPointSize;
 }
 `;
-
 const fragment = `
 precision mediump float;
 varying vec3 vPosition;
@@ -100,7 +95,6 @@ uniform float uTextureReady;
 uniform float uCloudReady;
 uniform vec3 uSunDir;
 uniform vec3 uSunView;
-
 void main() {
   if (uMode < 0.5) {
     vec3 n = normalize(vPosition);
@@ -109,36 +103,30 @@ void main() {
       atan(w.x, w.z) / 6.28318530718 + 0.5,
       asin(clamp(w.y, -1.0, 1.0)) / 3.14159265359 + 0.5
     );
-
     vec3 sunW = normalize(uSunDir);
     vec3 sunV = normalize(uSunView);
     float sunDot = dot(w, sunW);
     float diffuse = max(0.0, sunDot);
     float dayFactor = smoothstep(-0.14, 0.22, sunDot);
     float twilight = exp(-pow((sunDot + 0.02) * 5.0, 2.0));
-
     // Natural full-color NASA Blue Marble in linear light space
     vec3 daySrgb = texture2D(uDay, uv).rgb;
     vec3 dayLin = pow(max(daySrgb, vec3(0.001)), vec3(2.2));
     float luma = dot(dayLin, vec3(0.2126, 0.7152, 0.0722));
     vec3 naturalDay = mix(vec3(luma), dayLin, 1.16);
-
     // Water mask derived from Blue Marble blue dominance over land channels
     float oceanMask = smoothstep(0.015, 0.13, daySrgb.b - max(daySrgb.r, daySrgb.g) * 0.96)
       * (1.0 - smoothstep(0.60, 0.82, daySrgb.r));
-
     // Restrained dual-lobe Blinn-Phong ocean specular glint aligned with solar direction
     vec3 halfVec = normalize(sunV + vec3(0.0, 0.0, 1.0));
     float ndh = max(0.0, dot(n, halfVec));
     float specTight = pow(ndh, 52.0) * 0.24;
     float specBroad = pow(ndh, 14.0) * 0.08;
     float spec = (specTight + specBroad) * oceanMask * smoothstep(0.0, 0.28, sunDot);
-
     float viewFill = 0.065 + 0.095 * max(0.0, n.z);
     vec3 dayLit = naturalDay * (viewFill + 1.14 * diffuse)
       + vec3(0.28, 0.42, 0.58) * spec
       + vec3(0.28, 0.11, 0.04) * twilight * (0.35 + 0.65 * naturalDay.r);
-
     // Night hemisphere: deep obsidian-navy earth silhouette + warm golden NASA Black Marble city lights
     vec3 nightBase = naturalDay * vec3(0.062, 0.088, 0.15) + vec3(0.004, 0.007, 0.015);
     float nightTex = texture2D(uNight, uv).r;
@@ -146,7 +134,6 @@ void main() {
     float limbFade = smoothstep(0.0, 0.35, max(0.0, n.z));
     float cityStrength = pow(max(0.0, nightTex - 0.04), 1.1) * nightMask * (0.45 + 0.55 * limbFade);
     vec3 cityLights = vec3(1.0, 0.79, 0.44) * cityStrength * 1.62;
-
     // Historical translucent cloud layer
     float cloudSample = texture2D(uCloud, uv).r * uCloudReady;
     float cloudAlpha = clamp(pow(cloudSample, 1.48) * 0.56, 0.0, 0.66);
@@ -154,10 +141,8 @@ void main() {
       + vec3(0.28, 0.13, 0.055) * twilight * 0.55;
     vec3 cloudNight = vec3(0.042, 0.06, 0.102);
     vec3 cloudColor = mix(cloudNight, cloudDay, dayFactor);
-
     vec3 surface = mix(nightBase, dayLit, dayFactor) + cityLights * (1.0 - cloudAlpha * 0.42);
     surface = mix(surface, cloudColor, cloudAlpha);
-
     // Cinematic dual-layer Rayleigh atmospheric Fresnel limb with twilight warmth
     float ndv = max(0.0, n.z);
     float fresnelOuter = pow(1.0 - ndv, 3.2);
@@ -167,10 +152,8 @@ void main() {
     vec3 atmoColor = mix(atmoNight, atmoDay, clamp(sunDot * 0.72 + 0.55, 0.0, 1.0))
       + vec3(0.26, 0.11, 0.04) * twilight * 0.42;
     vec3 litEarth = surface + atmoColor * (fresnelOuter * 0.56 + fresnelInner);
-
     vec3 placeholder = vec3(0.025, 0.065, 0.14) * (0.30 + 0.70 * diffuse) + atmoColor * fresnelOuter * 0.42;
     vec3 finalLin = mix(placeholder, litEarth, uTextureReady);
-
     // Photographic soft tone-mapping + sRGB gamma encoding
     vec3 mapped = (finalLin / (finalLin + vec3(0.84))) * 1.42;
     vec3 srgb = pow(clamp(mapped, 0.0, 1.0), vec3(1.0 / 2.2));
@@ -195,7 +178,6 @@ void main() {
   }
 }
 `;
-
 /**
  * Strategic Souls X5.3 — Enlarged, Multi-Level Perspective 3D Earth Renderer.
  * - True perspective camera zoom (1.0x to 5.0x) with zero near/far clipping and circular silhouette
@@ -260,11 +242,9 @@ export default function GlobeCanvas({
       "preparing" | "loading" | "ready" | "failed"
     >("preparing"),
     [retryNonce, setRetryNonce] = useState(0);
-
   useEffect(() => {
     onFallbackChange?.(forceFallback || failure);
   }, [forceFallback, failure, onFallbackChange]);
-
   useEffect(() => {
     if (!cameraRef) return;
     cameraRef.current = () => {
@@ -275,7 +255,6 @@ export default function GlobeCanvas({
     };
     return () => { cameraRef.current = null; };
   }, [cameraRef]);
-
   useEffect(() => {
     settings.current = {
       venues,
@@ -319,7 +298,6 @@ export default function GlobeCanvas({
     earthQuality,
     paused,
   ]);
-
   useEffect(() => {
     const candidate = canvas.current;
     if (!candidate || forceFallback || failure) return;
@@ -337,7 +315,6 @@ export default function GlobeCanvas({
       });
       return;
     }
-
     let stopped = false,
       frame = 0,
       idleTimer = 0,
@@ -368,12 +345,10 @@ export default function GlobeCanvas({
       pinchStartZoom = GLOBE_ZOOM_MIN,
       selectedId = "",
       target: { yaw: number; pitch: number } | null = null;
-
     const activePointers = new Map<number, { x: number; y: number }>();
     const buffers = new Set<WebGLBuffer>(),
       shaders: WebGLShader[] = [],
       textures: WebGLTexture[] = [];
-
     const program = gl.createProgram();
     if (!program) {
       queueMicrotask(() => {
@@ -382,7 +357,6 @@ export default function GlobeCanvas({
       });
       return;
     }
-
     function shader(type: number, source: string) {
       const s = gl!.createShader(type);
       if (!s) throw new Error("Shader allocation failed");
@@ -393,7 +367,6 @@ export default function GlobeCanvas({
         throw new Error("Shader compilation failed");
       return s;
     }
-
     try {
       gl.attachShader(program, shader(gl.VERTEX_SHADER, vertex));
       gl.attachShader(program, shader(gl.FRAGMENT_SHADER, fragment));
@@ -410,7 +383,6 @@ export default function GlobeCanvas({
       });
       return;
     }
-
     const position = gl.getAttribLocation(program, "aPosition"),
       uRotation = gl.getUniformLocation(program, "uRotation"),
       uCameraDist = gl.getUniformLocation(program, "uCameraDist"),
@@ -424,7 +396,6 @@ export default function GlobeCanvas({
       uPointSize = gl.getUniformLocation(program, "uPointSize"),
       uSunDir = gl.getUniformLocation(program, "uSunDir"),
       uSunView = gl.getUniformLocation(program, "uSunView");
-
     function buffer(vertices: number[]) {
       const b = gl!.createBuffer();
       if (!b) throw new Error("Buffer allocation failed");
@@ -439,7 +410,6 @@ export default function GlobeCanvas({
         throw new Error("Buffer allocation failed");
       return { b, count: vertices.length / 3 };
     }
-
     const connection = navigator as Navigator & {
       connection?: { saveData?: boolean; effectiveType?: string };
       deviceMemory?: number;
@@ -449,7 +419,6 @@ export default function GlobeCanvas({
       !!connection.connection?.saveData ||
       (connection.deviceMemory ?? 8) <= 2;
     const qualityBudget = settings.current.earthQuality;
-
     // 56x112 smooth sphere on desktop/standard, 40x80 on constrained mobile GPUs
     const latSteps = qualityBudget === "reduced" || constrained ? 40 : 56,
       lonSteps = qualityBudget === "reduced" || constrained ? 80 : 112,
@@ -467,7 +436,6 @@ export default function GlobeCanvas({
           ...p(a + 1, b + 1),
         );
       }
-
     const releaseInitial = () => {
       textures.forEach((t) => gl.deleteTexture(t));
       buffers.forEach((b) => gl.deleteBuffer(b));
@@ -479,7 +447,6 @@ export default function GlobeCanvas({
         setFailure(true);
       });
     };
-
     let sphereBuffer: ReturnType<typeof buffer>;
     try {
       sphereBuffer = buffer(sphere);
@@ -487,7 +454,6 @@ export default function GlobeCanvas({
       releaseInitial();
       return;
     }
-
     const controller = new AbortController();
     let textureReady = false,
       cloudReady = false,
@@ -497,7 +463,6 @@ export default function GlobeCanvas({
       cloudUniform = gl.getUniformLocation(program, "uCloud"),
       readyUniform = gl.getUniformLocation(program, "uTextureReady"),
       cloudReadyUniform = gl.getUniformLocation(program, "uCloudReady");
-
     function makeTexture(unit: number, rgba: [number, number, number, number]) {
       const texture = gl!.createTexture();
       if (!texture) throw new Error("Texture allocation failed");
@@ -521,7 +486,6 @@ export default function GlobeCanvas({
       gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_WRAP_T, gl!.CLAMP_TO_EDGE);
       return texture;
     }
-
     let dayTexture: WebGLTexture,
       nightTexture: WebGLTexture,
       cloudTexture: WebGLTexture;
@@ -534,7 +498,6 @@ export default function GlobeCanvas({
       releaseInitial();
       return;
     }
-
     const textureWidth = Math.min(
       gl.getParameter(gl.MAX_TEXTURE_SIZE) as number,
       qualityBudget === "reduced"
@@ -543,7 +506,6 @@ export default function GlobeCanvas({
           ? 1024
           : 2048,
     );
-
     const loadTexture = async (
       path: string,
       texture: WebGLTexture,
@@ -618,7 +580,6 @@ export default function GlobeCanvas({
       dirty = true;
       start();
     };
-
     function beginTextures() {
       if (textureStarted || stopped) return;
       textureStarted = true;
@@ -662,7 +623,6 @@ export default function GlobeCanvas({
             el.dataset.clouds = "unavailable";
           });
     }
-
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     const isReducedMotion = () =>
       reduced.matches || document.documentElement.dataset.motion === "minimal";
@@ -684,7 +644,6 @@ export default function GlobeCanvas({
       conflictPointBuffer: { b: WebGLBuffer; count: number } | null = null,
       selectedMarkerBuffer: { b: WebGLBuffer; count: number } | null = null,
       arcBuffer: { b: WebGLBuffer; count: number } | null = null;
-
     function syncPointBuffer(
       current: { b: WebGLBuffer; count: number } | null,
       pts: readonly { lat: number; lon: number }[],
@@ -697,7 +656,6 @@ export default function GlobeCanvas({
       if (pts.length === 0) return null;
       return buffer(pts.flatMap((c) => xyz(c, radius)));
     }
-
     function aimAt(lat: number, lon: number) {
       let yaw = (-lon * Math.PI) / 180;
       while (yaw - rotation.current.yaw > Math.PI) yaw -= Math.PI * 2;
@@ -709,7 +667,6 @@ export default function GlobeCanvas({
       velYaw = 0;
       velPitch = 0;
     }
-
     function drawBuffer(
       b: { b: WebGLBuffer; count: number },
       mode: number,
@@ -725,7 +682,6 @@ export default function GlobeCanvas({
       gl!.uniform1f(uPointSize, size);
       gl!.drawArrays(kind, 0, b.count);
     }
-
     function draw(time: number) {
       frame = 0;
       const s = settings.current;
@@ -733,7 +689,6 @@ export default function GlobeCanvas({
       const drawStart = performance.now();
       const delta = last ? Math.min(100, time - last) : 0;
       last = time;
-
       if (s.focusCoords && s.focusCoords.nonce !== focusNonceSeen) {
         focusNonceSeen = s.focusCoords.nonce;
         aimAt(s.focusCoords.lat, s.focusCoords.lon);
@@ -749,7 +704,6 @@ export default function GlobeCanvas({
         selectedId = s.selected.id;
         aimAt(s.selected.lat, s.selected.lon);
       }
-
       const reducedMotion = isReducedMotion();
       // Smooth zoom interpolation
       const zoomDiff = s.zoom - currentZoom.current;
@@ -761,7 +715,6 @@ export default function GlobeCanvas({
       } else {
         currentZoom.current = s.zoom;
       }
-
       if (target && reducedMotion) {
         rotation.current = { ...target };
         target = null;
@@ -809,7 +762,6 @@ export default function GlobeCanvas({
           dirty = true;
         }
       }
-
       // Sync exchange venue & arc buffers
       const signature = s.venues.map((v) => v.id).join("|");
       if (signature !== venueSignature) {
@@ -829,7 +781,6 @@ export default function GlobeCanvas({
         arcBuffer = arcs.length > 0 ? buffer(arcs) : null;
         dirty = true;
       }
-
       const currentSelectedId = s.selected?.id ?? "";
       if (currentSelectedId !== selectedBufferId) {
         selectedBufferId = currentSelectedId;
@@ -840,7 +791,6 @@ export default function GlobeCanvas({
         );
         dirty = true;
       }
-
       const quakes = s.hazardPoints
         .filter((h) => h.kind === "EARTHQUAKE")
         .slice(0, 60);
@@ -850,7 +800,6 @@ export default function GlobeCanvas({
         quakePointBuffer = syncPointBuffer(quakePointBuffer, quakes, 1.024);
         dirty = true;
       }
-
       const disasters = s.hazardPoints
         .filter((h) => h.kind === "DISASTER")
         .slice(0, 40);
@@ -864,7 +813,6 @@ export default function GlobeCanvas({
         );
         dirty = true;
       }
-
       const nextCountrySig = s.countryPoints.map((c) => c.id).join("|");
       if (nextCountrySig !== countrySig) {
         countrySig = nextCountrySig;
@@ -875,7 +823,6 @@ export default function GlobeCanvas({
         );
         dirty = true;
       }
-
       const nextConflictSig = s.conflictPoints
         .slice(0, 200)
         .map((c) => c.id)
@@ -889,7 +836,6 @@ export default function GlobeCanvas({
         );
         dirty = true;
       }
-
       const allDynamicMarkers = [
         ...s.hazardPoints,
         ...s.countryPoints,
@@ -908,7 +854,6 @@ export default function GlobeCanvas({
         );
         dirty = true;
       }
-
       if (dirty || target) {
         const baseDprCap =
           s.earthQuality === "reduced"
@@ -939,7 +884,6 @@ export default function GlobeCanvas({
           gl!.ONE,
           gl!.ONE_MINUS_SRC_ALPHA,
         );
-
         const sunW = solarDirection(Date.now());
         const sunV = rotateToView(
           sunW,
@@ -960,9 +904,7 @@ export default function GlobeCanvas({
         gl!.uniform1i(cloudUniform, 2);
         gl!.uniform1f(readyUniform, textureReady ? 1 : 0);
         gl!.uniform1f(cloudReadyUniform, cloudReady ? 1 : 0);
-
         drawBuffer(sphereBuffer, 0, [0, 0, 0, 1], gl!.TRIANGLES);
-
         const zoomPtBoost = 1 + (currentZoom.current - 1) * 0.12;
         if (s.showArcs && arcBuffer) {
           drawBuffer(arcBuffer, 1, [0.76, 0.85, 0.94, 0.22], gl!.LINES);
@@ -1041,7 +983,6 @@ export default function GlobeCanvas({
             19 * focusPulse * zoomPtBoost * dpr,
           );
         }
-
         const nextZoomStr = currentZoom.current.toFixed(2);
         const nextMotionStr =
           reducedMotion && !s.motionOverride
@@ -1066,7 +1007,6 @@ export default function GlobeCanvas({
         el.dataset.frameCount = String(++frames);
         el.dataset.rotation = rotation.current.yaw.toFixed(4);
         dirty = false;
-
         // Auto-adaptive GPU budget: step down DPR smoothly if frame draw time exceeds 36ms repeatedly
         const elapsedDraw = performance.now() - drawStart;
         if (elapsedDraw > 36) {
@@ -1079,7 +1019,6 @@ export default function GlobeCanvas({
           slowFrameStreak = 0;
         }
       }
-
       const activelyMoving =
         Math.abs(s.zoom - currentZoom.current) > 0.002 ||
         !!target ||
@@ -1091,7 +1030,6 @@ export default function GlobeCanvas({
         (!reducedMotion || s.motionOverride) &&
         !hovering &&
         currentZoom.current <= 1.15;
-
       if (activelyMoving) {
         frame = requestAnimationFrame(safeDraw);
       } else if (idleRotating) {
@@ -1110,7 +1048,6 @@ export default function GlobeCanvas({
         }
       }
     }
-
     function safeDraw(time: number) {
       try {
         draw(time);
@@ -1121,14 +1058,12 @@ export default function GlobeCanvas({
         setFailure(true);
       }
     }
-
     function start() {
       if (!frame && !stopped) {
         dirty = true;
         frame = requestAnimationFrame(safeDraw);
       }
     }
-
     const observer = new IntersectionObserver(
       (entries) => {
         visible = entries.some((e) => e.isIntersecting);
@@ -1145,7 +1080,6 @@ export default function GlobeCanvas({
       { threshold: 0.02 },
     );
     observer.observe(el);
-
     const resize = new ResizeObserver((entries) => {
       const box = entries[0]?.contentRect;
       if (box && box.width > 0 && box.height > 0) {
@@ -1161,7 +1095,6 @@ export default function GlobeCanvas({
       start();
     });
     resize.observe(el);
-
     const onVisibility = () => {
       if (document.hidden) {
         cancelAnimationFrame(frame);
@@ -1173,13 +1106,11 @@ export default function GlobeCanvas({
         start();
       }
     };
-
     const currentPinchDistance = () => {
       if (activePointers.size < 2) return null;
       const [a, b] = [...activePointers.values()];
       return Math.hypot(a.x - b.x, a.y - b.y);
     };
-
     const onDown = (e: PointerEvent) => {
       activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       try {
@@ -1209,7 +1140,6 @@ export default function GlobeCanvas({
       velPitch = 0;
       settings.current.onPause();
     };
-
     const onMove = (e: PointerEvent) => {
       if (activePointers.has(e.pointerId)) {
         activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1249,14 +1179,12 @@ export default function GlobeCanvas({
       drag.y = e.clientY;
       start();
     };
-
     const pickAt = (clientX: number, clientY: number): boolean => {
       const rect = el.getBoundingClientRect();
       const s = settings.current;
       const px = clientX - rect.left;
       const py = clientY - rect.top;
       const z = currentZoom.current;
-
       // 1. Check dynamic event & country markers first (conflicts, earthquakes, disasters, countries)
       const dynamicMarkers: GlobePointMarker[] = [
         ...s.conflictPoints.slice(0, 200),
@@ -1280,12 +1208,10 @@ export default function GlobeCanvas({
         .map(({ m, p }) => ({ m, d: Math.hypot(px - p.x, py - p.y) }))
         .filter((x) => x.d < 22)
         .sort((a, b) => a.d - b.d)[0];
-
       if (markerHit && s.onSelectMarker) {
         s.onSelectMarker(markerHit.m);
         return true;
       }
-
       // 2. Check exchange hubs
       if (s.showExchanges) {
         const candidates = s.venues
@@ -1305,7 +1231,6 @@ export default function GlobeCanvas({
           .map(({ v, p }) => ({ v, d: Math.hypot(px - p.x, py - p.y) }))
           .filter((c) => c.d < 24)
           .sort((a, b) => a.d - b.d);
-
         if (candidates[0]) {
           const same = candidates.filter(
             (c) => Math.abs(c.d - candidates[0].d) < 4,
@@ -1317,7 +1242,6 @@ export default function GlobeCanvas({
       }
       return false;
     };
-
     const zoomTowardClientPoint = (clientX: number, clientY: number) => {
       const rect = el.getBoundingClientRect();
       const hit = unprojectScreenToLatLon(
@@ -1338,7 +1262,6 @@ export default function GlobeCanvas({
       settings.current.onZoom(next, hit);
       start();
     };
-
     const onUp = (e: PointerEvent) => {
       const wasPinching = activePointers.size >= 2;
       activePointers.delete(e.pointerId);
@@ -1385,7 +1308,6 @@ export default function GlobeCanvas({
       }
       start();
     };
-
     let contextLostByBrowser = false;
     const onLost = (e: Event) => {
       e.preventDefault();
@@ -1395,20 +1317,17 @@ export default function GlobeCanvas({
       setSatelliteStage("failed");
       setFailure(true);
     };
-
     const onRestored = () => {
       contextLostByBrowser = false;
       setSatelliteStage("preparing");
       setFailure(false);
       setRetryNonce((n) => n + 1);
     };
-
     const onCancel = (e: PointerEvent) => {
       activePointers.delete(e.pointerId);
       if (activePointers.size < 2) pinchDistance = null;
       if (drag?.id === e.pointerId) drag = null;
     };
-
     const onWheel = (e: WheelEvent) => {
       // Only intercept scroll wheel when user explicitly focuses the globe, holds Ctrl/pinch trackpad,
       // or is already zoomed into regional exploration — never hijack casual vertical page scroll!
@@ -1429,7 +1348,6 @@ export default function GlobeCanvas({
       settings.current.onZoom(Math.round(next * 100) / 100, focus);
       start();
     };
-
     const onKey = (e: KeyboardEvent) => {
       if (
         ![
@@ -1474,7 +1392,6 @@ export default function GlobeCanvas({
       }
       start();
     };
-
     const onEnter = (e: PointerEvent) => {
       if (e.pointerType !== "touch") {
         hovering = true;
@@ -1486,7 +1403,6 @@ export default function GlobeCanvas({
       last = 0;
       start();
     };
-
     el.addEventListener("pointerenter", onEnter);
     el.addEventListener("pointerleave", onLeave);
     el.addEventListener("wheel", onWheel, { passive: false });
@@ -1502,7 +1418,6 @@ export default function GlobeCanvas({
     reduced.addEventListener("change", start);
     const onRender = () => start();
     el.addEventListener("x1-render", onRender);
-
     return () => {
       stopped = true;
       controller.abort();
@@ -1533,7 +1448,6 @@ export default function GlobeCanvas({
       }
     };
   }, [forceFallback, failure, retryNonce]);
-
   useEffect(() => {
     const el = canvas.current;
     if (!el || !failure || forceFallback) return;
@@ -1545,7 +1459,6 @@ export default function GlobeCanvas({
     el.addEventListener("webglcontextrestored", onRestored);
     return () => el.removeEventListener("webglcontextrestored", onRestored);
   }, [failure, forceFallback, retryNonce]);
-
   useEffect(() => {
     canvas.current?.dispatchEvent(new Event("x1-render"));
   }, [
@@ -1565,9 +1478,7 @@ export default function GlobeCanvas({
     earthQuality,
     paused,
   ]);
-
   const showFallback = failure || forceFallback;
-
   return (
     <div
       className="x1-satellite-renderer"

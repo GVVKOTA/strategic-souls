@@ -22,18 +22,15 @@ import vm from "node:vm";
 import { DatabaseSync } from "node:sqlite";
 import ts from "typescript";
 import { appRoot, d1MigrationsDir } from "../helpers/paths.mjs";
-
 const root = appRoot;
 const sql = new DatabaseSync(":memory:");
 sql.exec("PRAGMA foreign_keys = ON;");
-
 const migrationFiles = readdirSync(d1MigrationsDir)
   .filter((f) => f.endsWith(".sql"))
   .sort();
 for (const file of migrationFiles) {
   sql.exec(readFileSync(resolve(d1MigrationsDir, file), "utf8"));
 }
-
 function makeStatement(query, params = []) {
   return {
     bind(...next) {
@@ -53,7 +50,6 @@ function makeStatement(query, params = []) {
     _params: params,
   };
 }
-
 const DB = {
   prepare(query) {
     return makeStatement(query);
@@ -71,7 +67,6 @@ const DB = {
     }
   },
 };
-
 const env = {
   DB,
   MARKET_DATA_MODE: "private",
@@ -80,19 +75,16 @@ const env = {
   MARKET_DATA_OWNER_SUBJECT: "owner_v3",
   ["X2_TRUEDATA_" + "BEARER_TOKEN"]: ["mock", "fixture", randomUUID()].join("-"),
 };
-
 const fetchCalls = [];
 async function mockFetch(url, init) {
   const href = String(url);
   fetchCalls.push({ url: href, method: init?.method ?? "GET" });
-
   // Shared commercial TrueData intraday (60min) and daily (eod) across NSE, BSE & active MCX futures
   if (href.includes("history.truedata.in/getbars")) {
     const parsed = new URL(href);
     const intervalParam = parsed.searchParams.get("interval") || "eod";
     const sym = parsed.searchParams.get("symbol") || "";
     const isMcx = sym.includes("GOLD") || sym.includes("SILVER");
-
     if (intervalParam === "60min") {
       const records = [["timestamp", "open", "high", "low", "close", "volume", "oi"]];
       const baseDays = [
@@ -115,7 +107,6 @@ async function mockFetch(url, init) {
         headers: { "content-type": "application/json" },
       });
     }
-
     // Daily (eod) bars: 260 completed trading days up to 2026-11-23
     const records = [["timestamp", "open", "high", "low", "close", "volume", "oi"]];
     let close = isMcx ? 70000 : 1000;
@@ -135,10 +126,8 @@ async function mockFetch(url, init) {
       headers: { "content-type": "application/json" },
     });
   }
-
   return new Response(JSON.stringify({ error: "unexpected fetch " + href }), { status: 404 });
 }
-
 const context = vm.createContext({
   console,
   Response,
@@ -184,13 +173,10 @@ const context = vm.createContext({
   clearTimeout,
   fetch: mockFetch,
 });
-
 const moduleCache = new Map();
-
 async function loadModule(relOrAbsPath) {
   const file = resolve(root, relOrAbsPath);
   if (moduleCache.has(file)) return moduleCache.get(file);
-
   const promise = (async () => {
     const normalized = file.replaceAll("\\", "/");
     if (normalized.endsWith("/backend/services/market-data/official-references.ts")) {
@@ -226,14 +212,12 @@ async function loadModule(relOrAbsPath) {
         { context },
       );
     }
-
     const code = ts.transpileModule(readFileSync(file, "utf8"), {
       compilerOptions: {
         target: ts.ScriptTarget.ES2022,
         module: ts.ModuleKind.ESNext,
       },
     }).outputText;
-
     const mod = new vm.SourceTextModule(code, { context, identifier: file });
     await mod.link(async (spec, refer) => {
       if (spec === "cloudflare:workers") {
@@ -296,13 +280,10 @@ async function loadModule(relOrAbsPath) {
     await mod.evaluate();
     return mod;
   })();
-
   moduleCache.set(file, promise);
   return promise;
 }
-
 const imp = async (p) => (await loadModule(p)).namespace;
-
 const authRoute = await imp("app/api/auth/[...action]/route.ts");
 const emailTransport = await imp("backend/auth/email-transport.ts");
 const releaseRoute = await imp("app/api/release/route.ts");
@@ -315,7 +296,6 @@ const scanEngineMod = await imp("backend/engines/scan.ts");
 const nineCardMod = await imp("backend/services/market-data/nine-card-markets.ts");
 const classicPresetsMod = await imp("backend/services/research/classic-presets.ts");
 const scanQuotaMod = await imp("backend/services/research/scan-quota.ts");
-
 function req(path, method = "GET", jsonBody = undefined, cookie = "", extraHeaders = {}) {
   const headers = new Headers(extraHeaders);
   if (cookie) headers.set("cookie", cookie);
@@ -329,12 +309,10 @@ function req(path, method = "GET", jsonBody = undefined, cookie = "", extraHeade
     body: jsonBody !== undefined ? JSON.stringify(jsonBody) : undefined,
   });
 }
-
 function cookieFrom(res) {
   const sc = res.headers.get("set-cookie") || "";
   return sc.split(";")[0] || "";
 }
-
 async function registerUser(email, password, displayName, ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0") {
   const res = await authRoute.POST(
     req(
@@ -350,14 +328,12 @@ async function registerUser(email, password, displayName, ua = "Mozilla/5.0 (Win
   const row = sql.prepare("SELECT id FROM auth_users WHERE email = ?").get(email);
   return { userId: row.id, cookie, email, password };
 }
-
 // ---------------------------------------------------------------------------
 // 1. V3 S01–S09: Ordinary Users, Unified Market + Watchlist, Genuine 1h Candles
 // ---------------------------------------------------------------------------
 test("V3 S01/S05/S07: Unentitled ordinary user Market scan fails closed honestly without leaking owner data or charging quota", async () => {
   const alice = await registerUser("alice_v3@example.test", "StrongPass123!", "Alice V3");
   const bob = await registerUser("bob_v3@example.test", "StrongPass456!", "Bob V3");
-
   // Unentitled ordinary user runs Market Daily scan -> fails closed cleanly, zero quota charged, zero Angel One leak
   await assert.rejects(
     () =>
@@ -382,12 +358,10 @@ test("V3 S01/S05/S07: Unentitled ordinary user Market scan fails closed honestly
       return true;
     },
   );
-
   // Verify ZERO quota consumed on failed unentitled scan (V3.1 Classic daily limit = 20)
   const quotaA = await scanQuotaMod.getScanQuotaSummary(DB, alice.userId);
   assert.equal(quotaA.classic.used, 0);
   assert.equal(quotaA.classic.remaining, 20);
-
   // 30m on daily-only ECB is rejected cleanly with zero quota consumed; unentitled Market also fails closed
   await assert.rejects(
     () =>
@@ -411,7 +385,6 @@ test("V3 S01/S05/S07: Unentitled ordinary user Market scan fails closed honestly
   const quotaB = await scanQuotaMod.getScanQuotaSummary(DB, bob.userId);
   assert.equal(quotaB.classic.used, 0);
 });
-
 test("V3 S02/S03/S04/S06: Licensed shared commercial NSE+BSE+MCX provider serves ordinary users A & B on Market & Watchlist across 1h, 1d, 1wk, 1mo", async (t) => {
   // Evaluate freshness against the last trading session supplied by the fixed provider fixture.
   const systemDate = context.Date;
@@ -420,7 +393,6 @@ test("V3 S02/S03/S04/S06: Licensed shared commercial NSE+BSE+MCX provider serves
   t.after(() => { context.Date = systemDate; });
   const alice = await registerUser("alice_shared@example.test", "StrongPass123!", "Alice Shared");
   const bob = await registerUser("bob_shared@example.test", "StrongPass456!", "Bob Shared");
-
   // Provision a licensed shared commercial TrueData provider config in x2_providers (NSE + BSE + active MCX future)
   const now = new Date().toISOString();
   const sharedProviderPayload = {
@@ -492,7 +464,6 @@ test("V3 S02/S03/S04/S06: Licensed shared commercial NSE+BSE+MCX provider serves
       JSON.stringify({ state: "CONNECTED", checkedAt: now, lastEventAt: now, message: "OK", accepted: ["NSE:RELIANCE", "BSE:SENSEX", "MCX:GOLD27FEB"], rejected: [], callsToday: 0, quotaRemaining: 5000, latencyMs: 12 }),
       now,
     );
-
   // Ordinary User A runs unified MARKET scan on 1 Hour (1h) — covers NSE + BSE + active MCX futures
   const hourlyScanA = await workspaceMod.mutateWorkspace(alice.userId, {
     action: "run-scan",
@@ -515,7 +486,6 @@ test("V3 S02/S03/S04/S06: Licensed shared commercial NSE+BSE+MCX provider serves
   const hourlyIds = [...hourlyScanA.results.results.map((r) => r.instrumentId)].sort();
   assert.deepEqual(hourlyIds, ["BSE:SENSEX", "MCX:GOLD27FEB", "NSE:RELIANCE"]);
   assert.ok(hourlyScanA.results.results.every((r) => r.latestEventAt && r.latestEventAt.includes("T")));
-
   // Ordinary User B creates a Watchlist with NSE:RELIANCE and scans Watchlist on Daily, Weekly, and Monthly
   const wl = await workspaceMod.mutateWorkspace(bob.userId, {
     action: "create-list",
@@ -530,7 +500,6 @@ test("V3 S02/S03/S04/S06: Licensed shared commercial NSE+BSE+MCX provider serves
     items: ["NSE:RELIANCE"],
     requestId: randomUUID(),
   });
-
   for (const tf of ["1d", "1wk", "1mo"]) {
     const scanB = await workspaceMod.mutateWorkspace(bob.userId, {
       action: "run-scan",
@@ -551,27 +520,22 @@ test("V3 S02/S03/S04/S06: Licensed shared commercial NSE+BSE+MCX provider serves
     assert.equal(scanB.results.eligible, 1, `Watchlist scan on ${tf} must evaluate 1 instrument`);
     assert.equal(scanB.results.results[0].instrumentId, "NSE:RELIANCE");
   }
-
   // Clean up shared commercial fixture so subsequent tests start cleanly
   sql.prepare("DELETE FROM x2_providers WHERE provider = 'TRUEDATA'").run();
 });
-
 test("V3 S04/S08: Genuine 1h completed-session boundaries (NSE 15:15–15:30 terminal bar, MCX DST, developing bar exclusion, no daily->1h synthesis) & Classic/Advanced equivalence", () => {
   // 1. NSE terminal 15:15 IST bar completes cleanly at 15:30 IST (15 minutes)
   const nse1515 = Date.parse("2026-11-23T15:15:00+05:30");
   const nseClose = scanHistoryMod.hourlyBarCloseMs("NSE", nse1515);
   assert.equal(nseClose, Date.parse("2026-11-23T15:30:00+05:30"));
-
   // 2. NSE pre-open (09:00 IST) and post-close (15:30 IST) rejected
   assert.equal(scanHistoryMod.hourlyBarCloseMs("NSE", Date.parse("2026-11-23T09:00:00+05:30")), null);
   assert.equal(scanHistoryMod.hourlyBarCloseMs("NSE", Date.parse("2026-11-23T15:30:00+05:30")), null);
-
   // 3. MCX DST-aware close (Nov winter -> 23:55 IST; Jul summer -> 23:30 IST)
   const mcxWinter23 = Date.parse("2026-11-23T23:00:00+05:30");
   assert.equal(scanHistoryMod.hourlyBarCloseMs("MCX", mcxWinter23), Date.parse("2026-11-23T23:55:00+05:30"));
   const mcxSummer23 = Date.parse("2026-07-15T23:00:00+05:30");
   assert.equal(scanHistoryMod.hourlyBarCloseMs("MCX", mcxSummer23), Date.parse("2026-07-15T23:30:00+05:30"));
-
   // 4. Never synthesizes 1h bars from date-only daily rows AND excludes developing bars
   const retrievalIso = "2026-11-23T11:30:00+05:30"; // 11:15 bar still developing until 12:15!
   const mixedCandles = [
@@ -582,7 +546,6 @@ test("V3 S04/S08: Genuine 1h completed-session boundaries (NSE 15:15–15:30 ter
   ];
   const obs = scanHistoryMod.completedCommercialIntradayObservations(mixedCandles, "NSE", retrievalIso);
   assert.equal(obs.length, 2, "Only completed 1h session bars may survive; daily-only and developing bars must be excluded");
-
   // 5. Classic vs Advanced rule equivalence & crossing semantics
   const bars = Array.from({ length: 25 }, (_, i) => ({
     eventAt: `2026-10-${String(i + 1).padStart(2, "0")}T00:00:00.000Z`,
@@ -612,14 +575,12 @@ test("V3 S04/S08: Genuine 1h completed-session boundaries (NSE 15:15–15:30 ter
     [...rAdv.results.map((r) => [r.instrumentId, r.status])],
   );
 });
-
 // ---------------------------------------------------------------------------
 // 2. V2 P01–P05: Strict 8-Tile Allowlist, Legacy 9-Card Reconciliation, Pins, Banners
 // ---------------------------------------------------------------------------
 test("V2 P01/P03/P05: Strict 8-tile Global allowlist reconciles legacy 9-card layouts; zero Angel One in /api/release; D1 pins & dual banners isolated", async () => {
   const userA = await registerUser("pin_a@example.test", "StrongPass123!", "Pin User A");
   const userB = await registerUser("pin_b@example.test", "StrongPass456!", "Pin User B");
-
   // 1. Seed legacy 9-card D1 layout with removed SPX/NDX/N225/BRENT/XAUUSD/XAGUSD
   const nowIso = new Date().toISOString();
   sql
@@ -639,7 +600,6 @@ test("V2 P01/P03/P05: Strict 8-tile Global allowlist reconciles legacy 9-card la
       nowIso,
       nowIso,
     );
-
   const ovRes = await overviewRoute.GET(req("/api/markets/overview", "GET", undefined, userA.cookie));
   assert.equal(ovRes.status, 200);
   const ov = await ovRes.json();
@@ -650,14 +610,12 @@ test("V2 P01/P03/P05: Strict 8-tile Global allowlist reconciles legacy 9-card la
     [...nineCardMod.DEFAULT_EIGHT_CARD_IDS].sort(),
   );
   assert.doesNotMatch(JSON.stringify(ov), /angel\s*one|smartapi/i);
-
   // 2. /api/release has zero Angel One / angelone leaks and exposes unified V3 release + support email
   const relRes = await releaseRoute.GET(req("/api/release"));
   const relText = await relRes.text();
   assert.doesNotMatch(relText, /angel\s*one|smartapi|angelone/i);
   const relJson = JSON.parse(relText);
   assert.equal(relJson.supportEmail, "strategicsoulsgvv@gmail.com");
-
   // 3. Per-user D1 Formula Pinning + cross-user isolation + invalid ID rejection
   const firstClassicId = classicPresetsMod.CLASSIC_50_PRESETS[0].id;
   await assert.rejects(
@@ -670,12 +628,10 @@ test("V2 P01/P03/P05: Strict 8-tile Global allowlist reconciles legacy 9-card la
   });
   assert.equal(pinRes.pinned, true);
   assert.ok(pinRes.pinnedFormulaIds.includes(firstClassicId));
-
   const stateA = await workspaceMod.workspaceState(userA.userId);
   const stateB = await workspaceMod.workspaceState(userB.userId);
   assert.deepEqual([...stateA.pinnedFormulaIds], [firstClassicId]);
   assert.deepEqual([...stateB.pinnedFormulaIds], []);
-
   // Unpin cleanly
   const unpinRes = await workspaceMod.mutateWorkspace(userA.userId, {
     action: "unpin-formula",
@@ -683,7 +639,6 @@ test("V2 P01/P03/P05: Strict 8-tile Global allowlist reconciles legacy 9-card la
   });
   assert.equal(unpinRes.pinned, false);
   assert.deepEqual([...unpinRes.pinnedFormulaIds], []);
-
   // 4. Independent Portfolio (p01–p08) vs Profile (b01–b08) banners
   const authA = { userId: userA.userId, displayName: "Pin User A", email: userA.email, authProvider: "email" };
   await profileMod.mutatePrivateProfile(authA, {
@@ -698,7 +653,6 @@ test("V2 P01/P03/P05: Strict 8-tile Global allowlist reconciles legacy 9-card la
   const profA = await profileMod.getPrivateProfile(authA);
   assert.equal(profA.bannerPresetId, "b04");
   assert.equal(profA.portfolioBackdrop.presetId, "p06");
-
   // Changing Profile banner again must NOT disturb Portfolio backdrop
   await profileMod.mutatePrivateProfile(authA, {
     action: "update-profile",
@@ -709,14 +663,12 @@ test("V2 P01/P03/P05: Strict 8-tile Global allowlist reconciles legacy 9-card la
   assert.equal(profA2.bannerPresetId, "b07");
   assert.equal(profA2.portfolioBackdrop.presetId, "p06");
 });
-
 // ---------------------------------------------------------------------------
 // 3. V2 P17: Truthful Soul Post Metrics (Likes, Views, Shares) & Author-Only Insights
 // ---------------------------------------------------------------------------
 test("V2 P17: Soul Post Likes, Daily-Dedup Views (self-view excluded), Shares & strictly author-only Insights", async () => {
   const author = await registerUser("author_v3@example.test", "StrongPass123!", "Author V3");
   const reader = await registerUser("reader_v3@example.test", "StrongPass456!", "Reader V3");
-
   await profileMod.mutatePrivateProfile(
     { userId: author.userId, displayName: "Author V3", email: author.email, authProvider: "email" },
     { action: "update-profile", displayName: "Author V3", handle: "author_v3" },
@@ -725,7 +677,6 @@ test("V2 P17: Soul Post Likes, Daily-Dedup Views (self-view excluded), Shares & 
     { userId: reader.userId, displayName: "Reader V3", email: reader.email, authProvider: "email" },
     { action: "update-profile", displayName: "Reader V3", handle: "reader_v3" },
   );
-
   // Seed a published PUBLIC Soul post directly tied to a completed scan
   const now = new Date().toISOString();
   const postId = "post_v3_metrics_1";
@@ -736,7 +687,6 @@ test("V2 P17: Soul Post Likes, Daily-Dedup Views (self-view excluded), Shares & 
        VALUES (?, ?, 'author_v3', 'scan_pub_1', 1, 'CLASSIC', 'RSI Pullback', 'Clean setup', 'rsi(close, 14) < 35', '{}', '1d', 'Market', '["NSE:RELIANCE"]', 'Completed scan', 'Shared Market Feed', 'Educational only', 'PUBLIC', NULL, 'rk_pub_1', 0, 'digest123', ?)`,
     )
     .run(postId, author.userId, now);
-
   // Author self-view MUST NOT count
   const selfView = await networkRoute.POST(
     req("/api/community/network", "POST", { action: "record-view", postId }, author.cookie),
@@ -745,7 +695,6 @@ test("V2 P17: Soul Post Likes, Daily-Dedup Views (self-view excluded), Shares & 
   const selfViewJson = await selfView.json();
   assert.equal(selfViewJson.recorded, false);
   assert.equal(selfViewJson.viewCount, 0);
-
   // Reader first view counts; duplicate same-day view deduplicates cleanly
   const v1 = await networkRoute.POST(
     req("/api/community/network", "POST", { action: "record-view", postId }, reader.cookie),
@@ -753,36 +702,30 @@ test("V2 P17: Soul Post Likes, Daily-Dedup Views (self-view excluded), Shares & 
   const v1Json = await v1.json();
   assert.equal(v1Json.recorded, true);
   assert.equal(v1Json.viewCount, 1);
-
   const v2 = await networkRoute.POST(
     req("/api/community/network", "POST", { action: "record-view", postId }, reader.cookie),
   );
   const v2Json = await v2.json();
   assert.equal(v2Json.recorded, false);
   assert.equal(v2Json.viewCount, 1);
-
   // Reader likes, saves, and shares
   const likeRes = await networkRoute.POST(
     req("/api/community/network", "POST", { action: "like-post", postId, active: true }, reader.cookie),
   );
   assert.equal((await likeRes.json()).likeCount, 1);
-
   const shareRes = await networkRoute.POST(
     req("/api/community/network", "POST", { action: "record-share", postId, channel: "COPY" }, reader.cookie),
   );
   assert.equal((await shareRes.json()).shareCount, 1);
-
   // Non-author gets 403 on Post Insights; guest gets 401
   const nonAuthorInsights = await networkRoute.GET(
     req(`/api/community/network?view=insights&postId=${postId}`, "GET", undefined, reader.cookie),
   );
   assert.equal(nonAuthorInsights.status, 403);
-
   const guestInsights = await networkRoute.GET(
     req(`/api/community/network?view=insights&postId=${postId}`),
   );
   assert.equal(guestInsights.status, 401);
-
   // Author gets exact real Insights without viewer identities
   const authorInsightsRes = await networkRoute.GET(
     req(`/api/community/network?view=insights&postId=${postId}`, "GET", undefined, author.cookie),
@@ -796,7 +739,6 @@ test("V2 P17: Soul Post Likes, Daily-Dedup Views (self-view excluded), Shares & 
   assert.equal(insights.shares, 1);
   assert.equal(insights.engagementRatePct, 200); // (1 like + 1 share) / 1 view * 100
 });
-
 // ---------------------------------------------------------------------------
 // 4. V2 P09: Password Change, Non-Enumerating Reset, Email Verification, Active Sessions
 // ---------------------------------------------------------------------------
@@ -806,11 +748,9 @@ test("V2 P09: Password change, non-enumerating single-use reset, email change ve
     sentEmails.push(msg);
     return { delivered: true, configured: true, provider: "test" };
   });
-
   try {
     const user = await registerUser("sec_v3@example.test", "InitialPass123!", "Security Tester");
     const otherUser = await registerUser("other_v3@example.test", "OtherPass123!", "Other Tester");
-
     // Sign in from a second device ("Firefox on Linux")
     const signIn2 = await authRoute.POST(
       req(
@@ -823,7 +763,6 @@ test("V2 P09: Password change, non-enumerating single-use reset, email change ve
     );
     assert.equal(signIn2.status, 200);
     const secondCookie = cookieFrom(signIn2);
-
     // List Active Sessions: 2 sessions, safe device labels, ZERO raw cookie / token_hash leaks
     const sessRes = await authRoute.GET(req("/api/auth/sessions", "GET", undefined, secondCookie));
     assert.equal(sessRes.status, 200);
@@ -833,14 +772,12 @@ test("V2 P09: Password change, non-enumerating single-use reset, email change ve
     assert.equal(sessions.length, 2);
     assert.ok(sessions.some((s) => s.isCurrent && s.deviceLabel === "Firefox on Linux"));
     assert.ok(sessions.some((s) => !s.isCurrent && s.deviceLabel === "Chrome on Windows"));
-
     // Cross-user session revocation MUST fail with 404
     const victimSessionId = sessions[0].id;
     const idorRevoke = await authRoute.POST(
       req("/api/auth/sessions/revoke", "POST", { sessionId: victimSessionId }, otherUser.cookie),
     );
     assert.equal(idorRevoke.status, 404);
-
     // Change Password rejects wrong current password (401), then succeeds, rotates current cookie & revokes other sessions
     const badChange = await authRoute.POST(
       req(
@@ -851,7 +788,6 @@ test("V2 P09: Password change, non-enumerating single-use reset, email change ve
       ),
     );
     assert.equal(badChange.status, 401);
-
     const okChange = await authRoute.POST(
       req(
         "/api/auth/change-password",
@@ -863,11 +799,9 @@ test("V2 P09: Password change, non-enumerating single-use reset, email change ve
     assert.equal(okChange.status, 200);
     const rotatedCookie = cookieFrom(okChange);
     assert.ok(rotatedCookie && rotatedCookie !== secondCookie);
-
     // First device session MUST now be revoked (session endpoint returns authenticated:false)
     const oldSessionCheck = await authRoute.GET(req("/api/auth/session", "GET", undefined, user.cookie));
     assert.equal((await oldSessionCheck.json()).authenticated, false);
-
     // Email change requires current password reauth & does NOT change email until token confirmed
     const reqEmail = await authRoute.POST(
       req(
@@ -880,13 +814,11 @@ test("V2 P09: Password change, non-enumerating single-use reset, email change ve
     assert.equal(reqEmail.status, 200);
     const emailMsg = sentEmails.find((m) => m.purpose === "EMAIL_VERIFY");
     assert.ok(emailMsg && emailMsg.token.length >= 32);
-
     // Still old email before confirmation
     assert.equal(
       sql.prepare("SELECT email FROM auth_users WHERE id = ?").get(user.userId).email,
       "sec_v3@example.test",
     );
-
     const confirmEmail = await authRoute.POST(
       req("/api/auth/confirm-email-change", "POST", { token: emailMsg.token }, rotatedCookie),
     );
@@ -895,7 +827,6 @@ test("V2 P09: Password change, non-enumerating single-use reset, email change ve
       sql.prepare("SELECT email FROM auth_users WHERE id = ?").get(user.userId).email,
       "sec_v3_verified@example.test",
     );
-
     // Forgot Password: non-enumerating response for unknown vs known email, never returns raw token in HTTP body
     const unknownFp = await authRoute.POST(
       req("/api/auth/forgot-password", "POST", { email: "nobody_here@example.test" }),
@@ -908,11 +839,9 @@ test("V2 P09: Password change, non-enumerating single-use reset, email change ve
     const unknownBody = await unknownFp.json();
     const knownBody = await knownFp.json();
     assert.equal(unknownBody.message, knownBody.message);
-
     const resetMsg = sentEmails.find((m) => m.purpose === "PASSWORD_RESET");
     assert.ok(resetMsg && resetMsg.token.length >= 32);
     assert.doesNotMatch(JSON.stringify(knownBody), new RegExp(resetMsg.token));
-
     // Complete password reset -> consumes token atomically and revokes ALL sessions
     const resetOk = await authRoute.POST(
       req("/api/auth/reset-password", "POST", {
@@ -921,7 +850,6 @@ test("V2 P09: Password change, non-enumerating single-use reset, email change ve
       }),
     );
     assert.equal(resetOk.status, 200);
-
     // Single-use replay MUST fail with 400
     const resetReplay = await authRoute.POST(
       req("/api/auth/reset-password", "POST", {
@@ -930,11 +858,9 @@ test("V2 P09: Password change, non-enumerating single-use reset, email change ve
       }),
     );
     assert.equal(resetReplay.status, 400);
-
     // Active session before reset MUST be revoked
     const revokedAfterReset = await authRoute.GET(req("/api/auth/session", "GET", undefined, rotatedCookie));
     assert.equal((await revokedAfterReset.json()).authenticated, false);
-
     // Can sign in with recovered password
     const finalSignIn = await authRoute.POST(
       req("/api/auth/signin", "POST", {
@@ -947,7 +873,6 @@ test("V2 P09: Password change, non-enumerating single-use reset, email change ve
     emailTransport.setTestSecurityEmailTransport(null);
   }
 });
-
 // ---------------------------------------------------------------------------
 // 5. GVV Logo Integrity & Zero User-Visible "optional" / Vendor Leak Static Gate
 // ---------------------------------------------------------------------------
@@ -959,7 +884,6 @@ test("V2/V3 Asset & Copy Invariants: GVV logo SHA-256 unchanged, zero user-visib
     "FB5D42B4377077568F3B1977EC21C11018845124C44DBCAD6AE21D5AF4BDF61A",
     "GVV approved logo must remain byte-identical",
   );
-
   const activeUiFiles = [
     "frontend/components/workspace/workspace.tsx",
     "frontend/features/global/market-grid.tsx",

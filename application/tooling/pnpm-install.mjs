@@ -15,7 +15,6 @@ import { constants as osConstants } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-
 const MAX_PACKAGES = 100_000;
 const CACHE_SEEDS = new Set(["seed_used", "seed_unavailable", "seed_lockfile_mismatch", "decision_unavailable", "not_applicable"]);
 const STORE_STATES = new Set(["created", "seeded", "reused", "unavailable"]);
@@ -35,7 +34,6 @@ const OPERATIONAL_FAILURE_CODES = new Set([
   "ERR_PNPM_FETCH_503",
   "ERR_PNPM_FETCH_504",
 ]);
-
 // These are pnpm-reported package IDs, not an assertion about network bytes or
 // image-cache provenance. Do not interpret an installed-tree no-op as 100% reuse.
 export class InstallProgress {
@@ -47,7 +45,6 @@ export class InstallProgress {
     this.added = undefined;
     this.invalid = false;
   }
-
   accept(event) {
     if (event?.name === "pnpm:stats" && event.prefix === this.project &&
         Number.isSafeInteger(event.added) && event.added >= 0) this.added = event.added;
@@ -67,14 +64,12 @@ export class InstallProgress {
       this.reused.add(event.packageId);
     }
   }
-
   counts(success) {
     if (!success || !this.complete || !(this.added > 0) || this.invalid ||
         this.reused.size + this.downloaded.size === 0) return {};
     return { packages_reused: this.reused.size, packages_downloaded: this.downloaded.size };
   }
 }
-
 function openReport() {
   const report = process.env.SITES_INSTALL_REPORT_PATH;
   if (!report || !constants.O_NOFOLLOW) return undefined;
@@ -86,7 +81,6 @@ function openReport() {
   if (fd !== undefined) closeSync(fd);
   return undefined;
 }
-
 function writeReport(fd, report) {
   if (fd === undefined) return;
   try {
@@ -97,7 +91,6 @@ function writeReport(fd, report) {
     // Optional telemetry must not change installation behavior or expose its path.
   }
 }
-
 function showLine(line, progress, failure) {
   let event;
   try {
@@ -119,7 +112,6 @@ function showLine(line, progress, failure) {
     output.write(`${message}\n`);
   }
 }
-
 async function openLock(filename, waitSeconds) {
   let fd;
   try {
@@ -139,7 +131,6 @@ async function openLock(filename, waitSeconds) {
     return { status: "unavailable" };
   }
 }
-
 async function holdInstallLocks(projectLock, sharedLock, waitSeconds) {
   // The shell holds both leases through stdin. EOF (including caller exit)
   // releases the same open file descriptions that flock locked in its child.
@@ -166,7 +157,6 @@ async function holdInstallLocks(projectLock, sharedLock, waitSeconds) {
     requests.close();
   }
 }
-
 async function main() {
   const argsIn = process.argv.slice(2);
   if (argsIn[0] === "--hold-install-locks") {
@@ -257,5 +247,4 @@ async function main() {
     try { process.kill(process.pid, result.signal); } catch {}
   }
 }
-
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

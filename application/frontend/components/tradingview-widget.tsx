@@ -3,7 +3,6 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import Link from 'next/link';
 import {ExternalLink,ShieldCheck,RefreshCw} from 'lucide-react';
 import {WIDGET_SCRIPT,widgetConfiguration,widgetSource,type WidgetKind} from '../../backend/integrations/tradingview';
-
 /** Isolated vendor-hosted display. Never reads frame content, prices, messages or network data. */
 export function TradingViewWidget({kind,symbol,title}:{kind:WidgetKind;symbol?:string;title:string}){
  const host=useRef<HTMLDivElement>(null),[enabled,setEnabled]=useState(false),[attempt,retry]=useState(0);

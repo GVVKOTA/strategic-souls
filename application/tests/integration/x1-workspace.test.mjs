@@ -10,7 +10,6 @@ import { DatabaseSync } from "node:sqlite";
 import { webcrypto, randomUUID, createHash } from "node:crypto";
 import ts from "typescript";
 import { d1MigrationsDir } from "../helpers/paths.mjs";
-
 const FIXED = "2026-11-17T12:00:00.000Z";
 let milliseconds = Date.parse(FIXED),
   uuidCounter = 100000,
@@ -359,7 +358,6 @@ test.beforeEach(() => {
   currentDisplayOverrides.clear();
   milliseconds = Date.parse(FIXED);
 });
-
 test("workspace requires native identity/current adult consent, JSON origin and bounded request bodies", async () => {
   assert.equal((await call(undefined, null)).status, 401);
   assert.equal((await call(undefined, "missing")).status, 403);
@@ -385,7 +383,6 @@ test("workspace requires native identity/current adult consent, JSON origin and 
   assert.equal((await call({ ...input, name: "x".repeat(18000) })).status, 413);
   assert.equal(sql.prepare("SELECT count(*) n FROM x1_records").get().n, 0);
 });
-
 test("private watchlists persist, rename/reorder by version, and deny another account/direct IDs", async () => {
   const request = {
     action: "create-list",
@@ -493,7 +490,6 @@ test("private watchlists persist, rename/reorder by version, and deny another ac
     "ECB:EURUSD",
   ]);
 });
-
 test("watchlist IDs allow existing continuous-futures identifiers without allowing markup", async () => {
   seed("futures-list");
   const made = await call(
@@ -525,7 +521,6 @@ test("watchlist IDs allow existing continuous-futures identifiers without allowi
     items,
   );
 });
-
 test("concurrent watchlist CAS rejects one writer and keeps the successful payload/version", async () => {
   seed("cas-list");
   const made = await call(
@@ -544,7 +539,6 @@ test("concurrent watchlist CAS rejects one writer and keeps the successful paylo
   assert.equal(record.version, 2);
   assert.ok(["One", "Two"].includes(record.name));
 });
-
 test("creation retries remain idempotent at the active-record cap", async () => {
   seed("at-cap");
   const insert = sql.prepare(
@@ -582,7 +576,6 @@ test("creation retries remain idempotent at the active-record cap", async () => 
     100,
   );
 });
-
 test("concurrent creates and restores cannot exceed the active cap or acknowledge a retry collision", async () => {
   seed("create-race");
   const request = {
@@ -654,7 +647,6 @@ test("concurrent creates and restores cannot exceed the active cap or acknowledg
     100,
   );
 });
-
 test("archived lists remain bounded on refresh and full exports refuse silent truncation", async () => {
   seed("archived-limit");
   const insert = sql.prepare(
@@ -703,7 +695,6 @@ test("archived lists remain bounded on refresh and full exports refuse silent tr
     true,
   );
 });
-
 test("portfolio accounting uses actual moving-average basis, fees, cash and separate dividends", () => {
   const ledger = [
     transaction("DEPOSIT", 0, 1000),
@@ -725,7 +716,6 @@ test("portfolio accounting uses actual moving-average basis, fees, cash and sepa
   assert.equal(result.marketValue, null);
   assert.equal(result.unrealized, null);
 });
-
 test("fractional oversells never create negative holdings or excess cash proceeds", () => {
   assert.throws(
     () =>
@@ -747,7 +737,6 @@ test("fractional oversells never create negative holdings or excess cash proceed
   assert.ok(Math.abs(complete.holdings[0].quantity) < 1e-12);
   assert.ok(Math.abs(complete.realized - 3) < 1e-12);
 });
-
 test("manual transactions survive reload, are retry-safe, and cannot be appended to another account", async () => {
   seed("ledger-owner");
   const id = await createPortfolio("ledger-owner");
@@ -810,7 +799,6 @@ test("manual transactions survive reload, are retry-safe, and cannot be appended
     /immutable|append.only/i,
   );
 });
-
 test("portfolio API rejects oversells, malformed/future dates, mixed FX, non-portfolio and stale writes", async () => {
   seed("ledger-invalid");
   const id = await createPortfolio("ledger-invalid");
@@ -866,7 +854,6 @@ test("portfolio API rejects oversells, malformed/future dates, mixed FX, non-por
     0,
   );
 });
-
 test("concurrent portfolio writes have one winner with no partial ledger or lost version", async () => {
   seed("ledger-cas");
   const id = await createPortfolio("ledger-cas");
@@ -902,7 +889,6 @@ test("concurrent portfolio writes have one winner with no partial ledger or lost
   assert.equal(state.transactions.length, 1);
   assert.ok([1, 2].includes(state.portfolios[0].summary.holdings[0].quantity));
 });
-
 test("same-millisecond transaction order follows authoritative sequence, not random UUID order", async () => {
   seed("ledger-ties");
   descendingIds = true;
@@ -935,7 +921,6 @@ test("same-millisecond transaction order follows authoritative sequence, not ran
   assert.equal(state.data.portfolios[0].summary.realized, 50);
   assert.equal(state.data.transactions[0].payload.kind, "BUY");
 });
-
 test("scan saves canonical method, exact eligible data, digest/results and retries without rerunning source", async () => {
   seed("scanner");
   const input = {
@@ -1023,7 +1008,6 @@ test("scan saves canonical method, exact eligible data, digest/results and retri
     stored,
   );
 });
-
 test("refresh omits large scan datasets in SQL while authorized detail and export retain the full immutable hash", async () => {
   seed("snapshot-size");
   const insert = sql.prepare(
@@ -1096,7 +1080,6 @@ test("refresh omits large scan datasets in SQL while authorized detail and expor
     404,
   );
 });
-
 test("scan history beyond 100 is owner-paginated without blocking watchlists or portfolios", async () => {
   seed("history-pages");
   await call(
@@ -1225,7 +1208,6 @@ test("scan history beyond 100 is owner-paginated without blocking watchlists or 
     400,
   );
 });
-
 test("more than 500 immutable reviews return recent chronological history without blocking the workspace", async () => {
   seed("review-pages");
   await createPortfolio("review-pages");
@@ -1319,7 +1301,6 @@ test("more than 500 immutable reviews return recent chronological history withou
     (error) => error.status === 413,
   );
 });
-
 test("source-missing UNKNOWN scan remains distinct from failure; explicit reviews create Graveyard history", async () => {
   seed("scan-reviewer");
   const oldMarket = marketFixture;
@@ -1417,7 +1398,6 @@ test("source-missing UNKNOWN scan remains distinct from failure; explicit review
     400,
   );
 });
-
 test("concurrent scan retries with different content cannot report success for the losing payload", async () => {
   seed("scan-race");
   const input = {
@@ -1443,7 +1423,6 @@ test("concurrent scan retries with different content cannot report success for t
     1,
   );
 });
-
 test("no eligible data or invalid DSL creates no run, no paid charge, and no synthetic substitution", async () => {
   seed("scan-denied");
   const input = {
@@ -1494,7 +1473,6 @@ test("no eligible data or invalid DSL creates no run, no paid charge, and no syn
     env.DB = DB;
   }
 });
-
 test("X2 new execution requires authored name/description; legacy immutable rows stay unchanged", async () => {
   seed("x2-metadata");
   const base = {
@@ -1551,7 +1529,6 @@ test("X2 new execution requires authored name/description; legacy immutable rows
     signature,
   );
 });
-
 test("X2 preflight blocks all missing sources and never manufactures a zero-match scan", async () => {
   seed("x2-preflight");
   const definition = {
@@ -1596,7 +1573,6 @@ test("X2 preflight blocks all missing sources and never manufactures a zero-matc
   assert.equal(connected.data.preflight.total, 0);
   assert.equal(connected.data.preflight.blocked, true);
 });
-
 test("scan persistence rolls back if completing the reservation fails", async () => {
   const subject = "x7-atomic-scan";
   seed(subject);
@@ -1631,7 +1607,6 @@ test("scan persistence rolls back if completing the reservation fails", async ()
   assert.equal(replay.data.replayed, true);
   assert.equal((await call({ ...input, formula: "close < 1" }, subject)).status, 409);
 });
-
 test("X2 ten rapid draft retries save one exact version and private drafts survive reload", async () => {
   seed("x2-draft");
   const definition = {
@@ -1687,7 +1662,6 @@ test("X2 ten rapid draft retries save one exact version and private drafts survi
     404,
   );
 });
-
 test("X2 draft CAS rejects one concurrent edit and preserves both committed version definitions", async () => {
   seed("x2-draft-cas");
   const definition = {
@@ -1736,7 +1710,6 @@ test("X2 draft CAS rejects one concurrent edit and preserves both committed vers
       draft.payload.versions[1].definition.description.includes("concurrent"),
   );
 });
-
 test("X2 evidence endpoint is owner-scoped, suppresses unsupported probability and persists personal opt-out", async () => {
   seed("x2-evidence");
   const scanned = await call(
@@ -1796,7 +1769,6 @@ test("X2 evidence endpoint is owner-scoped, suppresses unsupported probability a
   assert.deepEqual(optedOut.data.similar, []);
   assert.equal(optedOut.data.score.descriptive.n, 0);
 });
-
 test("X2 retry-safe review records one event after ten rapid requests", async () => {
   seed("x2-review");
   const scan = await call(
@@ -1832,7 +1804,6 @@ test("X2 retry-safe review records one event after ten rapid requests", async ()
     409,
   );
 });
-
 test("X2 drafts and preferences respect the active-record cap without breaking workspace reads", async () => {
   seed("x2-record-cap");
   const insert = sql.prepare(
@@ -1873,7 +1844,6 @@ test("X2 drafts and preferences respect the active-record cap without breaking w
     100,
   );
 });
-
 test("non-display-only source inputs never leave scan preflight, immediate result, history, detail or full export", async () => {
   seed("licence-hidden");
   const old = marketFixture,
@@ -1964,7 +1934,6 @@ test("non-display-only source inputs never leave scan preflight, immediate resul
     marketFixture = old;
   }
 });
-
 test("explicit derived-only licence allows derived summaries without raw prices; read-time revocation suppresses them", async () => {
   seed("licence-derived");
   const raw = 98765.432109;
@@ -2082,7 +2051,6 @@ test("explicit derived-only licence allows derived summaries without raw prices;
     serialized,
   );
 });
-
 test("actual legacy ECB provenance remains readable without mutation; unknown legacy provenance fails closed", async () => {
   seed("legacy-licence");
   const insert = sql.prepare(

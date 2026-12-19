@@ -15,12 +15,10 @@
   </defs>
   <circle cx="64" cy="64" r="61" fill="url(#bg_c02)"/>
   <g clip-path="url(#clip_c02)">
-    
     <path d="M6 52 Q32 34 64 52 T122 52" fill="none" stroke="#7AD9E6" stroke-width="4" stroke-linecap="round"/>
     <path d="M6 68 Q32 50 64 68 T122 68" fill="none" stroke="#E8EDF2" stroke-width="2.5" stroke-linecap="round" opacity="0.82"/>
     <path d="M6 84 Q32 66 64 84 T122 84" fill="none" stroke="#3FA3B8" stroke-width="4.5" stroke-linecap="round"/>
     <path d="M6 100 Q32 82 64 100 T122 100" fill="none" stroke="#22687A" stroke-width="5" stroke-linecap="round"/>
-  
   </g>
   <circle cx="64" cy="64" r="60" fill="none" stroke="url(#rim_c02)" stroke-width="2"/>
 </svg>

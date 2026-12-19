@@ -31,8 +31,8 @@ import {
   type SavedPatternRecord,
 } from "../../components/workspace/shared";
 import { cancelMarketScan, MarketScanStoppedError, waitForMarketScan, type MarketScanProgress } from "./market-scan-client";
+import { resultPhase } from "./scan-helpers";
 import { triggerGoFeedback } from "../../components/workspace/go-feedback";
-
 type Props = {
   initialRecipe?: { points: DrawPoint[]; windowBars: number; minPatternFit: number };
   authenticated: boolean;
@@ -48,24 +48,19 @@ type Props = {
   savedPatterns?: SavedPatternRecord[];
   onPatternSaved?: () => Promise<void> | void;
   busy: boolean;
-  onScanComplete: (res: {
+  onScanComplete: (res: MarketScanProgress & {
     id: string;
-    state?: MarketScanProgress["state"];
-    coverage?: MarketScanProgress["coverage"];
-    results?: { matches?: number | null };
     drawReport?: DrawScanReport;
     soulGenome?: SoulGenomeReport;
   }) => Promise<void> | void;
   onOpenAsset: (id: string) => void;
   notify: Notice;
 };
-
 const FEATURED_TEMPLATE_IDS = new Set([
   "double_bottom",
   "ascending_triangle",
   "resistance_breakout",
 ]);
-
 function TemplateThumbnail({
   points,
   active,
@@ -97,7 +92,6 @@ function TemplateThumbnail({
     </svg>
   );
 }
-
 function NormalizedOverlaySvg({ match }: { match: DrawMatchResult }) {
   const q = match.normalizedQuery;
   const s = match.normalizedSeries;
@@ -116,7 +110,6 @@ function NormalizedOverlaySvg({ match }: { match: DrawMatchResult }) {
   const seriesDelta = s[s.length - 1] - s[0];
   const seriesStroke =
     seriesDelta > 1e-6 ? "#42CF91" : seriesDelta < -1e-6 ? "#EF666A" : "#929CA7";
-
   return (
     <svg
       viewBox="0 0 220 64"
@@ -141,7 +134,6 @@ function NormalizedOverlaySvg({ match }: { match: DrawMatchResult }) {
     </svg>
   );
 }
-
 /**
  * Strategic Souls V3.1 — Pattern Scan Canvas.
  * Single continuous chronological trajectory with full Undo stack across Draw/Erase/Clear/Reset/Template,
@@ -175,7 +167,6 @@ export default function PatternDrawCanvas({
   const activePointerId = useRef<number | null>(null);
   const preStrokeSnapshot = useRef<DrawPoint[] | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-
   const [points, setPoints] = useState<DrawPoint[]>([
     ...(initialRecipe?.points ?? []),
   ]);
@@ -197,7 +188,6 @@ export default function PatternDrawCanvas({
   const [lastReport, setLastReport] = useState<DrawScanReport | null>(null);
   const request = useRef<{ signature: string; id: string } | null>(null);
   const mounted = useRef(false);
-
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -205,7 +195,6 @@ export default function PatternDrawCanvas({
       abortRef.current?.abort();
     };
   }, []);
-
   useLayoutEffect(() => {
     const dialog = fullscreenDialogRef.current;
     if (dialog) dialog.showModal();
@@ -215,10 +204,8 @@ export default function PatternDrawCanvas({
     restoreFullscreenFocus.current = Boolean(dialog);
     return () => dialog?.close();
   }, [fullscreen]);
-
   const isControlledName = controlledName !== undefined;
   const effectiveName = isControlledName ? controlledName : localName;
-
   const visibleTemplates: readonly PatternTemplate[] = useMemo(
     () =>
       showAllTemplates
@@ -226,18 +213,15 @@ export default function PatternDrawCanvas({
         : PATTERN_TEMPLATES.filter((t) => FEATURED_TEMPLATE_IDS.has(t.id)),
     [showAllTemplates],
   );
-
   const pushHistory = useCallback((snapshot: DrawPoint[]) => {
     setHistory((prev) => [...prev.slice(-24), snapshot]);
     setRedo([]);
   }, []);
-
   const renderCanvas = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = canvas.clientWidth || 440;
     const h = canvas.clientHeight || 220;
@@ -250,7 +234,6 @@ export default function PatternDrawCanvas({
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-
     // Subtle calibration grid
     ctx.strokeStyle = "rgba(146, 156, 167, 0.11)";
     ctx.lineWidth = 1;
@@ -268,7 +251,6 @@ export default function PatternDrawCanvas({
       ctx.lineTo(x, h);
       ctx.stroke();
     }
-
     if (points.length === 0) {
       ctx.fillStyle = "rgba(197, 205, 213, 0.55)";
       ctx.font = '13px "Inter", system-ui, sans-serif';
@@ -277,12 +259,10 @@ export default function PatternDrawCanvas({
       ctx.fillText("Drag to draw from left to right", w / 2, h / 2 + 11);
       return;
     }
-
     const padX = 16;
     const padY = 16;
     const toX = (nx: number) => padX + nx * (w - padX * 2);
     const toY = (ny: number) => padY + (1 - ny) * (h - padY * 2);
-
     if (points.length >= 2) {
       // Soft teal area glow beneath trajectory
       const grad = ctx.createLinearGradient(0, padY, 0, h - padY);
@@ -300,7 +280,6 @@ export default function PatternDrawCanvas({
       ctx.closePath();
       ctx.fillStyle = grad;
       ctx.fill();
-
       // Primary Strategic Teal trajectory
       ctx.beginPath();
       points.forEach((pt, idx) => {
@@ -315,7 +294,6 @@ export default function PatternDrawCanvas({
       ctx.lineJoin = "round";
       ctx.stroke();
     }
-
     // Crisp start & end endpoints
     const endpoints =
       points.length >= 2 ? [points[0], points[points.length - 1]] : [points[0]];
@@ -329,11 +307,9 @@ export default function PatternDrawCanvas({
       ctx.stroke();
     }
   }, [points]);
-
   useEffect(() => {
     renderCanvas();
   }, [renderCanvas, fullscreen]);
-
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -346,7 +322,6 @@ export default function PatternDrawCanvas({
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, [renderCanvas, fullscreen]);
-
   function pointerToPoint(e: React.PointerEvent<HTMLCanvasElement>): DrawPoint {
     const rect = e.currentTarget.getBoundingClientRect();
     const x = Math.max(
@@ -359,7 +334,6 @@ export default function PatternDrawCanvas({
     );
     return { x, y };
   }
-
   function eraseNear(pt: DrawPoint, current: DrawPoint[]): DrawPoint[] {
     // Split into contiguous segments outside the erase radius and keep the longest valid trajectory
     // so erased gaps NEVER create an accidental auto-bridged line across empty space.
@@ -379,7 +353,6 @@ export default function PatternDrawCanvas({
     valid.sort((a, b) => b.length - a.length);
     return valid[0];
   }
-
   function handlePointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
     // Ignore secondary touches (e.g. accidental palm or second finger) while an active stroke is in progress
     if (activePointerId.current !== null && activePointerId.current !== e.pointerId) {
@@ -395,31 +368,26 @@ export default function PatternDrawCanvas({
     activePointerId.current = e.pointerId;
     setShapeError("");
     const pt = pointerToPoint(e);
-
     if (eraseMode) {
       pushHistory(points);
       setPoints((prev) => eraseNear(pt, prev));
       setActiveTemplate("");
       return;
     }
-
     // Starting a new trajectory replaces any prior shape cleanly (never auto-bridges disconnected strokes!)
     // while keeping the previous shape one tap away in Undo history.
     preStrokeSnapshot.current = points;
     setActiveTemplate("");
     setPoints([pt]);
   }
-
   function handlePointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
     if (activePointerId.current !== e.pointerId) return;
     e.preventDefault();
     const pt = pointerToPoint(e);
-
     if (eraseMode) {
       setPoints((prev) => eraseNear(pt, prev));
       return;
     }
-
     setPoints((prev) => {
       if (prev.length === 0) return [pt];
       const last = prev[prev.length - 1];
@@ -429,7 +397,6 @@ export default function PatternDrawCanvas({
       return [...prev, pt].slice(0, 240);
     });
   }
-
   function finishPointer(e: React.PointerEvent<HTMLCanvasElement>) {
     if (activePointerId.current !== e.pointerId) return;
     activePointerId.current = null;
@@ -455,7 +422,6 @@ export default function PatternDrawCanvas({
       });
     }
   }
-
   function applyTemplate(templateId: string, pts: readonly DrawPoint[]) {
     if (points.length > 0 && !activeTemplate && !window.confirm("Replace the current drawing? You can undo this.")) return;
     if (points.length > 0) pushHistory(points);
@@ -464,7 +430,6 @@ export default function PatternDrawCanvas({
     setShapeError("");
     setPoints([...pts]);
   }
-
   function handleUndo() {
     const previous = history.at(-1);
     if (!previous) return;
@@ -474,7 +439,6 @@ export default function PatternDrawCanvas({
     setActiveTemplate("");
     setShapeError("");
   }
-
   function handleRedo() {
     const previous = redo.at(-1);
     if (!previous) return;
@@ -484,7 +448,6 @@ export default function PatternDrawCanvas({
     setActiveTemplate("");
     setShapeError("");
   }
-
   function handleClear() {
     if (points.length > 0) pushHistory(points);
     setPoints([]);
@@ -492,7 +455,6 @@ export default function PatternDrawCanvas({
     setEraseMode(false);
     setShapeError("");
   }
-
   async function saveCustomPattern() {
     if (!authenticated) {
       onRequireAuth?.();
@@ -531,7 +493,6 @@ export default function PatternDrawCanvas({
       setSavingPattern(false);
     }
   }
-
   async function runDrawScan() {
     setShapeError("");
     if (!authenticated) {
@@ -582,7 +543,6 @@ export default function PatternDrawCanvas({
     setSubmitting(true);
     try {
       const initial = await api<MarketScanProgress & {
-        results?: { matches?: number | null };
         drawReport?: DrawScanReport;
         soulGenome?: SoulGenomeReport;
       }>(
@@ -594,7 +554,7 @@ export default function PatternDrawCanvas({
         { signal: ctrl.signal, timeoutMs: 65_000 },
       );
       const res = await waitForMarketScan(initial, ctrl.signal, setJob);
-      if (!mounted.current || !res.id) return;
+      if (!mounted.current || ctrl.signal.aborted) return;
       let resolvedReport = res.drawReport ?? null;
       if (!resolvedReport) {
         try {
@@ -609,10 +569,11 @@ export default function PatternDrawCanvas({
           resolvedReport = null;
         }
       }
+      if (!mounted.current || ctrl.signal.aborted) return;
       setLastReport(resolvedReport);
-      await onScanComplete({ ...res, id: res.id, ...(resolvedReport ? { drawReport: resolvedReport } : {}) });
+      await onScanComplete({ ...res, ...(resolvedReport ? { drawReport: resolvedReport } : {}) });
       request.current = null;
-      if (mounted.current) notify(res.state === "PARTIAL" ? "Some market data was unavailable. Partial results were saved." : "Pattern scan complete.");
+      if (mounted.current && !ctrl.signal.aborted) notify(resultPhase(res) === "PARTIAL" ? "Some market data was unavailable. Partial results were saved." : "Pattern scan complete.");
     } catch (err) {
       const errStatus = (err as { status?: number })?.status;
       if (err instanceof MarketScanStoppedError || (typeof errStatus === "number" && errStatus >= 400 && errStatus < 500)) {
@@ -627,20 +588,16 @@ export default function PatternDrawCanvas({
       if (mounted.current) { setSubmitting(false); setJob(null); }
     }
   }
-
   function cancelPointerStroke() {
     activePointerId.current = null;
     if (preStrokeSnapshot.current) setPoints(preStrokeSnapshot.current);
     preStrokeSnapshot.current = null;
   }
-
   function toggleFullscreen(next: boolean) {
     if (activePointerId.current !== null) cancelPointerStroke();
     setFullscreen(next);
   }
-
   const CanvasShell = fullscreen ? "dialog" : "div";
-
   return (
     <div className="x51-draw-stage ss-v31-pattern-stage">
       <div className="ss-v31-pattern-head">
@@ -660,7 +617,6 @@ export default function PatternDrawCanvas({
           <Info size={16} aria-hidden="true" />
         </button>
       </div>
-
       {infoOpen && (
         <div className="x56-formula-drawer" role="note">
           <p style={{ margin: 0, fontSize: "0.84rem" }}>
@@ -671,7 +627,6 @@ export default function PatternDrawCanvas({
           </p>
         </div>
       )}
-
       {/* Visual Pattern Templates (3 featured + View all 8) */}
       <div className="ss-v31-tpl-section">
         <div className="ss-v31-tpl-header">
@@ -738,7 +693,6 @@ export default function PatternDrawCanvas({
           </div>
         )}
       </div>
-
       {/* Canvas Container (inline or fullscreen modal surface) */}
       <CanvasShell
         ref={(element: HTMLDivElement | HTMLDialogElement | null) => {
@@ -822,7 +776,6 @@ export default function PatternDrawCanvas({
             </button>
           </div>
         </div>
-
         <canvas
           ref={canvasRef}
           className={
@@ -839,13 +792,11 @@ export default function PatternDrawCanvas({
           onLostPointerCapture={finishPointer}
         />
       </CanvasShell>
-
       {shapeError && (
         <p className="x54-inline-error" role="alert" style={{ margin: 0 }}>
           {shapeError}
         </p>
       )}
-
       {!isControlledName && (
         <label className="x54-field-group">
           <span className="x54-field-label">Soul name</span>
@@ -870,7 +821,6 @@ export default function PatternDrawCanvas({
           )}
         </label>
       )}
-
       {submitting && job?.jobId && <div className="x1-actions">
         <progress aria-label="Draw scan progress" value={job.progress ?? 0} max={100} />
         <button type="button" className="x1-secondary" onClick={() => {
@@ -885,7 +835,6 @@ export default function PatternDrawCanvas({
           }).catch((error: Error) => notify(error.message, true));
         }}>Cancel</button>
       </div>}
-
       {/* Single clean Similarity slider */}
       <label className="ss-v31-slider-row" htmlFor="ss-v31-similarity-slider">
         <span className="ss-v31-slider-head">
@@ -903,7 +852,6 @@ export default function PatternDrawCanvas({
           onChange={(e) => setMinPatternFit(Number(e.target.value))}
         />
       </label>
-
       {/* Advanced settings disclosure (Lookback tucked neatly away) */}
       <details className="ss-v31-adv-disclosure">
         <summary>Advanced settings · {windowBars}-bar lookback</summary>
@@ -928,7 +876,6 @@ export default function PatternDrawCanvas({
           />
         </label>
       </details>
-
       {/* Primary Blue CTA */}
       <button
         type="button"
@@ -942,7 +889,6 @@ export default function PatternDrawCanvas({
           {submitting ? "Searching similar patterns…" : "Find Similar Patterns"}
         </span>
       </button>
-
       {lastReport && (
         <div className="ss-v31-pattern-results">
           <div className="x1-caption">

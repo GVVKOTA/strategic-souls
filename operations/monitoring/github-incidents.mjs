@@ -1,8 +1,6 @@
 import { DEFAULT_THRESHOLDS } from "./config.mjs";
-
 const FINGERPRINT_MARKER_PREFIX = "<!-- ss-monitor-fingerprint:";
 const FINGERPRINT_MARKER_REGEX = /<!--\s*ss-monitor-fingerprint:([^\s>]+)\s*-->/;
-
 export const MANAGED_LABELS = [
   { name: "incident", color: "B60205", description: "Automated or reported production incident" },
   { name: "production", color: "D93F0B", description: "Impacts live production Strategic Souls service" },
@@ -12,13 +10,11 @@ export const MANAGED_LABELS = [
   { name: "severity:medium", color: "FBCA04", description: "Partial degradation, latency, or stale reference data" },
   { name: "needs-attention", color: "C2E0C6", description: "Requires owner review or triage" },
 ];
-
 export function extractFingerprint(body) {
   if (typeof body !== "string") return null;
   const m = FINGERPRINT_MARKER_REGEX.exec(body);
   return m ? m[1] : null;
 }
-
 export function isAutomationOwnedIssue(issue) {
   if (!issue || typeof issue !== "object") return false;
   const hasLabel = Array.isArray(issue.labels)
@@ -27,11 +23,9 @@ export function isAutomationOwnedIssue(issue) {
   const hasMarker = Boolean(extractFingerprint(issue.body));
   return hasLabel && hasMarker;
 }
-
 function buildIssueTitle(check) {
   return `[Incident][${check.severity.toUpperCase()}] ${check.label} — ${check.category}`;
 }
-
 function buildIssueBody({
   fingerprint,
   check,
@@ -43,7 +37,6 @@ function buildIssueBody({
   const versionLine = rel?.buildCommit
     ? `\`${rel.buildCommit.slice(0, 12)}\` (workerVersionId: \`${rel.workerVersionId ?? "unknown"}\`, release: \`${rel.release ?? "unknown"}\`)`
     : "Unavailable";
-
   return [
     `${FINGERPRINT_MARKER_PREFIX}${fingerprint} -->`,
     `## Production Incident Summary`,
@@ -75,7 +68,6 @@ function buildIssueBody({
     `> *Automated sanitized diagnostic report. No credentials, raw upstream payloads, cookies, or personal user records are included.*`,
   ].join("\n");
 }
-
 function buildRecoveryComment({ monitorResult, check, record, runUrl }) {
   const rel = monitorResult.releaseMetadata;
   const versionLine = rel?.buildCommit
@@ -94,7 +86,6 @@ function buildRecoveryComment({ monitorResult, check, record, runUrl }) {
     `Closing this automation-owned incident issue automatically.`,
   ].join("\n");
 }
-
 export function createGitHubClient({ token, repository, fetchImpl = globalThis.fetch }) {
   if (!token || !repository || !repository.includes("/")) {
     throw new Error("Valid GITHUB_TOKEN and owner/repo GITHUB_REPOSITORY are required for GitHub incident sync.");
@@ -120,7 +111,6 @@ export function createGitHubClient({ token, repository, fetchImpl = globalThis.f
     if (response.status === 204) return null;
     return response.json();
   };
-
   return {
     async listOpenAutomatedIssues() {
       const issues = [];
@@ -181,7 +171,6 @@ export function createGitHubClient({ token, repository, fetchImpl = globalThis.f
     },
   };
 }
-
 /**
  * Reconciles monitor probe outcomes against persistent run state and GitHub Issues.
  * Deduplicates by stable fingerprint, updates open issues in place without comment spam,
@@ -199,7 +188,6 @@ export async function reconcileIncidents({
   const priorFingerprints = previousState?.fingerprints ?? {};
   const nextFingerprints = {};
   const actions = [];
-
   const openAutomatedByFingerprint = new Map();
   if (github) {
     const openIssues = await github.listOpenAutomatedIssues();
@@ -211,21 +199,18 @@ export async function reconcileIncidents({
       }
     }
   }
-
   let labelsEnsured = false;
   const ensureLabelsOnce = async () => {
     if (dryRun || !github || labelsEnsured) return;
     await github.ensureLabels(MANAGED_LABELS);
     labelsEnsured = true;
   };
-
   // Track failed checks
   const failedFingerprints = new Set();
   for (const check of monitorResult.checks) {
     if (check.ok) continue;
     const fp = `prod:${check.id}:${check.category}`;
     failedFingerprints.add(fp);
-
     const prev = priorFingerprints[fp];
     const consecutiveFailures = (prev?.consecutiveFailures ?? 0) + 1;
     const record = {
@@ -241,11 +226,9 @@ export async function reconcileIncidents({
       lastSeenIst: monitorResult.checkedAtIst,
       issueNumber: prev?.issueNumber ?? null,
     };
-
     const existingIssue = openAutomatedByFingerprint.get(fp);
     const requiredRuns =
       check.severity === "critical" ? config.criticalConfirmRuns : config.nonCriticalConfirmRuns;
-
     if (existingIssue) {
       record.issueNumber = existingIssue.number;
       const nextBody = buildIssueBody({ fingerprint: fp, check, record, monitorResult, runUrl });
@@ -261,7 +244,6 @@ export async function reconcileIncidents({
           severityLabel,
         ]),
       ];
-
       if (dryRun || !github) {
         actions.push({ type: "WOULD_UPDATE", fingerprint: fp, issueNumber: existingIssue.number, severity: check.severity });
       } else {
@@ -304,28 +286,23 @@ export async function reconcileIncidents({
         requiredRuns,
       });
     }
-
     nextFingerprints[fp] = record;
   }
-
   // Handle recovery for passing checks
   const checkById = new Map(monitorResult.checks.map((c) => [c.id, c]));
   const allCandidateRecoveries = new Set([
     ...Object.keys(priorFingerprints),
     ...openAutomatedByFingerprint.keys(),
   ]);
-
   for (const fp of allCandidateRecoveries) {
     if (failedFingerprints.has(fp)) continue;
     const parts = fp.split(":");
     const checkId = parts[1];
     const check = checkById.get(checkId);
     if (!check || !check.ok) continue;
-
     const prev = priorFingerprints[fp];
     const existingIssue = openAutomatedByFingerprint.get(fp);
     if (!existingIssue && !prev) continue;
-
     const consecutiveSuccesses = (prev?.consecutiveSuccesses ?? 0) + 1;
     const record = {
       fingerprint: fp,
@@ -340,7 +317,6 @@ export async function reconcileIncidents({
       lastSeenIst: prev?.lastSeenIst ?? monitorResult.checkedAtIst,
       issueNumber: existingIssue?.number ?? prev?.issueNumber ?? null,
     };
-
     if (existingIssue && consecutiveSuccesses >= config.recoveryConfirmRuns) {
       if (dryRun || !github) {
         actions.push({
@@ -379,7 +355,6 @@ export async function reconcileIncidents({
     }
     // If no open issue exists and check passed, older pending failure counts are cleared cleanly.
   }
-
   return {
     actions,
     state: {

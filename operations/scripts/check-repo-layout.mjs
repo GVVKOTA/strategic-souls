@@ -3,7 +3,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { extname, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./repo-paths.mjs";
-
 export const EXPECTED_DIRS = [
   ".github",
   "application",
@@ -13,7 +12,6 @@ export const EXPECTED_DIRS = [
   "operations",
 ];
 export const EXPECTED_ROOT_FILES = ["README.md"];
-
 const ARCHIVE_ALLOWED_EXTENSIONS = new Set([
   ".md",
   ".txt",
@@ -25,7 +23,6 @@ const ARCHIVE_ALLOWED_EXTENSIONS = new Set([
   ".webp",
   ".pdf",
 ]);
-
 const ARCHIVE_FORBIDDEN_BASENAMES = new Set([
   "package.json",
   "package-lock.json",
@@ -43,7 +40,6 @@ const ARCHIVE_FORBIDDEN_BASENAMES = new Set([
   "next.config.ts",
   "drizzle.config.ts",
 ]);
-
 const ACTIVE_CODE_OR_WORKFLOW_EXTS = new Set([
   ".ts",
   ".tsx",
@@ -60,10 +56,8 @@ const ACTIVE_CODE_OR_WORKFLOW_EXTS = new Set([
   ".bat",
   ".json",
 ]);
-
 const ARCHIVE_DEPENDENCY_PATTERN =
   /(?:^|['"`\s=:(])(?:\.\.?\/)+archive\/|(?<![a-z0-9_-])archive\/(?:[a-z0-9_.-]+\.[a-z0-9]+|(?:historical-reports|release-history|design-history)\b)/i;
-
 /**
  * Validate tracked Git index entries and active code/workflow contents against the
  * six-folder repository contract, secret hygiene, single lockfile, and non-runtime archive rules.
@@ -74,21 +68,17 @@ export function validateRepoLayout(entries, activeFileContents = new Map()) {
   const lockfiles = [];
   const archiveFiles = [];
   const violations = [];
-
   for (const entry of entries) {
     const mode = entry.mode;
     const relPath = entry.path;
-
     if (mode === "120000") violations.push({ path: relPath, reason: "FORBIDDEN_SYMLINK" });
     if (mode === "160000") violations.push({ path: relPath, reason: "FORBIDDEN_SUBMODULE" });
-
     const slash = relPath.indexOf("/");
     if (slash === -1) {
       rootFiles.push(relPath);
     } else {
       rootDirs.add(relPath.slice(0, slash));
     }
-
     if (
       relPath.endsWith("pnpm-lock.yaml") ||
       relPath.endsWith("package-lock.json") ||
@@ -98,12 +88,10 @@ export function validateRepoLayout(entries, activeFileContents = new Map()) {
     ) {
       lockfiles.push(relPath);
     }
-
     const lower = relPath.toLowerCase();
     const base = posix.basename(relPath);
     const baseLower = base.toLowerCase();
     const isAllowedTemplate = base === ".env.example" || base === ".dev.vars.example";
-
     if (!isAllowedTemplate && /(?:^|\/)\.env(?:\..+)?$/.test(lower)) {
       violations.push({ path: relPath, reason: "FORBIDDEN_TRACKED_ENV_FILE" });
     }
@@ -119,7 +107,6 @@ export function validateRepoLayout(entries, activeFileContents = new Map()) {
     if (/\.(?:sqlite|sqlite3|db|db-shm|db-wal|bundle)$/.test(lower)) {
       violations.push({ path: relPath, reason: "FORBIDDEN_TRACKED_DB_OR_BUNDLE" });
     }
-
     if (relPath.startsWith("archive/")) {
       archiveFiles.push(relPath);
       const ext = extname(baseLower);
@@ -132,7 +119,6 @@ export function validateRepoLayout(entries, activeFileContents = new Map()) {
         });
       }
     }
-
     if (
       (relPath.startsWith(".github/") ||
         relPath.startsWith("application/") ||
@@ -153,31 +139,26 @@ export function validateRepoLayout(entries, activeFileContents = new Map()) {
       }
     }
   }
-
   const actualDirs = [...rootDirs].sort();
   const actualRootFiles = [...rootFiles].sort();
-
   if (JSON.stringify(actualDirs) !== JSON.stringify(EXPECTED_DIRS)) {
     violations.push({
       path: "<repo-root>",
       reason: `ROOT_DIR_MISMATCH expected=${JSON.stringify(EXPECTED_DIRS)} actual=${JSON.stringify(actualDirs)}`,
     });
   }
-
   if (JSON.stringify(actualRootFiles) !== JSON.stringify(EXPECTED_ROOT_FILES)) {
     violations.push({
       path: "<repo-root>",
       reason: `ROOT_FILE_MISMATCH expected=${JSON.stringify(EXPECTED_ROOT_FILES)} actual=${JSON.stringify(actualRootFiles)}`,
     });
   }
-
   if (JSON.stringify(lockfiles) !== JSON.stringify(["application/pnpm-lock.yaml"])) {
     violations.push({
       path: "<repo-root>",
       reason: `LOCKFILE_MISMATCH expected=["application/pnpm-lock.yaml"] actual=${JSON.stringify(lockfiles)}`,
     });
   }
-
   return {
     result: violations.length === 0 ? "PASS" : "FAIL",
     trackedFiles: entries.length,
@@ -188,7 +169,6 @@ export function validateRepoLayout(entries, activeFileContents = new Map()) {
     violations,
   };
 }
-
 function runCli() {
   const indexLines = execFileSync("git", ["ls-files", "--stage", "-z"], {
     cwd: repoRoot,
@@ -196,10 +176,8 @@ function runCli() {
   })
     .split("\0")
     .filter(Boolean);
-
   const entries = [];
   const activeFileContents = new Map();
-
   for (const entry of indexLines) {
     const tab = entry.indexOf("\t");
     if (tab === -1) continue;
@@ -207,7 +185,6 @@ function runCli() {
     const mode = meta.split(/\s+/)[0];
     const relPath = entry.slice(tab + 1);
     entries.push({ mode, path: relPath });
-
     if (
       (relPath.startsWith(".github/") ||
         relPath.startsWith("application/") ||
@@ -225,14 +202,12 @@ function runCli() {
       }
     }
   }
-
   const summary = validateRepoLayout(entries, activeFileContents);
   console.log(JSON.stringify(summary, null, 2));
   if (summary.violations.length > 0) {
     process.exitCode = 1;
   }
 }
-
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   runCli();
 }

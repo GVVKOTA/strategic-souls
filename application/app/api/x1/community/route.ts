@@ -3,10 +3,8 @@ import { rate } from '../../../../database/queries/repository';
 import { body, HttpError, protectMutation } from '../../../../backend/middleware/security';
 import { getCommunity, mutateCommunity } from '../../../../backend/services/community/community';
 import { COMMUNITY_LIMITS } from '../../../../backend/services/community/community-model';
-
 export const dynamic = 'force-dynamic';
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } });
-
 async function handle(request: Request): Promise<Response> {
   try {
     const user = await getAuthenticatedUser(request);
@@ -23,6 +21,5 @@ async function handle(request: Request): Promise<Response> {
     return json({ error: 'Community storage is unavailable. No successful save is implied; retry safely.' }, 503);
   }
 }
-
 export const GET = handle;
 export const POST = handle;

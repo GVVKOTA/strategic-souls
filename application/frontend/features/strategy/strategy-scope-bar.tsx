@@ -1,10 +1,7 @@
 "use client";
-
 import type { ScanUniversePreset } from "../../../backend/services/research/research";
 import type { UniverseReadinessView } from "./market-scan-client";
-
 export type X3Timeframe = "30m" | "1h" | "3h" | "6h" | "1d";
-
 export const X3_TIMEFRAME_OPTIONS: readonly {
   readonly value: X3Timeframe;
   readonly label: string;
@@ -16,13 +13,11 @@ export const X3_TIMEFRAME_OPTIONS: readonly {
   { value: "6h", label: "6H", windowHint: "2 months" },
   { value: "1d", label: "24H", windowHint: "12 months" },
 ];
-
 type WatchlistSummary = {
   id: string;
   name: string;
   payload: { items?: string[] };
 };
-
 type Props = {
   scanSource: ScanUniversePreset;
   onSelectSource: (next: "MARKET" | "MY_WATCHLIST") => void;
@@ -38,7 +33,6 @@ type Props = {
   onOpenWatchlist?: () => void;
   authenticated: boolean;
 };
-
 export default function StrategyScopeBar({
   scanSource,
   onSelectSource,
@@ -57,7 +51,6 @@ export default function StrategyScopeBar({
   const isWatchlist = scanSource === "MY_WATCHLIST";
   const activeTfMeta =
     X3_TIMEFRAME_OPTIONS.find((t) => t.value === interval) ?? X3_TIMEFRAME_OPTIONS[4];
-
   return (
     <>
       <div className="x54-field-group">
@@ -69,7 +62,6 @@ export default function StrategyScopeBar({
               : "Connected exchange universe"}
           </span>
         </div>
-
         <div className="ss-x3-source-grid-2" role="group" aria-label="Scan source">
           <button
             type="button"
@@ -88,7 +80,6 @@ export default function StrategyScopeBar({
             Watchlist
           </button>
         </div>
-
         {!isWatchlist && exchangeScopeUnavailable && authenticated && (
           <div className="x1-callout" role="status">
             <span>
@@ -97,7 +88,6 @@ export default function StrategyScopeBar({
             </span>
           </div>
         )}
-
         {!isWatchlist && !exchangeScopeUnavailable && universeReadiness?.membership && (
           <p className="x1-caption" role="status" style={{ margin: "2px 0 0" }}>
             Markets ({universeReadiness.membership.effectiveDate} ·{" "}
@@ -109,7 +99,6 @@ export default function StrategyScopeBar({
               : " · Completed bars"}
           </p>
         )}
-
         {isWatchlist && watchlists.length > 1 && (
           <select
             id="ss-v31-watchlist-select"
@@ -126,7 +115,6 @@ export default function StrategyScopeBar({
             ))}
           </select>
         )}
-
         {isWatchlist && authenticated && watchlistItemCount === 0 && (
           <div className="x54-quota-popover" role="note">
             <div>Your Watchlist is empty. Add symbols or switch to Markets.</div>
@@ -151,7 +139,6 @@ export default function StrategyScopeBar({
           </div>
         )}
       </div>
-
       <div className="x54-field-group">
         <div className="x54-field-label">
           <span>Timeframe</span>

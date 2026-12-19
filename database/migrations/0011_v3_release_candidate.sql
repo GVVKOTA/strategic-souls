@@ -1,6 +1,5 @@
 -- Strategic Souls V3 Release Candidate — Additive D1 Migration
 -- Preserves all existing tables and historical user data untouched.
-
 CREATE TABLE IF NOT EXISTS `v3_formula_pins` (
 	`subject` text NOT NULL,
 	`formula_id` text NOT NULL,

@@ -1,12 +1,10 @@
 export const LEGAL_VERSION =
   "Strategic Souls X 3.0 · Updated 28 November 2026 · Formal counsel review pending";
-
 export type LegalDoc = {
   title: string;
   intro: string;
   sections: { title: string; body: string }[];
 };
-
 export const officialSources = [
   {
     title: "SEBI Research Analysts amendment · official October 2026 notification",
@@ -26,7 +24,6 @@ export const officialSources = [
     url: "https://www.nseindia.com/static/market-data/nse-data-policy",
   },
 ];
-
 export const releaseGates = [
   {
     area: "Market-data commercial rights",
@@ -71,7 +68,6 @@ export const releaseGates = [
       "Strategic Souls never requests broker login passwords, never routes orders, and never executes trades. Portfolio tracking is strictly manual or user-imported CSV.",
   },
 ];
-
 export const documents: Record<string, LegalDoc> = {
   about: {
     title: "About Strategic Souls",

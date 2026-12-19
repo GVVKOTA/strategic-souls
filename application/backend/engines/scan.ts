@@ -1,6 +1,5 @@
 /** X1's bounded, deterministic rule language. No JavaScript, SQL or dynamic code evaluation. */
 import { matchDrawnPattern, validateStrokePoints, type DrawPoint, type DrawScanReport } from "./pattern-draw";
-
 export const RULE_VERSION = "x1-rule-1" as const;
 export type Category =
   | "Technical"
@@ -34,7 +33,6 @@ export type CanonicalDrawRule = {
   kind: "draw";
   ast: DrawRecipe & { kind: "draw-pattern" };
 };
-
 function validateDrawRecipe({ points, windowBars, minPatternFit }: DrawRecipe) {
   if (!Array.isArray(points) || points.length > 400)
     throw new Error("Draw a shape or choose a pattern template.");
@@ -43,7 +41,6 @@ function validateDrawRecipe({ points, windowBars, minPatternFit }: DrawRecipe) {
     !Number.isFinite(minPatternFit) || minPatternFit < 35 || minPatternFit > 95
   ) throw new Error("Use an 8–60 bar lookback and 35–95% similarity.");
 }
-
 export function compileDrawRule(recipe: DrawRecipe): CanonicalDrawRule {
   validateDrawRecipe(recipe);
   const points = validateStrokePoints(recipe.points).map(({ x, y }) => ({ x, y }));
@@ -53,7 +50,6 @@ export function compileDrawRule(recipe: DrawRecipe): CanonicalDrawRule {
     ast: { kind: "draw-pattern", points, windowBars: recipe.windowBars, minPatternFit: recipe.minPatternFit },
   };
 }
-
 export type SimpleRule = {
   id?: string;
   field: string;
@@ -120,7 +116,6 @@ export type ScanReport = {
   unknown: number;
   results: ScanResult[];
 };
-
 type Unit = string;
 const FIELDS: Record<string, { unit: Unit; category: Category }> = {
   open: { unit: "price", category: "Technical" },
@@ -218,7 +213,6 @@ const LIMITS = {
   observations: 5000,
   steps: 2500000,
 };
-
 export class FormulaError extends Error {
   readonly position: number;
   readonly line: number;
@@ -234,7 +228,6 @@ export class FormulaError extends Error {
     this.column = column;
   }
 }
-
 type Token = { value: string; at: number };
 function tokenize(source: string): Token[] {
   if (
@@ -304,7 +297,6 @@ function compatible(a: Unit, b: Unit, left: Ast, right: Ast): boolean {
     (b === "scalar" && isConstant(right))
   );
 }
-
 /** Also validates externally supplied ASTs before any evaluation; accepts only known operations. */
 function inspectAst(ast: Ast): {
   unit: Unit;
@@ -566,7 +558,6 @@ function inspectAst(ast: Ast): {
     categories: [...categories].sort(),
   };
 }
-
 export function renderFormula(input: CanonicalRule | Ast): string {
   const ast = "ast" in input ? input.ast : input;
   function render(a: Ast): string {
@@ -581,7 +572,6 @@ export function renderFormula(input: CanonicalRule | Ast): string {
   inspectAst(ast);
   return render(ast);
 }
-
 /** Numeric parameters are resolved into immutable literals; a saved rule has no mutable bindings. */
 export function compileFormula(
   source: string,
@@ -707,7 +697,6 @@ export function compileFormula(
     categories: checked.categories,
   };
 }
-
 export function compileRules(
   blocks: SimpleRule[],
   join: "ALL" | "ANY" = "ALL",
@@ -733,7 +722,6 @@ export function compileRules(
   });
   return compileFormula(`${join}(${formulas.join(", ")})`);
 }
-
 /** Only losslessly representable flat literal comparisons return blocks. The original rule stays intact. */
 export function toSimpleRules(
   rule: CanonicalRule,
@@ -774,7 +762,6 @@ export function toSimpleRules(
   }
   return { blocks, join };
 }
-
 class MissingData extends Error {}
 type Value = number | boolean;
 function timestamp(value: unknown): number {
@@ -794,7 +781,6 @@ function timestamp(value: unknown): number {
     return NaN;
   return Date.parse(value);
 }
-
 /** Three-valued boolean semantics; UNKNOWN is never silently converted to FAIL. */
 /** Completed observations needed to evaluate every branch with all source fields present. */
 export function requiredScanBars(ast: Ast, cache = new WeakMap<Ast, number>()): number {
@@ -845,18 +831,15 @@ export function requiredScanBars(ast: Ast, cache = new WeakMap<Ast, number>()): 
   cache.set(ast, bars);
   return bars;
 }
-
 function roundMetric(value: number, digits = 2): number {
   const factor = 10 ** digits;
   return Math.round(value * factor) / factor;
 }
-
 function formatProofNumber(value: number): string {
   const abs = Math.abs(value);
   const digits = abs > 0 && abs < 10 ? 4 : 2;
   return String(roundMetric(value, digits));
 }
-
 /**
  * Computes deterministic, strictly non-fabricated technical snapshot metrics
  * from verified closed observations. Any metric whose warm-up or required
@@ -893,39 +876,33 @@ export function computeScanMetrics(
   const prev = n >= 2 ? observations[n - 2] : null;
   const posNum = (v: number | null | undefined): number | null =>
     typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null;
-
   const close = posNum(last.close);
   const prevClose = prev ? posNum(prev.close) : null;
   const open = posNum(last.open);
   const high = posNum(last.high);
   const low = posNum(last.low);
   const volume = posNum(last.volume);
-
   const changePct =
     close !== null && prevClose !== null
       ? roundMetric((close / prevClose - 1) * 100, 2)
       : null;
-
   const closes: number[] = [];
   for (const o of observations) {
     const c = posNum(o.close);
     if (c !== null) closes.push(c);
   }
   const allClosesValid = closes.length === n;
-
   let sma20: number | null = null;
   let ema20: number | null = null;
   let sma50: number | null = null;
   let rsi14: number | null = null;
   let distEma20Pct: number | null = null;
   let distSma50Pct: number | null = null;
-
   if (allClosesValid && close !== null) {
     if (n >= 20) {
       let sum20 = 0;
       for (let i = n - 20; i < n; i++) sum20 += closes[i];
       sma20 = roundMetric(sum20 / 20, 4);
-
       let e = 0;
       for (let i = 0; i < 20; i++) e += closes[i];
       e /= 20;
@@ -965,7 +942,6 @@ export function computeScanMetrics(
       rsi14 = roundMetric(rawRsi, 1);
     }
   }
-
   let volRatio: number | null = null;
   if (volume !== null && n >= 20) {
     let volSum = 0;
@@ -982,7 +958,6 @@ export function computeScanMetrics(
       volRatio = roundMetric(volume / (volSum / 20), 2);
     }
   }
-
   let atr14: number | null = null;
   let atrPct: number | null = null;
   if (n >= 15 && close !== null) {
@@ -1007,7 +982,6 @@ export function computeScanMetrics(
       atrPct = roundMetric((a / close) * 100, 2);
     }
   }
-
   let high20: number | null = null;
   let low20: number | null = null;
   let rangePosPct: number | null = null;
@@ -1036,7 +1010,6 @@ export function computeScanMetrics(
       }
     }
   }
-
   return {
     close: close !== null ? roundMetric(close, 4) : null,
     prevClose: prevClose !== null ? roundMetric(prevClose, 4) : null,
@@ -1060,7 +1033,6 @@ export function computeScanMetrics(
     barsEvaluated: n,
   };
 }
-
 export function evaluateScan(
   rule: CanonicalRule,
   datasets: ScanDataset[],

@@ -15,13 +15,11 @@
   </defs>
   <circle cx="64" cy="64" r="61" fill="url(#bg_d02)"/>
   <g clip-path="url(#clip_d02)">
-    
     <polygon points="64,22 100,42 64,62 28,42" fill="#3B4654" stroke="#E8EDF2" stroke-width="1.8"/>
     <polygon points="28,42 64,62 64,104 28,84" fill="#232A34" stroke="#CAD3DC" stroke-width="1.8"/>
     <polygon points="100,42 64,62 64,104 100,84" fill="#14181F" stroke="#CAD3DC" stroke-width="1.8"/>
     <polygon points="64,42 82,52 64,62 46,52" fill="none" stroke="#76C0FF" stroke-width="1.6"/>
     <polyline points="46,52 46,74 64,84 82,74 82,52" fill="none" stroke="#76C0FF" stroke-width="1.4" opacity="0.75"/>
-  
   </g>
   <circle cx="64" cy="64" r="60" fill="none" stroke="url(#rim_d02)" stroke-width="2"/>
 </svg>

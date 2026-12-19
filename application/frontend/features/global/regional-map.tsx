@@ -1,13 +1,10 @@
 "use client";
-
 import { useEffect, useRef, useState } from "react";
 import type { Map as MapLibreMap, Marker as MapLibreMarker } from "maplibre-gl";
 import { MAP_EXIT_ZOOM, mapFocus, type RegionalFocus } from "./globe-projection";
-
 export type RegionalEvent = { id: string; lat: number; lon: number; label: string; tone: string; onSelect: () => void };
 type Place = { geometry: { coordinates: [number, number] }; properties: { name: string; population: number; capital: boolean } };
 type MarkerCtor = typeof MapLibreMarker;
-
 export default function RegionalMap({ initial, destination, markers, selected, command, showGeography, onReady, onExit, onChange, onUnavailable }: {
   initial: RegionalFocus; destination: (RegionalFocus & { nonce: number }) | null;
   markers: RegionalEvent[]; selected: string | null; command: { direction: number; id: number };
@@ -25,7 +22,6 @@ export default function RegionalMap({ initial, destination, markers, selected, c
   useEffect(() => {
     events.current = { onReady, onExit, onChange, onUnavailable, showGeography, markers, selected };
   }, [onReady, onExit, onChange, onUnavailable, showGeography, markers, selected]);
-
   useEffect(() => {
     if (typeof window === "undefined" || !box.current) return;
     const container = box.current;
@@ -43,7 +39,6 @@ export default function RegionalMap({ initial, destination, markers, selected, c
     const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
       document.documentElement.getAttribute("data-motion") === "minimal" ||
       !!document.querySelector('.x1-app[data-motion="minimal"]');
-
     void Promise.all([
       import("maplibre-gl"),
       import("maplibre-gl/dist/maplibre-gl-worker.mjs?url"),
@@ -171,7 +166,6 @@ export default function RegionalMap({ initial, destination, markers, selected, c
     }).catch(() => {
       if (!disposed) events.current.onUnavailable();
     });
-
     return () => {
       disposed = true;
       controller.abort();
@@ -186,22 +180,18 @@ export default function RegionalMap({ initial, destination, markers, selected, c
       map?.remove();
     };
   }, []);
-
   useEffect(() => {
     if (mapLoaded) applyMarkers.current?.();
   }, [mapLoaded, markers, selected]);
-
   useEffect(() => {
     if (!destination || !instance.current) return;
     const { lat, lon } = mapFocus(destination);
     instance.current.jumpTo({ center: [lon, lat], zoom: destination.zoom });
   }, [destination]);
-
   useEffect(() => {
     const map = instance.current;
     if (command.id && map) map.setZoom(map.getZoom() + command.direction * .55);
   }, [command]);
   useEffect(() => { applyGeography.current?.(); }, [showGeography]);
-
   return <div ref={box} className="x1-regional-map" />;
 }

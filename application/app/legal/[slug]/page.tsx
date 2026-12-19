@@ -7,9 +7,7 @@ import {
   LEGAL_VERSION,
 } from "../../../backend/services/legacy/content";
 import { V3_LEGAL } from "../../../backend/services/v3/legal";
-
 export const dynamic = "force-dynamic";
-
 export default async function LegalPage({
   params,
 }: {
@@ -18,7 +16,6 @@ export default async function LegalPage({
   const { slug } = await params;
   const doc = V3_LEGAL[slug] ?? documents[slug];
   if (!doc && slug !== "compliance") notFound();
-
   return (
     <main className="legal-page">
       <Link className="legal-brand" href="/">
@@ -31,7 +28,6 @@ export default async function LegalPage({
           "This report records current Strategic Souls X 3.0 implementation evidence alongside open legal, licensing, and operational review gates. It does not certify regulatory approval."}
       </p>
       <p className="draft-label">{LEGAL_VERSION}</p>
-
       {doc ? (
         doc.sections.map((s) => (
           <section key={s.title}>
@@ -65,7 +61,6 @@ export default async function LegalPage({
           </section>
         </>
       )}
-
       <section>
         <h2>Official reference register</h2>
         <p>
@@ -85,7 +80,6 @@ export default async function LegalPage({
           </a>
         ))}
       </section>
-
       <nav className="legal-links" aria-label="Legal and support documents">
         {Object.entries(documents).map(([id, d]) => (
           <a key={id} href={"/legal/" + id}>
@@ -95,7 +89,6 @@ export default async function LegalPage({
         <Link href="/legal/compliance">Compliance report</Link>
         <Link href="/contact">Help &amp; Contact</Link>
       </nav>
-
       <p className="legal-note">
         Strategic Souls X 3.0 · Global Vertex Vectors · Educational research
         only (18+) · No SEBI registration or brokerage execution claimed ·

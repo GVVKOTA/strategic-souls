@@ -15,13 +15,11 @@
   </defs>
   <circle cx="64" cy="64" r="61" fill="url(#bg_e06)"/>
   <g clip-path="url(#clip_e06)">
-    
     <ellipse cx="64" cy="52" rx="38" ry="13" transform="rotate(-28 64 52)" fill="none" stroke="#6EE7B7" stroke-opacity="0.6" stroke-width="1.5"/>
     <ellipse cx="64" cy="52" rx="38" ry="13" transform="rotate(28 64 52)" fill="none" stroke="#76C0FF" stroke-opacity="0.6" stroke-width="1.5"/>
     <path d="M24 118 C28 90 44 82 64 82 C84 82 100 90 104 118 Z" fill="#1D2D34" stroke="#CAD3DC" stroke-width="1.8"/>
     <circle cx="64" cy="54" r="18" fill="#263B44" stroke="#E8EDF2" stroke-width="1.8"/>
     <rect x="48" y="48" width="32" height="7" rx="3.5" fill="#6EE7B7"/>
-  
   </g>
   <circle cx="64" cy="64" r="60" fill="none" stroke="url(#rim_e06)" stroke-width="2"/>
 </svg>

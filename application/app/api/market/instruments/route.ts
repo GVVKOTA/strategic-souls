@@ -8,14 +8,11 @@ import {
   searchCanonicalInstruments,
 } from "../../../../backend/services/market-data/instrument-registry";
 import { rate } from "../../../../database/queries/repository";
-
 export const dynamic = "force-dynamic";
-
 const HEADERS = {
   "Cache-Control": "private, no-store",
   "X-Content-Type-Options": "nosniff",
 };
-
 export async function GET(request: Request): Promise<Response> {
   try {
     const user = await getAuthenticatedUser(request);
@@ -23,7 +20,6 @@ export async function GET(request: Request): Promise<Response> {
     if (user) {
       await rate(`${user.userId}:market-inst`, 120, 60_000);
     }
-
     const params = new URL(request.url).searchParams;
     const q = (params.get("q") ?? "").trim().slice(0, 60);
     const exchRaw = (params.get("exchange") ?? "ALL").toUpperCase();
@@ -32,7 +28,6 @@ export async function GET(request: Request): Promise<Response> {
     const limit = Number.isFinite(limitRaw)
       ? Math.max(1, Math.min(50, Math.round(limitRaw)))
       : 20;
-
     if (!["NSE", "BSE", "MCX", "GLOBAL", "ALL"].includes(exchRaw)) {
       return Response.json(
         { error: "Invalid exchange filter. Use NSE, BSE, MCX, GLOBAL, or ALL." },
@@ -45,7 +40,6 @@ export async function GET(request: Request): Promise<Response> {
         { status: 400, headers: HEADERS },
       );
     }
-
     const brokerExch =
       exchRaw === "NSE" || exchRaw === "BSE" || exchRaw === "MCX" ? exchRaw : "ALL";
     const [result, activeNifty] = await Promise.all([
@@ -63,7 +57,6 @@ export async function GET(request: Request): Promise<Response> {
         ? niftyUniverse().catch(() => null)
         : Promise.resolve(null),
     ]);
-
     // Combine broker master / seed matches with authorized Nifty 500 constituents and public X2_INSTRUMENTS identity catalogue
     const merged = searchCanonicalInstruments(
       q,
@@ -136,7 +129,6 @@ export async function GET(request: Request): Promise<Response> {
         assetClass: segRaw,
       },
     );
-
     return Response.json(
       {
         source: result.source,

@@ -5,14 +5,12 @@
  * - [18] Company Ecosystem Explorer (verified competitors, peers, group, suppliers/customers, macro)
  * - [22] Geopolitics -> Markets Exposure Pathways (DOCUMENTED vs HYPOTHESIS, non-causal)
  */
-
 export type NseSectorConstituent = {
   id: string;
   symbol: string;
   name: string;
   weightApproxNote: string;
 };
-
 export type NseSectorIndex = {
   groupType?: "industry";
   id: string;
@@ -26,7 +24,6 @@ export type NseSectorIndex = {
   constituents: readonly NseSectorConstituent[];
   macroDrivers: readonly string[];
 };
-
 export const NSE_SECTOR_INDICES: readonly NseSectorIndex[] = Object.freeze([
   {
     id: "NSE:BANKNIFTY",
@@ -171,11 +168,7 @@ export const NSE_SECTOR_INDICES: readonly NseSectorIndex[] = Object.freeze([
     macroDrivers: ["Mortgage Interest Rates (RBI)", "Urban Pre-Sales & Inventory Overhang", "Cement & Steel Costs"],
   },
 ]);
-
-// ──────────────────────────────────────────────────────────────────────────────
 // [17] EXPANDABLE HEATMAP BUILDER (ZERO FAKE COLORED SQUARES)
-// ──────────────────────────────────────────────────────────────────────────────
-
 export type HeatmapTile = {
   id: string;
   symbol: string;
@@ -189,7 +182,6 @@ export type HeatmapTile = {
   latestDate?: string | null;
   referenceDate?: string | null;
 };
-
 export type SectorHeatmapSummary = {
   sectorId: string;
   name: string;
@@ -202,7 +194,6 @@ export type SectorHeatmapSummary = {
   averagePctChange: number | null;
   tiles: HeatmapTile[];
 };
-
 export function classifyHeatmapTone(pctChange: number | null): HeatmapTile["tone"] {
   if (pctChange === null || !Number.isFinite(pctChange)) return "UNAVAILABLE";
   if (pctChange >= 1.5) return "UP_STRONG";
@@ -211,14 +202,12 @@ export function classifyHeatmapTone(pctChange: number | null): HeatmapTile["tone
   if (pctChange < -0.05) return "DOWN";
   return "FLAT";
 }
-
 function lookupQuoteCaseInsensitive<T>(
   quoteMap: ReadonlyMap<string, T>,
   id: string,
 ): T | undefined {
   return quoteMap.get(id) ?? quoteMap.get(id.toUpperCase()) ?? quoteMap.get(id.toLowerCase());
 }
-
 export function buildSectorHeatmaps(
   quoteMap: ReadonlyMap<
     string,
@@ -271,7 +260,6 @@ export function buildSectorHeatmaps(
         referenceDate: q?.referenceDate ?? null,
       };
     });
-
     const connected = tiles.filter((t) => t.pctChange !== null);
     // Align breadth counts strictly with classifyHeatmapTone bands so FLAT tiles are counted as unchanged.
     const advancers =
@@ -286,7 +274,6 @@ export function buildSectorHeatmaps(
             (connected.reduce((acc, t) => acc + (t.pctChange ?? 0), 0) / connected.length) * 100,
           ) / 100
         : null;
-
     return {
       sectorId: sector.id,
       name: sector.name,
@@ -301,11 +288,7 @@ export function buildSectorHeatmaps(
     };
   });
 }
-
-// ──────────────────────────────────────────────────────────────────────────────
 // [18] COMPANY ECOSYSTEM EXPLORER (DOCUMENTED vs INFERRED_EXPOSURE)
-// ──────────────────────────────────────────────────────────────────────────────
-
 export type EcosystemRelationKind =
   | "COMPETITOR"
   | "SECTOR_PEER"
@@ -313,7 +296,6 @@ export type EcosystemRelationKind =
   | "SUBSIDIARY"
   | "SUPPLIER_OR_CUSTOMER"
   | "MACRO_EXPOSURE";
-
 export type EcosystemEdge = {
   targetId: string | null;
   targetName: string;
@@ -324,7 +306,6 @@ export type EcosystemEdge = {
   sourceUrl: string;
   evidenceDate: string;
 };
-
 export type CompanyEcosystemProfile = {
   instrumentId: string;
   companyName: string;
@@ -335,7 +316,6 @@ export type CompanyEcosystemProfile = {
   edges: readonly EcosystemEdge[];
   disclosure: string;
 };
-
 const ECOSYSTEM_DIRECTORY: Record<string, CompanyEcosystemProfile> = {
   "NSE:HDFCBANK": {
     instrumentId: "NSE:HDFCBANK",
@@ -593,14 +573,12 @@ const ECOSYSTEM_DIRECTORY: Record<string, CompanyEcosystemProfile> = {
       "Ecosystem relationships separate documented corporate/index disclosures from inferred macro exposures. Not investment advice.",
   },
 };
-
 export function getCompanyEcosystem(
   instrumentId: string,
   displayName?: string,
 ): CompanyEcosystemProfile {
   const key = instrumentId.trim().toUpperCase();
   if (ECOSYSTEM_DIRECTORY[key]) return ECOSYSTEM_DIRECTORY[key];
-
   // Look up whether this symbol is a constituent of any canonical NSE sector
   const matchedSector = NSE_SECTOR_INDICES.find((sec) =>
     sec.constituents.some((c) => c.id.toUpperCase() === key),
@@ -640,7 +618,6 @@ export function getCompanyEcosystem(
         "Peer links come from canonical NSE Indices sector constituents; macro drivers are labeled INFERRED_EXPOSURE. Unverified supply-chain claims are omitted.",
     };
   }
-
   // FX / Treasury / Commodity / Global benchmark macro exposure fallback
   const edges: EcosystemEdge[] = [];
   if (key.startsWith("ECB:") || key === "GLOBAL:XAUUSD" || key === "GLOBAL:BRENT") {
@@ -667,7 +644,6 @@ export function getCompanyEcosystem(
       },
     );
   }
-
   return {
     instrumentId: key,
     companyName: displayName || key,
@@ -685,11 +661,7 @@ export function getCompanyEcosystem(
       "No unverified corporate ownership or supply-chain links are invented.",
   };
 }
-
-// ──────────────────────────────────────────────────────────────────────────────
 // [22] GEOPOLITICS -> MARKETS EXPOSURE MAP (DOCUMENTED vs HYPOTHESIS)
-// ──────────────────────────────────────────────────────────────────────────────
-
 export type GeopoliticalExposurePathway = {
   id: string;
   theme: string;
@@ -702,7 +674,6 @@ export type GeopoliticalExposurePathway = {
   sourceName: string;
   sourceUrl: string;
 };
-
 export const GEOPOLITICS_MARKET_PATHWAYS: readonly GeopoliticalExposurePathway[] = Object.freeze([
   {
     id: "geo-hormuz-energy",

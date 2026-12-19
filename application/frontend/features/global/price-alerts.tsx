@@ -1,11 +1,9 @@
 "use client";
-
 import { useEffect, useState } from "react";
 import { Bell, Edit3, Trash2 } from "lucide-react";
 import type { AlertRule } from "../../../backend/engines/price-alert";
 import { AssetPicker, useAssetCatalog } from "../../components/workspace/asset-picker";
 import { api, Empty, Modal, number, Panel } from "../../components/workspace/shared";
-
 type Alert = {
   id: string; instrumentId: string; rule: AlertRule; threshold: number; recurring: boolean;
   state: "ACTIVE" | "PAUSED" | "FIRED"; version: number; lastSession: string | null;
@@ -14,7 +12,6 @@ type Alert = {
 type AlertList = { alerts: Alert[]; available: boolean };
 type Draft = Pick<Alert, "id" | "instrumentId" | "rule" | "recurring"> & { threshold: string; version?: number };
 const RULES: Record<AlertRule, string> = { ABOVE: "Closes at or above", BELOW: "Closes at or below", RISE: "Rises by at least (%)", FALL: "Falls by at least (%)" };
-
 export default function PriceAlerts({ openAsset, selected, instrument, standalone = false }: {
   openAsset: (id: string) => void; selected?: string; instrument?: string; standalone?: boolean;
 }) {
@@ -26,7 +23,6 @@ export default function PriceAlerts({ openAsset, selected, instrument, standalon
   const [draft, setDraft] = useState<Draft | null>(null);
   const [confirm, setConfirm] = useState<Alert | null>(null);
   const { instruments, error: catalogError } = useAssetCatalog(draft !== null && !instrument);
-
   useEffect(() => {
     const controller = new AbortController();
     void api<AlertList>("/api/market/alerts", undefined, { signal: controller.signal })
@@ -34,7 +30,6 @@ export default function PriceAlerts({ openAsset, selected, instrument, standalon
       .catch((err: Error) => { if (!controller.signal.aborted) setError(err.message); });
     return () => controller.abort();
   }, [revision]);
-
   async function mutate(action: string, value: Record<string, unknown>) {
     if (busy) return;
     setBusy(true); setError(""); setNotice("");
@@ -46,9 +41,7 @@ export default function PriceAlerts({ openAsset, selected, instrument, standalon
       setError((err as Error).message);
     } finally { setBusy(false); }
   }
-
   const alerts = list?.alerts.filter((alert) => !instrument || alert.instrumentId === instrument) ?? [];
-
   useEffect(() => {
     if (!selected || !list) return;
     document.getElementById("ss-alert-" + selected)?.scrollIntoView({ block: "center" });

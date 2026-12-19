@@ -5,14 +5,11 @@
  * - Resolves unexpired dated MCX futures contracts with real expiry, lot size, and INR tick size.
  * - Caches OpenAPIScripMaster.json in memory (and optional local disk cache in Node adapter).
  */
-
 import { COMMON_INSTRUMENT_ALIASES, scoreCanonicalInstrument } from "../instrument-registry";
 import { paiseToRupees, parseAngelOneExpiry } from "./normalizer";
 import type { ExchangeCode, InstrumentMasterEntry, SegmentType } from "./types";
-
 export const SCRIP_MASTER_URL =
   "https://margincalculator.angelone.in/OpenAPI_File/files/OpenAPIScripMaster.json";
-
 export type RawScripMasterRow = {
   token?: string;
   symbol?: string;
@@ -24,7 +21,6 @@ export type RawScripMasterRow = {
   exch_seg?: string;
   tick_size?: string;
 };
-
 /**
  * Verified 2026-11-21 baseline tokens from official Angel One OpenAPIScripMaster.json.
  * Used as fast initial lookup & offline test fixture; refreshed automatically from live ScripMaster.
@@ -796,7 +792,6 @@ export const VERIFIED_SEED_INSTRUMENTS: readonly InstrumentMasterEntry[] = Objec
     instrumentType: "FUTCOM",
   },
 ]);
-
 export const DEFAULT_OWNER_WATCH_IDS = [
   "NSE:NIFTY",
   "BSE:SENSEX",
@@ -810,7 +805,6 @@ export const DEFAULT_OWNER_WATCH_IDS = [
   "MCX:GOLD04DEC26FUT",
   "MCX:CRUDEOIL18DEC26FUT",
 ] as const;
-
 function mcxContractUnit(rootSymbol: string, lotSize: number): string {
   const s = rootSymbol.toUpperCase();
   if (s === "GOLD" || s === "GOLDM" || s === "GOLDPETAL") {
@@ -827,24 +821,20 @@ function mcxContractUnit(rootSymbol: string, lotSize: number): string {
   }
   return `INR per MCX quote unit (lot ${lotSize})`;
 }
-
 export function normalizeScripMasterRow(
   row: RawScripMasterRow,
   nowMs = Date.now(),
 ): InstrumentMasterEntry | null {
   const exch = row.exch_seg?.trim().toUpperCase();
   if (exch !== "NSE" && exch !== "BSE" && exch !== "MCX") return null;
-
   const token = row.token?.trim() ?? "";
   const tradingSymbol = row.symbol?.trim() ?? "";
   const rootName = row.name?.trim().toUpperCase() ?? "";
   const instType = (row.instrumenttype ?? "").trim().toUpperCase();
   if (!token || !tradingSymbol || !rootName) return null;
-
   const lotRaw = Number(row.lotsize ?? "1");
   const lotSize = Number.isFinite(lotRaw) && lotRaw > 0 ? Math.round(lotRaw) : 1;
   const tickSize = paiseToRupees(row.tick_size);
-
   if (exch === "NSE") {
     if (instType === "AMXIDX") {
       const compactRoot = rootName.replace(/\s+/g, "");
@@ -902,7 +892,6 @@ export function normalizeScripMasterRow(
     }
     return null;
   }
-
   if (exch === "BSE") {
     if (instType === "AMXIDX") {
       return {
@@ -944,7 +933,6 @@ export function normalizeScripMasterRow(
     }
     return null;
   }
-
   // MCX dated commodity futures ONLY (FUTCOM); never continuous/invented spot!
   if (exch === "MCX" && instType === "FUTCOM") {
     const expiry = parseAngelOneExpiry(row.expiry);
@@ -968,21 +956,17 @@ export function normalizeScripMasterRow(
       instrumentType: instType,
     };
   }
-
   return null;
 }
-
 export class InstrumentMaster {
   private byId = new Map<string, InstrumentMasterEntry>();
   private byExchangeToken = new Map<string, InstrumentMasterEntry>();
   private entries: InstrumentMasterEntry[] = [];
   private loadedAt: string | null = null;
   private rawRowCount = 0;
-
   constructor(seedEntries: readonly InstrumentMasterEntry[] = VERIFIED_SEED_INSTRUMENTS) {
     this.loadEntries(seedEntries, null, seedEntries.length);
   }
-
   private loadEntries(
     entries: readonly InstrumentMasterEntry[],
     loadedAt: string | null,
@@ -1009,7 +993,6 @@ export class InstrumentMaster {
     this.loadedAt = loadedAt;
     this.rawRowCount = rawRowCount;
   }
-
   ingestRawRows(rows: readonly RawScripMasterRow[], nowMs = Date.now()): number {
     const normalized: InstrumentMasterEntry[] = [];
     for (const row of rows) {
@@ -1019,7 +1002,6 @@ export class InstrumentMaster {
     this.loadEntries(normalized, new Date(nowMs).toISOString(), rows.length);
     return normalized.length;
   }
-
   stats(): { totalIndexed: number; rawRowCount: number; loadedAt: string | null } {
     return {
       totalIndexed: this.entries.length,
@@ -1027,7 +1009,6 @@ export class InstrumentMaster {
       loadedAt: this.loadedAt,
     };
   }
-
   /**
    * Resolves a canonical ID (e.g. NSE:SBIN, BSE:SBIN, MCX:GOLD04DEC26FUT, MCX:GOLD -> nearest active dated contract).
    * Explicitly distinguishes NSE vs BSE tokens — never silently maps NSE token to BSE!
@@ -1035,19 +1016,15 @@ export class InstrumentMaster {
   resolve(idOrQuery: string, nowMs = Date.now()): InstrumentMasterEntry | null {
     const clean = idOrQuery.trim().toUpperCase();
     if (!clean) return null;
-
     const exact = this.byId.get(clean);
     if (exact) return exact;
-
     // Normalize whitespace inside NSE/BSE index IDs (e.g. "NSE:NIFTY MIDCAP 100" -> "NSE:NIFTYMIDCAP100")
     if (clean.includes(" ")) {
       const compact = this.byId.get(clean.replace(/\s+/g, ""));
       if (compact) return compact;
     }
-
     const byToken = this.byExchangeToken.get(clean);
     if (byToken) return byToken;
-
     // Support MCX generic root lookup (e.g., MCX:GOLD, MCX:SILVER, MCX:CRUDEOIL) -> nearest active unexpired dated futures contract
     if (clean.startsWith("MCX:")) {
       const root = clean.slice(4);
@@ -1063,7 +1040,6 @@ export class InstrumentMaster {
         .sort((a, b) => (a.expiry ?? "").localeCompare(b.expiry ?? ""));
       if (candidates.length > 0) return candidates[0];
     }
-
     // Support bare symbol or common alias lookup (e.g., "HDFCBANK", "HDFC", "SBI", "NSE:HDFC") when unambiguous
     if (!clean.includes(":")) {
       const nseDirect = this.byId.get(`NSE:${clean.replace(/-(EQ|BE)$/i, "")}`);
@@ -1079,10 +1055,8 @@ export class InstrumentMaster {
     } else if (clean === "BSE:HDFC") {
       return this.byId.get("BSE:HDFCBANK") ?? null;
     }
-
     return null;
   }
-
   search(options: {
     q?: string;
     exchange?: ExchangeCode | "ALL";
@@ -1093,14 +1067,12 @@ export class InstrumentMaster {
     const limit = Math.max(1, Math.min(100, options.limit ?? 20));
     const exchange = options.exchange && options.exchange !== "ALL" ? options.exchange : null;
     const segment = options.segment && options.segment !== "ALL" ? options.segment : null;
-
     // Prioritize verified seed entries first when query is empty, otherwise score deterministically
     const ordered = [
       ...VERIFIED_SEED_INSTRUMENTS.map((s) => this.byId.get(s.id) ?? s),
       ...this.entries,
     ];
     const seen = new Set<string>();
-
     if (!q) {
       const matches: InstrumentMasterEntry[] = [];
       for (const item of ordered) {
@@ -1113,7 +1085,6 @@ export class InstrumentMaster {
       }
       return matches;
     }
-
     const scored: { item: InstrumentMasterEntry; score: number; index: number }[] = [];
     for (let i = 0; i < ordered.length; i++) {
       const item = ordered[i];
@@ -1126,7 +1097,6 @@ export class InstrumentMaster {
         scored.push({ item, score, index: i });
       }
     }
-
     scored.sort((a, b) => b.score - a.score || a.index - b.index);
     return scored.slice(0, limit).map((s) => s.item);
   }

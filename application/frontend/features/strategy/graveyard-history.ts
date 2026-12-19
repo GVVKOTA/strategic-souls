@@ -1,8 +1,6 @@
 "use client";
-
 import { useEffect, useMemo, useState } from "react";
 import { api, type ScanRun, type WorkspaceState } from "../../components/workspace/shared";
-
 type HistoryPage = Pick<WorkspaceState, "scans" | "scanHistoryHasMore" | "scanHistoryNextBefore">;
 type History = {
   workspace: WorkspaceState;
@@ -12,9 +10,7 @@ type History = {
   nextCursor: string | null;
   nonce: number;
 };
-
 const MAX_ARCHIVE_PAGES_PER_RUN = 10;
-
 /** Request older private history only while the full archive is open. */
 export function useGraveyardHistory(workspace: WorkspaceState | null) {
   const [expanded, setExpanded] = useState(false);
@@ -30,7 +26,6 @@ export function useGraveyardHistory(workspace: WorkspaceState | null) {
       (!current || (!current.complete && current.nonce !== requestNonce)),
   );
   const signedOut = workspace === null;
-
   useEffect(() => {
     if (signedOut) {
       queueMicrotask(() => {
@@ -39,11 +34,9 @@ export function useGraveyardHistory(workspace: WorkspaceState | null) {
       });
     }
   }, [signedOut]);
-
   useEffect(() => {
     if (!expanded || !workspace || !workspace.scanHistoryHasMore) return;
     if (current && (current.complete || current.nonce === requestNonce)) return;
-
     const request = new AbortController();
     const olderScans: ScanRun[] = [...(current?.olderScans ?? [])];
     const seen = new Set([
@@ -51,7 +44,6 @@ export function useGraveyardHistory(workspace: WorkspaceState | null) {
       ...olderScans.map((scan) => scan.id),
     ]);
     const cursors = new Set<string>();
-
     async function loadOlder(base: WorkspaceState, startCursor: string | null, nonce: number) {
       let cursor = startCursor;
       let pagesFetched = 0;
@@ -84,17 +76,14 @@ export function useGraveyardHistory(workspace: WorkspaceState | null) {
         }
       }
     }
-
     const startCursor = current?.nextCursor ?? workspace.scanHistoryNextBefore ?? null;
     void loadOlder(workspace, startCursor, requestNonce);
     return () => request.abort();
   }, [current, expanded, requestNonce, workspace]);
-
   const scans = useMemo(
     () => (workspace ? [...workspace.scans, ...(current?.olderScans ?? [])] : []),
     [workspace, current],
   );
-
   return {
     scans,
     expanded,

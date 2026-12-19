@@ -39,26 +39,22 @@ const seeds: Seed[] = [
   ['XKRX','Korea Exchange — stock market','Seoul','South Korea','Asia-Pacific',37.568295,126.997785,'Asia/Seoul','https://global.krx.co.kr','https://global.krx.co.kr','KOSPI'],
   ['XASX','Australian Securities Exchange','Sydney','Australia','Asia-Pacific',-33.871373,151.212548,'Australia/Sydney','https://www.asx.com.au','https://www.asx.com.au/markets/market-resources/trading-hours-calendar/cash-market-trading-hours/trading-calendar','S&P/ASX 200'],
 ];
-
 export const EXCHANGES: readonly Exchange[] = Object.freeze(seeds.map(([mic,name,city,country,region,lat,lon,timeZone,website,calendarUrl,benchmark]) => Object.freeze({
   id:mic,name,city,country,region,lat,lon,timeZone,mic,website,calendarUrl,benchmark,
   coordinatePrecision:'city' as const,clusterKey:city,sources:[MIC_SOURCE,GEOGRAPHY_SOURCE,calendarUrl],verifiedAt:EXCHANGE_REGISTRY_VERIFIED_AT,
   sessionDefinition:mic==='XNYS'||mic==='XNAS' ? 'Regular cash-equity core session only; official 2026 holiday and half-day calendar. Live halts and extended sessions not monitored.' : 'Venue/product-specific calendar not ingested. Follow the official calendar; session state remains unknown.',
 })));
-
 export type ExchangeSession = {
   state:'OPEN'|'CLOSED'|'HOLIDAY'|'SCHEDULE_UNKNOWN'; label:string; localTime:string;
   localDate:string|null; sourceUrl:string; reason:string; scheduledOnly:true;
   liveHalts:'UNKNOWN'; earlyClose:boolean; verifiedThrough:string|null;
 };
-
 /** Uses IANA timezone rules, including DST. Supply a trusted server timestamp. */
 export function exchangeLocalTime(exchange:Exchange,at:Date|string|number):string {
   const date=new Date(at);
   if(!Number.isFinite(date.getTime())) return 'Clock unavailable';
   return new Intl.DateTimeFormat('en-GB',{timeZone:exchange.timeZone,hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(date);
 }
-
 const US_HOLIDAYS_2026 = new Set(['2026-01-01','2026-01-19','2026-02-16','2026-04-03','2026-05-25','2026-06-19','2026-07-03','2026-09-07','2026-11-26','2026-12-25']);
 const US_HALF_DAYS_2026 = new Set(['2026-11-27','2026-12-24']);
 /** Calendar-based schedule, not proof that trading is operational or a quote is live. */

@@ -1,6 +1,5 @@
 import { niftyUniverse } from "./nifty-500";
 import type { NseSectorIndex } from "./sectors-and-ecosystem";
-
 export async function approvedIndustryGroups() {
   const snapshot = await niftyUniverse();
   if (!snapshot) return [];

@@ -44,16 +44,12 @@ import AvatarBadge from "../account/avatar-badge";
 import type { SettingsSection } from "../account/account-quick-panel";
 import PublicProfileSheet from "./public-profile-sheet";
 import type { SocialView } from "./social-workspace";
-
 const CommunityGroupsWorkspace = lazy(() => import("./dashboard"));
 const SocialWorkspace = lazy(() =>
   import("./social-workspace").then((m) => ({ default: m.SocialWorkspace })),
 );
-
 type PrimaryCommunityTab = "web" | "chats" | "groups";
-
 const COMM_TAB_ORDER: PrimaryCommunityTab[] = ["chats", "web", "groups"];
-
 function formatFeedTimeframe(tf: string): string {
   const lower = tf.toLowerCase();
   if (lower === "30m") return "30m";
@@ -65,7 +61,6 @@ function formatFeedTimeframe(tf: string): string {
   if (lower === "1mo") return "Monthly";
   return tf;
 }
-
 /**
  * Observes card visibility (>=50% visible for >=1.2s) and records at most
  * one real post view per card per page session. Never fires for the post's author.
@@ -82,7 +77,6 @@ function PostViewObserver({
   onViewRecorded: (postId: string, viewCount: number) => void;
 }) {
   const markerRef = useRef<HTMLSpanElement>(null);
-
   useEffect(() => {
     if (isMine || recordedSet.current.has(postId)) return;
     const node = markerRef.current?.parentElement;
@@ -123,10 +117,8 @@ function PostViewObserver({
       observer.disconnect();
     };
   }, [postId, isMine, recordedSet, onViewRecorded]);
-
   return <span ref={markerRef} aria-hidden="true" style={{ display: "none" }} />;
 }
-
 type SoulComment = {
   id: string;
   postId: string;
@@ -136,7 +128,6 @@ type SoulComment = {
   createdAt: string;
   isMine: boolean;
 };
-
 type Props = {
   authenticated: boolean;
   onRequireAuth?: () => void;
@@ -172,7 +163,6 @@ type Props = {
   onMobileChatActive?: (active: boolean) => void;
   onSelectTab?: (tab: PrimaryCommunityTab) => void;
 };
-
 export default function ResearchNetworkShell({
   authenticated,
   onRequireAuth,
@@ -207,7 +197,6 @@ export default function ResearchNetworkShell({
   const [tfFilter, setTfFilter] = useState("ALL");
   const [sort, setSort] = useState<"newest" | "following">("newest");
   const [savedOnly, setSavedOnly] = useState(savedOnlyRequested);
-
   const [posts, setPosts] = useState<PublishedSoulCard[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -229,7 +218,6 @@ export default function ResearchNetworkShell({
     chats: null,
     groups: null,
   });
-
   const selectCommunityTab = useCallback((nextTab: PrimaryCommunityTab) => {
     setTab(nextTab);
     onSelectTab?.(nextTab);
@@ -239,7 +227,6 @@ export default function ResearchNetworkShell({
     url.searchParams.set("tab", nextTab === "web" ? "souls" : nextTab === "groups" ? "rooms" : "chats");
     window.history.replaceState(window.history.state, "", url);
   }, [onSelectTab]);
-
   // Compact researcher search results
   const [researchers, setResearchers] = useState<PublicResearcherSearchItem[]>(
     [],
@@ -252,13 +239,11 @@ export default function ResearchNetworkShell({
   const searchAbortRef = useRef<AbortController | null>(null);
   const commentsSeqRef = useRef(0);
   const commentsAbortRef = useRef<AbortController | null>(null);
-
   // ONE canonical public researcher profile surface
   const [activeProfileHandle, setActiveProfileHandle] = useState<string | null>(
     initialProfileHandle ? initialProfileHandle.trim().replace(/^@+/, "").toLowerCase() : null,
   );
   const pushedProfileHistoryRef = useRef(false);
-
   // Comments modal
   const [discussPost, setDiscussPost] = useState<PublishedSoulCard | null>(
     null,
@@ -269,13 +254,10 @@ export default function ResearchNetworkShell({
   const [actionBusy, setActionBusy] = useState("");
   const [noticePost, setNoticePost] = useState<PublishedSoulCard | null>(null);
   const [noticePostError, setNoticePostError] = useState("");
-
   useEffect(() => {
     queueMicrotask(() => setTab(initialTab));
   }, [initialTab]);
-
   const clearPendingThread = useCallback(() => setPendingThreadId(""), []);
-
   const openComments = useCallback(async (post: PublishedSoulCard) => {
     commentsAbortRef.current?.abort();
     const controller = new AbortController();
@@ -305,7 +287,6 @@ export default function ResearchNetworkShell({
       }
     }
   }, [notify]);
-
   useEffect(() => {
     if (!initialPost) return;
     const controller = new AbortController();
@@ -319,17 +300,14 @@ export default function ResearchNetworkShell({
       }).catch(() => { if (!controller.signal.aborted) setNoticePostError("This Soul is unavailable."); });
     return () => controller.abort();
   }, [initialPost, initialAnchor, authenticated, openComments]);
-
   useEffect(() => {
     if (initialPost && noticePost?.id === initialPost && !initialAnchor)
       document.getElementById("ss-linked-soul")?.scrollIntoView({ block: "center" });
   }, [initialPost, initialAnchor, noticePost]);
-
   useEffect(() => {
     if (!initialAnchor || !discussPost || commentsLoading) return;
     document.getElementById("ss-comment-" + initialAnchor)?.scrollIntoView({ block: "nearest" });
   }, [initialAnchor, discussPost, commentsLoading]);
-
   useEffect(() => {
     if (tabNonce <= 0) return;
     queueMicrotask(() => {
@@ -337,7 +315,6 @@ export default function ResearchNetworkShell({
       setSavedOnly(savedOnlyRequested);
     });
   }, [initialTab, savedOnlyRequested, tabNonce, selectCommunityTab]);
-
   // Real unread chat count badge sync (fetched on mount when signed in + updated live from SocialWorkspace)
   useEffect(() => {
     if (!authenticated) {
@@ -367,7 +344,6 @@ export default function ResearchNetworkShell({
       window.removeEventListener("ss-chat-unread-synced", onUnread);
     };
   }, [authenticated]);
-
   const loadMyProfile = useCallback(async () => {
     if (!authenticated) {
       setMyProfile(null);
@@ -380,7 +356,6 @@ export default function ResearchNetworkShell({
       /* Session meta fallback stays active */
     }
   }, [authenticated]);
-
   useEffect(() => {
     let alive = true;
     queueMicrotask(() => {
@@ -390,7 +365,6 @@ export default function ResearchNetworkShell({
       alive = false;
     };
   }, [loadMyProfile, profileRevision]);
-
   const loadWebFeed = useCallback(
     async (opts?: { silent?: boolean; cursor?: string | null; append?: boolean }) => {
       const append = Boolean(opts?.append && opts?.cursor);
@@ -447,7 +421,6 @@ export default function ResearchNetworkShell({
     },
     [modeFilter, tfFilter, sort, savedOnly, searchQuery],
   );
-
   useEffect(() => {
     if (tab !== "web") return;
     let alive = true;
@@ -459,7 +432,6 @@ export default function ResearchNetworkShell({
       feedAbortRef.current?.abort();
     };
   }, [tab, loadWebFeed]);
-
   // Active-tab Soul Feed freshness: periodic refresh (~45s with jitter) + focus/visibility sync (15s floor)
   useEffect(() => {
     if (tab !== "web") return;
@@ -490,7 +462,6 @@ export default function ResearchNetworkShell({
       window.removeEventListener("focus", maybeRefreshOnFocus);
     };
   }, [tab, loadWebFeed]);
-
   // Real debounced public researcher search — never flashes stale results or false empty states during debounce
   const trimmedSearch = searchQuery.trim().replace(/^@+/, "");
   useEffect(() => {
@@ -541,7 +512,6 @@ export default function ResearchNetworkShell({
     trimmedSearch.length >= 1 && lastSearchedQuery === trimmedSearch
       ? researchers
       : [];
-
   // Deep-link synchronization & browser Back button support for canonical PublicProfileSheet
   const openResearcherProfile = useCallback((rawHandle: string) => {
     const clean = rawHandle.trim().replace(/^@+/, "").toLowerCase();
@@ -564,7 +534,6 @@ export default function ResearchNetworkShell({
       }
     }
   }, []);
-
   const closeResearcherProfile = useCallback(() => {
     setActiveProfileHandle(null);
     if (typeof window !== "undefined") {
@@ -587,7 +556,6 @@ export default function ResearchNetworkShell({
       }
     }
   }, []);
-
   useEffect(() => {
     if (!initialProfileHandle) return;
     const clean = initialProfileHandle.trim().replace(/^@+/, "").toLowerCase();
@@ -595,7 +563,6 @@ export default function ResearchNetworkShell({
       queueMicrotask(() => setActiveProfileHandle(clean));
     }
   }, [initialProfileHandle, tabNonce]);
-
   useEffect(() => {
     const onPop = () => {
       const params = new URLSearchParams(window.location.search);
@@ -608,7 +575,6 @@ export default function ResearchNetworkShell({
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
-
   async function handleMessageFromProfile(targetHandle: string) {
     if (!authenticated) {
       onRequireAuth?.();
@@ -641,7 +607,6 @@ export default function ResearchNetworkShell({
       );
     }
   }
-
   async function quickFollowFromSearch(person: PublicResearcherSearchItem) {
     if (!authenticated) {
       onRequireAuth?.();
@@ -683,7 +648,6 @@ export default function ResearchNetworkShell({
       setActionBusy("");
     }
   }
-
   async function toggleSaveSoul(post: PublishedSoulCard) {
     if (!authenticated) {
       onRequireAuth?.();
@@ -724,7 +688,6 @@ export default function ResearchNetworkShell({
       setActionBusy("");
     }
   }
-
   async function toggleLikeSoul(post: PublishedSoulCard) {
     if (!authenticated) {
       onRequireAuth?.();
@@ -774,7 +737,6 @@ export default function ResearchNetworkShell({
       setActionBusy("");
     }
   }
-
   async function shareSoul(post: PublishedSoulCard) {
     const shareUrl =
       typeof window !== "undefined"
@@ -826,7 +788,6 @@ export default function ResearchNetworkShell({
       notify(channel === "NATIVE" ? "Soul shared." : "Share link copied.");
     }
   }
-
   async function openPostInsights(post: PublishedSoulCard) {
     if (!post.isMine) return;
     setInsightsPost(post);
@@ -847,13 +808,11 @@ export default function ResearchNetworkShell({
       setInsightsLoading(false);
     }
   }
-
   const handleViewRecorded = useCallback((postId: string, viewCount: number) => {
     setPosts((prev) =>
       prev.map((p) => (p.id === postId ? { ...p, viewCount } : p)),
     );
   }, []);
-
   async function togglePinSoul(post: PublishedSoulCard) {
     if (!authenticated) {
       onRequireAuth?.();
@@ -877,7 +836,6 @@ export default function ResearchNetworkShell({
       setActionBusy("");
     }
   }
-
   async function deletePublishedSoul(post: PublishedSoulCard) {
     if (!window.confirm("Delete Soul? This Soul will be permanently deleted. This action cannot be undone. Your saved private run remains in GRAVEYARD.")) {
       return;
@@ -897,12 +855,10 @@ export default function ResearchNetworkShell({
       setActionBusy("");
     }
   }
-
   function tryPublishedFormula(post: PublishedSoulCard) {
     notify(`Loaded "${post.title}" by @${post.authorHandle} into Strategy Builder.`);
     onCopyToStrategy(post.formula);
   }
-
   async function submitComment(e: React.FormEvent) {
     e.preventDefault();
     if (!discussPost || !commentText.trim() || actionBusy) return;
@@ -934,7 +890,6 @@ export default function ResearchNetworkShell({
       setActionBusy("");
     }
   }
-
   const displayName =
     myProfile?.displayName ?? currentUser?.displayName ?? "Researcher";
   const handle = myProfile?.handle ?? currentUser?.handle ?? null;
@@ -949,7 +904,6 @@ export default function ResearchNetworkShell({
           Direct chats, published Souls, and private research rooms
         </span>
       </header>
-
       {/* 1. COMPACT MY PROFILE STRIP (tapping identity opens canonical Profile; Edit opens Settings) */}
       <div className="x54-my-strip" aria-label="Your researcher identity">
         {authenticated ? (
@@ -1008,7 +962,6 @@ export default function ResearchNetworkShell({
           </>
         )}
       </div>
-
       {/* 2. COMPACT RESEARCHER SEARCH RESULTS */}
       {trimmedSearch.length >= 1 && (
         <section className="x54-search-results" aria-label="Matching researchers">
@@ -1078,7 +1031,6 @@ export default function ResearchNetworkShell({
           )}
         </section>
       )}
-
       {/* 3. REFINED COMMUNITY TABS: CHATS | SOULS | ROOMS (R32, M26) */}
       <div className="ss-v3-comm-tabs-wrap">
         <div
@@ -1165,7 +1117,6 @@ export default function ResearchNetworkShell({
           </button>
         </div>
       </div>
-
       {/* TAB 1: SOUL FEED — Published Souls Discovery Feed */}
       {tab === "web" && (
         <section
@@ -1269,7 +1220,6 @@ export default function ResearchNetworkShell({
               <span>{refreshingFeed ? "Refreshing…" : "Refresh"}</span>
             </button>
           </div>
-
           {loadingFeed ? (
             <div className="x55-feed-skeleton" aria-busy="true" aria-label="Loading Souls">
               <div className="x55-skel-card" />
@@ -1376,7 +1326,6 @@ export default function ResearchNetworkShell({
                       )}
                     </div>
                   </div>
-
                   <div>
                     <h3 style={{ margin: "0 0 4px", fontSize: "1rem" }}>
                       {post.title}
@@ -1385,9 +1334,7 @@ export default function ResearchNetworkShell({
                       {post.summary}
                     </p>
                   </div>
-
                   <code className="x51-soul-formula">{post.formula}</code>
-
                   {post.matchedSymbols.length > 0 && (
                     <div className="x51-chip-row" aria-label="Matched instruments">
                       {post.matchedSymbols.slice(0, 10).map((sym) => (
@@ -1402,13 +1349,11 @@ export default function ResearchNetworkShell({
                       ))}
                     </div>
                   )}
-
                   <div className="x1-caption">
                     {post.mode === "CLASSIC" ? "Classic" : "Advanced"} ·{" "}
                     {post.universeLabel} · {formatFeedTimeframe(post.timeframe)} ·{" "}
                     {post.matchedSymbols.length} matched · {moment(post.createdAt)}
                   </div>
-
                   <div className="ss-v3-post-stats" role="group" aria-label="Post actions and metrics">
                     <button
                       type="button"
@@ -1523,7 +1468,6 @@ export default function ResearchNetworkShell({
           )}
         </section>
       )}
-
       {/* TAB 2: CHATS — Lazy-loaded Direct Messenger */}
       {tab === "chats" && (
         <section aria-label="Direct Chats">
@@ -1558,7 +1502,6 @@ export default function ResearchNetworkShell({
           )}
         </section>
       )}
-
       {/* TAB 3: ROOMS — Lazy-loaded Private Research Rooms */}
       {tab === "groups" && (
         <Suspense
@@ -1581,7 +1524,6 @@ export default function ResearchNetworkShell({
           />
         </Suspense>
       )}
-
       {/* Discuss / Comments Modal — all @handles open canonical PublicProfileSheet */}
       {initialPost && noticePostError && <p role="status">{noticePostError}</p>}
       {initialPost && noticePost?.id === initialPost && !discussPost && <section id="ss-linked-soul" className="x1-panel" aria-label="Linked Soul">
@@ -1695,7 +1637,6 @@ export default function ResearchNetworkShell({
           </form>
         </Modal>
       )}
-
       {/* Author-only Post Insights Modal (Sec 17.3) */}
       {insightsPost && (
         <Modal
@@ -1756,7 +1697,6 @@ export default function ResearchNetworkShell({
           ) : null}
         </Modal>
       )}
-
       {/* ONE Canonical Public Researcher Profile Surface */}
       {activeProfileHandle && (
         <PublicProfileSheet

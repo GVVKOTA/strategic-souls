@@ -19,7 +19,6 @@ export const BHARATSTOCK_INDEX_SYMBOLS: ReadonlyMap<string, {symbol: string; nam
   ["NSE:BANKNIFTY", { symbol: "BANKNIFTY", name: "NIFTY BANK" }],
   ["NSE:NIFTYMIDCAP100", { symbol: "NIFTYMIDCAP100", name: "NIFTY MIDCAP 100" }],
 ]);
-
 export const PROVIDERS = {
   BHARATSTOCK: {
     label: "BharatStock · NSE daily OHLCV & indices",
@@ -154,7 +153,6 @@ export function validateInstrument(
 export function requiresCreditWindow(provider: ProviderId) {
   return provider === "INDIANAPI" || provider === "BHARATSTOCK";
 }
-
 export function verifiedCreditWindow(window: SharedHistoryGrant["creditWindow"]) {
   if (!window || typeof window.startsAt !== "string" || typeof window.endsAt !== "string") return null;
   const start = Date.parse(window.startsAt), end = Date.parse(window.endsAt);
@@ -163,7 +161,6 @@ export function verifiedCreditWindow(window: SharedHistoryGrant["creditWindow"])
       !Number.isInteger(window.callsPerMinute) || window.callsPerMinute < 1 || window.callsPerMinute > 600) return null;
   return { ...window, startsAt: new Date(start).toISOString(), endsAt: new Date(end).toISOString() };
 }
-
 function validateSharedHistory(value: unknown, provider: ProviderId): SharedHistoryGrant | undefined {
   if (value === undefined || value === null) return undefined;
   const v = value as SharedHistoryGrant;
@@ -291,11 +288,9 @@ export function rightsActive(
   );
 }
 const CANONICAL_SECRET = "MARKET_DATA_API_KEY";
-
 function validSecret(value: unknown): value is string {
   return typeof value === "string" && value.length >= 8 && value.length <= 2048 && !/\s/.test(value);
 }
-
 export function canonicalCredentialStatus(environment: Record<string, unknown>) {
   const raw = environment.MARKET_DATA_PROVIDER;
   const target = typeof raw === "string" ? raw.trim().toUpperCase() : "";
@@ -306,7 +301,6 @@ export function canonicalCredentialStatus(environment: Record<string, unknown>) 
       : validSecret(value) ? "CONFIGURED" : "MALFORMED";
   return { providerTarget, keyConfigured: keyStatus === "CONFIGURED", keyStatus } as const;
 }
-
 function credentialBinding(provider: ProviderId, environment: Record<string, unknown>) {
   const name = canonicalCredentialStatus(environment).providerTarget === provider
     ? CANONICAL_SECRET
@@ -314,12 +308,10 @@ function credentialBinding(provider: ProviderId, environment: Record<string, unk
   const value = environment[name];
   return { name, value: validSecret(value) ? value : null };
 }
-
 export function secretFrom(provider: ProviderId, environment: Record<string, unknown>): string | null {
   // An explicitly selected provider never falls back to its legacy secret.
   return credentialBinding(provider, environment).value;
 }
-
 export function inspectProviderSecretStatus(provider: ProviderId, environment: Record<string, unknown>) {
   const { name, value } = credentialBinding(provider, environment);
   return {
@@ -517,7 +509,6 @@ export function normalizeTrueData(value: unknown, now = Date.now()): Candle[] {
   });
 }
 export type IndianDailyPrice = { date: string; close: number; volume: number | null };
-
 export async function indianReportPeriods(symbol: string, secret: string, host: unknown, fetcher = fetch) {
   if (typeof host !== "string" || !INDIAN_API_HOSTS.includes(host))
     throw new ProviderFailure("INVALID_DATA", "The Indian API account hostname is unavailable.");
@@ -527,7 +518,6 @@ export async function indianReportPeriods(symbol: string, secret: string, host: 
   try { return normalizeIndianReportPeriods(data, symbol); }
   catch { throw new ProviderFailure("INVALID_DATA", "The reported company identity or statement history is unavailable."); }
 }
-
 export async function indianDailyPrices(symbol: string, secret: string, host: unknown, fetcher = fetch): Promise<IndianDailyPrice[]> {
   if (typeof host !== "string" || !INDIAN_API_HOSTS.includes(host))
     throw new ProviderFailure("INVALID_DATA", "Select the Indian API hostname shown on the subscribed plan.");
@@ -563,7 +553,6 @@ export async function indianDailyPrices(symbol: string, secret: string, host: un
   }
   return prices;
 }
-
 export async function bharatStockIndexCandles(
   instrument: Instrument,
   key: string,
@@ -594,7 +583,6 @@ export async function bharatStockIndexCandles(
       openInterest: null, knownAt, adjustment: "RAW", provider: "BHARATSTOCK"};
   }).sort((a, b) => a.date.localeCompare(b.date));
 }
-
 export async function bharatStockEquityCandles(
   instrument: Instrument,
   key: string,
@@ -645,7 +633,6 @@ export async function bharatStockEquityCandles(
     };
   }).sort((a, b) => a.date.localeCompare(b.date));
 }
-
 export async function providerCandles(
   config: ProviderConfig,
   instrument: Instrument,
@@ -701,7 +688,6 @@ export async function providerCandles(
     ? normalizeEod(data, now)
     : normalizeTrueData(data, now);
 }
-
 function parseIntradayIso(raw: unknown, now: number, assumeIst = false): string {
   if (typeof raw !== "string" || !raw.trim()) {
     throw new ProviderFailure("INVALID_DATA", "Missing intraday timestamp.");
@@ -719,7 +705,6 @@ function parseIntradayIso(raw: unknown, now: number, assumeIst = false): string 
   }
   return new Date(ms).toISOString();
 }
-
 export function normalizeTrueDataIntraday(value: unknown, now = Date.now()): Candle[] {
   const v = value as { status?: unknown; records?: unknown[][] };
   if (
@@ -776,7 +761,6 @@ export function normalizeTrueDataIntraday(value: unknown, now = Date.now()): Can
   }
   return rows.sort((a, b) => a.date.localeCompare(b.date));
 }
-
 export function normalizeEodIntraday(value: unknown, now = Date.now()): Candle[] {
   if (!Array.isArray(value) || value.length > 2500) {
     throw new ProviderFailure("INVALID_DATA", "Invalid intraday history response.");
@@ -831,7 +815,6 @@ export function normalizeEodIntraday(value: unknown, now = Date.now()): Candle[]
   }
   return rows.sort((a, b) => a.date.localeCompare(b.date));
 }
-
 export async function providerIntradayCandles(
   config: ProviderConfig,
   instrument: Instrument,
@@ -1045,26 +1028,21 @@ export async function providerNews(
     }
   });
 }
-
 // ── X5.5 Unified Market-Data-Ready Validation & Entitlement Contract ─────────
 // Extends existing EODHD / TrueData / Angel One adapters without adding keys or
 // duplicating provider clients. Ready for plug-and-play licensed market feeds.
-
 export type FeedGranularity = "30m" | "1h" | "1d" | "1wk" | "1mo";
-
 export type FeedEntitlementAction =
   | "display"
   | "derivedDisplay"
   | "analysis"
   | "storage"
   | "publicRedistribution";
-
 export type FeedQuotaEnvelope = {
   maxConcurrency: number;
   dailyCallLimit: number;
   callsUsed: number;
 };
-
 export type NormalizedFeedBatch = {
   providerId: string;
   sourceAttribution: string;
@@ -1076,13 +1054,11 @@ export type NormalizedFeedBatch = {
   quota?: FeedQuotaEnvelope;
   candles: Candle[];
 };
-
 export type FeedEntitlementDecision = {
   allowed: boolean;
   cacheSeconds: number;
   reason: string | null;
 };
-
 export type FeedContractValidation = {
   valid: boolean;
   stale: boolean;
@@ -1092,7 +1068,6 @@ export type FeedContractValidation = {
   entitlements: Record<FeedEntitlementAction, FeedEntitlementDecision>;
   normalizedCount: number;
 };
-
 const VALID_GRANULARITIES = new Set<FeedGranularity>([
   "30m",
   "1h",
@@ -1105,7 +1080,6 @@ const VALID_ADJUSTMENTS = new Set<Candle["adjustment"]>([
   "RAW",
   "REFERENCE_ONLY",
 ]);
-
 function isValidIanaTimeZone(tz: string): boolean {
   if (!tz || typeof tz !== "string" || tz.length > 64) return false;
   try {
@@ -1115,7 +1089,6 @@ function isValidIanaTimeZone(tz: string): boolean {
     return false;
   }
 }
-
 /**
  * Evaluates license entitlements separately from transport success.
  * HTTP 200 from an upstream provider NEVER grants display, storage, or redistribution rights.
@@ -1189,7 +1162,6 @@ export function evaluateFeedEntitlement(
         reason: "Public redistribution right not granted.",
       };
 }
-
 /**
  * Validates a normalized market-data batch across canonical identity, timezone, currency/unit,
  * futures metadata, OHLCV bounds, corporate-action tagging, duplicate/staleness checks,
@@ -1201,12 +1173,10 @@ export function validateFeedBatchContract(
 ): FeedContractValidation {
   const errors: string[] = [];
   const warnings: string[] = [];
-
   if (!batch.providerId?.trim()) errors.push("Missing providerId.");
   if (!batch.sourceAttribution?.trim()) {
     errors.push("Missing sourceAttribution.");
   }
-
   const inst = batch.instrument;
   if (!inst) {
     errors.push("Missing canonical instrument descriptor.");
@@ -1248,18 +1218,15 @@ export function validateFeedBatchContract(
       }
     }
   }
-
   if (!VALID_GRANULARITIES.has(batch.granularity)) {
     errors.push(`Unsupported granularity: ${String(batch.granularity)}`);
   }
-
   const retrievedMs = Date.parse(batch.retrievedAt);
   if (!Number.isFinite(retrievedMs)) {
     errors.push("Invalid retrievedAt ISO timestamp.");
   } else if (retrievedMs > now + 60_000) {
     errors.push("retrievedAt cannot be in the future.");
   }
-
   if (batch.quota) {
     if (!Number.isInteger(batch.quota.maxConcurrency) || batch.quota.maxConcurrency < 1) {
       errors.push("Quota maxConcurrency must be >= 1.");
@@ -1275,11 +1242,9 @@ export function validateFeedBatchContract(
       errors.push("Quota callsUsed exceeds dailyCallLimit or is invalid.");
     }
   }
-
   const seenDates = new Set<string>();
   let latestBarMs = -Infinity;
   let prevDate = "";
-
   if (!Array.isArray(batch.candles)) {
     errors.push("candles must be an array.");
   } else {
@@ -1306,7 +1271,6 @@ export function validateFeedBatchContract(
         errors.push(`Candles not chronologically sorted at ${c.date}.`);
       }
       prevDate = c.date;
-
       if (
         !finite(c.open) ||
         !finite(c.high) ||
@@ -1346,7 +1310,6 @@ export function validateFeedBatchContract(
       warnings.push("Feed batch returned zero candles (fail-closed: never fabricate prices).");
     }
   }
-
   const ageMs =
     Number.isFinite(retrievedMs) && latestBarMs > -Infinity
       ? Math.max(0, now - Math.max(retrievedMs, latestBarMs))
@@ -1361,7 +1324,6 @@ export function validateFeedBatchContract(
       `Feed batch is stale (${Math.round((ageMs ?? 0) / 1000)}s > max ${Math.round(batch.maxStaleMs / 1000)}s).`,
     );
   }
-
   const entitlements: Record<FeedEntitlementAction, FeedEntitlementDecision> = {
     display: evaluateFeedEntitlement(batch.providerId, batch.rights, "display", now),
     derivedDisplay: evaluateFeedEntitlement(
@@ -1379,7 +1341,6 @@ export function validateFeedBatchContract(
       now,
     ),
   };
-
   return {
     valid: errors.length === 0,
     stale,

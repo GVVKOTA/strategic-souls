@@ -55,25 +55,20 @@ import {
   type GlobalView,
   type IntelligenceSubView,
 } from "./global-menu";
-
 type View = "Global" | "Strategy" | "Community";
 type StrategyPanel = "scan" | "lab";
-
 const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   "profile", "appearance", "notifications", "privacy", "data", "account",
   "security", "sessions", "help", "about",
 ];
-
 function settingsSectionFromUrl(value: string | null): SettingsSection | null {
   if (value === "all") return null;
   return SETTINGS_SECTIONS.find((section) => section === value) ?? "profile";
 }
-
 const GLOBAL_THOUGHTS = [
   "Process outlasts prediction: check data quality and cutoff dates before reacting to price movement.",
   "A zero-match scan is honest evidence, not a failed run.",
 ];
-
 export default function X1Workspace() {
   const [view, setView] = useState<View>("Global"),
     [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null),
@@ -128,7 +123,6 @@ export default function X1Workspace() {
     [isOwner, setIsOwner] = useState(false),
     [ownerDataOpen, setOwnerDataOpen] = useState(false),
     [refreshing, setRefreshing] = useState(false);
-
   const avatarTriggerRef = useRef<HTMLButtonElement>(null);
   const drawerTriggerRef = useRef<HTMLButtonElement>(null);
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
@@ -139,7 +133,6 @@ export default function X1Workspace() {
   const helpTrigger = useRef<HTMLButtonElement>(null);
   const bellAnchor = useRef<HTMLDivElement>(null);
   const bellTrigger = useRef<HTMLButtonElement>(null);
-
   useEffect(() => {
     if (!bellOpen) return;
     function dismiss(event: PointerEvent) {
@@ -157,7 +150,6 @@ export default function X1Workspace() {
       document.removeEventListener("keydown", escape);
     };
   }, [bellOpen]);
-
   useEffect(() => {
     if (!helpMenuOpen) return;
     function dismiss(event: PointerEvent) {
@@ -175,7 +167,6 @@ export default function X1Workspace() {
       document.removeEventListener("keydown", escape);
     };
   }, [helpMenuOpen]);
-
   const selectGlobalView = useCallback(
     (next: GlobalView, sub?: IntelligenceSubView) => {
       setGlobalViewState(next);
@@ -187,7 +178,6 @@ export default function X1Workspace() {
     },
     [],
   );
-
   const selectStrategyPanel = useCallback((panel: StrategyPanel) => {
     const url = new URL(window.location.href);
     url.searchParams.set("view", "strategy");
@@ -195,7 +185,6 @@ export default function X1Workspace() {
     if (url.href !== window.location.href) window.history.pushState(null, "", url);
     setStrategyPanel(panel);
   }, []);
-
   useEffect(() => {
     if (!sectionDrawerOpen) return;
     drawerCloseRef.current?.focus();
@@ -208,7 +197,6 @@ export default function X1Workspace() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [sectionDrawerOpen]);
-
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
     const isSecure =
@@ -220,13 +208,11 @@ export default function X1Workspace() {
       /* PWA service worker registration is non-blocking. */
     });
   }, []);
-
   const refreshLock = useRef(false);
   const sessionGeneration = useRef(0);
   const researchDirty = useRef(false);
   const authRef = useRef({ authenticated: false, accepted: false });
   const [mobileChatActive, setMobileChatActive] = useState(false);
-
   useEffect(() => {
     const onChatActive = (event: Event) => {
       setMobileChatActive(!!(event as CustomEvent<boolean>).detail);
@@ -235,14 +221,12 @@ export default function X1Workspace() {
     return () =>
       window.removeEventListener("x54-mobile-chat-active", onChatActive);
   }, []);
-
   useEffect(() => {
     authRef.current = {
       authenticated: authenticated === true,
       accepted: accepted === true,
     };
   }, [authenticated, accepted]);
-
   useEffect(() => {
     const dirty = (event: Event) => {
       researchDirty.current = !!(event as CustomEvent<boolean>).detail;
@@ -250,25 +234,21 @@ export default function X1Workspace() {
     window.addEventListener("x2-research-dirty", dirty);
     return () => window.removeEventListener("x2-research-dirty", dirty);
   }, []);
-
   const notify = useCallback(
     (text: string, error = false) => setMessage({ text, error }),
     [],
   );
-
   const reload = useCallback(async () => {
     const generation = sessionGeneration.current;
     const state = await api<WorkspaceState>("/api/x1/workspace");
     if (generation === sessionGeneration.current) setWorkspace(state);
   }, []);
-
   const loadMarket = useCallback(async (usePrivate: boolean) => {
     const endpoint = usePrivate
       ? "/api/x2/data?view=overview"
       : "/api/markets/public";
     return api<MarketSnapshot>(endpoint);
   }, []);
-
   const refreshData = useCallback(async () => {
     if (refreshLock.current) return;
     const generation = sessionGeneration.current;
@@ -295,7 +275,6 @@ export default function X1Workspace() {
       setRefreshing(false);
     }
   }, [loadMarket]);
-
   const hydrateForSession = useCallback(
     async (session: AuthSessionResponse, aliveCheck: () => boolean) => {
       const generation = ++sessionGeneration.current;
@@ -309,7 +288,6 @@ export default function X1Workspace() {
       setMarketUnavailable(false);
       setWorkspace(null);
       setData(null);
-
       const canLoadPrivate = session.authenticated && session.accepted;
       if (canLoadPrivate) {
         const [ws, market] = await Promise.allSettled([
@@ -338,7 +316,6 @@ export default function X1Workspace() {
     },
     [loadMarket],
   );
-
   const handleAuthenticated = useCallback((session: AuthSessionResponse) => {
     setAuthModal(null);
     void hydrateForSession(session, () => true);
@@ -348,7 +325,6 @@ export default function X1Workspace() {
         : "Signed in. Confirm research notices to enable saving.",
     );
   }, [hydrateForSession, notify]);
-
   useEffect(() => {
     let alive = true;
     const syncLocation = (event?: PopStateEvent) => {
@@ -417,7 +393,6 @@ export default function X1Workspace() {
     };
     queueMicrotask(() => { if (alive) syncLocation(); });
     window.addEventListener("popstate", syncLocation);
-
     const initialGeneration = sessionGeneration.current;
     api<AuthSessionResponse>("/api/auth/session")
       .then((session) => {
@@ -436,13 +411,11 @@ export default function X1Workspace() {
           /* Public feed error surfaced separately if refresh is retried. */
         }
       });
-
     return () => {
       alive = false;
       window.removeEventListener("popstate", syncLocation);
     };
   }, [hydrateForSession, loadMarket]);
-
   useEffect(() => {
     const onUnreadSynced = (event: Event) => {
       const nextCount = (event as CustomEvent<number>).detail;
@@ -454,13 +427,11 @@ export default function X1Workspace() {
     window.addEventListener("ss-unread-synced", onUnreadSynced);
     return () => window.removeEventListener("ss-unread-synced", onUnreadSynced);
   }, []);
-
   useEffect(() => {
     if (!message || message.error) return;
     const timer = setTimeout(() => setMessage(null), 6000);
     return () => clearTimeout(timer);
   }, [message]);
-
   useEffect(() => {
     const updated = () => {
       void refreshData();
@@ -468,14 +439,12 @@ export default function X1Workspace() {
     window.addEventListener("x2-data-updated", updated);
     return () => window.removeEventListener("x2-data-updated", updated);
   }, [refreshData]);
-
   useEffect(() => {
     const timer = setInterval(() => {
       if (document.visibilityState === "visible") refreshData();
     }, 5 * 60_000);
     return () => clearInterval(timer);
   }, [refreshData]);
-
   function navigate(next: View, nextStrategyPanel = strategyPanel) {
     if (
       view === "Strategy" &&
@@ -505,7 +474,6 @@ export default function X1Workspace() {
     window.scrollTo({ top: 0, behavior: "instant" });
     return true;
   }
-
   const openSettings = useCallback((section: SettingsSection | null = null) => {
     setHelpMenuOpen(false);
     setQuickMenuOpen(false);
@@ -534,7 +502,6 @@ export default function X1Workspace() {
     settingsLocationOpen.current = true;
     setSettingsOpen(true);
   }, [helpMenuOpen, isOwner]);
-
   const closeSettings = useCallback((skipHistoryBack = false) => {
     if (!skipHistoryBack && window.history.state?.workspaceSettings) {
       window.history.back();
@@ -550,7 +517,6 @@ export default function X1Workspace() {
     settingsLocationOpen.current = false;
     setSettingsOpen(false);
   }, []);
-
   const handleProfileSynced = useCallback((profile: UserProfileSnapshot) => {
     setAuthUser((prev) =>
       prev
@@ -575,7 +541,6 @@ export default function X1Workspace() {
     );
     setProfileRevision((r) => r + 1);
   }, []);
-
   const loadNotices = useCallback(async () => {
     const viewer = authRef.current;
     if (!viewer.authenticated || !viewer.accepted) return;
@@ -600,7 +565,6 @@ export default function X1Workspace() {
     } catch (err) { notify((err as Error).message, true); }
     finally { setNoticeBusy(false); }
   }
-
   async function openNotification(id: string) {
     if (noticeBusy || (view === "Strategy" && researchDirty.current &&
         !window.confirm("Leave this unsaved research draft?"))) return;
@@ -619,13 +583,10 @@ export default function X1Workspace() {
     } catch (err) { notify((err as Error).message, true); }
     finally { setNoticeBusy(false); }
   }
-
   const [watchlistToggleBusy, setWatchlistToggleBusy] = useState(false);
-
   const primaryWatchlist =
     workspace?.records.find((r) => r.kind === "watchlist") ?? null;
   const primaryWatchlistItems = primaryWatchlist?.payload.items ?? [];
-
   async function toggleAssetWatchlist(instrumentId: string) {
     if (!(authenticated === true && accepted === true)) {
       setAsset("");
@@ -674,7 +635,6 @@ export default function X1Workspace() {
       setWatchlistToggleBusy(false);
     }
   }
-
   const [initialScanWatchlist, setInitialScanWatchlist] = useState("");
   const analyze = (
     formula = "close > sma(close, 20)",
@@ -695,7 +655,6 @@ export default function X1Workspace() {
     navigate("Strategy", "scan");
     setAsset("");
   };
-
   async function handleSignOut() {
     setBusy(true);
     try {
@@ -739,7 +698,6 @@ export default function X1Workspace() {
       setBusy(false);
     }
   }
-
   const nav = [
     {
       name: "Global",
@@ -760,17 +718,14 @@ export default function X1Workspace() {
       detail: "Chats, Souls & Rooms",
     },
   ] as const;
-
   const isSignedIn = authenticated === true;
   const memberWorkspace = isSignedIn && accepted === true;
   const motionPref = authUser?.preferences?.motion ?? "system";
   const densityPref = authUser?.preferences?.density ?? "comfortable";
   const earthQualityPref = authUser?.preferences?.earthQuality ?? "auto";
-
   useEffect(() => {
     document.documentElement.dataset.motion = motionPref;
   }, [motionPref]);
-
   return (
     <div
       className={"x1-app" + (mobileChatActive ? " is-mobile-chat-active" : "")}
@@ -875,7 +830,6 @@ export default function X1Workspace() {
               </div>
             </>
           )}
-
           {/* Strategy uses the section menu and account controls. */}
           {view === "Strategy" && (
             <>
@@ -898,7 +852,6 @@ export default function X1Workspace() {
               </div>
             </>
           )}
-
           {/* COMMUNITY HEADER: Body ID (@handle) Search */}
           {view === "Community" && (
             <div className="x51-topbar-search-wrap">
@@ -916,7 +869,6 @@ export default function X1Workspace() {
               </label>
             </div>
           )}
-
           {/* UNIFIED HEADER UTILITY CLUSTER: Bell + Help + Account (never wraps to orphan row) */}
           <div className="x11-header-actions">
             {(isSignedIn || view === "Community") && (
@@ -989,7 +941,6 @@ export default function X1Workspace() {
                 </div>
               </div>
             )}
-
             <div className="x11-help-anchor" ref={helpAnchor}>
               <button
                 ref={helpTrigger}
@@ -1016,7 +967,6 @@ export default function X1Workspace() {
                 </div>
               )}
             </div>
-
             <div className="x6-account-anchor">
               {isSignedIn ? (
                 <button
@@ -1095,7 +1045,6 @@ export default function X1Workspace() {
             </div>
           </div>
         </header>
-
         <main id="x1-main" tabIndex={-1} className="x1-main">
           {marketUnavailable && view === "Global" && globalView !== "DASHBOARD" && (
             <div className="x1-callout" role="status">
@@ -1517,7 +1466,6 @@ export default function X1Workspace() {
           </aside>
         </>
       )}
-
       {settingsOpen && authenticated !== null && (
         <Modal title="All Settings" className="x11-settings-sheet" onClose={() => closeSettings(false)}>
           {isSignedIn ? (
@@ -1549,7 +1497,6 @@ export default function X1Workspace() {
           )}
         </Modal>
       )}
-
       {/* Owner-only Data Connections workspace drawer/modal (kept separate from ordinary Settings) */}
       {isOwner && ownerDataOpen && (
         <Modal title="Owner Data Connections" className="x11-settings-sheet" onClose={() => setOwnerDataOpen(false)}>
@@ -1558,7 +1505,6 @@ export default function X1Workspace() {
           </Suspense>
         </Modal>
       )}
-
       {/* Contextual Help & Guide */}
       {contextHelpOpen === true && (
         <Modal
@@ -1667,7 +1613,6 @@ export default function X1Workspace() {
           </div>
         </Modal>
       )}
-
       {about && (
         <Modal title="About Strategic Souls" onClose={() => setAbout(false)}>
           <p>

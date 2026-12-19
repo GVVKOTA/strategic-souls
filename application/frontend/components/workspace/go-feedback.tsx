@@ -1,15 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { IconEmberFlame } from "./ss-icons";
-
 export type GoFeedbackDetail = {
   label: string;
   mutationId: string;
   compact?: boolean;
 };
-
 const EVENT_NAME = "ss-v3-go-feedback";
-
 /**
  * Triggers Strategic Souls' signature ember + "GO!" feedback strictly after a
  * confirmed server-side mutation succeeds. Deduplicated by `mutationId`.
@@ -27,12 +24,10 @@ export function triggerGoFeedback(
     }),
   );
 }
-
 export default function GoFeedbackHost() {
   const [active, setActive] = useState<GoFeedbackDetail | null>(null);
   const lastMutationIdRef = useRef<string>("");
   const timerRef = useRef<number | null>(null);
-
   useEffect(() => {
     const onFeedback = (ev: Event) => {
       const detail = (ev as CustomEvent<GoFeedbackDetail>).detail;
@@ -55,7 +50,6 @@ export default function GoFeedbackHost() {
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     };
   }, []);
-
   return (
     <div
       className="ss-go-host"

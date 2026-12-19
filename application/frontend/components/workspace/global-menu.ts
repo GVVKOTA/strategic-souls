@@ -1,9 +1,7 @@
 export type GlobalView = "DASHBOARD" | "INTELLIGENCE" | "HEATMAP" | "GLOBE_FOCUS" |
   "PORTFOLIO" | "WATCHLISTS" | "MARKET_EXPLORER" | "COMPARE" | "MOVERS" | "PRICE_ALERTS";
 export type IntelligenceSubView = "HEADLINES" | "CALENDAR" | "MARKET_VOX";
-
 type MenuItem = { id: GlobalView; label: string; sub?: IntelligenceSubView };
-
 export const GLOBAL_MENU_ITEMS: readonly { label: string; items: readonly MenuItem[] }[] = [
   { label: "Market Overview", items: [
     { id: "DASHBOARD", label: "Strategic Dashboard" },
@@ -24,7 +22,6 @@ export const GLOBAL_MENU_ITEMS: readonly { label: string; items: readonly MenuIt
     { id: "PRICE_ALERTS", label: "Price Alerts" },
   ] },
 ];
-
 export function parseGlobalViewParam(raw: string | null | undefined): GlobalView {
   switch (raw?.trim().toLowerCase().replaceAll("_", "-")) {
     case "intelligence": case "news": case "calendar": case "market-vox": return "INTELLIGENCE";
@@ -39,14 +36,12 @@ export function parseGlobalViewParam(raw: string | null | undefined): GlobalView
     default: return "DASHBOARD";
   }
 }
-
 export function parseIntelligenceSubViewParam(raw: string | null | undefined): IntelligenceSubView {
   const tab = raw?.trim().toLowerCase().replaceAll("_", "-");
   if (tab === "calendar") return "CALENDAR";
   if (tab === "market-vox" || tab === "vox" || tab === "polls") return "MARKET_VOX";
   return "HEADLINES";
 }
-
 export function globalViewUrl(view: GlobalView, sub?: IntelligenceSubView) {
   const search = new URLSearchParams({ view: "global" });
   if (view !== "DASHBOARD") search.set("section", view.toLowerCase().replaceAll("_", "-"));

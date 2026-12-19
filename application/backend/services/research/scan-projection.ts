@@ -2,7 +2,6 @@
 import { currentDisplayRights } from "../market-data/data-service";
 import type { ProviderConfig } from "../market-data/data-types";
 import { EXPLICIT_SCOPE_VERSION, niftyUniverseRightsActive } from "../market-data/nifty-500";
-
 type DisplayRights = {
   displayAllowed: boolean;
   derivedDisplayAllowed: boolean;

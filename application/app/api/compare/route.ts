@@ -9,11 +9,9 @@ import { niftyUniverse } from "../../../backend/services/market-data/nifty-500";
 import { NSE_SECTOR_INDICES } from "../../../backend/services/market-data/sectors-and-ecosystem";
 import { account, database, rate } from "../../../database/queries/repository";
 import { HttpError } from "../../../backend/middleware/security";
-
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
 const periods: Record<string, number> = { "1W": 7, "1M": 31, "3M": 93, "6M": 186, "1Y": 366 };
-
 async function catalog(subject: string) {
   const [registry, universe, watchlists] = await Promise.all([
     instrumentRegistry(subject || undefined),
@@ -64,7 +62,6 @@ async function catalog(subject: string) {
   }, "Watchlist");
   return { instruments: [...rows.values()], universeVersion: universe?.version ?? null };
 }
-
 export async function GET(request: Request): Promise<Response> {
   try {
     const params = new URL(request.url).searchParams;
@@ -73,7 +70,6 @@ export async function GET(request: Request): Promise<Response> {
     const subject = current?.adult_confirmed === 1 && current.consent_version === "2026-11-14-v4" ? user!.userId : "";
     if (subject) await rate(subject + ":cross-asset", 30, 60_000);
     if (params.get("catalog") === "1") return Response.json(await catalog(subject), { headers });
-
     const historyId = params.get("history")?.trim().toUpperCase();
     if (historyId) {
       if (!/^[A-Z0-9]+:[A-Z0-9&._-]{1,40}$/.test(historyId))
@@ -95,7 +91,6 @@ export async function GET(request: Request): Promise<Response> {
         returnPct: (last.close / first.close - 1) * 100,
       }, { headers });
     }
-
     const idA = (params.get("a") ?? "ECB:USDINR").trim().toUpperCase();
     const idB = (params.get("b") ?? "ECB:EURUSD").trim().toUpperCase();
     if (![idA, idB].every((id) => /^[A-Z0-9]+:[A-Z0-9&._-]{1,40}$/.test(id)))
@@ -112,7 +107,6 @@ export async function GET(request: Request): Promise<Response> {
     if ((method !== "simple" && method !== "log") || ![20, 60, 120].includes(rollingWindow) ||
       !(Object.hasOwn(periods, period) || period === "YTD") || !["1d", "1wk", "1mo"].includes(frequency))
       throw new HttpError(400, "Choose a supported period, observation frequency, and rolling window.");
-
     const [a, b] = await Promise.all([series(idA, subject), series(idB, subject)]);
     if (a.id === b.id) throw new HttpError(400, "Both selections resolve to the same instrument.");
     const end = [a.latestDate, b.latestDate].filter((date): date is string => date !== null).sort()[0]

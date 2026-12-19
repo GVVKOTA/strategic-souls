@@ -20,7 +20,6 @@ import type {
   SearchHistoryEntry,
   SearchHistoryState,
 } from "../../../backend/services/user/preferences-store";
-
 type SocialResults = {
   bodies: { handle: string; displayName: string; bio?: string }[];
   groups: { id: string; name: string; handle?: string }[];
@@ -28,15 +27,12 @@ type SocialResults = {
   callerHasBody?: boolean;
   callerDiscoverable?: boolean;
 };
-
 type SearchResult<T> = {
   key: string;
   items: T;
   failed: boolean;
 };
-
 const SOCIAL_SCOPES = ["all", "bodies", "groups", "souls"];
-
 const SCOPE_OPTIONS = [
   { id: "all", label: "All" },
   { id: "assets", label: "All Assets" },
@@ -48,9 +44,7 @@ const SCOPE_OPTIONS = [
   { id: "groups", label: "Research Rooms" },
   { id: "souls", label: "Souls" },
 ] as const;
-
 const GUEST_HISTORY_KEY = "ss-x52-guest-search-history-v1";
-
 function loadGuestHistory(): SearchHistoryState {
   try {
     const raw = window.localStorage.getItem(GUEST_HISTORY_KEY);
@@ -66,7 +60,6 @@ function loadGuestHistory(): SearchHistoryState {
     return { recents: [], favorites: [], optedOut: false, updatedAt: null };
   }
 }
-
 function saveGuestHistory(next: SearchHistoryState) {
   try {
     window.localStorage.setItem(GUEST_HISTORY_KEY, JSON.stringify(next));
@@ -74,7 +67,6 @@ function saveGuestHistory(next: SearchHistoryState) {
     /* Storage optional */
   }
 }
-
 export default function UniversalSearch({
   data,
   authenticated = false,
@@ -104,7 +96,6 @@ export default function UniversalSearch({
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const resultsId = useId();
-
   // Close dropdown on outside click
   useEffect(() => {
     const onDocClick = (ev: PointerEvent) => {
@@ -115,7 +106,6 @@ export default function UniversalSearch({
     document.addEventListener("pointerdown", onDocClick);
     return () => document.removeEventListener("pointerdown", onDocClick);
   }, []);
-
   // Load Smart Search History [11]
   useEffect(() => {
     let active = true;
@@ -136,7 +126,6 @@ export default function UniversalSearch({
       active = false;
     };
   }, [authenticated]);
-
   const recordSearch = useCallback(
     (entry: Omit<SearchHistoryEntry, "id" | "savedAt">) => {
       const nowIso = new Date().toISOString();
@@ -171,7 +160,6 @@ export default function UniversalSearch({
     },
     [authenticated, history.optedOut],
   );
-
   const mutateHistory = useCallback(
     async (
       action: "toggle-favorite" | "remove" | "clear" | "set-opt-out",
@@ -216,7 +204,6 @@ export default function UniversalSearch({
     },
     [authenticated],
   );
-
   useEffect(() => {
     if (!authenticated) return;
     let active = true;
@@ -236,18 +223,15 @@ export default function UniversalSearch({
       window.removeEventListener("x2-data-updated", load);
     };
   }, [authenticated]);
-
   const q = query.trim();
   const scope = !authenticated && ["groups", "souls"].includes(selectedScope)
     ? "all"
     : selectedScope;
-
   const shouldFetchAssets =
     focused && q.length >= 2 && !q.startsWith("@") &&
     !["bodies", "groups", "souls"].includes(scope);
   const remoteKey = shouldFetchAssets ? JSON.stringify([q, authenticated, retry]) : "";
   const currentRemote = remoteKey && remote?.key === remoteKey ? remote : null;
-
   useEffect(() => {
     if (!remoteKey) return;
     const controller = new AbortController();
@@ -271,7 +255,6 @@ export default function UniversalSearch({
       controller.abort();
     };
   }, [q, remoteKey]);
-
   const connectedIds = useMemo(() => {
     const set = new Set<string>();
     for (const item of [...(data?.quotes || []), ...(data?.yields || [])]) {
@@ -284,7 +267,6 @@ export default function UniversalSearch({
     }
     return set;
   }, [data]);
-
   const assets = useMemo(() => {
     if (!q || q.startsWith("@") || ["bodies", "groups", "souls"].includes(scope)) {
       return [];
@@ -301,14 +283,12 @@ export default function UniversalSearch({
       currency: x.currency ?? undefined,
       availabilityState: "DATA_CONNECTED" as const,
     }));
-
     const combined: SearchableInstrument[] = [
       ...(currentRemote?.items ?? []),
       ...livePoints,
       ...(authenticated ? registry : []),
       ...X2_INSTRUMENTS,
     ];
-
     const classFilter =
       scope === "stocks"
         ? "EQUITY"
@@ -317,12 +297,10 @@ export default function UniversalSearch({
           : scope === "futures"
             ? "FUTURE"
             : undefined;
-
     const ranked = searchCanonicalInstruments(q, combined, {
       limit: 12,
       assetClass: classFilter,
     });
-
     if (scope === "currencies") {
       return ranked.filter(
         (x) =>
@@ -335,7 +313,6 @@ export default function UniversalSearch({
     }
     return ranked;
   }, [authenticated, currentRemote, data, q, registry, scope]);
-
   const cleanSocialQ = q.replace(/^@/, "").trim();
   const shouldFetchSocial =
     focused && cleanSocialQ.length >= 1 &&
@@ -347,7 +324,6 @@ export default function UniversalSearch({
     : "";
   const currentSocial = socialKey && social?.key === socialKey ? social : null;
   const effectiveSocial = currentSocial?.items;
-
   useEffect(() => {
     if (!socialKey) return;
     const controller = new AbortController();
@@ -397,11 +373,9 @@ export default function UniversalSearch({
       controller.abort();
     };
   }, [authenticated, cleanSocialQ, socialKey, socialKind]);
-
   const pending = Boolean((remoteKey && !currentRemote) || (socialKey && !currentSocial));
   const failed = currentRemote?.failed || currentSocial?.failed;
   const showResults = focused && Boolean(q);
-
   const openAssetResult = useCallback(
     (id: string, label: string) => {
       recordSearch({ kind: "ASSET", target: id, label });
@@ -411,7 +385,6 @@ export default function UniversalSearch({
     },
     [onAsset, recordSearch],
   );
-
   const openCommunityResult = useCallback(
     (kind: "BODY" | "GROUP" | "SOUL" | "QUERY", target: string, label: string) => {
       recordSearch({ kind, target, label });
@@ -421,7 +394,6 @@ export default function UniversalSearch({
     },
     [onCommunity, recordSearch],
   );
-
   const runHistoryEntry = (entry: SearchHistoryEntry) => {
     if (entry.kind === "ASSET") {
       openAssetResult(entry.target, entry.label);
@@ -429,7 +401,6 @@ export default function UniversalSearch({
       openCommunityResult(entry.kind, entry.target, entry.label);
     }
   };
-
   function availabilityLabel(item: SearchableInstrument): string {
     const id = item.id.toUpperCase();
     if (connectedIds.has(id) || id.startsWith("ECB:") || id.startsWith("UST:")) {
@@ -440,21 +411,17 @@ export default function UniversalSearch({
     }
     return "Catalog entry";
   }
-
   const totalCount =
     assets.length +
     (effectiveSocial?.bodies.length ?? 0) +
     (effectiveSocial?.groups.length ?? 0) +
     (effectiveSocial?.souls.length ?? 0);
-
   const favIds = useMemo(
     () => new Set(history.favorites.map((f) => f.id)),
     [history.favorites],
   );
-
   const showHistoryDropdown =
     focused && !q && (history.favorites.length > 0 || history.recents.length > 0 || history.optedOut);
-
   return (
     <div
       className="x2-omnisearch"
@@ -514,7 +481,6 @@ export default function UniversalSearch({
           <X size={16} />
         </button>
       )}
-
       {/* [11] Smart Search History & Pinned Favorites when focused with empty query */}
       {showHistoryDropdown && (
         <div
@@ -554,7 +520,6 @@ export default function UniversalSearch({
               ))}
             </div>
           )}
-
           {!history.optedOut && history.recents.length > 0 && (
             <div>
               <div className="x52-search-history-head">
@@ -607,7 +572,6 @@ export default function UniversalSearch({
               })}
             </div>
           )}
-
           <div className="x52-search-history-head" style={{ borderTop: "1px solid var(--x51-hairline)", paddingTop: 8 }}>
             <span>
               {history.optedOut
@@ -630,7 +594,6 @@ export default function UniversalSearch({
           </div>
         </div>
       )}
-
       {showResults && (
         <div
           className="x2-search-results"
@@ -654,7 +617,6 @@ export default function UniversalSearch({
               ))}
             </select>
           </div>
-
           {assets.map((x) => {
             const marketBadge = (
               x.market ??
@@ -703,7 +665,6 @@ export default function UniversalSearch({
               </div>
             );
           })}
-
           {effectiveSocial?.bodies.map((x) => (
               <button
                 key={x.handle}
@@ -720,7 +681,6 @@ export default function UniversalSearch({
                 <ArrowUpRight size={14} />
               </button>
           ))}
-
           {effectiveSocial?.groups.map((x) => (
               <button
                 key={x.id}
@@ -735,7 +695,6 @@ export default function UniversalSearch({
                 <ArrowUpRight size={14} />
               </button>
           ))}
-
           {effectiveSocial?.souls.map((x) => (
               <button
                 key={x.id}
@@ -750,7 +709,6 @@ export default function UniversalSearch({
                 <ArrowUpRight size={14} />
               </button>
           ))}
-
           {authenticated &&
             effectiveSocial?.callerHasBody === false &&
             ["groups", "souls"].includes(scope) && (
@@ -766,7 +724,6 @@ export default function UniversalSearch({
                 <UserPlus size={14} />
               </button>
             )}
-
           {pending && <p role="status">Searching…</p>}
           {failed && (
             <div className="x2-search-recovery">

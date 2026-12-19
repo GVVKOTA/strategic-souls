@@ -9,7 +9,6 @@ import {
   resetExpiredSoulMemoryDailyState,
 } from "../services/research/soul-memory";
 import { clearExpiredReports } from "../services/market-data/company-reports";
-
 const worker = {
   async scheduled(controller: ScheduledController) {
     const startedAt = new Date().toISOString();
@@ -65,7 +64,6 @@ const worker = {
     const requestId = crypto.randomUUID().slice(0, 12);
     const url = new URL(request.url);
     const isApi = url.pathname.startsWith("/api/");
-
     let response: Response;
     try {
       response = await handler.fetch(request, env, ctx);
@@ -83,7 +81,6 @@ const worker = {
       );
       throw err;
     }
-
     const durationMs = Math.max(0, Date.now() - startedAt);
     const secured = new Response(response.body, response);
     const correlationId = secured.headers.get("X-Scan-Trace-Id") ?? requestId;
@@ -119,7 +116,6 @@ const worker = {
         secured.headers.set("Cache-Control", "private, no-store");
       }
     }
-
     // Low-noise, privacy-safe operational signal ONLY for 5xx, rate-limits, or slow API handlers.
     // Never logs query strings, Body IDs, cookies, message content, or secrets.
     if (
@@ -138,9 +134,7 @@ const worker = {
         }),
       );
     }
-
     return secured;
   },
 };
-
 export default worker;

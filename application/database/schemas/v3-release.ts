@@ -9,7 +9,6 @@ import {
 import { accounts } from "./schema";
 import { authSessions, authUsers } from "./auth";
 import { x51WebSouls } from "./x51-research-network";
-
 export const v3FormulaPins = sqliteTable(
   "v3_formula_pins",
   {
@@ -24,7 +23,6 @@ export const v3FormulaPins = sqliteTable(
     index("v3_formula_pins_subject_idx").on(t.subject, t.createdAt),
   ],
 );
-
 export const v3AuthTokens = sqliteTable(
   "v3_auth_tokens",
   {
@@ -44,7 +42,6 @@ export const v3AuthTokens = sqliteTable(
     index("v3_auth_tokens_user_idx").on(t.userId, t.purpose, t.expiresAt),
   ],
 );
-
 export const v3SessionMeta = sqliteTable(
   "v3_session_meta",
   {
@@ -62,7 +59,6 @@ export const v3SessionMeta = sqliteTable(
   },
   (t) => [index("v3_session_meta_user_idx").on(t.userId, t.lastSeenAt)],
 );
-
 export const v3UserEmailVerification = sqliteTable(
   "v3_user_email_verification",
   {
@@ -74,7 +70,6 @@ export const v3UserEmailVerification = sqliteTable(
     updatedAt: text("updated_at").notNull(),
   },
 );
-
 export const v3PostLikes = sqliteTable(
   "v3_post_likes",
   {
@@ -91,7 +86,6 @@ export const v3PostLikes = sqliteTable(
     index("v3_post_likes_post_idx").on(t.postId),
   ],
 );
-
 export const v3PostViews = sqliteTable(
   "v3_post_views",
   {
@@ -107,7 +101,6 @@ export const v3PostViews = sqliteTable(
     index("v3_post_views_post_idx").on(t.postId),
   ],
 );
-
 export const v3PostShares = sqliteTable(
   "v3_post_shares",
   {

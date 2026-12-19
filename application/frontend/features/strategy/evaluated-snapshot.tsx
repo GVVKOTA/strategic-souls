@@ -1,12 +1,9 @@
 "use client";
-
 import { ChevronDown, ChevronUp } from "lucide-react";
 import type { ScanRun } from "../../components/workspace/shared";
 import { formatScanPrice, formatSignedPct } from "./scan-helpers";
-
 type Row = ScanRun["payload"]["results"]["results"][number];
 const metricLabels = ["Close", "1-bar move", "RSI (14)", "vs EMA20", "Volume", "20-bar range"] as const;
-
 function tone(value: number | null | undefined) {
   if (typeof value === "number" && Number.isFinite(value)) {
     if (value > 0) return "is-pos";
@@ -14,7 +11,6 @@ function tone(value: number | null | undefined) {
   }
   return "is-flat";
 }
-
 function statusLabel(status: string) {
   if (status === "PASS") return "Match";
   if (status === "FAIL") return "No match";
@@ -22,7 +18,6 @@ function statusLabel(status: string) {
   if (status === "WITHHELD") return "Withheld";
   return status;
 }
-
 export default function EvaluatedSnapshot({ title, itemCount, rows, expanded, onToggle, openAsset }: {
   title: string;
   itemCount: string;

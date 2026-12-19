@@ -1,7 +1,5 @@
 "use client";
-
 import { useEffect } from "react";
-
 export function useAuthLinkToken(
   parameter: "reset_token" | "verify_email",
   onToken: (token: string) => void,
@@ -14,7 +12,6 @@ export function useAuthLinkToken(
       const fragment = new URLSearchParams(url.hash.slice(1));
       const token = fragment.get(parameter) ?? url.searchParams.get(parameter);
       if (token === null) return;
-
       if (fragment.has(parameter)) {
         fragment.delete(parameter);
         url.hash = fragment.toString();
@@ -25,7 +22,6 @@ export function useAuthLinkToken(
       } catch {
         // History can be restricted in a sandboxed embed.
       }
-
       const code = token.trim();
       if (/^[A-Za-z0-9_-]{32,128}$/.test(code)) onToken(code);
     });

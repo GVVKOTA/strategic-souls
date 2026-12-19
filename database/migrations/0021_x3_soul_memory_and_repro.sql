@@ -3,7 +3,6 @@
 -- 2. SOUL MEMORY daily adaptive GRAVEYARD intelligence (x9_soul_memory_observations, x9_soul_memory_daily_state)
 -- 3. Operational cron & maintenance heartbeat registry (x9_system_heartbeats)
 -- Strictly additive; preserves all existing tables, rows, and immutability triggers (0000-0020).
-
 CREATE TABLE IF NOT EXISTS x9_scan_lineage (
   scan_id TEXT PRIMARY KEY NOT NULL REFERENCES x1_scans(id) ON DELETE CASCADE,
   subject TEXT NOT NULL REFERENCES accounts(subject) ON DELETE CASCADE,
@@ -25,13 +24,10 @@ CREATE TABLE IF NOT EXISTS x9_scan_lineage (
   canonical_digest TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
-
 CREATE INDEX IF NOT EXISTS x9_scan_lineage_subject_idx
   ON x9_scan_lineage(subject, created_at DESC);
-
 CREATE INDEX IF NOT EXISTS x9_scan_lineage_parent_idx
   ON x9_scan_lineage(rerun_of_scan_id);
-
 CREATE TABLE IF NOT EXISTS x9_soul_memory_observations (
   id TEXT PRIMARY KEY NOT NULL,
   subject TEXT NOT NULL REFERENCES accounts(subject) ON DELETE CASCADE,
@@ -53,16 +49,12 @@ CREATE TABLE IF NOT EXISTS x9_soul_memory_observations (
   created_at TEXT NOT NULL,
   UNIQUE(subject, ist_day, scan_id, instrument_id)
 );
-
 CREATE INDEX IF NOT EXISTS x9_sm_obs_day_subject_idx
   ON x9_soul_memory_observations(subject, ist_day, rule_signature, timeframe);
-
 CREATE INDEX IF NOT EXISTS x9_sm_obs_dedup_idx
   ON x9_soul_memory_observations(subject, ist_day, request_digest, instrument_id);
-
 CREATE INDEX IF NOT EXISTS x9_sm_obs_pending_idx
   ON x9_soul_memory_observations(subject, ist_day, outcome_status, signal_cutoff);
-
 CREATE TABLE IF NOT EXISTS x9_soul_memory_daily_state (
   subject TEXT NOT NULL REFERENCES accounts(subject) ON DELETE CASCADE,
   ist_day TEXT NOT NULL,
@@ -75,10 +67,8 @@ CREATE TABLE IF NOT EXISTS x9_soul_memory_daily_state (
   updated_at TEXT NOT NULL,
   PRIMARY KEY(subject, ist_day)
 );
-
 CREATE INDEX IF NOT EXISTS x9_sm_state_day_idx
   ON x9_soul_memory_daily_state(ist_day);
-
 CREATE TABLE IF NOT EXISTS x9_system_heartbeats (
   job_key TEXT PRIMARY KEY NOT NULL,
   last_started_at TEXT NOT NULL,

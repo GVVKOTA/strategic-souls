@@ -17,11 +17,9 @@ import { DatabaseSync } from "node:sqlite";
 import { webcrypto, randomUUID } from "node:crypto";
 import ts from "typescript";
 import { d1MigrationsDir } from "../helpers/paths.mjs";
-
 const CONSENT_VERSION = "2026-11-14-v4";
 let nowMs = Date.parse("2026-11-21T14:00:00.000Z"); // 19:30 IST on 2026-11-21
 let currentUser = null;
-
 class MockDate extends Date {
   constructor(...args) {
     super(...(args.length ? args : [nowMs]));
@@ -30,7 +28,6 @@ class MockDate extends Date {
     return nowMs;
   }
 }
-
 const sql = new DatabaseSync(":memory:");
 sql.exec("PRAGMA foreign_keys=ON");
 for (const file of readdirSync(d1MigrationsDir)
@@ -38,14 +35,12 @@ for (const file of readdirSync(d1MigrationsDir)
   .sort()) {
   sql.exec(readFileSync(resolve(d1MigrationsDir, file), "utf8"));
 }
-
 assert.ok(
   sql
     .prepare("SELECT name FROM sqlite_master WHERE name='x51_scan_reservations'")
     .get(),
   "Migration 0008_x51_foundation.sql must be applied.",
 );
-
 class Statement {
   constructor(query, args = []) {
     this.query = query;
@@ -71,7 +66,6 @@ class Statement {
     return this.execute();
   }
 }
-
 const DB = {
   prepare: (q) => new Statement(q),
   async batch(statements) {
@@ -86,15 +80,12 @@ const DB = {
     }
   },
 };
-
 const env = { DB };
-
 const fxPoints = Array.from({ length: 45 }, (_, i) => ({
   date: new Date(Date.UTC(2026, 8, 1 + i)).toISOString().slice(0, 10),
   knownAt: "2026-11-20T18:00:00.000Z",
   close: 84 + i * 0.08 + Math.sin(i * 0.4) * 0.3,
 }));
-
 const marketFixture = {
   asOf: "2026-11-21T14:00:00.000Z",
   providers: [],
@@ -146,7 +137,6 @@ const marketFixture = {
     },
   ],
 };
-
 const context = vm.createContext({
   console,
   Response,
@@ -174,14 +164,11 @@ const context = vm.createContext({
   setTimeout,
   clearTimeout,
 });
-
 // Cache stores promises so concurrent diamond imports await full link() before instantiation
 const modulePromises = new Map();
-
 function load(path) {
   const file = resolve(path);
   if (modulePromises.has(file)) return modulePromises.get(file);
-
   const task = (async () => {
     const normalized = file.replaceAll("\\", "/");
     if (normalized.endsWith("/backend/auth/session.ts")) {
@@ -256,14 +243,12 @@ function load(path) {
         { context },
       );
     }
-
     const code = ts.transpileModule(readFileSync(file, "utf8"), {
       compilerOptions: {
         target: ts.ScriptTarget.ES2022,
         module: ts.ModuleKind.ESNext,
       },
     }).outputText;
-
     const m = new vm.SourceTextModule(code, { context, identifier: file });
     await m.link(async (spec, refer) => {
       if (spec === "cloudflare:workers") {
@@ -289,23 +274,19 @@ function load(path) {
     });
     return m;
   })();
-
   modulePromises.set(file, task);
   return task;
 }
-
 async function importMod(path) {
   const m = await load(path);
   if (m.status === "linked") await m.evaluate();
   return m.namespace;
 }
-
 const overviewRoute = await importMod("app/api/markets/overview/route.ts");
 const strategyScanRoute = await importMod("app/api/strategy/scan/route.ts");
 const networkRoute = await importMod("app/api/community/network/route.ts");
 const mediaUploadRoute = await importMod("app/api/media/upload/route.ts");
 const scanQuotaMod = await importMod("backend/services/research/scan-quota.ts");
-
 function seedUser(subject, handle, displayName, discoverable = 0) {
   const now = new Date(nowMs).toISOString();
   sql
@@ -324,10 +305,8 @@ function seedUser(subject, handle, displayName, discoverable = 0) {
     )
     .run(subject, discoverable, now);
 }
-
 seedUser("user-a", "alice_quant", "Alice Quant", 0);
 seedUser("user-b", "bob_macro", "Bob Macro", 1);
-
 function makeReq(path, method = "GET", jsonBody = undefined, origin = "https://ss.test") {
   const headers = new Headers();
   if (method !== "GET") {
@@ -340,10 +319,8 @@ function makeReq(path, method = "GET", jsonBody = undefined, origin = "https://s
     body: jsonBody !== undefined ? JSON.stringify(jsonBody) : undefined,
   });
 }
-
 test("8-Tile Global Market Grid persists per user, enforces 409 optimistic concurrency, validates strict 8-tile allowlist, and resists IDOR", async () => {
   currentUser = { userId: "user-a", displayName: "Alice Quant", email: "a@test.local", authProvider: "email" };
-
   // Default 8 cards strictly matching the V3 allowlist
   const r0 = await overviewRoute.GET(makeReq("/api/markets/overview"));
   assert.equal(r0.status, 200);
@@ -355,13 +332,11 @@ test("8-Tile Global Market Grid persists per user, enforces 409 optimistic concu
   assert.equal(d0.cards[6].quoteUnit, "USD/bbl");
   assert.equal(d0.cards[6].value, null);
   assert.equal(d0.layout.version, 0);
-
   // Reject < 8 cards or duplicates or non-allowlisted IDs (including retired SPX/NDX/N225/BRENT)
   const badLen = await overviewRoute.POST(
     makeReq("/api/markets/overview", "POST", { expectedVersion: 0, ids: ["NSE:NIFTY", "BSE:SENSEX"] }),
   );
   assert.equal(badLen.status, 400);
-
   const badDup = await overviewRoute.POST(
     makeReq("/api/markets/overview", "POST", {
       expectedVersion: 0,
@@ -369,7 +344,6 @@ test("8-Tile Global Market Grid persists per user, enforces 409 optimistic concu
     }),
   );
   assert.equal(badDup.status, 400);
-
   const badRetired = await overviewRoute.POST(
     makeReq("/api/markets/overview", "POST", {
       expectedVersion: 0,
@@ -377,7 +351,6 @@ test("8-Tile Global Market Grid persists per user, enforces 409 optimistic concu
     }),
   );
   assert.equal(badRetired.status, 400);
-
   // Valid reordered 8-tile save for User A
   const customIds = [
     "ECB:USDINR",
@@ -397,13 +370,11 @@ test("8-Tile Global Market Grid persists per user, enforces 409 optimistic concu
   assert.equal(saved.layout.version, 1);
   const migratedIds = ["ECB:USDINR", "GLOBAL:CL", "MCX:SILVER", "MCX:GOLD", "NSE:MIDCPNIFTY", "NSE:BANKNIFTY", "BSE:SENSEX", "NSE:NIFTY"];
   assert.deepEqual(saved.layout.ids, migratedIds);
-
   // Stale expectedVersion: 0 must return 409 Conflict
   const rConflict = await overviewRoute.POST(
     makeReq("/api/markets/overview", "POST", { expectedVersion: 0, ids: customIds }),
   );
   assert.equal(rConflict.status, 409);
-
   // A record persisted by the old build keeps its slot order and version on read.
   sql.prepare("UPDATE x1_records SET payload=? WHERE id=?")
     .run(JSON.stringify({ ids: customIds }), "market-layout:user-a");
@@ -411,7 +382,6 @@ test("8-Tile Global Market Grid persists per user, enforces 409 optimistic concu
   const reloaded = await rReload.json();
   assert.deepEqual(reloaded.layout.ids, migratedIds);
   assert.equal(reloaded.layout.version, 1);
-
   // IDOR check: User B still gets defaults, not User A's layout
   currentUser = { userId: "user-b", displayName: "Bob Macro", email: "b@test.local", authProvider: "email" };
   const rB = await overviewRoute.GET(makeReq("/api/markets/overview"));
@@ -419,10 +389,8 @@ test("8-Tile Global Market Grid persists per user, enforces 409 optimistic concu
   assert.equal(dB.layout.version, 0);
   assert.equal(dB.layout.ids[0], "NSE:NIFTY");
 });
-
 test("Classic Quota enforces 20 completed scans per IST civil day, counts valid 0-match runs, releases failed runs, and resets at 00:00 IST", async () => {
   currentUser = { userId: "user-a", displayName: "Alice Quant", email: "a@test.local", authProvider: "email" };
-
   // Failed/blocked intraday 30m scan on daily-only ECB must NOT deduct quota
   const blockedRes = await strategyScanRoute.POST(
     makeReq("/api/strategy/scan", "POST", {
@@ -442,7 +410,6 @@ test("Classic Quota enforces 20 completed scans per IST civil day, counts valid 
   assert.equal(blockedRes.status, 503);
   const qAfterFail = await scanQuotaMod.getScanQuotaSummary(DB, "user-a", nowMs);
   assert.equal(qAfterFail.classic.used, 0);
-
   // Run 20 valid Classic scans (including #20 with impossible threshold -> valid 0-match completed scan!)
   for (let i = 1; i <= 20; i++) {
     const formula = i === 20 ? "close > 999999" : "close > sma(close, 20)";
@@ -465,7 +432,6 @@ test("Classic Quota enforces 20 completed scans per IST civil day, counts valid 
     const body = await r.json();
     if (i === 20) assert.equal(body.results.matches, 0);
   }
-
   // 21st Classic scan on the same IST day MUST fail with 429
   const r21 = await strategyScanRoute.POST(
     makeReq("/api/strategy/scan", "POST", {
@@ -483,7 +449,6 @@ test("Classic Quota enforces 20 completed scans per IST civil day, counts valid 
     }),
   );
   assert.equal(r21.status, 429);
-
   // Advance clock across 00:00 Asia/Kolkata (2026-11-21T18:35:00Z = 2026-11-22 00:05 IST) -> quota resets!
   nowMs = Date.parse("2026-11-21T18:35:00.000Z");
   const rReset = await strategyScanRoute.POST(
@@ -503,10 +468,8 @@ test("Classic Quota enforces 20 completed scans per IST civil day, counts valid 
   );
   assert.equal(rReset.status, 200);
 });
-
 test("Advanced Quota enforces 1 completed scan per rolling 60 minutes even under concurrent Promise.all requests", async () => {
   currentUser = { userId: "user-b", displayName: "Bob Macro", email: "b@test.local", authProvider: "email" };
-
   const mkAdv = (reqId) =>
     strategyScanRoute.POST(
       makeReq("/api/strategy/scan", "POST", {
@@ -523,7 +486,6 @@ test("Advanced Quota enforces 1 completed scan per rolling 60 minutes even under
         outcome: { family: "POSITIVE_RETURN", horizon: 5, threshold: 0, target: 5, stop: 3, costBps: 0 },
       }),
     );
-
   // Fire 2 simultaneous Advanced scans with DIFFERENT requestIds
   const [res1, res2] = await Promise.all([
     mkAdv("adv_concurrent_one"),
@@ -531,25 +493,21 @@ test("Advanced Quota enforces 1 completed scan per rolling 60 minutes even under
   ]);
   const statuses = [res1.status, res2.status].sort((a, b) => a - b);
   assert.deepEqual(statuses, [200, 429], `Expected exactly one 200 and one 429 under concurrency, got ${statuses}`);
-
   // 30 minutes later: STILL blocked (rolling 60m, no midnight shortcut)
   nowMs += 30 * 60 * 1000;
   const res30 = await mkAdv("adv_after_30min_test");
   assert.equal(res30.status, 429);
-
   // 61 minutes after initial completion: permitted again!
   nowMs += 32 * 60 * 1000;
   const res62 = await mkAdv("adv_after_62min_test");
   assert.equal(res62.status, 200);
 });
-
 test("Community Research Network: One-Click Post Soul, Angel One redaction (403), Follow Requests, Save/Comment/Copy/Pin/Delete & Privacy", async () => {
   // Fetch a real completed scan belonging to user-a
   const scanRow = sql
     .prepare("SELECT id FROM x1_scans WHERE subject='user-a' ORDER BY created_at DESC LIMIT 1")
     .get();
   assert.ok(scanRow?.id);
-
   // Seed an owner-only Angel One SmartAPI scan to verify public-share redaction blocks with 403
   const angelScanId = randomUUID();
   sql
@@ -567,9 +525,7 @@ test("Community Research Network: One-Click Post Soul, Angel One redaction (403)
       }),
       new Date(nowMs).toISOString(),
     );
-
   currentUser = { userId: "user-a", displayName: "Alice Quant", email: "a@test.local", authProvider: "email" };
-
   // Angel One broker scan MUST fail closed with 403 on PUBLIC publish
   const angelPub = await networkRoute.POST(
     makeReq("/api/community/network", "POST", {
@@ -582,7 +538,6 @@ test("Community Research Network: One-Click Post Soul, Angel One redaction (403)
     }),
   );
   assert.equal(angelPub.status, 403);
-
   // Publish valid ECB scan as FOLLOWERS-only (idempotent!)
   const pub1 = await networkRoute.POST(
     makeReq("/api/community/network", "POST", {
@@ -597,7 +552,6 @@ test("Community Research Network: One-Click Post Soul, Angel One redaction (403)
   assert.equal(pub1.status, 200);
   const pub1Json = await pub1.json();
   assert.ok(pub1Json.postId);
-
   // Idempotent repeat tap returns same postId with replayed: true
   const pubReplay = await networkRoute.POST(
     makeReq("/api/community/network", "POST", {
@@ -613,40 +567,33 @@ test("Community Research Network: One-Click Post Soul, Angel One redaction (403)
   const pubReplayJson = await pubReplay.json();
   assert.equal(pubReplayJson.postId, pub1Json.postId);
   assert.equal(pubReplayJson.replayed, true);
-
   // User B cannot see FOLLOWERS post before follow approval
   currentUser = { userId: "user-b", displayName: "Bob Macro", email: "b@test.local", authProvider: "email" };
   const feedBefore = await (await networkRoute.GET(makeReq("/api/community/network?view=web"))).json();
   assert.ok(!feedBefore.posts.some((p) => p.id === pub1Json.postId));
-
   // User B requests to follow private User A -> state PENDING
   const followReq = await networkRoute.POST(
     makeReq("/api/community/network", "POST", { action: "follow", handle: "alice_quant", active: true }),
   );
   assert.equal(followReq.status, 200);
   assert.equal((await followReq.json()).state, "PENDING");
-
   // User A approves follow request -> state ACTIVE
   currentUser = { userId: "user-a", displayName: "Alice Quant", email: "a@test.local", authProvider: "email" };
   const pendingList = await (await networkRoute.GET(makeReq("/api/community/network?view=follow-requests"))).json();
   assert.equal(pendingList.requests.length, 1);
   assert.equal(pendingList.requests[0].handle, "bob_macro");
-
   const approve = await networkRoute.POST(
     makeReq("/api/community/network", "POST", { action: "respond-follow", handle: "bob_macro", decision: "APPROVE" }),
   );
   assert.equal(approve.status, 200);
-
   // Now User B CAN see the FOLLOWERS post, Save it, Comment on it, Make a Copy, and inspect Alice's public profile safely
   currentUser = { userId: "user-b", displayName: "Bob Macro", email: "b@test.local", authProvider: "email" };
   const feedAfter = await (await networkRoute.GET(makeReq("/api/community/network?view=web"))).json();
   assert.ok(feedAfter.posts.some((p) => p.id === pub1Json.postId));
-
   const saveRes = await networkRoute.POST(
     makeReq("/api/community/network", "POST", { action: "save-soul", postId: pub1Json.postId, active: true }),
   );
   assert.equal(saveRes.status, 200);
-
   const commentRes = await networkRoute.POST(
     makeReq("/api/community/network", "POST", {
       action: "comment-soul",
@@ -656,20 +603,17 @@ test("Community Research Network: One-Click Post Soul, Angel One redaction (403)
     }),
   );
   assert.equal(commentRes.status, 200);
-
   const copyRes = await networkRoute.POST(
     makeReq("/api/community/network", "POST", { action: "copy-soul", postId: pub1Json.postId }),
   );
   assert.equal(copyRes.status, 200);
   const copyJson = await copyRes.json();
   assert.ok(copyJson.attribution.includes("@alice_quant"));
-
   // User B attempting to delete User A's post MUST fail (404)
   const badDel = await networkRoute.POST(
     makeReq("/api/community/network", "POST", { action: "delete-soul", postId: pub1Json.postId }),
   );
   assert.equal(badDel.status, 404);
-
   // Public profile never leaks email or portfolio balances
   const profRes = await networkRoute.GET(makeReq("/api/community/network?view=profile&handle=alice_quant"));
   assert.equal(profRes.status, 200);
@@ -677,7 +621,6 @@ test("Community Research Network: One-Click Post Soul, Angel One redaction (403)
   assert.equal(profJson.profile.portfolioValueVisibility, "PRIVATE_HIDDEN");
   assert.equal("email" in profJson.profile, false);
   assert.equal(profJson.profile.counts.followers, 1);
-
   // Author User A can delete their own post cleanly
   currentUser = { userId: "user-a", displayName: "Alice Quant", email: "a@test.local", authProvider: "email" };
   const goodDel = await networkRoute.POST(
@@ -685,7 +628,6 @@ test("Community Research Network: One-Click Post Soul, Angel One redaction (403)
   );
   assert.equal(goodDel.status, 200);
 });
-
 test("Media Upload validator enforces auth (401), same-origin CSRF (403), rejects forged SVG/script MIME (400), and fails closed without R2 (503)", async () => {
   // 1. Unauthenticated -> 401
   currentUser = null;
@@ -696,7 +638,6 @@ test("Media Upload validator enforces auth (401), same-origin CSRF (403), reject
     }),
   );
   assert.equal(rUnauth.status, 401);
-
   // 2. Cross-origin -> 403
   currentUser = { userId: "user-a", displayName: "Alice Quant", email: "a@test.local", authProvider: "email" };
   const rCsrf = await mediaUploadRoute.POST(
@@ -706,7 +647,6 @@ test("Media Upload validator enforces auth (401), same-origin CSRF (403), reject
     }),
   );
   assert.equal(rCsrf.status, 403);
-
   // 3. Forged MIME: claims image/png, actually contains <svg><script>
   const forgedForm = new FormData();
   forgedForm.append(
@@ -723,7 +663,6 @@ test("Media Upload validator enforces auth (401), same-origin CSRF (403), reject
     }),
   );
   assert.equal(rForged.status, 400);
-
   // 4. Authentic PNG magic bytes without R2 MEDIA_BUCKET bound -> honest 503 OBJECT_STORAGE_NOT_CONFIGURED
   const pngHeader = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52]);
   const validForm = new FormData();

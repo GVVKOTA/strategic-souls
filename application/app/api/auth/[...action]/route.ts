@@ -22,17 +22,14 @@ import { RELEASE_GATES } from "../../../../backend/services/legacy/gates";
 import { isDataOwner } from "../../../../backend/services/market-data/data-service";
 import { getSessionProfileMeta } from "../../../../backend/services/profile/profile";
 import { account, database, rate } from "../../../../database/queries/repository";
-
 export const dynamic = "force-dynamic";
 const CONSENT_VERSION = "2026-11-14-v4";
-
 function json(data: unknown, status = 200, headers?: Headers): Response {
   const h = headers ?? new Headers();
   h.set("Cache-Control", "private, no-store");
   h.set("X-Content-Type-Options", "nosniff");
   return Response.json(data, { status, headers: h });
 }
-
 function clientBucket(request: Request): string {
   const raw =
     request.headers.get("cf-connecting-ip") ||
@@ -40,7 +37,6 @@ function clientBucket(request: Request): string {
     "local";
   return raw.slice(0, 64);
 }
-
 async function sessionPayload(user: Awaited<ReturnType<typeof getAuthenticatedUser>>) {
   if (!user) {
     return {
@@ -87,18 +83,15 @@ async function sessionPayload(user: Awaited<ReturnType<typeof getAuthenticatedUs
     gates: RELEASE_GATES,
   };
 }
-
 async function handle(request: Request): Promise<Response> {
   try {
     const url = new URL(request.url);
     const action = url.pathname.replace(/^\/api\/auth\/?/, "");
     const method = request.method;
-
     if (action === "session" && method === "GET") {
       const user = await getAuthenticatedUser(request);
       return json(await sessionPayload(user));
     }
-
     if (action === "register" && method === "POST") {
       protectMutation(request, 4096);
       const input = await body(request, 4096);
@@ -110,13 +103,11 @@ async function handle(request: Request): Promise<Response> {
         );
         await rate("auth:reg:em:" + emailKey.slice(0, 24), 10, 3600_000);
       }
-
       const user = await registerEmailUser({
         email: input.email,
         password: input.password,
         displayName: input.displayName,
       });
-
       if (
         input.adult === true &&
         input.privacy === true &&
@@ -130,13 +121,11 @@ async function handle(request: Request): Promise<Response> {
           .bind(user.userId, user.displayName, now, CONSENT_VERSION, now)
           .run();
       }
-
       await revokeSessionFromRequest(request);
       const headers = new Headers();
       headers.append("Set-Cookie", await createSession(user.userId, request));
       return json(await sessionPayload(user), 201, headers);
     }
-
     if (action === "signin" && method === "POST") {
       protectMutation(request, 4096);
       const input = await body(request, 4096);
@@ -148,24 +137,20 @@ async function handle(request: Request): Promise<Response> {
         );
         await rate("auth:in:em:" + emailKey.slice(0, 24), 15, 900_000);
       }
-
       const user = await authenticateEmailUser({
         email: input.email,
         password: input.password,
       });
-
       // Rotate out any prior session cookie stored in D1 before issuing a new token.
       await revokeSessionFromRequest(request);
       await database()
         .prepare("UPDATE accounts SET last_active = ? WHERE subject = ?")
         .bind(new Date().toISOString(), user.userId)
         .run();
-
       const headers = new Headers();
       headers.append("Set-Cookie", await createSession(user.userId, request));
       return json(await sessionPayload(user), 200, headers);
     }
-
     if (action === "signout" && method === "POST") {
       protectMutation(request, 1024);
       await revokeSessionFromRequest(request);
@@ -173,7 +158,6 @@ async function handle(request: Request): Promise<Response> {
       headers.append("Set-Cookie", clearSessionCookie(request));
       return json({ signedOut: true }, 200, headers);
     }
-
     if (action === "change-password" && method === "POST") {
       protectMutation(request, 4096);
       const user = await getAuthenticatedUser(request);
@@ -198,7 +182,6 @@ async function handle(request: Request): Promise<Response> {
         headers,
       );
     }
-
     if (action === "forgot-password" && method === "POST") {
       protectMutation(request, 2048);
       const input = await body(request, 2048);
@@ -211,7 +194,6 @@ async function handle(request: Request): Promise<Response> {
       const result = await requestPasswordReset(input.email, url.origin);
       return json(result, 200);
     }
-
     if (action === "reset-password" && method === "POST") {
       protectMutation(request, 4096);
       const ipKey = await sha256Hex("rp:" + clientBucket(request));
@@ -230,7 +212,6 @@ async function handle(request: Request): Promise<Response> {
         headers,
       );
     }
-
     if (action === "request-email-change" && method === "POST") {
       protectMutation(request, 4096);
       const user = await getAuthenticatedUser(request);
@@ -245,7 +226,6 @@ async function handle(request: Request): Promise<Response> {
       );
       return json({ ok: true, ...result }, 200);
     }
-
     if (action === "confirm-email-change" && method === "POST") {
       protectMutation(request, 2048);
       const user = await getAuthenticatedUser(request);
@@ -256,7 +236,6 @@ async function handle(request: Request): Promise<Response> {
       const result = await confirmEmailChange(user.userId, input.token, currentHash);
       return json({ ok: true, ...result }, 200);
     }
-
     if (action === "sessions" && method === "GET") {
       const user = await getAuthenticatedUser(request);
       if (!user) throw new HttpError(401, "Sign in to view active sessions.");
@@ -267,7 +246,6 @@ async function handle(request: Request): Promise<Response> {
       ]);
       return json({ sessions, emailStatus }, 200);
     }
-
     if (action === "sessions/revoke" && method === "POST") {
       protectMutation(request, 2048);
       const user = await getAuthenticatedUser(request);
@@ -287,7 +265,6 @@ async function handle(request: Request): Promise<Response> {
       }
       return json({ ok: true, ...res }, 200, headers);
     }
-
     throw new HttpError(404, "Auth endpoint not found.");
   } catch (error) {
     if (error instanceof HttpError) {
@@ -302,6 +279,5 @@ async function handle(request: Request): Promise<Response> {
     );
   }
 }
-
 export const GET = handle;
 export const POST = handle;

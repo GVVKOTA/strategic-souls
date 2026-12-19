@@ -6,14 +6,11 @@ import {
 } from "../../../../backend/services/market-data/angelone/gateway";
 import { isDataOwner } from "../../../../backend/services/market-data/data-service";
 import { rate } from "../../../../database/queries/repository";
-
 export const dynamic = "force-dynamic";
-
 const HEADERS = {
   "Cache-Control": "private, no-store",
   "X-Content-Type-Options": "nosniff",
 };
-
 /**
  * Owner-only manual 6-digit TOTP unlock endpoint.
  * Never persists the 6-digit TOTP; forwards only to the authenticated private adapter.
@@ -33,7 +30,6 @@ export async function POST(request: Request): Promise<Response> {
     await rate(`${user.userId}:market-totp`, 6, 300_000);
     const payload = await body(request, 1024);
     const totp = typeof payload.totp === "string" ? payload.totp.trim() : "";
-
     const result = await gatewayAuthenticateTotp({
       authenticated: true,
       isOwner: isDataOwner(user.userId),

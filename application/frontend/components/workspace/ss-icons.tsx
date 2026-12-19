@@ -1,8 +1,6 @@
 "use client";
 import type { SVGProps } from "react";
-
 type IconProps = SVGProps<SVGSVGElement> & { size?: number; active?: boolean };
-
 const base = (size = 20): SVGProps<SVGSVGElement> => ({
   width: size,
   height: size,
@@ -14,7 +12,6 @@ const base = (size = 20): SVGProps<SVGSVGElement> => ({
   strokeLinejoin: "round",
   "aria-hidden": true,
 });
-
 /** Orbital Globe — Global Markets & World */
 export function IconGlobal({ size = 20, className = "", ...props }: IconProps) {
   return (
@@ -25,7 +22,6 @@ export function IconGlobal({ size = 20, className = "", ...props }: IconProps) {
     </svg>
   );
 }
-
 /** Precision Signal Pulse — Strategy / SoulScan */
 export function IconStrategy({ size = 20, className = "", ...props }: IconProps) {
   return (
@@ -36,7 +32,6 @@ export function IconStrategy({ size = 20, className = "", ...props }: IconProps)
     </svg>
   );
 }
-
 /** Connected Constellation — Community */
 export function IconCommunity({ size = 20, className = "", ...props }: IconProps) {
   return (
@@ -48,7 +43,6 @@ export function IconCommunity({ size = 20, className = "", ...props }: IconProps
     </svg>
   );
 }
-
 /** Soul Feed — Structured Published Souls */
 export function IconSoulFeed({ size = 24, className = "", ...props }: IconProps) {
   return (
@@ -59,7 +53,6 @@ export function IconSoulFeed({ size = 24, className = "", ...props }: IconProps)
     </svg>
   );
 }
-
 /** Chats — Direct Messages */
 export function IconChats({ size = 24, className = "", ...props }: IconProps) {
   return (
@@ -69,7 +62,6 @@ export function IconChats({ size = 24, className = "", ...props }: IconProps) {
     </svg>
   );
 }
-
 /** Rooms — Research Channels */
 export function IconRooms({ size = 24, className = "", ...props }: IconProps) {
   return (
@@ -81,7 +73,6 @@ export function IconRooms({ size = 24, className = "", ...props }: IconProps) {
     </svg>
   );
 }
-
 /** GRAVEYARD — Vaulted Immutable Souls Archive */
 export function IconGraveyard({ size = 20, className = "", ...props }: IconProps) {
   return (
@@ -92,7 +83,6 @@ export function IconGraveyard({ size = 20, className = "", ...props }: IconProps
     </svg>
   );
 }
-
 /** My Portfolio — Private Vault Ledger */
 export function IconPortfolio({ size = 22, className = "", ...props }: IconProps) {
   return (
@@ -104,7 +94,6 @@ export function IconPortfolio({ size = 22, className = "", ...props }: IconProps
     </svg>
   );
 }
-
 /** Watchlist — Precision Tracker */
 export function IconWatchlist({ size = 22, className = "", ...props }: IconProps) {
   return (
@@ -114,7 +103,6 @@ export function IconWatchlist({ size = 22, className = "", ...props }: IconProps
     </svg>
   );
 }
-
 /** Pin — Classic Formula Favorite / Pin */
 export function IconPin({ size = 16, active = false, className = "", ...props }: IconProps) {
   return (
@@ -127,7 +115,6 @@ export function IconPin({ size = 16, active = false, className = "", ...props }:
     </svg>
   );
 }
-
 /** Realistic Layered Ember Flame (colored SVG, never grayscaled) */
 export function IconEmberFlame({ size = 24, className = "" }: { size?: number; className?: string }) {
   return (

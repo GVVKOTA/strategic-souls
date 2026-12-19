@@ -8,9 +8,7 @@ import {
   ADVANCED_ROLLING_LIMIT,
   CLASSIC_DAILY_LIMIT,
 } from "../../../backend/services/research/scan-quota";
-
 export const dynamic = "force-dynamic";
-
 export async function GET(request: Request) {
   const gw = resolveGatewayConfig(undefined, request.url);
   const readiness = await sharedUniverseReadiness().catch(() => null);

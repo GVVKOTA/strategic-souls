@@ -1,7 +1,6 @@
 import {database} from './repository';
 import {HttpError} from '../../backend/middleware/security';
 import {validateNotebook,validateReview,type StoredNotebook,type StoredEvent,type NotebookEvent} from '../../backend/services/legacy/notebook';
-
 export async function digest(value:unknown):Promise<string>{return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value))))).map(n=>n.toString(16).padStart(2,'0')).join('');}
 type RawSoul=Omit<StoredNotebook,'payload'>&{payload:string};
 type RawEvent=Omit<StoredEvent,'payload'>&{payload:string};

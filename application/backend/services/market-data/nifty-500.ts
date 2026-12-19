@@ -1,7 +1,6 @@
 import { database } from "../../../database/queries/repository";
 import { digest } from "../../engines/engine";
 import { HttpError } from "../../middleware/security";
-
 export const NIFTY_500_COUNT = 500;
 export const EXPLICIT_SCOPE_VERSION = "x8-scoped-v1";
 export async function niftyUniverseRightsActive(version: string) {
@@ -26,7 +25,6 @@ type UniverseRow = {
   expected_count: number;
   rights_expires_at: string;
 };
-
 export function validateNifty500(input: unknown, expectedCount = NIFTY_500_COUNT): NiftyConstituent[] {
   if (!Number.isInteger(expectedCount) || expectedCount < 450 || expectedCount > 550 ||
       !Array.isArray(input) || input.length !== expectedCount)
@@ -56,7 +54,6 @@ export function validateNifty500(input: unknown, expectedCount = NIFTY_500_COUNT
   });
   return constituents.sort((a, b) => a.id.localeCompare(b.id, "en"));
 }
-
 export async function niftyUniverse(version?: string) {
   const db = database();
   const now = new Date().toISOString();
@@ -80,7 +77,6 @@ export async function niftyUniverse(version?: string) {
     constituents,
   };
 }
-
 export async function importNiftyUniverse(input: Record<string, unknown>) {
   const expectedCount = input.expectedCount === undefined ? NIFTY_500_COUNT : input.expectedCount;
   if (typeof expectedCount !== "number")

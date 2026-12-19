@@ -7,7 +7,6 @@ import {
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 import { x1Bodies, x1Groups, x1GroupSouls } from "./x1-community";
-
 export const x2SocialPreferences = sqliteTable("x2_social_preferences", {
   subject: text("subject")
     .primaryKey()

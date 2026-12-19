@@ -1,12 +1,9 @@
 import { database } from "../../../../database/queries/repository";
-
 export const dynamic = "force-dynamic";
-
 const PUBLIC_HEADERS = {
   "Cache-Control": "public, max-age=30, stale-while-revalidate=60",
   "X-Content-Type-Options": "nosniff",
 };
-
 /**
  * Read-only public directory of explicitly opt-in discoverable Research Rooms.
  * Never returns private rooms, member lists, private posts, emails, or internal subject IDs.
@@ -21,7 +18,6 @@ export async function GET(request?: Request): Promise<Response> {
       .slice(0, 80);
     const db = database();
     const pattern = "%" + q.replace(/[!%_]/g, "!$&") + "%";
-
     const sql = q
       ? `SELECT g.id, g.name, g.description, d.handle, g.created_at AS createdAt,
            (SELECT count(*) FROM x1_memberships m WHERE m.group_id = g.id) AS memberCount,
@@ -40,7 +36,6 @@ export async function GET(request?: Request): Promise<Response> {
          WHERE d.discoverable = 1
          ORDER BY memberCount DESC, g.created_at DESC
          LIMIT 24`;
-
     const stmt = q
       ? db.prepare(sql).bind(pattern, pattern, pattern)
       : db.prepare(sql);
@@ -53,7 +48,6 @@ export async function GET(request?: Request): Promise<Response> {
       memberCount: number;
       soulCount: number;
     }>();
-
     return Response.json(
       {
         rooms: res.results ?? [],

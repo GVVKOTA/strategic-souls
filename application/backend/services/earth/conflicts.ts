@@ -1,15 +1,11 @@
 import { env } from "cloudflare:workers";
-
 export type ConflictProviderId = "UCDP_GED" | "ACLED";
-
 export type ConflictCategory =
   | "BATTLES"
   | "VIOLENCE_AGAINST_CIVILIANS"
   | "EXPLOSIONS_REMOTE_VIOLENCE"
   | "ARMED_CONFLICT";
-
 export type ConflictPeriod = "7d" | "30d" | "90d" | "365d";
-
 export type ConflictEvent = {
   eventId: string;
   provider: ConflictProviderId;
@@ -39,7 +35,6 @@ export type ConflictEvent = {
   citations: string[];
   dataVersion: string;
 };
-
 export type ConflictHotspot = {
   regionKey: string;
   countryName: string;
@@ -50,14 +45,12 @@ export type ConflictHotspot = {
   latestEventAt: string;
   categories: ConflictCategory[];
 };
-
 export type ConflictFeedStatus =
   | "CONNECTED"
   | "HISTORICAL_DATASET"
   | "STALE"
   | "NOT_CONFIGURED"
   | "PROVIDER_ERROR";
-
 export type ConflictFeedResponse = {
   status: ConflictFeedStatus;
   provider: ConflictProviderId | null;
@@ -81,38 +74,31 @@ export type ConflictFeedResponse = {
   message: string;
   setupHint: string | null;
 };
-
 const PERIOD_DAYS: Record<ConflictPeriod, number> = {
   "7d": 7,
   "30d": 30,
   "90d": 90,
   "365d": 365,
 };
-
 const CACHE_TTL_MS = 15 * 60_000;
 const MAX_RESPONSE_BYTES = 2_000_000;
 const FETCH_TIMEOUT_MS = 9_000;
-
 type CacheEntry = {
   expiresAt: number;
   provider: ConflictProviderId;
   providerUpdatedAt: string;
   events: ConflictEvent[];
 };
-
 const feedCache = new Map<string, CacheEntry>();
-
 export function clearConflictCacheForTests(): void {
   feedCache.clear();
 }
-
 export function normalizeLongitude(lon: number): number {
   if (!Number.isFinite(lon)) return Number.NaN;
   let wrapped = ((lon + 180) % 360 + 360) % 360 - 180;
   if (wrapped === -180 && lon > 0) wrapped = 180;
   return Math.round(wrapped * 1_000_000) / 1_000_000;
 }
-
 export function validateCoordinates(
   lat: unknown,
   lon: unknown,
@@ -128,7 +114,6 @@ export function validateCoordinates(
     lon: normLon,
   };
 }
-
 function cleanText(value: unknown, maxLen: number): string {
   if (typeof value !== "string") return "";
   return value
@@ -137,7 +122,6 @@ function cleanText(value: unknown, maxLen: number): string {
     .trim()
     .slice(0, maxLen);
 }
-
 function isoDateOrNull(value: unknown): string | null {
   if (typeof value !== "string" || !value.trim()) return null;
   const trimmed = value.trim();
@@ -147,14 +131,12 @@ function isoDateOrNull(value: unknown): string | null {
   if (!Number.isFinite(parsed)) return null;
   return new Date(parsed).toISOString();
 }
-
 function parseFatalities(value: unknown): number | null {
   if (value === null || value === undefined || value === "") return null;
   const n = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(n) || n < 0) return null;
   return Math.round(n);
 }
-
 function mapUcdpPrecision(wherePrec: unknown): {
   label: string;
   confidence: "HIGH" | "MEDIUM" | "COARSE";
@@ -166,7 +148,6 @@ function mapUcdpPrecision(wherePrec: unknown): {
   if (p === 4) return { label: "First-order administrative region (UCDP precision 4)", confidence: "MEDIUM" };
   return { label: "Coarse / country-level localization (UCDP precision 5–7)", confidence: "COARSE" };
 }
-
 function mapUcdpCategory(typeOfViolence: unknown): {
   category: ConflictCategory;
   label: string;
@@ -177,7 +158,6 @@ function mapUcdpCategory(typeOfViolence: unknown): {
   if (t === 3) return { category: "VIOLENCE_AGAINST_CIVILIANS", label: "One-sided violence against civilians" };
   return { category: "ARMED_CONFLICT", label: "Armed conflict event" };
 }
-
 export function normalizeUcdpRecord(
   raw: Record<string, unknown>,
   ingestedAt: string,
@@ -202,7 +182,6 @@ export function normalizeUcdpRecord(
     cleanText(raw.source_article, 240),
     cleanText(raw.source_original, 160),
   ].filter(Boolean);
-
   return {
     eventId: `ucdp:${recordId}`,
     provider: "UCDP_GED",
@@ -235,7 +214,6 @@ export function normalizeUcdpRecord(
     dataVersion: `UCDP-GED-${version}`,
   };
 }
-
 function mapAcledCategory(eventType: string): ConflictCategory {
   const lower = eventType.toLowerCase();
   if (lower.includes("battle")) return "BATTLES";
@@ -245,7 +223,6 @@ function mapAcledCategory(eventType: string): ConflictCategory {
   }
   return "ARMED_CONFLICT";
 }
-
 export function normalizeAcledRecord(
   raw: Record<string, unknown>,
   ingestedAt: string,
@@ -273,7 +250,6 @@ export function normalizeAcledRecord(
       : geoPrecNum === 2
         ? "Near locality / sub-district (ACLED geo precision 2)"
         : "Provincial / coarse region (ACLED geo precision 3)";
-
   return {
     eventId: `acled:${recordId}`,
     provider: "ACLED",
@@ -309,7 +285,6 @@ export function normalizeAcledRecord(
     dataVersion: "ACLED-API",
   };
 }
-
 export function dedupeAndFilterConflicts(
   events: readonly ConflictEvent[],
   options: {
@@ -332,13 +307,11 @@ export function dedupeAndFilterConflicts(
     const key = `${ev.provider}:${ev.providerRecordId}`;
     if (!deduped.has(key)) deduped.set(key, ev);
   }
-
   const nowMs = options.nowMs ?? Date.now();
   const cutoffMs = nowMs - PERIOD_DAYS[options.period] * 86_400_000;
   const countryQ = (options.country ?? "").trim().toLowerCase();
   const categoryQ = (options.category ?? "ALL").trim().toUpperCase();
   const searchQ = (options.search ?? "").trim().toLowerCase();
-
   const filtered = [...deduped.values()]
     .filter((ev) => {
       const ts = Date.parse(ev.eventStartAt);
@@ -362,7 +335,6 @@ export function dedupeAndFilterConflicts(
       return true;
     })
     .sort((a, b) => b.eventStartAt.localeCompare(a.eventStartAt) || a.eventId.localeCompare(b.eventId));
-
   const regionBuckets = new Map<
     string,
     {
@@ -378,7 +350,6 @@ export function dedupeAndFilterConflicts(
   const countries = new Set<string>();
   let coverageStart: string | null = null;
   let coverageEnd: string | null = null;
-
   for (const ev of filtered) {
     countries.add(ev.countryName);
     if (!coverageStart || ev.eventStartAt < coverageStart) coverageStart = ev.eventStartAt;
@@ -403,7 +374,6 @@ export function dedupeAndFilterConflicts(
       });
     }
   }
-
   const hotspots: ConflictHotspot[] = [...regionBuckets.entries()]
     .map(([regionKey, b]) => ({
       regionKey,
@@ -417,7 +387,6 @@ export function dedupeAndFilterConflicts(
     }))
     .sort((a, b) => b.eventCount - a.eventCount || b.latestEventAt.localeCompare(a.latestEventAt))
     .slice(0, 20);
-
   return {
     events: filtered.slice(0, 400),
     hotspots,
@@ -427,9 +396,7 @@ export function dedupeAndFilterConflicts(
     coverageEnd,
   };
 }
-
 type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;
-
 async function fetchJsonBounded(
   url: string,
   headers: Record<string, string>,
@@ -464,7 +431,6 @@ async function fetchJsonBounded(
     clearTimeout(timer);
   }
 }
-
 export async function getConflictIntelligence(
   options: {
     period?: ConflictPeriod;
@@ -489,9 +455,7 @@ export async function getConflictIntelligence(
     typeof e.UCDP_GED_VERSION === "string" && /^[0-9.]{2,12}$/.test(e.UCDP_GED_VERSION.trim())
       ? e.UCDP_GED_VERSION.trim()
       : "25.1";
-
   const asOf = new Date(nowMs).toISOString();
-
   // Fail closed honestly when no licensed/authenticated conflict dataset token is configured.
   if (!ucdpToken && !(acledKey && acledEmail)) {
     return {
@@ -525,11 +489,9 @@ export async function getConflictIntelligence(
         "Set Cloudflare Worker Secret UCDP_ACCESS_TOKEN (free CC BY 4.0 token via ucdp.uu.se/apidocs) or licensed ACLED_API_KEY + ACLED_EMAIL.",
     };
   }
-
   const provider: ConflictProviderId = ucdpToken ? "UCDP_GED" : "ACLED";
   const cacheKey = `${provider}:${period}:${ucdpVersion}`;
   let cached = feedCache.get(cacheKey);
-
   if (!cached || cached.expiresAt <= nowMs) {
     try {
       const startDate = new Date(nowMs - PERIOD_DAYS[period] * 86_400_000)
@@ -537,7 +499,6 @@ export async function getConflictIntelligence(
         .slice(0, 10);
       const endDate = asOf.slice(0, 10);
       let normalized: ConflictEvent[] = [];
-
       if (provider === "UCDP_GED") {
         const url = `https://ucdpapi.pcr.uu.se/api/gedevents/${encodeURIComponent(ucdpVersion)}?pagesize=250&StartDate=${startDate}&EndDate=${endDate}`;
         const json = await fetchJsonBounded(
@@ -566,7 +527,6 @@ export async function getConflictIntelligence(
           .map((r) => normalizeAcledRecord(r, asOf))
           .filter((r): r is ConflictEvent => r !== null);
       }
-
       cached = {
         expiresAt: nowMs + CACHE_TTL_MS,
         provider,
@@ -615,7 +575,6 @@ export async function getConflictIntelligence(
       }
     }
   }
-
   const filtered = dedupeAndFilterConflicts(cached.events, {
     period,
     country: options.country,
@@ -623,9 +582,7 @@ export async function getConflictIntelligence(
     search: options.search,
     nowMs,
   });
-
   const isStale = cached.expiresAt <= nowMs;
-
   return {
     status: isStale ? "STALE" : provider === "UCDP_GED" ? "HISTORICAL_DATASET" : "CONNECTED",
     provider,

@@ -5,13 +5,11 @@
  * - Compact 2-letter code (e.g. "AP", "TN", "TG", "KA", "MH", "DL") shown in public profile capsule
  * - Empty / null means hidden ("Prefer not to show"); never auto-detected from IP or GPS.
  */
-
 export type IndianStateEntry = {
   readonly code: string;
   readonly name: string;
   readonly kind: "STATE" | "UNION_TERRITORY";
 };
-
 export const INDIAN_STATES_AND_UTS: readonly IndianStateEntry[] = Object.freeze([
   // ── 28 States ─────────────────────────────────────────────────────────────
   { code: "AP", name: "Andhra Pradesh", kind: "STATE" },
@@ -42,7 +40,6 @@ export const INDIAN_STATES_AND_UTS: readonly IndianStateEntry[] = Object.freeze(
   { code: "UP", name: "Uttar Pradesh", kind: "STATE" },
   { code: "UK", name: "Uttarakhand", kind: "STATE" },
   { code: "WB", name: "West Bengal", kind: "STATE" },
-
   // ── 8 Union Territories ───────────────────────────────────────────────────
   { code: "AN", name: "Andaman and Nicobar Islands", kind: "UNION_TERRITORY" },
   { code: "CH", name: "Chandigarh", kind: "UNION_TERRITORY" },
@@ -57,15 +54,12 @@ export const INDIAN_STATES_AND_UTS: readonly IndianStateEntry[] = Object.freeze(
   { code: "LD", name: "Lakshadweep", kind: "UNION_TERRITORY" },
   { code: "PY", name: "Puducherry", kind: "UNION_TERRITORY" },
 ]);
-
 export const INDIAN_STATE_BY_CODE: ReadonlyMap<string, IndianStateEntry> =
   new Map(INDIAN_STATES_AND_UTS.map((entry) => [entry.code, entry]));
-
 export const INDIAN_STATE_BY_NAME: ReadonlyMap<string, IndianStateEntry> =
   new Map(
     INDIAN_STATES_AND_UTS.map((entry) => [entry.name.toLowerCase(), entry]),
   );
-
 const STATE_CODE_ALIASES: Readonly<Record<string, string>> = Object.freeze({
   TS: "TG",
   UT: "UK",
@@ -75,7 +69,6 @@ const STATE_CODE_ALIASES: Readonly<Record<string, string>> = Object.freeze({
   DN: "DD",
   DH: "DD",
 });
-
 /**
  * Validates and normalizes an incoming state code or full state name.
  * Returns null if blank / hidden ("NONE", "").
@@ -103,7 +96,6 @@ export function parseIndianStateCode(raw: unknown): string | null {
     "Choose one of the 36 canonical Indian States and Union Territories, or select 'Prefer not to show'.",
   );
 }
-
 /**
  * Safe reader for stored DB values: returns the canonical 2-letter code or null if absent/invalid.
  */
@@ -114,7 +106,6 @@ export function normalizeStoredStateCode(raw: unknown): string | null {
     return null;
   }
 }
-
 export function getIndianStateByCode(
   code: string | null | undefined,
 ): IndianStateEntry | null {

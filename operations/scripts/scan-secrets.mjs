@@ -3,19 +3,16 @@
  * Scans tracked files, untracked non-ignored files, staged git diff, and built `dist/` bundles.
  * Prints ONLY PASS/FAIL, file path, rule name, and remediation — NEVER prints matched secret values!
  */
-
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, relative, resolve } from "node:path";
 import { appRoot, repoRoot } from "./repo-paths.mjs";
-
 const root = repoRoot;
 const SCAN_EXTS = new Set([
   ".ts", ".tsx", ".mts", ".js", ".jsx", ".mjs", ".cjs",
   ".json", ".py", ".sql", ".md", ".toml", ".yml", ".yaml",
   ".html", ".css", ".ps1", ".bat", ".sh", ".example", ".txt",
 ]);
-
 const RULES = [
   ["PRIVATE_KEY_BLOCK", /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/],
   ["GOOGLE_API_KEY", /\bAIza[0-9A-Za-z_-]{30,}\b/],
@@ -32,7 +29,6 @@ const RULES = [
     /(?:MARKET_DATA_API_KEY|X2_EODHD_API_TOKEN|X2_TRUEDATA_BEARER_TOKEN|CF_ACCESS_CLIENT_SECRET)[ \t]*[:=][ \t]*["']?(?!REPLACE|YOUR_|CHANGEME|EXAMPLE|DEMO|TEST_|FAKE_|MOCK_|FIXTURE_|ROTATED_|REDACTED|aaaaaaaaaaaaaaaaaaaaaaaa)[A-Za-z0-9_.-]{12,}/,
   ],
 ];
-
 // Dynamically load any local gitignored secret values so we verify ZERO leakage of actual local creds into repo or dist!
 function loadLocalSecretValuesForLeakCheck() {
   const secretValues = [];
@@ -57,7 +53,6 @@ function loadLocalSecretValuesForLeakCheck() {
   }
   return secretValues;
 }
-
 function walkDir(dir, out = []) {
   if (!existsSync(dir)) return out;
   for (const entry of readdirSync(dir)) {
@@ -68,7 +63,6 @@ function walkDir(dir, out = []) {
   }
   return out;
 }
-
 const gitFiles = [
   ...new Set(
     execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], {
@@ -80,16 +74,13 @@ const gitFiles = [
       .map((f) => resolve(root, f)),
   ),
 ];
-
 const distFiles = existsSync(resolve(appRoot, "dist"))
   ? walkDir(resolve(appRoot, "dist"))
   : [];
-
 const allTargets = [...new Set([...gitFiles, ...distFiles])];
 const localSecrets = loadLocalSecretValuesForLeakCheck();
 const findings = [];
 let scanned = 0;
-
 for (const absPath of allTargets) {
   const rel = relative(root, absPath).replaceAll("\\", "/");
   if (
@@ -107,7 +98,6 @@ for (const absPath of allTargets) {
   if (st.size > 4 * 1024 * 1024) continue;
   const content = readFileSync(absPath, "utf8");
   scanned += 1;
-
   for (const [rule, regex] of RULES) {
     if (regex.test(content)) {
       findings.push({
@@ -117,7 +107,6 @@ for (const absPath of allTargets) {
       });
     }
   }
-
   for (const secret of localSecrets) {
     if (content.includes(secret.value)) {
       findings.push({
@@ -128,7 +117,6 @@ for (const absPath of allTargets) {
     }
   }
 }
-
 // Check staged git diff too
 let stagedFindings = 0;
 try {
@@ -173,7 +161,6 @@ try {
     remediation: "Resolve the Git index read error and rerun the scan.",
   });
 }
-
 // Check that no git-tracked files are in .secrets/ or .env / .dev.vars
 const trackedFiles = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" })
   .split("\0")
@@ -195,7 +182,6 @@ for (const tf of trackedFiles) {
     });
   }
 }
-
 const report = {
   recordedAt: new Date().toISOString(),
   result: findings.length === 0 ? "PASS" : "FAIL",
@@ -206,7 +192,6 @@ const report = {
   stagedFindings,
   findings,
 };
-
 console.log(JSON.stringify(report, null, 2));
 if (findings.length > 0) {
   process.exitCode = 1;

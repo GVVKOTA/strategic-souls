@@ -15,27 +15,22 @@ on:
         required: false
         type: string
         default: ""
-
 concurrency:
   group: production-monitor
   cancel-in-progress: false
-
 permissions:
   contents: read
   issues: write
   actions: read
-
 jobs:
   monitor:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
-
       - name: Restore prior monitor state artifact (if available)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -66,7 +61,6 @@ jobs:
               // Start from clean state if no prior artifact is readable.
             }
           '
-
       - name: Run production website probes and reconcile GitHub incidents
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -77,7 +71,6 @@ jobs:
             ARGS="$ARGS --dry-run"
           fi
           node operations/monitoring/run-monitor.mjs $ARGS
-
       - name: Persist monitor state artifact
         if: always()
         uses: actions/upload-artifact@v4

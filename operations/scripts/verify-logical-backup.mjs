@@ -21,9 +21,7 @@ import {
 import { join, relative, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { databaseMigrationsDir, repoRoot } from "./repo-paths.mjs";
-
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
-
 function assertOutsideRepo(targetPath) {
   const rel = relative(repoRoot, targetPath);
   assert.ok(
@@ -31,13 +29,11 @@ function assertOutsideRepo(targetPath) {
     `Output directory MUST be outside the Git repository checkout (${targetPath}).`,
   );
 }
-
 function listMigrations() {
   return readdirSync(databaseMigrationsDir)
     .filter((f) => /^\d{4}_.+\.sql$/i.test(f))
     .sort();
 }
-
 /** Build an in-memory reference SQLite database by applying all repo migrations 0000..latest. */
 function buildReferenceSchemaInventory() {
   const migrations = listMigrations();
@@ -61,7 +57,6 @@ function buildReferenceSchemaInventory() {
     triggers: objects.filter((o) => o.type === "trigger").map((o) => o.name),
   };
 }
-
 function quoteSqlLiteral(val) {
   if (val === null || val === undefined) return "NULL";
   if (typeof val === "number") return Number.isFinite(val) ? String(val) : "NULL";
@@ -69,7 +64,6 @@ function quoteSqlLiteral(val) {
   if (val instanceof Uint8Array) return `X'${Buffer.from(val).toString("hex")}'`;
   return `'${String(val).replace(/'/g, "''")}'`;
 }
-
 /** Export every table schema, row, index, and trigger from a SQLite database to a deterministic .sql dump. */
 function exportSqliteToSql(db) {
   const lines = [
@@ -112,7 +106,6 @@ function exportSqliteToSql(db) {
   lines.push("PRAGMA foreign_keys = ON;");
   return lines.join("\n") + "\n";
 }
-
 function computeTableChecksums(db, tableNames) {
   const counts = {};
   const checksums = {};
@@ -130,7 +123,6 @@ function computeTableChecksums(db, tableNames) {
   );
   return { counts, checksums, aggregateChecksum };
 }
-
 /** Generate a realistic multi-table fixture SQL dump across the entire 0000..0021 schema for offline restore drills. */
 function createDrillSqlDump(outDir) {
   const sourceDbPath = join(outDir, "drill-source.sqlite");
@@ -139,28 +131,23 @@ function createDrillSqlDump(outDir) {
   for (const file of listMigrations()) {
     db.exec(readFileSync(join(databaseMigrationsDir, file), "utf8"));
   }
-
   const nowIso = "2026-11-28T00:00:00.000Z";
   const legacyPayload = JSON.stringify({ id: "soul-drill-1", title: "Immutability drill" });
   const legacyDigest = sha256(legacyPayload);
   const scanPayload = JSON.stringify({ mode: "CLASSIC", interval: "3h", formula: "RSI(14) < 35" });
   const scanDigest = sha256(scanPayload);
-
   db.prepare(
     `INSERT INTO accounts (subject, alias, consent_at, consent_version, adult_confirmed, last_active)
      VALUES (?, ?, ?, ?, ?, ?)`,
   ).run("drill-user-1", "Drill Researcher", nowIso, "2026-11-28", 1, nowIso);
-
   db.prepare(
     `INSERT INTO souls (id, created_at, snapshot_at, instrument, model_version, payload, digest)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
   ).run("soul-drill-1", nowIso, nowIso, "NSE:RELIANCE", "x3.0", legacyPayload, legacyDigest);
-
   db.prepare(
     `INSERT INTO x1_scans (id, subject, request_key, mode, name, payload, digest, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run("scan-drill-1", "drill-user-1", "req-drill-1", "CLASSIC", "Drill 3H Scan", scanPayload, scanDigest, nowIso);
-
   db.prepare(
     `INSERT INTO x9_scan_lineage (
        scan_id, subject, rerun_of_scan_id, rerun_mode, formula_version, engine_version,
@@ -189,7 +176,6 @@ function createDrillSqlDump(outDir) {
     scanDigest,
     nowIso,
   );
-
   db.prepare(
     `INSERT INTO x9_soul_memory_observations (
        id, subject, ist_day, scan_id, request_digest, rule_signature, research_type,
@@ -216,7 +202,6 @@ function createDrillSqlDump(outDir) {
     null,
     nowIso,
   );
-
   db.prepare(
     `INSERT INTO x9_soul_memory_daily_state (
        subject, ist_day, state_version, scans_analyzed, distinct_signals,
@@ -233,7 +218,6 @@ function createDrillSqlDump(outDir) {
     nowIso,
     nowIso,
   );
-
   db.prepare(
     `INSERT INTO x9_system_heartbeats (
        job_key, last_started_at, last_succeeded_at, last_day_key, last_status, detail_json, updated_at
@@ -247,22 +231,18 @@ function createDrillSqlDump(outDir) {
     JSON.stringify({ resetDay: "2026-11-28" }),
     nowIso,
   );
-
   const refInv = buildReferenceSchemaInventory();
   const sourceStats = computeTableChecksums(db, refInv.tables);
   const dumpSql = exportSqliteToSql(db);
   db.close();
-
   const dumpPath = join(outDir, "drill-backup.sql");
   writeFileSync(dumpPath, dumpSql, { encoding: "utf8", flag: "wx" });
   return { dumpPath, sourceStats };
 }
-
 function verifySqlRestore(dumpPath, outDir, expectedSourceStats = null) {
   assert.ok(existsSync(dumpPath), `SQL dump file not found: ${dumpPath}`);
   assertOutsideRepo(outDir);
   mkdirSync(outDir, { recursive: true });
-
   const refInv = buildReferenceSchemaInventory();
   const restoreDbPath = join(outDir, "isolated-restore.sqlite");
   assert.equal(
@@ -270,18 +250,15 @@ function verifySqlRestore(dumpPath, outDir, expectedSourceStats = null) {
     false,
     "Restore destination isolated-restore.sqlite already exists; choose a fresh directory.",
   );
-
   const sqlBytes = readFileSync(dumpPath);
   const sqlText = sqlBytes.toString("utf8");
   const db = new DatabaseSync(restoreDbPath);
   db.exec(sqlText);
-
   // 1. SQLite integrity + foreign key checks
   const integrity = db.prepare("PRAGMA integrity_check").get()?.integrity_check;
   assert.equal(integrity, "ok", `PRAGMA integrity_check failed: ${integrity}`);
   const fkViolations = db.prepare("PRAGMA foreign_key_check").all();
   assert.equal(fkViolations.length, 0, `Foreign key violations found: ${JSON.stringify(fkViolations)}`);
-
   // 2. Dynamic full-schema inventory verification against migrations 0000..latest
   const restoredObjects = db
     .prepare(
@@ -292,14 +269,12 @@ function verifySqlRestore(dumpPath, outDir, expectedSourceStats = null) {
   const restoredTables = new Set(restoredObjects.filter((o) => o.type === "table").map((o) => o.name));
   const restoredIndexes = new Set(restoredObjects.filter((o) => o.type === "index").map((o) => o.name));
   const restoredTriggers = new Set(restoredObjects.filter((o) => o.type === "trigger").map((o) => o.name));
-
   const missingTables = refInv.tables.filter((t) => !restoredTables.has(t));
   const missingIndexes = refInv.indexes.filter((i) => !restoredIndexes.has(i));
   const missingTriggers = refInv.triggers.filter((tr) => !restoredTriggers.has(tr));
   assert.equal(missingTables.length, 0, `Restored DB missing tables: ${missingTables.join(", ")}`);
   assert.equal(missingIndexes.length, 0, `Restored DB missing indexes: ${missingIndexes.join(", ")}`);
   assert.equal(missingTriggers.length, 0, `Restored DB missing triggers: ${missingTriggers.join(", ")}`);
-
   // 3. Verify immutability triggers reject mutations (inside rolled-back savepoint / expecting abort)
   if (db.prepare("SELECT count(*) AS n FROM souls").get().n > 0) {
     assert.throws(
@@ -315,7 +290,6 @@ function verifySqlRestore(dumpPath, outDir, expectedSourceStats = null) {
       "Expected x1_scans immutability trigger to reject UPDATE",
     );
   }
-
   // 4. Verify per-table row counts and deterministic SHA-256 checksums across ALL tables
   const restoredStats = computeTableChecksums(db, refInv.tables);
   if (expectedSourceStats) {
@@ -327,16 +301,13 @@ function verifySqlRestore(dumpPath, outDir, expectedSourceStats = null) {
     );
   }
   db.close();
-
   // 5. Reopen strictly read-only and re-check PRAGMA integrity_check
   const reopened = new DatabaseSync(restoreDbPath, { readOnly: true });
   assert.equal(reopened.prepare("PRAGMA integrity_check").get()?.integrity_check, "ok");
   reopened.close();
-
   const nonEmptyTables = Object.fromEntries(
     Object.entries(restoredStats.counts).filter(([, count]) => count > 0),
   );
-
   const report = {
     format: "gvv-full-schema-sql-restore-v2",
     checkedAtUtc: new Date().toISOString(),
@@ -366,7 +337,6 @@ function verifySqlRestore(dumpPath, outDir, expectedSourceStats = null) {
       "For live production restores, pair Wrangler SQL exports with Cloudflare D1 Time Travel bookmarks.",
     ],
   };
-
   writeFileSync(
     join(outDir, "restore-verification.json"),
     JSON.stringify(report, null, 2),
@@ -374,7 +344,6 @@ function verifySqlRestore(dumpPath, outDir, expectedSourceStats = null) {
   );
   console.log(JSON.stringify(report, null, 2));
 }
-
 const args = process.argv.slice(2);
 if (args[0] === "--drill" && args[1]) {
   const outDir = resolve(args[1]);

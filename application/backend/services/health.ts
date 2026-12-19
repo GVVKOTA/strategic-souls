@@ -1,5 +1,4 @@
 export type HealthMode = "live" | "ready";
-
 export type HeartbeatTaskStatus = {
   taskName: string;
   lastStatus: string;
@@ -9,7 +8,6 @@ export type HeartbeatTaskStatus = {
   maxAgeMinutes: number;
   stale: boolean;
 };
-
 export type HealthCheckPayload = {
   status: "ok" | "degraded";
   service: "strategic-souls";
@@ -29,24 +27,19 @@ export type HealthCheckPayload = {
     };
   };
 };
-
 type MinimalD1Statement = {
   first: <T = Record<string, unknown>>() => Promise<T | null>;
   all?: <T = Record<string, unknown>>() => Promise<{ results?: T[] }>;
 };
-
 type MinimalD1Like = {
   prepare: (sql: string) => MinimalD1Statement;
 };
-
 const HEARTBEAT_MAX_AGE_MINUTES: Record<string, number> = {
   soul_memory_ist_midnight_reset: 26 * 60, // Daily at 00:00 IST with 2h grace
   shared_history_refresh: 26 * 60, // Daily market history refresh with 2h grace
   market_scan_worker: 45, // Periodic scan worker / reaper
 };
-
 const DEFAULT_HEARTBEAT_MAX_AGE_MINUTES = 120;
-
 async function inspectHeartbeats(
   db: MinimalD1Like,
   nowMs: number,
@@ -101,7 +94,6 @@ async function inspectHeartbeats(
     return { checked: false, ok: true, staleCount: 0, tasks: [] };
   }
 }
-
 /**
  * Evaluates sanitized Worker liveness, D1 readiness, and optional scheduled cron heartbeats
  * without triggering external market-data quotas or exposing credentials, stack traces, or user data.
@@ -118,7 +110,6 @@ export async function evaluateHealthReadiness(input: {
   const checkedAtUtc = nowDate.toISOString();
   const provenance =
     input.buildCommit && input.workerVersionId ? "IDENTIFIED" : "UNAVAILABLE";
-
   if (input.mode === "live") {
     return {
       statusCode: 200,
@@ -137,7 +128,6 @@ export async function evaluateHealthReadiness(input: {
       },
     };
   }
-
   let dbOk = false;
   let latencyMs: number | null = null;
   if (input.db) {
@@ -151,12 +141,10 @@ export async function evaluateHealthReadiness(input: {
       dbOk = false;
     }
   }
-
   const heartbeats =
     dbOk && input.db && input.includeHeartbeats === true
       ? await inspectHeartbeats(input.db, nowDate.getTime())
       : undefined;
-
   return {
     statusCode: dbOk ? 200 : 503,
     body: {

@@ -9,9 +9,7 @@ import {
   getMarketOverviewPayload,
   saveUserMarketLayout,
 } from "../../../../backend/services/market-data/nine-card-markets";
-
 export const dynamic = "force-dynamic";
-
 export async function GET(request: Request): Promise<Response> {
   const startedAt = Date.now();
   try {
@@ -48,7 +46,6 @@ export async function GET(request: Request): Promise<Response> {
     );
   }
 }
-
 export async function POST(request: Request): Promise<Response> {
   try {
     const user = await getAuthenticatedUser(request);

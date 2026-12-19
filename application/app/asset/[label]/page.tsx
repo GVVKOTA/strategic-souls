@@ -3,9 +3,7 @@ import { notFound } from "next/navigation";
 import { requireAuthenticatedUser } from "../../../backend/auth/session";
 import { instrumentByLabel } from "../../../backend/services/market-data/instruments";
 import { TradingViewWidget } from "../../../frontend/components/tradingview-widget";
-
 export const dynamic = "force-dynamic";
-
 export default async function AssetPage({
   params,
 }: {
@@ -15,7 +13,6 @@ export default async function AssetPage({
   const instrument = instrumentByLabel(label);
   if (!instrument) notFound();
   await requireAuthenticatedUser("/asset/" + encodeURIComponent(label));
-
   return (
     <main className="asset-page">
       <Link className="secondary" href="/workspace">
@@ -28,7 +25,6 @@ export default async function AssetPage({
         <h1>{instrument.label}</h1>
         <p>{instrument.name}</p>
       </header>
-
       {instrument.originalVenueStatus === "UNVERIFIED" && (
         <div className="notice">
           Display venue mapping is retained for reference only; the original
@@ -36,7 +32,6 @@ export default async function AssetPage({
           order routing.
         </div>
       )}
-
       {instrument.widgetSupport.startsWith("RESTRICTED") ? (
         <section className="panel">
           <span className="badge">PUBLIC WIDGET RESTRICTED</span>
@@ -78,7 +73,6 @@ export default async function AssetPage({
           </a>
         </section>
       )}
-
       <section className="panel">
         <div className="panel-heading">
           <h2>GVV numeric data</h2>

@@ -19,7 +19,6 @@ import {
   type EconomicEvent,
 } from "../../../backend/services/market-data/economic-calendar";
 import { api, type Notice } from "../../components/workspace/shared";
-
 type CalendarResponse = {
   asOfUTC: string;
   lastVerifiedAtUTC: string;
@@ -29,7 +28,6 @@ type CalendarResponse = {
   disclosure: string;
   reminderNotice: string;
 };
-
 export type EconomicEventChartContext = {
   instrumentId: string;
   eventTitle: string;
@@ -37,7 +35,6 @@ export type EconomicEventChartContext = {
   announcedDateOnly: boolean;
   sourceAgency: string;
 };
-
 type Props = {
   authenticated: boolean;
   compactHeader?: boolean;
@@ -47,13 +44,11 @@ type Props = {
   onViewCalendar?: () => void;
   notify: Notice;
 };
-
 const TIMEZONES = [
   { id: "Asia/Kolkata", label: "IST" },
   { id: "UTC", label: "UTC" },
   { id: "America/New_York", label: "New York" },
 ] as const;
-
 function formatDateChip(
   event: EconomicEvent,
   timeZone: string,
@@ -89,7 +84,6 @@ function formatDateChip(
     return { dateLabel: event.scheduledDate, timeLabel: "Time not announced" };
   }
 }
-
 function StatusIcon({ status }: { status: EconomicEvent["status"] }) {
   if (status === "RELEASED") {
     return (
@@ -125,14 +119,12 @@ function StatusIcon({ status }: { status: EconomicEvent["status"] }) {
     </span>
   );
 }
-
 function defaultInstrumentForEvent(ev: EconomicEvent): string {
   if (ev.country === "IN") return "ECB:USDINR";
   if (ev.category === "ENERGY") return "ECB:EURUSD";
   if (ev.country === "US" || ev.country === "EU") return "ECB:EURUSD";
   return "ECB:USDINR";
 }
-
 /**
  * Strategic Souls X5.3 — Redesigned Economic Calendar (Same Compact Footprint).
  * - Clean flat timeline rows with date/time chip, subtle dividers, minimal status icons
@@ -162,7 +154,6 @@ export default function EconomicCalendar({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [busyReminder, setBusyReminder] = useState<string | null>(null);
-
   const loadCalendar = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     setLoadError("");
@@ -188,7 +179,6 @@ export default function EconomicCalendar({
       if (!signal?.aborted) setLoading(false);
     }
   }, [range, country, notify]);
-
   useEffect(() => {
     const controller = new AbortController();
     queueMicrotask(() => {
@@ -196,11 +186,9 @@ export default function EconomicCalendar({
     });
     return () => controller.abort();
   }, [loadCalendar]);
-
   useEffect(() => {
     if (initialEventId && !loading) document.getElementById("ss-calendar-" + initialEventId)?.scrollIntoView({ block: "nearest" });
   }, [initialEventId, loading]);
-
   async function toggleReminder(eventId: string) {
     if (!authenticated) {
       onRequireAuth?.();
@@ -227,7 +215,6 @@ export default function EconomicCalendar({
       setBusyReminder(null);
     }
   }
-
   function downloadIcs(event: EconomicEvent) {
     const ics = buildEventIcs(event);
     const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
@@ -240,11 +227,9 @@ export default function EconomicCalendar({
     a.remove();
     URL.revokeObjectURL(url);
   }
-
   const visibleEvents = onViewCalendar ? events.slice(0, 3) : showAll ? events : events.slice(0, 6);
   const tzShort =
     TIMEZONES.find((t) => t.id === timeZone)?.label ?? "IST";
-
   return (
     <section
       className="x53-cal-section"
@@ -279,7 +264,6 @@ export default function EconomicCalendar({
           </select>
         </label>}
       </div>
-
       {!onViewCalendar && <div className="x53-cal-controls">
         <div className="x53-cal-chips" role="group" aria-label="Time range">
           {(
@@ -304,7 +288,6 @@ export default function EconomicCalendar({
             </button>
           ))}
         </div>
-
         <div className="x53-cal-chips" role="group" aria-label="Region filter">
           {(
             [
@@ -330,7 +313,6 @@ export default function EconomicCalendar({
           ))}
         </div>
       </div>}
-
       {loading ? (
         <div className="x55-feed-skeleton" aria-busy="true" aria-label="Loading economic calendar">
           <div className="x55-skel-card" style={{ height: 56 }} />
@@ -372,7 +354,6 @@ export default function EconomicCalendar({
               const reminded = reminderIds.includes(ev.eventId);
               const { dateLabel, timeLabel } = formatDateChip(ev, timeZone);
               const hasTime = Boolean(ev.scheduledAtUTC && !ev.announcedDateOnly);
-
               return (
                 <div
                   key={ev.eventId}
@@ -392,7 +373,6 @@ export default function EconomicCalendar({
                         {hasTime ? `${timeLabel} ${tzShort}` : "TBA"}
                       </span>
                     </div>
-
                     <div className="x53-cal-maincol">
                       <div className="x53-cal-title">
                         <span>{ev.title}</span>
@@ -416,7 +396,6 @@ export default function EconomicCalendar({
                         )}
                       </div>
                     </div>
-
                     <span className="x53-cal-endcol">
                       <StatusIcon status={ev.status} />
                       {expanded ? (
@@ -426,7 +405,6 @@ export default function EconomicCalendar({
                       )}
                     </span>
                   </button>
-
                   {expanded && (
                     <div className="x53-cal-detail">
                       <p className="x1-caption" style={{ margin: 0 }}>
@@ -511,7 +489,6 @@ export default function EconomicCalendar({
               );
             })}
           </div>
-
           <div className="x53-cal-footer">
             {!onViewCalendar && events.length > 6 && (
               <button

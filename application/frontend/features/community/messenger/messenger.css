@@ -1,8 +1,5 @@
-/* ==========================================================================
-   STRATEGIC SOULS X5.4 — Telegram-Like Compact Messenger
-   Obsidian dark palette · silver text · SS blue #76C0FF · zero clutter
-   ========================================================================== */
-
+/* STRATEGIC SOULS X5.4 — Telegram-Like Compact Messenger
+   Obsidian dark palette · silver text · SS blue #76C0FF · zero clutter */
 .x54-messenger-shell {
   display: grid;
   grid-template-columns: 310px minmax(0, 1fr);
@@ -13,8 +10,7 @@
   background: var(--x1-surface-1);
   overflow: hidden;
 }
-
-/* ---------- Left Pane: Compact Inbox ---------- */
+/* Left Pane: Compact Inbox */
 .x54-chat-inbox {
   display: flex;
   flex-direction: column;
@@ -22,7 +18,6 @@
   border-right: 1px solid var(--x51-hairline);
   background: var(--x1-surface-1);
 }
-
 .x54-inbox-head {
   display: flex;
   flex-direction: column;
@@ -31,14 +26,12 @@
   border-bottom: 1px solid var(--x51-hairline);
   flex-shrink: 0;
 }
-
 .x54-inbox-title-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
-
 .x54-inbox-title-row h3 {
   margin: 0;
   font-size: 1.32rem;
@@ -47,13 +40,11 @@
   font-weight: 700;
   color: var(--x1-title-blue);
 }
-
 .x54-inbox-head-actions {
   display: flex;
   align-items: center;
   gap: 4px;
 }
-
 .x1-app .x2-social .x54-inbox-icon-btn,
 .x54-inbox-icon-btn {
   width: 36px;
@@ -70,13 +61,11 @@
   justify-content: center;
   cursor: pointer;
 }
-
 .x1-app .x2-social .x54-inbox-icon-btn:hover,
 .x54-inbox-icon-btn:hover {
   background: var(--x1-surface-2);
   color: var(--x1-text-primary);
 }
-
 .x54-inbox-info-box {
   display: flex;
   align-items: flex-start;
@@ -90,7 +79,6 @@
   line-height: 1.4;
   color: var(--x1-text-secondary);
 }
-
 .x54-inbox-info-box button {
   border: 0;
   background: transparent;
@@ -98,13 +86,11 @@
   cursor: pointer;
   padding: 2px;
 }
-
 .x54-new-chat-bar {
   display: flex;
   align-items: center;
   gap: 6px;
 }
-
 .x54-new-chat-bar input {
   flex: 1 1 auto;
   min-width: 0;
@@ -116,7 +102,6 @@
   color: var(--x1-text-primary);
   font-size: 0.9rem;
 }
-
 .x54-inbox-search {
   display: flex;
   align-items: center;
@@ -128,7 +113,6 @@
   background: var(--x1-bg);
   color: var(--x1-text-muted);
 }
-
 .x1-app .x2-social .x54-inbox-search input,
 .x54-inbox-search input {
   flex: 1 1 auto;
@@ -142,7 +126,6 @@
   padding: 4px 0;
   outline: none;
 }
-
 .x1-app .x2-social .x54-clear-input,
 .x54-clear-input {
   border: 0;
@@ -156,7 +139,6 @@
   align-items: center;
   justify-content: center;
 }
-
 .x54-inbox-list {
   flex: 1 1 auto;
   display: flex;
@@ -166,7 +148,6 @@
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
 }
-
 .x54-inbox-row {
   flex-shrink: 0;
   display: flex;
@@ -180,22 +161,18 @@
   box-sizing: border-box;
   transition: background 120ms ease, border-color 120ms ease;
 }
-
 .x54-inbox-row:hover {
   background: var(--x1-surface-3);
   border-color: rgba(118, 192, 255, 0.38);
 }
-
 .x54-inbox-row.is-unread {
   border-color: rgba(118, 192, 255, 0.52);
   background: var(--x1-surface-3);
 }
-
 .x54-inbox-row.is-active {
   border-color: var(--x1-title-blue);
   background: rgba(118, 192, 255, 0.14);
 }
-
 .x1-app .x2-social .x54-inbox-avatar-btn,
 .x54-inbox-avatar-btn {
   padding: 0;
@@ -208,7 +185,6 @@
   flex-shrink: 0;
   line-height: 0;
 }
-
 .x1-app .x2-social .x54-inbox-main-btn,
 .x54-inbox-main-btn {
   flex: 1 1 auto;
@@ -225,14 +201,12 @@
   gap: 4px;
   cursor: pointer;
 }
-
 .x54-inbox-row-top {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
 }
-
 .x54-inbox-name-wrap {
   display: flex;
   align-items: baseline;
@@ -241,7 +215,6 @@
   flex: 1 1 auto;
   overflow: hidden;
 }
-
 .x54-inbox-name-wrap strong,
 .x54-inbox-display-name {
   font-size: 1.05rem;
@@ -252,7 +225,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
 .x54-inbox-handle {
   font-size: 0.8rem;
   color: var(--x1-text-tertiary);
@@ -260,7 +232,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
 .x54-inbox-time {
   font-size: 0.78rem;
   color: var(--x1-text-tertiary);
@@ -268,14 +239,12 @@
   white-space: nowrap;
   flex-shrink: 0;
 }
-
 .x54-inbox-row-bottom {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
-
 .x54-inbox-preview {
   font-size: 0.86rem;
   line-height: 1.38;
@@ -285,33 +254,27 @@
   text-overflow: ellipsis;
   min-width: 0;
 }
-
 .x54-inbox-preview.is-unread {
   color: var(--x1-text-primary);
   font-weight: 600;
 }
-
 .x54-inbox-preview.is-retracted {
   font-style: italic;
   color: var(--x1-text-muted);
 }
-
 .x54-inbox-preview.is-request {
   color: var(--x1-title-blue);
   font-weight: 500;
 }
-
 .x54-inbox-badges {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   flex-shrink: 0;
 }
-
 .x54-muted-icon {
   color: var(--x1-text-muted);
 }
-
 .x54-unread-pill {
   min-width: 20px;
   height: 20px;
@@ -326,21 +289,18 @@
   align-items: center;
   justify-content: center;
 }
-
 .x54-inbox-empty {
   padding: 36px 18px;
   text-align: center;
   color: var(--x1-text-secondary);
 }
-
 .x54-inbox-empty p {
   margin: 6px 0 0;
   font-size: 0.84rem;
   color: var(--x1-text-muted);
   line-height: 1.45;
 }
-
-/* ---------- Right Pane: Conversation View ---------- */
+/* Right Pane: Conversation View */
 .x54-chat-pane {
   display: flex;
   flex-direction: column;
@@ -349,7 +309,6 @@
   background: var(--x1-bg);
   position: relative;
 }
-
 .x54-chat-empty-pane {
   flex: 1 1 auto;
   display: flex;
@@ -361,12 +320,10 @@
   text-align: center;
   color: var(--x1-text-muted);
 }
-
 .x54-chat-empty-pane strong {
   color: var(--x1-text-primary);
   font-size: 0.98rem;
 }
-
 .x54-chat-header {
   display: flex;
   align-items: center;
@@ -377,7 +334,6 @@
   background: var(--x1-surface-1);
   flex-shrink: 0;
 }
-
 .x1-app .x2-social .x54-chat-back-btn,
 .x54-chat-back-btn {
   display: none;
@@ -395,7 +351,6 @@
   cursor: pointer;
   flex-shrink: 0;
 }
-
 .x1-app .x2-social .x54-chat-peer-btn,
 .x54-chat-peer-btn {
   flex: 1 1 auto;
@@ -412,19 +367,16 @@
   text-align: left;
   cursor: pointer;
 }
-
 .x1-app .x2-social .x54-chat-peer-btn:hover,
 .x54-chat-peer-btn:hover {
   background: var(--x1-surface-2);
 }
-
 .x54-chat-peer-meta {
   display: flex;
   flex-direction: column;
   min-width: 0;
   gap: 1px;
 }
-
 .x54-chat-peer-meta strong {
   font-size: 0.94rem;
   font-weight: 600;
@@ -433,7 +385,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
 .x54-chat-peer-meta span {
   font-size: 0.78rem;
   color: var(--x1-title-blue);
@@ -441,12 +392,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
 .x54-chat-menu-anchor {
   position: relative;
   flex-shrink: 0;
 }
-
 .x1-app .x2-social .x54-chat-menu-btn,
 .x54-chat-menu-btn {
   width: 40px;
@@ -463,13 +412,11 @@
   justify-content: center;
   cursor: pointer;
 }
-
 .x1-app .x2-social .x54-chat-menu-btn:hover,
 .x54-chat-menu-btn:hover {
   background: var(--x1-surface-2);
   color: var(--x1-text-primary);
 }
-
 .x54-chat-confirm-bar,
 .x54-chat-request-bar {
   display: flex;
@@ -484,14 +431,12 @@
   color: var(--x1-text-secondary);
   flex-shrink: 0;
 }
-
 .x54-chat-confirm-actions {
   display: flex;
   align-items: center;
   gap: 6px;
 }
-
-/* ---------- Message Log & Compact Bubbles ---------- */
+/* Message Log & Compact Bubbles */
 .x54-chat-log {
   flex: 1 1 auto;
   overflow-y: auto;
@@ -502,7 +447,6 @@
   gap: 10px;
   -webkit-overflow-scrolling: touch;
 }
-
 .x54-earlier-btn {
   align-self: center;
   min-height: 34px;
@@ -514,7 +458,6 @@
   font-size: 0.8rem;
   cursor: pointer;
 }
-
 .x54-date-divider {
   align-self: center;
   padding: 3px 11px;
@@ -526,24 +469,19 @@
   font-weight: 500;
   color: var(--x1-text-muted);
 }
-
 .x54-msg-row {
   display: flex;
   width: 100%;
 }
-
 .x54-msg-row.is-mine {
   justify-content: flex-end;
 }
-
 .x54-msg-row.is-peer {
   justify-content: flex-start;
 }
-
 .x54-msg-row.is-grouped {
   margin-top: -7px;
 }
-
 .x54-msg-bubble-wrap {
   display: flex;
   align-items: flex-end;
@@ -551,11 +489,9 @@
   max-width: min(82%, 460px);
   position: relative;
 }
-
 .x54-msg-row.is-mine .x54-msg-bubble-wrap {
   flex-direction: row-reverse;
 }
-
 .x54-msg-bubble {
   display: flex;
   flex-direction: column;
@@ -570,23 +506,19 @@
   word-break: break-word;
   overflow-wrap: anywhere;
 }
-
 .x54-msg-bubble.is-mine {
   background: rgba(118, 192, 255, 0.16);
   border: 1px solid rgba(118, 192, 255, 0.3);
   border-bottom-right-radius: 4px;
 }
-
 .x54-msg-bubble.is-peer {
   background: var(--x1-surface-2);
   border: 1px solid var(--x51-hairline);
   border-bottom-left-radius: 4px;
 }
-
 .x54-msg-text {
   white-space: pre-wrap;
 }
-
 .x54-msg-meta {
   display: inline-flex;
   align-items: center;
@@ -598,23 +530,19 @@
   color: var(--x1-text-muted);
   font-variant-numeric: tabular-nums;
 }
-
 .x54-msg-edited {
   font-style: italic;
 }
-
 .x54-msg-state {
   display: inline-flex;
   align-items: center;
   gap: 2px;
   color: var(--x1-text-muted);
 }
-
 .x54-msg-state.is-read {
   color: var(--x1-title-blue);
   font-weight: 500;
 }
-
 /* Single compact retracted tombstone */
 .x54-msg-tombstone {
   display: inline-flex;
@@ -628,13 +556,11 @@
   font-size: 0.8rem;
   font-style: italic;
 }
-
 .x54-msg-tombstone time {
   font-style: normal;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-
 /* Research Attachment inside Bubble */
 .x54-msg-ref {
   padding: 7px 9px;
@@ -647,25 +573,21 @@
   gap: 3px;
   font-size: 0.8rem;
 }
-
 .x54-msg-ref.is-unavailable {
   color: var(--x1-text-muted);
   font-style: italic;
 }
-
 .x54-msg-ref-title {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
 }
-
 .x54-msg-ref-summary {
   margin: 0;
   color: var(--x1-text-secondary);
   line-height: 1.35;
 }
-
 .x54-msg-ref-link {
   align-self: flex-start;
   display: inline-flex;
@@ -679,13 +601,11 @@
   font-weight: 500;
   cursor: pointer;
 }
-
 /* Contextual Message Action Trigger & Popover */
 .x54-msg-menu-anchor {
   position: relative;
   flex-shrink: 0;
 }
-
 .x1-app .x2-social .x54-msg-trigger,
 .x54-msg-trigger {
   width: 28px;
@@ -704,7 +624,6 @@
   opacity: 0.45;
   transition: opacity 120ms ease, background 120ms ease;
 }
-
 .x54-msg-row:hover .x54-msg-trigger,
 .x1-app .x2-social .x54-msg-trigger:focus-visible,
 .x54-msg-row.is-menu-open .x54-msg-trigger {
@@ -712,7 +631,6 @@
   background: var(--x1-surface-2);
   color: var(--x1-text-primary);
 }
-
 .x54-msg-menu {
   position: absolute;
   bottom: calc(100% + 4px);
@@ -727,15 +645,12 @@
   flex-direction: column;
   gap: 2px;
 }
-
 .x54-msg-menu.is-align-right {
   right: 0;
 }
-
 .x54-msg-menu.is-align-left {
   left: 0;
 }
-
 .x54-msg-menu button {
   display: flex;
   align-items: center;
@@ -751,15 +666,12 @@
   text-align: left;
   cursor: pointer;
 }
-
 .x54-msg-menu button:hover {
   background: var(--x1-surface-3);
 }
-
 .x54-msg-menu button.is-danger {
   color: var(--x51-red);
 }
-
 .x54-msg-confirm {
   padding: 6px 8px;
   display: flex;
@@ -768,13 +680,11 @@
   font-size: 0.8rem;
   color: var(--x1-text-secondary);
 }
-
 .x54-msg-confirm-btns {
   display: flex;
   gap: 6px;
 }
-
-/* ---------- Compact Bottom Composer ---------- */
+/* Compact Bottom Composer */
 .x54-chat-composer-shell {
   border-top: 1px solid var(--x51-hairline);
   background: var(--x1-surface-1);
@@ -784,7 +694,6 @@
   gap: 6px;
   flex-shrink: 0;
 }
-
 .x54-composer-banner {
   display: flex;
   align-items: center;
@@ -795,19 +704,16 @@
   border-left: 2px solid var(--x1-title-blue);
   background: var(--x1-surface-2);
 }
-
 .x54-composer-banner-text {
   display: flex;
   flex-direction: column;
   min-width: 0;
   gap: 1px;
 }
-
 .x54-composer-banner-text strong {
   font-size: 0.78rem;
   color: var(--x1-title-blue);
 }
-
 .x54-composer-banner-text span {
   font-size: 0.8rem;
   color: var(--x1-text-muted);
@@ -815,13 +721,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
 .x54-chat-composer {
   display: flex;
   align-items: flex-end;
   gap: 8px;
 }
-
 .x54-chat-composer textarea {
   flex: 1 1 auto;
   min-width: 0;
@@ -837,13 +741,11 @@
   resize: none;
   overflow-y: auto;
 }
-
 .x54-chat-composer textarea:focus {
   outline: 2px solid var(--x1-title-blue);
   outline-offset: 1px;
   border-color: var(--x1-title-blue);
 }
-
 .x1-app .x2-social .x54-send-btn,
 .x54-send-btn {
   width: 42px;
@@ -862,18 +764,15 @@
   flex-shrink: 0;
   transition: opacity 120ms ease, transform 120ms ease;
 }
-
 .x1-app .x2-social .x54-send-btn:disabled,
 .x54-send-btn:disabled {
   opacity: 0.35;
   cursor: not-allowed;
 }
-
 .x54-send-btn:not(:disabled):active {
   transform: scale(0.96);
 }
-
-/* ---------- Mobile (<= 768px): Single-Pane Inbox OR Full-Screen Thread ---------- */
+/* Mobile (<= 768px): Single-Pane Inbox OR Full-Screen Thread */
 @media (max-width: 768px) {
   .x54-messenger-shell {
     grid-template-columns: 1fr;
@@ -881,19 +780,15 @@
     min-height: 0;
     border-radius: 14px;
   }
-
   .x54-chat-inbox {
     border-right: 0;
   }
-
   .x54-chat-pane {
     display: none;
   }
-
   .x54-messenger-shell.has-active-thread .x54-chat-inbox {
     display: none;
   }
-
   .x54-messenger-shell.has-active-thread .x54-chat-pane {
     display: flex;
     position: fixed;
@@ -905,40 +800,33 @@
     border-radius: 0;
     background: var(--x1-bg);
   }
-
   .x1-app .x2-social .x54-chat-back-btn,
   .x54-chat-back-btn {
     display: inline-flex;
   }
-
   .x54-msg-bubble-wrap {
     max-width: 84%;
   }
-
   .x54-inbox-search input,
   .x54-new-chat-bar input {
     font-size: 1rem;
   }
 }
-
 /* Hide main bottom tab bar whenever a full-screen mobile chat thread is open */
 .x1-app.is-mobile-chat-active .x1-mobile-nav {
   display: none !important;
 }
-
 .x55-new-chat-wrap {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
-
 .x55-earlier-wrap {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
 }
-
 .x55-inline-error {
   margin: 0;
   font-size: 0.8rem;
@@ -949,7 +837,6 @@
   border: 1px solid rgba(202, 211, 220, 0.28);
   background: var(--x1-surface-2);
 }
-
 @media (prefers-reduced-motion: reduce) {
   .x54-inbox-row,
   .x54-msg-trigger,

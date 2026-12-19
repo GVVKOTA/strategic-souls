@@ -1,7 +1,5 @@
 "use client";
-
 import { resolveAvatarPreset } from "../../../backend/services/profile/avatars";
-
 type Props = {
   avatarId?: string | null;
   displayName?: string;
@@ -10,7 +8,6 @@ type Props = {
   className?: string;
   ring?: boolean;
 };
-
 /**
  * Renders one of the 50 bundled original Strategic Souls preset SVG avatars
  * via static <img> path (zero untrusted SVG markup, zero third-party network calls).

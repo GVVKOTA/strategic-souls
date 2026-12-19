@@ -9,7 +9,6 @@ import {
 } from "drizzle-orm/sqlite-core";
 import { accounts } from "./schema";
 import { x1Bodies, x1Groups } from "./x1-community";
-
 export const x52MarketPolls = sqliteTable(
   "x52_market_polls",
   {
@@ -27,7 +26,6 @@ export const x52MarketPolls = sqliteTable(
     uniqueIndex("x52_polls_underlying_date").on(t.underlying, t.sessionDate),
   ],
 );
-
 export const x52MarketPollVotes = sqliteTable(
   "x52_market_poll_votes",
   {
@@ -46,7 +44,6 @@ export const x52MarketPollVotes = sqliteTable(
     index("x52_poll_votes_poll").on(t.pollId, t.choice),
   ],
 );
-
 export const x52GroupPins = sqliteTable(
   "x52_group_pins",
   {
@@ -66,7 +63,6 @@ export const x52GroupPins = sqliteTable(
     index("x52_group_pins_order").on(t.groupId, t.position, t.createdAt),
   ],
 );
-
 export const x52SearchHistory = sqliteTable("x52_search_history", {
   subject: text("subject")
     .primaryKey()
@@ -76,7 +72,6 @@ export const x52SearchHistory = sqliteTable("x52_search_history", {
   optedOut: integer("opted_out").notNull().default(0),
   updatedAt: text("updated_at").notNull(),
 });
-
 export const x52WatchRegions = sqliteTable("x52_watch_regions", {
   subject: text("subject")
     .primaryKey()
@@ -86,7 +81,6 @@ export const x52WatchRegions = sqliteTable("x52_watch_regions", {
   lastSeenAt: text("last_seen_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 });
-
 export const x52IntelligenceEvents = sqliteTable(
   "x52_intelligence_events",
   {

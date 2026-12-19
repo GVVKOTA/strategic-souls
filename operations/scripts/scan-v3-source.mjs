@@ -3,7 +3,6 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { resolve, extname } from "node:path";
 import { appRoot, repoRoot } from "./repo-paths.mjs";
-
 const root = repoRoot;
 const files = [
   ...new Set(

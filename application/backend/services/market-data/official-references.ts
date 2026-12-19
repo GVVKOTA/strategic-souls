@@ -1,6 +1,5 @@
 import { database } from "../../../database/queries/repository";
 import { ECB_HISTORY_URL, marketSnapshot, type OfficialReferenceCache } from "./market-data";
-
 function sourceFor(url: string): "ECB" | "UST" {
   if (url === ECB_HISTORY_URL) return "ECB";
   if (/^https:\/\/home\.treasury\.gov\/resource-center\/data-chart-center\/interest-rates\/pages\/xml\?data=daily_treasury_yield_curve&field_tdr_date_value_month=\d{6}$/.test(url)) {
@@ -8,7 +7,6 @@ function sourceFor(url: string): "ECB" | "UST" {
   }
   throw new Error("Unsupported official reference source.");
 }
-
 const cache: OfficialReferenceCache = {
   read(url) {
     return database().prepare(
@@ -25,7 +23,6 @@ const cache: OfficialReferenceCache = {
     ).bind(sourceFor(url), url, entry.text, entry.retrievedAt).run();
   },
 };
-
 export function loadOfficialReferences(cacheOnly = false) {
   return marketSnapshot(fetch, Date.now(), cache, cacheOnly);
 }

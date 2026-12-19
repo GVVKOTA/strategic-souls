@@ -33,7 +33,6 @@ import {
   resolveNativeInterval,
 } from "./timeframes";
 import { providerConfigs } from "./data-service";
-
 export type GatewayFreshness =
   | "REAL_TIME"
   | "DELAYED"
@@ -41,7 +40,6 @@ export type GatewayFreshness =
   | "REFERENCE"
   | "STALE"
   | "UNAVAILABLE";
-
 export type GatewayQuote = {
   canonicalId: string;
   symbol: string;
@@ -59,7 +57,6 @@ export type GatewayQuote = {
   providerLabel: string;
   attributionUrl: string;
 };
-
 export type ProviderCapabilityProfile = {
   provider: ProviderId;
   label: string;
@@ -72,7 +69,6 @@ export type ProviderCapabilityProfile = {
   canonicalProviderEnvVar: "MARKET_DATA_PROVIDER";
   docsUrl: string;
 };
-
 export const PROVIDER_CAPABILITY_PROFILES: Readonly<Record<ProviderId, ProviderCapabilityProfile>> = Object.freeze({
   BHARATSTOCK: {
     provider: "BHARATSTOCK",
@@ -123,7 +119,6 @@ export const PROVIDER_CAPABILITY_PROFILES: Readonly<Record<ProviderId, ProviderC
     docsUrl: PROVIDERS.TRUEDATA.docs,
   },
 });
-
 export type CanonicalActivationReadiness = {
   targetProvider: ProviderId | null;
   canonicalSecretSet: boolean;
@@ -132,7 +127,6 @@ export type CanonicalActivationReadiness = {
   missingInputs: string[];
   ready: boolean;
 };
-
 export type GatewayCapabilities = {
   configuredProviders: {
     provider: ProviderId;
@@ -149,7 +143,6 @@ export type GatewayCapabilities = {
   canonicalProviderTarget: ProviderId | null;
   activationReadiness: CanonicalActivationReadiness;
 };
-
 export type GatewayHealth = {
   status: "READY" | "PARTIAL" | "UNCONFIGURED" | "DEGRADED";
   checkedAtUtc: string;
@@ -158,7 +151,6 @@ export type GatewayHealth = {
   activeProviderCount: number;
   detail: string;
 };
-
 const runtimeEnv = () => {
   try {
     return (env as unknown as Record<string, unknown>) ?? {};
@@ -166,10 +158,8 @@ const runtimeEnv = () => {
     return {};
   }
 };
-
 /** Bounded in-flight coalescing map to avoid duplicate upstream/D1 fetches under burst concurrency. */
 const inflightRequests = new Map<string, Promise<unknown>>();
-
 function coalesce<T>(key: string, fn: () => Promise<T>): Promise<T> {
   if (typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers") {
     return fn();
@@ -182,11 +172,9 @@ function coalesce<T>(key: string, fn: () => Promise<T>): Promise<T> {
   inflightRequests.set(key, p);
   return p;
 }
-
 export function inspectProviderSecretStatus(provider: ProviderId, environment = runtimeEnv()) {
   return providerSecretStatus(provider, environment);
 }
-
 export function inspectCanonicalActivationReadiness(
   configs: readonly ProviderConfig[],
   now = Date.now(),
@@ -219,7 +207,6 @@ export function inspectCanonicalActivationReadiness(
     ready: Boolean(targetProvider && canonicalSecretSet && matchingConfig && rightsOk),
   };
 }
-
 export async function getGatewayCapabilities(
   now = Date.now(),
   environment: Record<string, unknown> = runtimeEnv(),
@@ -227,7 +214,6 @@ export async function getGatewayCapabilities(
   const configs: ProviderConfig[] = await providerConfigs();
   const activationReadiness = inspectCanonicalActivationReadiness(configs, now, environment);
   const canonicalSecretSet = activationReadiness.canonicalSecretSet;
-
   const configuredProviders = configs.map((cfg) => {
     const sec = inspectProviderSecretStatus(cfg.provider, environment);
     const mode = sharedRightsMode(cfg, now);
@@ -253,7 +239,6 @@ export async function getGatewayCapabilities(
       expiresAt: cfg.rights.expiresAt ?? null,
     };
   });
-
   return {
     configuredProviders,
     activeScanIntervals: ACTIVE_SCAN_INTERVALS,
@@ -263,7 +248,6 @@ export async function getGatewayCapabilities(
     activationReadiness,
   };
 }
-
 export async function getGatewayQuotes(
   ids: readonly string[],
   options: { now?: number; requireDisplay?: boolean } = {},
@@ -271,7 +255,6 @@ export async function getGatewayQuotes(
   const now = options.now ?? Date.now();
   const normalizedIds = [...new Set(ids.map((id) => id.trim().toUpperCase()).filter(Boolean))];
   if (!normalizedIds.length) return [];
-
   const cacheKey = `quotes:${options.requireDisplay !== false ? "disp" : "der"}:${normalizedIds.join(",")}:${Math.floor(now / 15_000)}`;
   return coalesce(cacheKey, async () => {
     const [official, grants] = await Promise.all([
@@ -286,7 +269,6 @@ export async function getGatewayQuotes(
       nonOfficial.length && grants.length
         ? await readSharedDailyQuotes(nonOfficial, grants, now)
         : new Map();
-
     const out: GatewayQuote[] = [];
     for (const id of normalizedIds) {
       const off = officialMap.get(id);
@@ -353,7 +335,6 @@ export async function getGatewayQuotes(
     return out;
   });
 }
-
 export async function getGatewayHistoricalCandles(
   ids: readonly string[],
   interval: Interval,
@@ -378,7 +359,6 @@ export async function getGatewayHistoricalCandles(
   const bounds = historyWindowForInterval(interval, cutoffMs);
   const normalizedIds = [...new Set(ids.map((id) => id.trim().toUpperCase()).filter(Boolean))];
   const key = `hist:${purpose}:${interval}:${Math.floor(cutoffMs / 15_000)}:${normalizedIds.join(",")}`;
-
   return coalesce(key, async () => {
     const grants = await sharedHistoryGrants(cutoffMs, purpose);
     const batch = await readSharedHistoryBatch(normalizedIds, interval, grants, {
@@ -414,7 +394,6 @@ export async function getGatewayHistoricalCandles(
     return out;
   });
 }
-
 export async function getGatewayHealth(now = Date.now()): Promise<GatewayHealth> {
   const [official, readiness] = await Promise.all([
     loadOfficialReferences().then(() => true).catch(() => false),

@@ -15,7 +15,6 @@
   </defs>
   <circle cx="64" cy="64" r="61" fill="url(#bg_a02)"/>
   <g clip-path="url(#clip_a02)">
-    
     <circle cx="26" cy="28" r="1.4" fill="#E8EDF2" opacity="0.8"/>
     <circle cx="96" cy="24" r="1.8" fill="#E8EDF2" opacity="0.9"/>
     <circle cx="76" cy="18" r="1" fill="#94D0FF" opacity="0.7"/>
@@ -24,7 +23,6 @@
     <path d="M6 86 Q64 56 122 86" fill="none" stroke="#76C0FF" stroke-width="4" opacity="0.75"/>
     <path d="M12 89 Q64 61 116 89" fill="none" stroke="#E8EDF2" stroke-width="1.5" opacity="0.8"/>
     <path d="M26 96 Q48 84 68 92 T106 96 L106 124 L26 124 Z" fill="#2A6B5C" opacity="0.55"/>
-  
   </g>
   <circle cx="64" cy="64" r="60" fill="none" stroke="url(#rim_a02)" stroke-width="2"/>
 </svg>

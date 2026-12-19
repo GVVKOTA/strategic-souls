@@ -1,6 +1,5 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-
 const helpersDir = dirname(fileURLToPath(import.meta.url));
 export const appRoot = resolve(helpersDir, "../..");
 export const repoRoot = resolve(appRoot, "..");

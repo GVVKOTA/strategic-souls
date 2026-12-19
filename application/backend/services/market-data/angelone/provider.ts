@@ -4,7 +4,6 @@
  * - Zero order/trading/GTT/position/funds methods or endpoints.
  * - Quotes and historical candles are completely independent so candle failures never break quotes.
  */
-
 import { ANGEL_ONE_BASE_URL, BrokerAuthError, BrokerAuthSession } from "./auth-session";
 import { formatIstTimestamp, getAllIndianExchangeSessions } from "./calendar";
 import {
@@ -32,10 +31,8 @@ import type {
   NormalizedMarketQuote,
   SegmentType,
 } from "./types";
-
 const QUOTE_PATH = "/rest/secure/angelbroking/market/v1/quote/";
 const CANDLE_PATH = "/rest/secure/angelbroking/historical/v1/getCandleData";
-
 const INTERVAL_MAP: Readonly<Record<CandleInterval, string>> = {
   "1d": "ONE_DAY",
   "1h": "ONE_HOUR",
@@ -43,7 +40,6 @@ const INTERVAL_MAP: Readonly<Record<CandleInterval, string>> = {
   "15m": "FIFTEEN_MINUTE",
   "5m": "FIVE_MINUTE",
 };
-
 const MAX_DAYS_BY_INTERVAL: Readonly<Record<CandleInterval, number>> = {
   "1d": MAX_DAILY_CANDLE_DAYS,
   "1h": 60,
@@ -51,13 +47,11 @@ const MAX_DAYS_BY_INTERVAL: Readonly<Record<CandleInterval, number>> = {
   "15m": 30,
   "5m": 15,
 };
-
 export class ProviderRequestError extends Error {
   readonly code: MarketErrorCode;
   readonly httpStatus: number;
   readonly retryAfterMs?: number;
   readonly transient: boolean;
-
   constructor(
     code: MarketErrorCode,
     message: string,
@@ -72,7 +66,6 @@ export class ProviderRequestError extends Error {
     this.transient = transient;
   }
 }
-
 function formatAngelDateTimeIst(ms: number): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",
@@ -86,19 +79,16 @@ function formatAngelDateTimeIst(ms: number): string {
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "00";
   return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}`;
 }
-
 export class AngelOneReadOnlyProvider {
   private readonly rateLimiter = new BoundedRateLimiter();
   private readonly circuitBreaker = new CircuitBreaker(4, 30_000);
   private readonly quoteCache = new SingleFlightCache<MarketQuoteResponse>(100);
   private readonly candleCache = new SingleFlightCache<NormalizedCandleSeries>(100);
   private lastSuccessfulFetchAt: string | null = null;
-
   private readonly auth: BrokerAuthSession;
   private readonly instruments: InstrumentMaster;
   private readonly fetcher: typeof fetch;
   private readonly knownSecrets: readonly string[];
-
   constructor(
     auth: BrokerAuthSession,
     instruments: InstrumentMaster,
@@ -110,7 +100,6 @@ export class AngelOneReadOnlyProvider {
     this.fetcher = fetcher;
     this.knownSecrets = knownSecrets;
   }
-
   async refreshScripMasterFromRemote(nowMs = Date.now()): Promise<number> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 30_000);
@@ -136,11 +125,9 @@ export class AngelOneReadOnlyProvider {
       clearTimeout(timer);
     }
   }
-
   ingestScripMasterRows(rows: readonly RawScripMasterRow[], nowMs = Date.now()): number {
     return this.instruments.ingestRawRows(rows, nowMs);
   }
-
   async authenticateWithManualTotp(totpCode: string, nowMs = Date.now()) {
     const session = await this.auth.login(totpCode, nowMs);
     this.quoteCache.clear();
@@ -151,14 +138,12 @@ export class AngelOneReadOnlyProvider {
       expiresAtUTC: new Date(session.expiresAtMs).toISOString(),
     };
   }
-
   getHealth(nowMs = Date.now()): MarketHealthResponse {
     const authStatus = this.auth.getStatus(nowMs);
     const scripStats = this.instruments.stats();
     const cbState = this.circuitBreaker.currentState(nowMs);
     const utc = new Date(nowMs).toISOString();
     const ist = formatIstTimestamp(nowMs) ?? utc;
-
     let errorCode: MarketErrorCode | null = null;
     let message = "Private Angel One read-only adapter is ready.";
     if (cbState === "OPEN") {
@@ -179,7 +164,6 @@ export class AngelOneReadOnlyProvider {
     } else if (!authStatus.authenticated) {
       message = "Adapter ready; broker session will initialize on first authorized read.";
     }
-
     return {
       ok: cbState !== "OPEN" && authStatus.state !== "STATIC_IP_BLOCKED" && authStatus.state !== "AUTH_FAILED",
       provider: "Angel One SmartAPI (Read-Only)",
@@ -203,7 +187,6 @@ export class AngelOneReadOnlyProvider {
       message,
     };
   }
-
   searchInstruments(options: {
     q?: string;
     exchange?: ExchangeCode | "ALL";
@@ -212,7 +195,6 @@ export class AngelOneReadOnlyProvider {
   }): InstrumentMasterEntry[] {
     return this.instruments.search(options);
   }
-
   private async paceRead(bucket: "quote" | "candle", nowMs: number) {
     // Respect documented Angel One per-second and per-minute quotas strictly.
     // Pace short bursts with bounded waiting. Every upstream retry passes through this guard.
@@ -262,7 +244,6 @@ export class AngelOneReadOnlyProvider {
       );
     }
   }
-
   private async postAuthorizedJson(
     path: string,
     payload: Record<string, unknown>,
@@ -279,7 +260,6 @@ export class AngelOneReadOnlyProvider {
         false,
       );
     }
-
     let attempts = 0;
     const executeOnce = async (allowRefreshRetry: boolean): Promise<Record<string, unknown>> => {
       try {
@@ -290,7 +270,6 @@ export class AngelOneReadOnlyProvider {
         }
         throw err;
       }
-
       await this.paceRead(bucket, attempts++ === 0 ? nowMs : Date.now());
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 10_000);
@@ -302,7 +281,6 @@ export class AngelOneReadOnlyProvider {
           redirect: "manual",
           signal: controller.signal,
         });
-
         if (res.status >= 300 && res.status < 400) {
           await res.body?.cancel();
           throw new ProviderRequestError(
@@ -313,7 +291,6 @@ export class AngelOneReadOnlyProvider {
             false,
           );
         }
-
         const text = await res.text();
         let json: Record<string, unknown> | null = null;
         try {
@@ -321,11 +298,9 @@ export class AngelOneReadOnlyProvider {
         } catch {
           json = null;
         }
-
         const errorcode = String(json?.errorcode ?? "").trim().toUpperCase();
         const message = redactText(String(json?.message ?? ""), this.knownSecrets);
         const lower = `${errorcode} ${message}`.toLowerCase();
-
         // Session expired -> attempt ONE official refreshToken renewal before failing cleanly
         if (
           allowRefreshRetry &&
@@ -348,7 +323,6 @@ export class AngelOneReadOnlyProvider {
             false,
           );
         }
-
         if (res.status === 403) {
           const isStaticIp = lower.includes("ip") || lower.includes("static") || lower.includes("whitelist");
           const isRate = lower.includes("rate") || lower.includes("exceed") || lower.includes("throttl");
@@ -377,7 +351,6 @@ export class AngelOneReadOnlyProvider {
             false,
           );
         }
-
         if (res.status === 429 || lower.includes("access rate") || errorcode === "AB1004" && lower.includes("rate")) {
           throw new ProviderRequestError(
             "RATE_LIMITED",
@@ -387,7 +360,6 @@ export class AngelOneReadOnlyProvider {
             false,
           );
         }
-
         if (res.status >= 500) {
           this.circuitBreaker.recordTransientFailure(nowMs);
           throw new ProviderRequestError(
@@ -398,7 +370,6 @@ export class AngelOneReadOnlyProvider {
             true,
           );
         }
-
         if (!json) {
           this.circuitBreaker.recordTransientFailure(nowMs);
           throw new ProviderRequestError(
@@ -409,7 +380,6 @@ export class AngelOneReadOnlyProvider {
             false,
           );
         }
-
         if (json.status !== true) {
           if (lower.includes("segment") || lower.includes("not enabled") || lower.includes("not activated")) {
             throw new ProviderRequestError(
@@ -428,7 +398,6 @@ export class AngelOneReadOnlyProvider {
             false,
           );
         }
-
         this.circuitBreaker.recordSuccess();
         this.lastSuccessfulFetchAt = new Date(nowMs).toISOString();
         return json;
@@ -449,20 +418,17 @@ export class AngelOneReadOnlyProvider {
         clearTimeout(timer);
       }
     };
-
     return retryTransient(
       () => executeOnce(true),
       (err) => err instanceof ProviderRequestError && err.transient,
       { maxAttempts: 2, baseDelayMs: 400 },
     );
   }
-
   async getQuotes(rawIds?: readonly string[], nowMs = Date.now()): Promise<MarketQuoteResponse> {
     const requested = (rawIds && rawIds.length > 0 ? rawIds : DEFAULT_OWNER_WATCH_IDS)
       .map((s) => s.trim())
       .filter(Boolean)
       .slice(0, 20);
-
     const cacheKey = `quotes:${[...new Set(requested)].sort().join(",")}`;
     return this.quoteCache.run(
       cacheKey,
@@ -470,7 +436,6 @@ export class AngelOneReadOnlyProvider {
       async () => {
         const resolved: InstrumentMasterEntry[] = [];
         const unfetched: MarketQuoteResponse["unfetched"] = [];
-
         for (const id of requested) {
           const entry = this.instruments.resolve(id, nowMs);
           if (!entry) {
@@ -483,7 +448,6 @@ export class AngelOneReadOnlyProvider {
             resolved.push(entry);
           }
         }
-
         const quotes: NormalizedMarketQuote[] = [];
         if (resolved.length > 0) {
           // Group tokens strictly by exchange (NSE/BSE/MCX) in one batched read-only quote call
@@ -496,26 +460,22 @@ export class AngelOneReadOnlyProvider {
             }
             lookup.set(`${inst.exchange}:${inst.token}`, inst);
           }
-
           const json = await this.postAuthorizedJson(
             QUOTE_PATH,
             { mode: "FULL", exchangeTokens },
             "quote",
             nowMs,
           );
-
           const data = (json.data ?? {}) as {
             fetched?: RawAngelOneQuoteItem[];
             unfetched?: Array<{ exchange?: string; symbolToken?: string; message?: string }>;
           };
-
           const fetchedMap = new Map<string, RawAngelOneQuoteItem>();
           for (const item of data.fetched ?? []) {
             const exch = String(item.exchange ?? "").toUpperCase();
             const tok = String(item.symbolToken ?? "").trim();
             if (exch && tok) fetchedMap.set(`${exch}:${tok}`, item);
           }
-
           for (const inst of resolved) {
             const raw = fetchedMap.get(`${inst.exchange}:${inst.token}`) ?? null;
             if (raw) {
@@ -537,7 +497,6 @@ export class AngelOneReadOnlyProvider {
             }
           }
         }
-
         const utc = new Date(nowMs).toISOString();
         return {
           provider: "Angel One SmartAPI",
@@ -552,7 +511,6 @@ export class AngelOneReadOnlyProvider {
       nowMs,
     );
   }
-
   /**
    * Independent historical OHLCV fetch. Failures here are isolated and never affect quote status.
    */
@@ -572,7 +530,6 @@ export class AngelOneReadOnlyProvider {
     }
     const maxDays = MAX_DAYS_BY_INTERVAL[interval];
     const boundedDays = Math.max(1, Math.min(maxDays, Math.round(days)));
-
     const cacheKey = `candles:${inst.id}:${interval}:${boundedDays}`;
     return this.candleCache.run(
       cacheKey,

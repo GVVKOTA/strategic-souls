@@ -1,5 +1,4 @@
 "use client";
-
 import { useEffect, useRef } from "react";
 import {
   Bell,
@@ -15,7 +14,6 @@ import {
   UserRound,
 } from "lucide-react";
 import AvatarBadge from "./avatar-badge";
-
 export type SettingsSection =
   | "profile"
   | "security"
@@ -27,7 +25,6 @@ export type SettingsSection =
   | "help"
   | "about"
   | "account";
-
 type Props = {
   open: boolean;
   onClose: () => void;
@@ -52,7 +49,6 @@ type Props = {
   onRegister: () => void;
   onSignOut: () => void;
 };
-
 /**
  * Compact, high-utility Account Quick Panel anchored directly below the top-right avatar trigger.
  * Never exposes secret emails or tokens; respects Escape, outside click, focus return, and reduced motion.
@@ -82,15 +78,12 @@ export default function AccountQuickPanel({
   onSignOut,
 }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
-
   useEffect(() => {
     if (!open) return;
-
     const firstFocusable = panelRef.current?.querySelector<HTMLElement>(
       "button:not(:disabled), a[href]",
     );
     firstFocusable?.focus();
-
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -98,7 +91,6 @@ export default function AccountQuickPanel({
         triggerRef.current?.focus();
       }
     };
-
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as Node | null;
       if (!target) return;
@@ -106,7 +98,6 @@ export default function AccountQuickPanel({
       if (triggerRef.current?.contains(target)) return;
       onClose();
     };
-
     document.addEventListener("keydown", onKeyDown);
     document.addEventListener("pointerdown", onPointerDown, true);
     return () => {
@@ -114,9 +105,7 @@ export default function AccountQuickPanel({
       document.removeEventListener("pointerdown", onPointerDown, true);
     };
   }, [open, onClose, triggerRef]);
-
   if (!open) return null;
-
   return (
     <>
       <div
@@ -153,7 +142,6 @@ export default function AccountQuickPanel({
                 </span>
               </div>
             </div>
-
             {counts && (
               <div
                 className="x51-profile-stats"
@@ -177,13 +165,11 @@ export default function AccountQuickPanel({
                 </div>
               </div>
             )}
-
             {instagramHandle && (
               <p className="x1-caption" style={{ margin: "2px 0 6px", textAlign: "center" }}>
                 IG: @{instagramHandle}
               </p>
             )}
-
             <div className="x6-quick-shortcuts" role="group" aria-label="Quick shortcuts">
               <button
                 type="button"
@@ -209,7 +195,6 @@ export default function AccountQuickPanel({
                 <span>Saved Research</span>
               </button>
             </div>
-
             <div className="x6-quick-list" role="menu">
               <button
                 type="button"
@@ -226,7 +211,6 @@ export default function AccountQuickPanel({
                 </span>
                 <ChevronRight size={15} />
               </button>
-
               <button
                 type="button"
                 role="menuitem"
@@ -249,7 +233,6 @@ export default function AccountQuickPanel({
                   <ChevronRight size={15} />
                 </span>
               </button>
-
               <button
                 type="button"
                 role="menuitem"
@@ -283,7 +266,6 @@ export default function AccountQuickPanel({
                   <ChevronRight size={15} />
                 </button>
               )}
-
               <button
                 type="button"
                 role="menuitem"
@@ -300,7 +282,6 @@ export default function AccountQuickPanel({
                 <ChevronRight size={15} />
               </button>
             </div>
-
             <div className="x6-quick-foot">
               <button
                 type="button"
@@ -328,7 +309,6 @@ export default function AccountQuickPanel({
                 </span>
               </div>
             </div>
-
             <div className="x6-quick-guest-actions">
               <button
                 type="button"
@@ -353,7 +333,6 @@ export default function AccountQuickPanel({
                 <span>Create account</span>
               </button>
             </div>
-
             <div className="x6-quick-list">
               <button
                 type="button"

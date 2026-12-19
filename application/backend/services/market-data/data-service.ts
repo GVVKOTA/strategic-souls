@@ -78,7 +78,6 @@ import type {
   InstrumentMasterEntry,
   NormalizedCandleSeries,
 } from "./angelone/types";
-
 export const PRIVATE_EXCHANGE_FEED_LABEL = "Configured Exchange Feed (Private)";
 export const SHARED_EXCHANGE_FEED_LABEL = "Licensed Exchange Feed";
 const CORE_MCX_SCAN_ROOTS = [
@@ -99,16 +98,13 @@ const DEFAULT_MARKET_INDEX_IDS = new Set([
   "NSE:BANKNIFTY",
   "BSE:SENSEX",
 ]);
-
 const ownerBrokerCandleCache = new Map<
   string,
   { until: number; series: NormalizedCandleSeries }
 >();
-
 export function clearBrokerCandleCache(): void {
   ownerBrokerCandleCache.clear();
 }
-
 function brokerAdapterCacheScope(
   gw: ReturnType<typeof resolveGatewayConfig>,
 ): string {
@@ -116,7 +112,6 @@ function brokerAdapterCacheScope(
   const bindingTag = gw.adapterBinding ? "vpc" : (gw.adapterUrl ?? "none");
   return `${bindingTag}|${tokenTag}|${gw.flags.demoMode ? "demo" : "live"}`;
 }
-
 function isLocalAdapterUrl(gw: ReturnType<typeof resolveGatewayConfig>): boolean {
   return (
     !gw.adapterBinding &&
@@ -124,7 +119,6 @@ function isLocalAdapterUrl(gw: ReturnType<typeof resolveGatewayConfig>): boolean
     /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/i.test(gw.adapterUrl)
   );
 }
-
 function pickNearestActiveMcxByRoot(
   entries: readonly InstrumentMasterEntry[],
   roots: readonly string[],
@@ -149,7 +143,6 @@ function pickNearestActiveMcxByRoot(
   }
   return picked;
 }
-
 async function resolveMcxRootAliasId(
   id: string,
   subject: string,
@@ -174,7 +167,6 @@ async function resolveMcxRootAliasId(
   }
   return matched ? matched.id : id;
 }
-
 function isUnsupportedIntervalError(error: unknown): boolean {
   return (
     error instanceof MarketGatewayError &&
@@ -182,7 +174,6 @@ function isUnsupportedIntervalError(error: unknown): boolean {
     /unsupported candle interval/i.test(error.message)
   );
 }
-
 function isRetryableBrokerCandleError(
   error: unknown,
   consecutiveAuthFailures: number,
@@ -202,7 +193,6 @@ function isRetryableBrokerCandleError(
   }
   return false;
 }
-
 function selectBrokerScanCandidates(
   preset: ScanUniversePreset | undefined,
   mcxFound: readonly InstrumentMasterEntry[],
@@ -218,7 +208,6 @@ function selectBrokerScanCandidates(
     ...mcxFound,
     ...VERIFIED_SEED_INSTRUMENTS.filter((i) => i.exchange === "MCX" && i.segment === "FUTURE"),
   ];
-
   if (preset === "INDIAN_EQUITIES") {
     return [...new Set(nseEquities)];
   }
@@ -276,7 +265,6 @@ export async function providerConfigs(): Promise<ProviderConfig[]> {
     return [];
   }
 }
-
 export async function exchangeScanAvailable(subject: string): Promise<boolean> {
   const { flags } = resolveGatewayConfig(environment());
   if (isDataOwner(subject) && flags.enablePrivateBrokerData) return true;
@@ -1155,7 +1143,6 @@ async function sourceResearch(
       return value;
     // Retry only a complete independently entitled series; never splice histories.
   }
-
   // Private owner-only read-only exchange feed (never accessible to non-owner/public readers unless explicitly licensed).
   const gwConfig = resolveGatewayConfig(environment());
   const gatewayFeedAllowed =
@@ -1384,7 +1371,6 @@ export type ResearchUniverse = {
     periodPolicy?: string;
   }[];
 };
-
 function completedPublishedPeriods<T extends { date: string }>(
   rows: T[],
   interval: Interval,
@@ -1398,13 +1384,11 @@ function completedPublishedPeriods<T extends { date: string }>(
     return period !== first && period < current;
   });
 }
-
 function dateInZone(zone: string, now = new Date()) {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit",
   }).format(now);
 }
-
 export async function researchUniverse(
   subject: string,
   options: {
@@ -1873,14 +1857,12 @@ export async function researchUniverse(
     let consecutiveAuthFailures = 0;
     let succeededCount = 0;
     let unsupportedIntervalMessage: string | null = null;
-
     const loadBrokerCandles = async (id: string): Promise<NormalizedCandleSeries> => {
       const cacheKey = `${subject}|${ownerFlag ? "1" : "0"}|${cacheScope}|${id}|${reqInterval}|${days}`;
       const cached = ownerBrokerCandleCache.get(cacheKey);
       if (cached && cached.until > Date.now()) {
         return cached.series;
       }
-
       const executeFetch = async (): Promise<NormalizedCandleSeries> => {
         const now = Date.now();
         const waitMs = minSpacingMs - (now - lastNetworkCallAt);
@@ -1912,7 +1894,6 @@ export async function researchUniverse(
           throw err;
         }
       };
-
       let lastErr: unknown;
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
@@ -1963,7 +1944,6 @@ export async function researchUniverse(
       }
       throw lastErr;
     };
-
     for (const id of candidateIds) {
       if (unsupportedIntervalMessage) {
         out.excluded.push({
@@ -2164,7 +2144,6 @@ export async function chartLayout(
         updatedAt: null,
       };
 }
-
 export type MarketQuote = Omit<
   DataPoint,
   "assetClass" | "provider" | "frequency"

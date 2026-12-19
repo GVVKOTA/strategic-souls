@@ -16,11 +16,9 @@ import { DatabaseSync } from "node:sqlite";
 import { webcrypto, randomUUID } from "node:crypto";
 import ts from "typescript";
 import { d1MigrationsDir } from "../helpers/paths.mjs";
-
 const CONSENT_VERSION = "2026-11-14-v4";
 const baseNow = "2026-11-23T06:00:00.000Z";
 let currentUser = null;
-
 const sql = new DatabaseSync(":memory:");
 sql.exec("PRAGMA foreign_keys=ON");
 for (const file of readdirSync(d1MigrationsDir)
@@ -28,7 +26,6 @@ for (const file of readdirSync(d1MigrationsDir)
   .sort()) {
   sql.exec(readFileSync(resolve(d1MigrationsDir, file), "utf8"));
 }
-
 class Statement {
   constructor(query, args = []) {
     this.query = query;
@@ -51,7 +48,6 @@ class Statement {
     return this.execute();
   }
 }
-
 const DB = {
   prepare: (q) => new Statement(q),
   async batch(statements) {
@@ -66,7 +62,6 @@ const DB = {
     }
   },
 };
-
 const context = vm.createContext({
   console,
   Response,
@@ -105,7 +100,6 @@ const context = vm.createContext({
     throw new Error("Unexpected external network fetch in offline X5.6 test.");
   },
 });
-
 const cache = new Map();
 function resolveFile(spec, from) {
   if (spec === "cloudflare:workers") return "virtual:cloudflare";
@@ -124,7 +118,6 @@ function resolveFile(spec, from) {
   }
   throw new Error("Cannot resolve " + spec + " from " + from);
 }
-
 async function load(path) {
   if (cache.has(path)) return cache.get(path);
   let mod;
@@ -203,7 +196,6 @@ async function load(path) {
   await mod.evaluate();
   return mod;
 }
-
 const scanEngine = (await load(resolve("backend/engines/scan.ts"))).namespace;
 const classicPresets = (
   await load(resolve("backend/services/research/classic-presets.ts"))
@@ -228,9 +220,7 @@ await load(resolve("backend/services/community/social.ts"));
 const messengerTypes = (
   await load(resolve("frontend/features/community/messenger/types.ts"))
 ).namespace;
-
 const dayIso = (n) => new Date(Date.UTC(2026, 0, 1 + n)).toISOString();
-
 // ── 1. OBV, MFI(14), Supertrend(10,3) & All 50 Canonical Classic Rules ──────
 test("X5.6 Phase 1: OBV, MFI(14), Supertrend(10,3), and non-leaking breakout windows evaluate accurately and fail closed on insufficient or zero-volume data", () => {
   // 1a. OBV rising (#44) and falling (#45)
@@ -320,7 +310,6 @@ test("X5.6 Phase 1: OBV, MFI(14), Supertrend(10,3), and non-leaking breakout win
     ).results[0].status,
     "UNKNOWN",
   );
-
   // 1b. MFI(14) crosses above 20 (#47) and crosses below 80 (#48)
   // Construct 16 bars where first 14 transitions are down (MFI at bar 14 = 0 <= 20) and bar 15 has strong up money flow (MFI at bar 15 > 20)
   const mfiBounceBars = Array.from({ length: 16 }, (_, i) => {
@@ -353,7 +342,6 @@ test("X5.6 Phase 1: OBV, MFI(14), Supertrend(10,3), and non-leaking breakout win
     ).results[0].status,
     "PASS",
   );
-
   // Construct 16 bars where first 14 transitions are up (MFI at bar 14 = 100 >= 80) and bar 15 has strong down money flow (MFI at bar 15 < 80)
   const mfiDropBars = Array.from({ length: 16 }, (_, i) => {
     const close = i < 15 ? 100 + i * 2 : 90;
@@ -385,7 +373,6 @@ test("X5.6 Phase 1: OBV, MFI(14), Supertrend(10,3), and non-leaking breakout win
     ).results[0].status,
     "PASS",
   );
-
   // 1c. Supertrend(10,3) turns bullish (#49) and turns bearish (#50)
   const stBullBars = Array.from({ length: 15 }, (_, i) => {
     const close = i < 14 ? 100 - i * 1.5 : 118;
@@ -417,7 +404,6 @@ test("X5.6 Phase 1: OBV, MFI(14), Supertrend(10,3), and non-leaking breakout win
     ).results[0].status,
     "PASS",
   );
-
   const stBearBars = Array.from({ length: 15 }, (_, i) => {
     const close = i < 14 ? 100 + i * 1.5 : 82;
     return {
@@ -448,7 +434,6 @@ test("X5.6 Phase 1: OBV, MFI(14), Supertrend(10,3), and non-leaking breakout win
     ).results[0].status,
     "PASS",
   );
-
   // 1d. Insufficient data check across all 50 rules: 1-bar dataset always returns UNKNOWN
   const oneBarDs = [
     {
@@ -478,7 +463,6 @@ test("X5.6 Phase 1: OBV, MFI(14), Supertrend(10,3), and non-leaking breakout win
     );
   }
 });
-
 // ── 2. Cryptographically Random First Avatar Assignment & One-Time Backfill ──
 test("X5.6 Phase 2: new accounts receive cryptographically random avatars across all 50 presets and persist idempotently", async () => {
   // Statistical distribution check across 60 draws from pickRandomAvatarId()
@@ -492,7 +476,6 @@ test("X5.6 Phase 2: new accounts receive cryptographically random avatars across
     drawn.size >= 15,
     `Expected varied random avatar distribution across 50 presets, got only ${drawn.size} distinct IDs`,
   );
-
   // Register 12 real email users in D1 and verify they get persisted avatars in auth_users.avatar_id
   const accountAvatars = new Set();
   for (let i = 0; i < 12; i++) {
@@ -507,7 +490,6 @@ test("X5.6 Phase 2: new accounts receive cryptographically random avatars across
          VALUES (?, ?, ?, ?, 1, ?)`,
       )
       .run(user.userId, user.displayName, baseNow, CONSENT_VERSION, baseNow);
-
     const meta1 = await profileSvc.getSessionProfileMeta(user.userId);
     const meta2 = await profileSvc.getSessionProfileMeta(user.userId);
     assert.ok(avatarsMod.isValidAvatarPresetId(meta1.avatarId));
@@ -523,7 +505,6 @@ test("X5.6 Phase 2: new accounts receive cryptographically random avatars across
     `Expected diverse initial avatars across 12 new accounts, got ${accountAvatars.size}`,
   );
 });
-
 // ── 3. 30 Visual Artwork Banners (24 Dark + 6 Light) & 36 Indian States/UTs ────
 test("X5.6/X3.0 Phase 3 & 4: 30 visual banner presets (24 dark + 6 light) and 36 Indian States/UTs validate, persist, and render on public profiles", async () => {
   assert.equal(bannersMod.BANNER_PRESETS.length, 30);
@@ -548,7 +529,6 @@ test("X5.6/X3.0 Phase 3 & 4: 30 visual banner presets (24 dark + 6 light) and 36
     assert.ok(b.gradient.includes(b.artworkDataUrl));
     assert.ok(b.safeZoneScrim.includes("linear-gradient"));
   }
-
   // Verify all 36 Indian States (28) + Union Territories (8)
   assert.equal(statesMod.INDIAN_STATES_AND_UTS.length, 36);
   assert.equal(
@@ -569,7 +549,6 @@ test("X5.6/X3.0 Phase 3 & 4: 30 visual banner presets (24 dark + 6 light) and 36
   assert.equal(statesMod.parseIndianStateCode(""), null);
   assert.equal(statesMod.parseIndianStateCode("NONE"), null);
   assert.throws(() => statesMod.parseIndianStateCode("California"));
-
   // Persist banner b04 (Arctic Horizon - LIGHT) + alignment "top" + stateCode "AP" (Andhra Pradesh)
   const user = await sessionMod.registerEmailUser({
     email: "ap_researcher@test.local",
@@ -582,7 +561,6 @@ test("X5.6/X3.0 Phase 3 & 4: 30 visual banner presets (24 dark + 6 light) and 36
        VALUES (?, ?, ?, ?, 1, ?)`,
     )
     .run(user.userId, user.displayName, baseNow, CONSENT_VERSION, baseNow);
-
   const saved = await profileSvc.mutatePrivateProfile(user, {
     action: "update-profile",
     displayName: "Vishnu Quant",
@@ -596,14 +574,12 @@ test("X5.6/X3.0 Phase 3 & 4: 30 visual banner presets (24 dark + 6 light) and 36
   assert.equal(saved.bannerPosition, "top");
   assert.equal(saved.stateCode, "AP");
   assert.equal(saved.stateName, "Andhra Pradesh");
-
   // Public researcher profile reflects AP -> Andhra Pradesh and b04 banner
   const pub = await netSvc.getPublicResearcherProfile(null, "vishnu_ap");
   assert.equal(pub.profile.stateCode, "AP");
   assert.equal(pub.profile.stateName, "Andhra Pradesh");
   assert.equal(pub.profile.bannerPresetId, "b04");
   assert.equal(pub.profile.bannerPosition, "top");
-
   // Voluntary removal ("Prefer not to show" / empty string) clears stateCode & stateName cleanly
   const cleared = await profileSvc.mutatePrivateProfile(user, {
     action: "update-profile",
@@ -620,7 +596,6 @@ test("X5.6/X3.0 Phase 3 & 4: 30 visual banner presets (24 dark + 6 light) and 36
   );
   assert.equal(pubAfterClear.profile.stateCode, null);
   assert.equal(pubAfterClear.profile.stateName, null);
-
   // Invalid state code rejected with 400
   await assert.rejects(
     () =>
@@ -633,7 +608,6 @@ test("X5.6/X3.0 Phase 3 & 4: 30 visual banner presets (24 dark + 6 light) and 36
     /36 canonical Indian States/i,
   );
 });
-
 // ── 4. Community Chats Readability & Preview Logic ('You: .' vs Attachment vs Empty) ──
 test("X5.6 Phase 5: inboxPreviewText distinguishes empty threads, Soul reference attachments, whitespace, retracted messages, and genuine literal '.' messages", async () => {
   // Empty active conversation
@@ -654,7 +628,6 @@ test("X5.6 Phase 5: inboxPreviewText distinguishes empty threads, Soul reference
     }),
     "No messages yet",
   );
-
   // Whitespace / zero-width-only text without attachment -> "No messages yet" (never "You: ")
   assert.equal(
     messengerTypes.inboxPreviewText({
@@ -673,7 +646,6 @@ test("X5.6 Phase 5: inboxPreviewText distinguishes empty threads, Soul reference
     }),
     "No messages yet",
   );
-
   // Soul attachment message where placeholder "." or empty text was stored -> "You: Shared a Soul"
   assert.equal(
     messengerTypes.inboxPreviewText({
@@ -692,7 +664,6 @@ test("X5.6 Phase 5: inboxPreviewText distinguishes empty threads, Soul reference
     }),
     "You: Shared a Soul",
   );
-
   // Genuine literal "." sent by user without attachment -> preserved truthfully as "You: ."
   assert.equal(
     messengerTypes.inboxPreviewText({
@@ -711,7 +682,6 @@ test("X5.6 Phase 5: inboxPreviewText distinguishes empty threads, Soul reference
     }),
     "You: .",
   );
-
   // Verify social.ts inbox() SQL projects lastMessageHasReference
   const socialSource = readFileSync(
     "backend/services/community/social.ts",

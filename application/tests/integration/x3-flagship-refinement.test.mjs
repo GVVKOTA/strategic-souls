@@ -20,9 +20,7 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 import { d1MigrationsDir } from "../helpers/paths.mjs";
-
 const NOW = Date.parse("2026-11-27T11:30:00.000Z"); // Friday 17:00 IST (post NSE close)
-
 class FixedClock extends Date {
   constructor(...args) {
     super(...(args.length ? args : [NOW]));
@@ -31,14 +29,12 @@ class FixedClock extends Date {
     return NOW;
   }
 }
-
 function createHarness(envOverrides = {}) {
   const sql = new DatabaseSync(":memory:");
   sql.exec("PRAGMA foreign_keys = ON;");
   for (const file of readdirSync(d1MigrationsDir).filter((f) => f.endsWith(".sql")).sort()) {
     sql.exec(readFileSync(resolve(d1MigrationsDir, file), "utf8"));
   }
-
   class Statement {
     constructor(query, args = []) {
       this.query = query;
@@ -63,7 +59,6 @@ function createHarness(envOverrides = {}) {
       return this.execute();
     }
   }
-
   const DB = {
     prepare: (q) => new Statement(q),
     async batch(statements) {
@@ -78,7 +73,6 @@ function createHarness(envOverrides = {}) {
       }
     },
   };
-
   const env = {
     DB,
     X2_OWNER_SUBJECT: "owner-flagship",
@@ -87,14 +81,12 @@ function createHarness(envOverrides = {}) {
     ENABLE_PUBLIC_EXCHANGE_QUOTES: "false",
     ...envOverrides,
   };
-
   let activeUser = { userId: "alice-std", email: "alice@example.test", displayName: "Alice" };
   const warnings = [];
   const customConsole = {
     ...console,
     warn: (...args) => warnings.push(args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" ")),
   };
-
   const context = vm.createContext({
     console: customConsole,
     Response,
@@ -139,7 +131,6 @@ function createHarness(envOverrides = {}) {
       throw new Error("Unexpected external network fetch in offline flagship test.");
     },
   });
-
   const cache = new Map();
   function resolveFile(spec, from) {
     if (spec === "cloudflare:workers") return "virtual:cloudflare";
@@ -152,7 +143,6 @@ function createHarness(envOverrides = {}) {
     }
     throw new Error("Cannot resolve " + spec + " from " + from);
   }
-
   function getModule(path) {
     if (cache.has(path)) return cache.get(path);
     let mod;
@@ -196,7 +186,6 @@ function createHarness(envOverrides = {}) {
     cache.set(path, mod);
     return mod;
   }
-
   async function load(rel) {
     const abs = resolve(rel);
     const mod = getModule(abs);
@@ -208,7 +197,6 @@ function createHarness(envOverrides = {}) {
     }
     return mod.namespace;
   }
-
   function seedAccount(subject, alias = "User") {
     const iso = new FixedClock().toISOString();
     sql
@@ -218,11 +206,9 @@ function createHarness(envOverrides = {}) {
       )
       .run(subject, alias, iso, iso);
   }
-
   seedAccount("owner-flagship", "Owner");
   seedAccount("alice-std", "Alice");
   seedAccount("bob-std", "Bob");
-
   return {
     sql,
     env,
@@ -234,7 +220,6 @@ function createHarness(envOverrides = {}) {
     getUser: () => activeUser,
   };
 }
-
 function makeHourlyNseBars(tradingDays, endDateIso = "2026-11-27", trendUp = true) {
   const bars = [];
   const days = [];
@@ -273,7 +258,6 @@ function makeHourlyNseBars(tradingDays, endDateIso = "2026-11-27", trendUp = tru
   }
   return bars;
 }
-
 function make30mNseBars(tradingDays, endDateIso = "2026-11-27", trendUp = true) {
   const bars = [];
   const days = [];
@@ -310,7 +294,6 @@ function make30mNseBars(tradingDays, endDateIso = "2026-11-27", trendUp = true) 
   }
   return bars;
 }
-
 function makeDailyBars(tradingDays, endDateIso = "2026-11-27", trendUp = true) {
   const days = [];
   let cursor = Date.parse(`${endDateIso}T00:00:00Z`);
@@ -338,7 +321,6 @@ function makeDailyBars(tradingDays, endDateIso = "2026-11-27", trendUp = true) {
     };
   });
 }
-
 test("R02 / D-001: Canonical MARKET_DATA_API_KEY one-key rotation overrides legacy secret & reports activation readiness cleanly", async () => {
   const h = createHarness({
     BHARATSTOCK_API_KEY: "legacy_bharat_old_key_1111",
@@ -347,13 +329,11 @@ test("R02 / D-001: Canonical MARKET_DATA_API_KEY one-key rotation overrides lega
   });
   const providers = await h.load("backend/services/market-data/providers.ts");
   const gateway = await h.load("backend/services/market-data/universal-gateway.ts");
-
   assert.equal(providers.secretFrom("BHARATSTOCK", h.env), "FIXTURE_ROTATED_CANONICAL_KEY_9999");
   const status = gateway.inspectProviderSecretStatus("BHARATSTOCK", h.env);
   assert.equal(status.configured, true);
   assert.equal(status.source, "MARKET_DATA_API_KEY");
   assert.equal(status.envVar, "MARKET_DATA_API_KEY");
-
   // Unconfigured provider readiness honestly lists missing license metadata without leaking key values
   const readiness = gateway.inspectCanonicalActivationReadiness([], NOW, h.env);
   assert.equal(readiness.targetProvider, "BHARATSTOCK");
@@ -362,7 +342,6 @@ test("R02 / D-001: Canonical MARKET_DATA_API_KEY one-key rotation overrides lega
   assert.ok(readiness.missingInputs.some((m) => /BHARATSTOCK/.test(m)));
   assert.equal(JSON.stringify(readiness).includes("FIXTURE_ROTATED_CANONICAL_KEY_9999"), false);
 });
-
 test("Selected commercial credentials fail closed and Data Connections only returns binding status", async () => {
   const h = createHarness({
     BHARATSTOCK_API_KEY: "fixture_legacy_key",
@@ -371,7 +350,6 @@ test("Selected commercial credentials fail closed and Data Connections only retu
   const providers = await h.load("backend/services/market-data/providers.ts");
   const gateway = await h.load("backend/services/market-data/universal-gateway.ts");
   const service = await h.load("backend/services/market-data/data-service.ts");
-
   for (const [value, state] of [
     [undefined, "MISSING"], ["", "MISSING"], ["demo", "MALFORMED"],
     ["fixture_trailing_newline\n", "MALFORMED"], ["fixture with spaces", "MALFORMED"],
@@ -385,7 +363,6 @@ test("Selected commercial credentials fail closed and Data Connections only retu
     assert.equal(settings.providers.find(p => p.id === "BHARATSTOCK").secretSource, "MISSING");
     assert.doesNotMatch(JSON.stringify(settings), /fixture_(legacy|trailing_newline)_key/);
   }
-
   h.env.MARKET_DATA_API_KEY = "FIXTURE_REPLACEMENT_KEY";
   assert.equal(providers.secretFrom("BHARATSTOCK", h.env), "FIXTURE_REPLACEMENT_KEY");
   assert.equal(providers.secretFrom("TRUEDATA", h.env), null);
@@ -393,12 +370,10 @@ test("Selected commercial credentials fail closed and Data Connections only retu
   assert.equal(settings.canonicalSecret.providerTarget, "BHARATSTOCK");
   assert.equal(settings.canonicalSecret.keyStatus, "CONFIGURED");
   assert.doesNotMatch(JSON.stringify(settings), /FIXTURE_REPLACEMENT_KEY|fixture_legacy_key/);
-
   h.env.MARKET_DATA_PROVIDER = "unsupported-adapter";
   assert.equal(gateway.inspectCanonicalActivationReadiness([], NOW, h.env).ready, false);
   assert.equal(providers.secretFrom("BHARATSTOCK", h.env), "fixture_legacy_key");
 });
-
 test("R03–R06 / D-002 / D-003 / D-011 / D-014: Unified Markets scope & intraday 30m/1h/3h/6h scans succeed end-to-end on licensed TrueData", async () => {
   const h = createHarness({
     MARKET_DATA_PROVIDER: "TRUEDATA",
@@ -407,7 +382,6 @@ test("R03–R06 / D-002 / D-003 / D-011 / D-014: Unified Markets scope & intrada
   const dataService = await h.load("backend/services/market-data/data-service.ts");
   const nifty = await h.load("backend/services/market-data/nifty-500.ts");
   const jobs = await h.load("backend/services/research/market-scan-jobs.ts");
-
   // Import authorized 500-member Nifty snapshot
   const constituents = [
     { id: "NSE:RELIANCE", isin: "INE002A01018", name: "Reliance Industries", industry: "Energy" },
@@ -429,7 +403,6 @@ test("R03–R06 / D-002 / D-003 / D-011 / D-014: Unified Markets scope & intrada
     rightsExpiresAt: "2027-06-30T23:59:59.000Z",
     constituents,
   });
-
   // Configure TrueData with NSE equities + NSE index + active MCX future + 30m/1h/1d intervals
   await dataService.configureProvider("owner-flagship", {
     config: {
@@ -516,7 +489,6 @@ test("R03–R06 / D-002 / D-003 / D-011 / D-014: Unified Markets scope & intrada
       },
     },
   });
-
   // Seed 1d, 30m, and 1h snapshots (45 trading days ~63 calendar days of 1h bars for full 6H coverage!)
   const insertSnap = h.sql.prepare(
     `INSERT INTO x8_shared_history_snapshot
@@ -546,7 +518,6 @@ test("R03–R06 / D-002 / D-003 / D-011 / D-014: Unified Markets scope & intrada
       h1Bars.at(-1).close, h1Bars.at(-2).close, h1Bars.at(-2).date, h1Bars.at(-1).volume, JSON.stringify(h1Bars),
     );
   }
-
   // 1. Unified Markets (24H) includes Nifty 500 (500) + NSE:NIFTY + MCX:GOLD27FEB = 502 deduplicated instruments!
   const dailyUnified = await jobs.submitMarketScan("alice-std", {
     action: "run-scan",
@@ -564,7 +535,6 @@ test("R03–R06 / D-002 / D-003 / D-011 / D-014: Unified Markets scope & intrada
     requestId: randomUUID(),
   });
   assert.equal(dailyUnified.coverage.selected, 502, "Markets scope must unify Nifty 500 + NSE:NIFTY + MCX:GOLD27FEB deduplicated");
-
   // 2. Intraday 3H and 6H on default Markets MUST NOT be unconditionally rejected (D-002) and MUST NOT double-aggregate to 0 bars (D-014)!
   for (const interval of ["30m", "1h", "3h", "6h"]) {
     const job = await jobs.submitMarketScan("bob-std", {
@@ -594,12 +564,10 @@ test("R03–R06 / D-002 / D-003 / D-011 / D-014: Unified Markets scope & intrada
     assert.equal(status.coverage.unmatched, 1, `Intraday ${interval} scan must evaluate downtrending NSE:TCS as unmatched`);
   }
 });
-
 test("R07: Watchlist scope strictly uses server-owned watchlist and blocks cross-account watchlistId access", async () => {
   const h = createHarness();
   const jobs = await h.load("backend/services/research/market-scan-jobs.ts");
   const nowIso = new FixedClock().toISOString();
-
   // Seed Alice's private watchlist with ECB:USDINR
   h.sql
     .prepare(
@@ -607,7 +575,6 @@ test("R07: Watchlist scope strictly uses server-owned watchlist and blocks cross
        VALUES ('wl-alice-001', 'alice-std', 'watchlist', 'Alice Core', ?, 1, 0, 'lw1', ?, ?)`,
     )
     .run(JSON.stringify({ items: ["ECB:USDINR"] }), nowIso, nowIso);
-
   // Bob CANNOT scan Alice's watchlistId -> 404
   await assert.rejects(
     () =>
@@ -631,12 +598,10 @@ test("R07: Watchlist scope strictly uses server-owned watchlist and blocks cross
     (err) => err.status === 404,
   );
 });
-
 test("R10: Password reset & email verification enforce single-use tokens, session revocation, non-enumeration, and sanitized failure logs", async () => {
   const h = createHarness();
   const session = await h.load("backend/auth/session.ts");
   const transport = await h.load("backend/auth/email-transport.ts");
-
   // Register a real user and active session via session module
   const req = new Request("https://strategic-souls.example/api/auth/register", {
     method: "POST",
@@ -649,14 +614,12 @@ test("R10: Password reset & email verification enforce single-use tokens, sessio
   });
   await session.createSession(regUser.userId, req);
   assert.ok(regUser.userId);
-
   // 1. Capture delivered reset token via test transport hook (never returned in HTTP payload)
   const sent = [];
   transport.setTestSecurityEmailTransport(async (msg) => {
     sent.push(msg);
     return { delivered: true, configured: true, provider: "test" };
   });
-
   const resetReq = await session.requestPasswordReset("resetter@example.test", "https://strategic-souls.example");
   const nonExistentReq = await session.requestPasswordReset("nobody@example.test", "https://strategic-souls.example");
   assert.equal(resetReq.accepted, true);
@@ -667,14 +630,12 @@ test("R10: Password reset & email verification enforce single-use tokens, sessio
   assert.equal(resetLink.pathname, "/signin");
   assert.equal(resetLink.search, "", "Reset token must stay out of HTTP request URLs");
   assert.equal(new URLSearchParams(resetLink.hash.slice(1)).get("reset_token"), sent[0].token);
-
   // 2. Complete reset atomically -> revokes all existing sessions & rejects second reuse
   const completed = await session.completePasswordReset(sent[0].token, "NewStrongPass!2027");
   assert.equal(completed.reset, true);
   const sessionsLeft = h.sql.prepare("SELECT count(*) AS n FROM auth_sessions WHERE user_id=?").get(regUser.userId);
   assert.equal(sessionsLeft.n, 0, "Password reset must revoke all active sessions");
   await assert.rejects(() => session.completePasswordReset(sent[0].token, "AnotherStrong!2028"));
-
   // 3. Transport failure logs sanitized warning (zero emails or raw tokens!)
   transport.setTestSecurityEmailTransport(async (msg) => {
     sent.push(msg);
@@ -699,7 +660,6 @@ test("R10: Password reset & email verification enforce single-use tokens, sessio
   }
   transport.setTestSecurityEmailTransport(null);
 });
-
 test("R19–R22: Portfolio exact decimal + IST date, heatmap honesty, 60 avatars / 30 banners, and notification routing", async () => {
   const h = createHarness();
   const portfolio = await h.load("backend/engines/portfolio.ts");
@@ -707,7 +667,6 @@ test("R19–R22: Portfolio exact decimal + IST date, heatmap honesty, 60 avatars
   const avatars = await h.load("backend/services/profile/avatars.ts");
   const banners = await h.load("backend/services/profile/banners.ts");
   const notify = await h.load("backend/services/community/notification-target.ts");
-
   // R19: Fractional closure 0.3 - 0.1 - 0.2 === 0 & IST date boundary (2026-11-27T19:00:00Z is 2026-11-28 00:30 IST!)
   const summary = portfolio.summarizePortfolio(
     [
@@ -727,7 +686,6 @@ test("R19–R22: Portfolio exact decimal + IST date, heatmap honesty, 60 avatars
       "2026-11-27T18:00:00.000Z", // 23:30 IST on 2026-11-27 -> 2026-11-28 is future!
     ),
   );
-
   // R20: Heatmap never fabricates colored squares for unavailable or stale quotes
   const hm = sectors.buildSectorHeatmaps(
     new Map([
@@ -738,7 +696,6 @@ test("R19–R22: Portfolio exact decimal + IST date, heatmap honesty, 60 avatars
   assert.equal(bank.connectedCount, 0);
   assert.equal(bank.tiles[0].tone, "UNAVAILABLE");
   assert.equal(bank.tiles[0].stale, true);
-
   // R21: 60 avatar assets on disk & 30 banners (24 dark + 6 light)
   assert.equal(avatars.AVATAR_CATALOG.length, 60);
   for (const av of avatars.AVATAR_CATALOG) {
@@ -747,7 +704,6 @@ test("R19–R22: Portfolio exact decimal + IST date, heatmap honesty, 60 avatars
   assert.equal(banners.BANNER_PRESETS.length, 30);
   assert.equal(banners.BANNER_PRESETS.filter((b) => b.theme === "dark").length, 24);
   assert.equal(banners.BANNER_PRESETS.filter((b) => b.theme === "light").length, 6);
-
   // R22: Notification deep links route accurately & reject malformed IDs
   assert.equal(
     notify.notificationHref(notify.notificationTarget("MESSAGE", "thread_12345678")),

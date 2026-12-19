@@ -1,14 +1,9 @@
 # Cleanup & Five-Folder Consolidation Manifest
-
 **Repository:** `GVVKOTA/strategic-souls`  
 **Branch:** `refactor/five-folder-repository`  
 **Base / Recovery Commit:** `6a569bdb289f0ac64f2fafceb83ebaa7f8b842f6` (`origin/main`, PR #16; local recovery ref: `recovery/pre-refactor-6a569bd`)  
 **Date:** 26 November 2026  
-
----
-
 ## 1. Final Tracked Repository Tree
-
 ```text
 strategic-souls/
 ├── .github/                  # CI workflows (2 files)
@@ -18,11 +13,7 @@ strategic-souls/
 ├── operations/               # Deployment runbook, operational scripts & this manifest (19 files)
 └── README.md                 # Single tracked root file (1 file)
 ```
-
----
-
 ## 2. Before vs. After Tracked Repository Counts
-
 | Metric | Baseline (`6a569bdb289f0ac64f2fafceb83ebaa7f8b842f6`) | Post-Consolidation |
 | --- | ---: | ---: |
 | Tracked files | `637` | `447` |
@@ -30,11 +21,7 @@ strategic-souls/
 | Tracked top-level directories | `11` (`.github`, `app`, `backend`, `database`, `drizzle`, `frontend`, `operations`, `public`, `scripts`, `supabase`, `tests`) | **`5`** (`.github`, `application`, `database`, `documentation`, `operations`) |
 | Tracked root-level files | `20` | **`1`** (`README.md`) |
 | JS lockfiles | `1` (`pnpm-lock.yaml`) | `1` (`application/pnpm-lock.yaml`) |
-
----
-
 ## 3. Structural Path Mapping (Old -> New)
-
 | Baseline Path | New Canonical Path | Notes |
 | --- | --- | --- |
 | `app/`, `frontend/`, `backend/`, `database/`, `public/`, `tests/` | `application/app/`, `application/frontend/`, `application/backend/`, `application/database/`, `application/public/`, `application/tests/` | Preserves Next/Vinext routing, `@/*` aliases, Worker entrypoint `./backend/middleware/index.ts`, and `/` static assets inside `application/`. |
@@ -47,11 +34,7 @@ strategic-souls/
 | `operations/docs/` + `operations/reports/` (selected specs) | `documentation/` (`ARCHITECTURE.md`, `DEVELOPMENT.md`, `MARKET_DATA.md`, `SECURITY_AND_DATA_RIGHTS.md`, `CHANGELOG.md`, `specs/*`) | Eliminates overlapping phase logs while retaining all current specs, compliance/legal gates, NASA Earth/Nifty500 provenance, and setup/capacity facts. |
 | `operations/docs/DEPLOYMENT_RUNBOOK.md` | `operations/deployment/DEPLOYMENT_RUNBOOK.md` | Updated with `application/` build root & verification paths. |
 | Remaining operational scripts (`check-production-release.mjs`, `scan-secrets.mjs`, `scan-v3-source.mjs`, `backup-*`, `verify-logical-backup.mjs`, `setup-broker-secrets.mjs`, `start-market-adapter.mjs`, `verify-angelone-live.mjs`, `test-supabase-local.mjs`, `write-local-env.mjs`, PowerShell/BAT helpers) | `operations/scripts/` (+ `repo-paths.mjs`, `check-repo-layout.mjs`) | Uses canonical `repo-paths.mjs` so scripts succeed regardless of invocation working directory. |
-
----
-
 ## 4. Removed Files & Categories (Evidence-Backed)
-
 | Category / Path | Count | Verification Evidence & Removal Reason |
 | --- | ---: | --- |
 | `operations/archive/` | `73` | Marked historical non-authoritative in prior `archive/README.md`; superseded by active codebase and `documentation/CHANGELOG.md`. Recoverable in Git (`recovery/pre-refactor-6a569bd`). |
@@ -61,13 +44,8 @@ strategic-souls/
 | Obsolete npm-ci installers (`operations/scripts/install-ci.{sh,mjs}`, `npm-install.mjs`) | `3` | Referenced non-existent `package-lock.json`; project uses `pnpm@11.25.0` and `install-pnpm.sh` + `pnpm-install.mjs`. |
 | `operations/examples/` (`d1/...`) | `2` | Broken reference snippet importing non-existent `../../../../../db`; excluded by `tsconfig.json` & `eslint.config.mjs`. |
 | `X6_PROGRESS.md`, `scroll-tabs.tsx`, `export-coverage.mjs` | `3` | Obsolete scratchpad (`X6_PROGRESS.md`), zero-importer retired UI tab (`scroll-tabs.tsx`), and dead script writing into archived docs (`export-coverage.mjs`). |
-
 *(Total removed tracked files above, net of new canonical docs/helpers/scripts: `637 -> 447`.)*
-
----
-
 ## 5. Explicitly Retained Subsystems & Rationale
-
 | Component / Dependency | Evidence of Active Use | Decision |
 | --- | --- | --- |
 | **Angel One VPC Gateway (`backend/services/market-data/angelone/*`)** | Actively imported by `app/api/strategy/scan/route.ts`, `app/api/market/*`, `data-service.ts`, `nine-card-markets.ts`, `vite.config.ts` (`MARKET_DATA_ADAPTER`), and unit/integration suites. | **Retain** (owner-only gated). |
@@ -76,13 +54,8 @@ strategic-souls/
 | **Python Quant Package (`backend/quant/`)** | `29 / 29` pytest tests pass (`souls_quant` + `uv.lock`) and run in `verify-v3.yml`. | **Retain** cleanly. |
 | **`maplibre-gl` + `regional-map.tsx`** | Actively imported by `frontend/features/global/regional-map.tsx` and dynamically loaded by `strategic-globe.tsx`. | **Retain** cleanly. |
 | **20 unused shadcn transitive packages in `application/package.json`** (`@base-ui/react`, `@shadcn/react`, `recharts`, `zod`, `tw-animate-css`, etc.) | Pruning `pnpm-lock.yaml` offline failed on `ERR_PNPM_MISSING_TIME` under strict `pnpm-workspace.yaml` (`minimumReleaseAge: 10080`, `trustLockfile: false`) without online registry resolution. Per zero-upgrade constraint, kept `pnpm-lock.yaml` locked and unmodified. Safe candidate for a separate lockfile-pruning PR later. | **Retain locked** in this refactor. |
-
----
-
 ## 6. D1 Migration & Protected Asset Integrity (SHA-256 Verified: 41 / 41 Byte-Identical)
-
 Every applied SQL migration (`0000`–`0020`), Drizzle `meta/_journal.json` + snapshots (`0000`–`0006`), Supabase migration (`20261114000100`–`20261114000600`), approved GVV logo, and NASA Earth asset matched baseline SHA-256 checksums (`checked=41, mismatched=0`):
-
 | Migration / Asset | Preserved SHA-256 |
 | --- | --- |
 | `database/migrations/0000_bent_reptil.sql` | `f77f1d39da1d0315f32465c87043c29f0f82468df31a9a10f660c1397ecc5603` |
@@ -107,13 +80,8 @@ Every applied SQL migration (`0000`–`0020`), Drizzle `meta/_journal.json` + sn
 | `database/migrations/0019_x1_notice_entitlements.sql` | `401fa9c690ad02d61dbea7912801761a9a523100ff6f3de0156cfb12bfd747d8` |
 | `database/migrations/0020_official_reference_cache.sql` | `7d7bc08846652d3e8ea749c26960fc761ee7d010edbcc6875a57b36a73584180` |
 | `application/public/gvv-approved.jpg` | `7512003e8e05bf88c75ecb1b62b418000d61b9d4eedd560531017bc002288fab` |
-
 *(Drizzle `meta/0000`–`0006_snapshot.json`, `meta/_journal.json`, 6 Supabase migrations, `earth-assets.json`, and 4 NASA Earth JPEGs also matched SHA-256 byte-for-byte.)*
-
----
-
 ## 7. Verification Comparison (Baseline `6a569bd` vs. Post-Change)
-
 | Check | Baseline (`6a569bd`) | Post-Change (`refactor/five-folder-repository`) |
 | --- | --- | --- |
 | `pnpm install --frozen-lockfile` | PASS (660 pkgs) | PASS inside `application/` (660 pkgs, offline) |
@@ -128,20 +96,12 @@ Every applied SQL migration (`0000`–`0020`), Drizzle `meta/_journal.json` + sn
 | Local D1 migration replay (`local-preview.mjs setup` + `verify-logical-backup.mjs`) | N/A | PASS (`0000`–`0020` applied; isolated restore + trigger checks PASS) |
 | Compiled Worker loopback HTTP smoke (`local-preview.mjs serve`) | N/A | PASS (routes, assets, fail-closed `401`, CSRF `403`, removed `/downloads/*` `404`) |
 | Full containerized Docker Supabase stack (`test-supabase-local.mjs`) | NOT RUN | NOT RUN (no `docker` binary in local Windows PATH; PGlite RLS tests PASS) |
-
----
-
 ## 8. Cloudflare Workers Builds & Branch Consolidation Updates
-
 1. **Cloudflare Workers Builds Configuration (`trigger_uuid: 0727e904-48ad-4e75-9b26-1d2123ec5063`, `script_tag: b0ad3e732c704e84a7aad4eff2aef4da`):**  
    - **Root Directory:** Updated `/` -> `/application` (on both trigger and preview/production worker build settings).  
    - **Build / Deploy Commands:** `build_command: "pnpm run build"`, `deploy_command: "node ../operations/scripts/check-production-release.mjs stage"`, `previews_base_config.build_command: "pnpm run build"`.
 2. **Branch Consolidation:** Consolidated directly onto `main` and removed legacy remote/local feature branches per explicit owner direction (`6a569bdb289f0ac64f2fafceb83ebaa7f8b842f6` remains reachable in Git history as the parent commit before consolidation).
-
----
-
 ## 9. Safe Rollback Procedure
-
 - **Pre-Consolidation Baseline Commit in `main` History:** `6a569bdb289f0ac64f2fafceb83ebaa7f8b842f6` (PR #16).  
 - **To revert on `main`:** Run `git revert <consolidation-commit-range>` (never force-push `main`), restore Workers Builds `root_directory` to `/` and `deploy_command` to `"node operations/scripts/check-production-release.mjs stage"`, and leave production D1 `ss` (`1cda2b05-6b99-4d04-896f-b3542ad2ce7f`) intact.
 - **Worker Traffic Rollback:** Promote known-good Cloudflare Worker version (e.g. Version #45 `c14d457e-c3b7-4389-a106-91d936759d5c` or pre-X3 Version #4 `87d2108e-eb02-49c9-a361-3b6eb6fceb3c`).

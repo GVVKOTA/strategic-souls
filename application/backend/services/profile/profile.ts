@@ -19,7 +19,6 @@ import {
   normalizeStoredStateCode,
   parseIndianStateCode,
 } from "./indian-states";
-
 async function getSocialCounts(subject: string): Promise<{
   followers: number;
   following: number;
@@ -56,23 +55,19 @@ async function getSocialCounts(subject: string): Promise<{
     return { followers: 0, following: 0, publishedSouls: 0 };
   }
 }
-
 const CONSENT_VERSION = "2026-11-14-v4";
 const PROFILE_RECORD_KIND = "account-profile";
-
 export type MotionPreference = "system" | "minimal" | "full";
 export type DensityPreference = "comfortable" | "compact";
 export type EarthQualityPreference = "auto" | "balanced" | "reduced";
 export type GenderSymbolOption = "MALE" | "FEMALE" | "HIDDEN";
 export type BannerPosition = "top" | "center" | "bottom";
-
 export type PortfolioBackdropSettings = {
   presetId: string;
   position: BannerPosition;
   overlay: number;
   blur: number;
 };
-
 export type UiPreferences = {
   motion: MotionPreference;
   density: DensityPreference;
@@ -80,7 +75,6 @@ export type UiPreferences = {
   privateTickerEnabled?: boolean;
   privateTickerMode?: "HOLDINGS" | "WATCHLIST";
 };
-
 export type StoredProfileRecord = {
   avatarKind: "preset";
   avatarPresetId: string;
@@ -99,14 +93,12 @@ export type StoredProfileRecord = {
   preferences: UiPreferences;
   updatedAt: string;
 };
-
 export type SocialSettingsSnapshot = {
   discoverable: boolean;
   messages: "REQUESTS" | "GROUPS" | "NONE";
   receipts: boolean;
   notifications: boolean;
 };
-
 export type UserProfileSnapshot = {
   displayName: string;
   email: string;
@@ -148,14 +140,12 @@ export type UserProfileSnapshot = {
   blocked: { handle: string; displayName: string }[];
   updatedAt: string | null;
 };
-
 export const DEFAULT_PORTFOLIO_BACKDROP: PortfolioBackdropSettings = {
   presetId: DEFAULT_PORTFOLIO_BACKDROP_ID,
   position: "center",
   overlay: 0.72,
   blur: 4,
 };
-
 export const DEFAULT_UI_PREFERENCES: UiPreferences = {
   motion: "system",
   density: "comfortable",
@@ -163,14 +153,12 @@ export const DEFAULT_UI_PREFERENCES: UiPreferences = {
   privateTickerEnabled: false,
   privateTickerMode: "HOLDINGS",
 };
-
 const DEFAULT_SOCIAL: SocialSettingsSnapshot = {
   discoverable: false,
   messages: "REQUESTS",
   receipts: false,
   notifications: true,
 };
-
 function parsePreferences(raw: unknown): UiPreferences {
   if (!raw || typeof raw !== "object") return { ...DEFAULT_UI_PREFERENCES };
   const obj = raw as Record<string, unknown>;
@@ -193,11 +181,9 @@ function parsePreferences(raw: unknown): UiPreferences {
     privateTickerMode,
   };
 }
-
 function parseGenderSymbol(raw: unknown): GenderSymbolOption {
   return raw === "MALE" || raw === "FEMALE" ? raw : "HIDDEN";
 }
-
 function parseAge(raw: unknown): number | null {
   if (raw === null || raw === undefined || raw === "") return null;
   const n = typeof raw === "number" ? raw : Number(String(raw).trim());
@@ -206,16 +192,13 @@ function parseAge(raw: unknown): number | null {
   }
   return n;
 }
-
 function parseStoredAge(raw: unknown): number | null {
   if (typeof raw !== "number" || !Number.isInteger(raw)) return null;
   return raw >= 18 && raw <= 120 ? raw : null;
 }
-
 function parseBannerPosition(raw: unknown): BannerPosition {
   return raw === "top" || raw === "bottom" ? raw : "center";
 }
-
 function sanitizeInstagram(raw: unknown): string {
   if (typeof raw !== "string") return "";
   const cleaned = raw.trim().replace(/^@/, "");
@@ -228,7 +211,6 @@ function sanitizeInstagram(raw: unknown): string {
   }
   return cleaned;
 }
-
 function sanitizeWebsite(raw: unknown): string {
   if (typeof raw !== "string" || !raw.trim()) return "";
   const trimmed = raw.trim();
@@ -245,7 +227,6 @@ function sanitizeWebsite(raw: unknown): string {
     throw new HttpError(400, "Website link must be a valid https:// URL.");
   }
 }
-
 function sanitizeInterests(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   return [
@@ -257,7 +238,6 @@ function sanitizeInterests(raw: unknown): string[] {
     ),
   ].slice(0, 6);
 }
-
 function parsePortfolioBackdrop(raw: unknown): PortfolioBackdropSettings {
   if (!raw || typeof raw !== "object") return { ...DEFAULT_PORTFOLIO_BACKDROP };
   const o = raw as Record<string, unknown>;
@@ -278,11 +258,9 @@ function parsePortfolioBackdrop(raw: unknown): PortfolioBackdropSettings {
     blur,
   };
 }
-
 function profileRecordId(subject: string): string {
   return "profile:" + subject;
 }
-
 async function readStoredProfileRecord(
   subject: string,
 ): Promise<StoredProfileRecord | null> {
@@ -330,7 +308,6 @@ async function readStoredProfileRecord(
     return null;
   }
 }
-
 async function upsertStoredProfileRecord(
   subject: string,
   next: StoredProfileRecord,
@@ -360,7 +337,6 @@ async function upsertStoredProfileRecord(
     )
     .run();
 }
-
 async function ensureConsentAccount(
   subject: string,
   fallbackDisplayName: string,
@@ -378,7 +354,6 @@ async function ensureConsentAccount(
   }
   void fallbackDisplayName;
 }
-
 async function resolveOrBackfillAvatarId(
   subject: string,
   storedAvatar?: string | null,
@@ -402,7 +377,6 @@ async function resolveOrBackfillAvatarId(
   ) {
     return normalizeAvatarId(authRow.avatar_id);
   }
-
   // Safe, idempotent one-time backfill for existing accounts without a stored avatar.
   const assigned = pickRandomAvatarId();
   const now = new Date().toISOString();
@@ -413,7 +387,6 @@ async function resolveOrBackfillAvatarId(
     .bind(assigned, subject)
     .run()
     .catch(() => {});
-
   const initialRecord: StoredProfileRecord = {
     avatarKind: "preset",
     avatarPresetId: assigned,
@@ -440,7 +413,6 @@ async function resolveOrBackfillAvatarId(
     )
     .run()
     .catch(() => {});
-
   const afterAuth = await db
     .prepare("SELECT avatar_id FROM auth_users WHERE id = ?")
     .bind(subject)
@@ -454,7 +426,6 @@ async function resolveOrBackfillAvatarId(
   }
   return assigned;
 }
-
 /** Fast summary used by /api/auth/session so top-right header renders real persisted avatar immediately. */
 export async function getSessionProfileMeta(subject: string): Promise<{
   avatarId: string;
@@ -500,14 +471,12 @@ export async function getSessionProfileMeta(subject: string): Promise<{
       .catch(() => null),
     getSocialCounts(subject),
   ]);
-
   const avatarId = await resolveOrBackfillAvatarId(
     subject,
     stored?.avatarPresetId,
     bodyRow?.avatar,
   );
   const stateEntry = getIndianStateByCode(stored?.stateCode ?? null);
-
   return {
     avatarId,
     handle: bodyRow?.handle ?? null,
@@ -530,7 +499,6 @@ export async function getSessionProfileMeta(subject: string): Promise<{
     preferences: stored?.preferences ?? { ...DEFAULT_UI_PREFERENCES },
   };
 }
-
 /** Private owner-only profile & settings view for the authenticated user. */
 export async function getPrivateProfile(user: {
   userId: string;
@@ -591,7 +559,6 @@ export async function getPrivateProfile(user: {
         .catch(() => ({ results: [] })),
       getSocialCounts(subject),
     ]);
-
   const notifications = notificationsRes.results ?? [];
   const unreadNotifications = notifications.filter((n) => !n.readAt).length;
   const avatarId = await resolveOrBackfillAvatarId(
@@ -611,7 +578,6 @@ export async function getPrivateProfile(user: {
         notifications: !!socialRow.notifications,
       }
     : { ...DEFAULT_SOCIAL };
-
   return {
     displayName: bodyRow?.display_name ?? acc?.alias ?? user.displayName,
     email: user.email,
@@ -645,7 +611,6 @@ export async function getPrivateProfile(user: {
     updatedAt: stored?.updatedAt ?? bodyRow?.updated_at ?? null,
   };
 }
-
 /**
  * Strictly self-owned profile mutations.
  * Never trusts an incoming userId or subject field — always binds to the authenticated session user.
@@ -662,12 +627,10 @@ export async function mutatePrivateProfile(
   const subject = user.userId;
   await rate(subject + ":x6-profile-write", 45, 60_000);
   await ensureConsentAccount(subject, user.displayName);
-
   const action = String(input.action ?? "");
   const db = database();
   const now = new Date().toISOString();
   const existingRecord = await readStoredProfileRecord(subject);
-
   if (action === "update-avatar") {
     const candidate =
       typeof input.avatarPresetId === "string"
@@ -682,7 +645,6 @@ export async function mutatePrivateProfile(
         "Choose one of the 60 official Strategic Souls avatar presets (a01–f10).",
       );
     }
-
     const nextRecord: StoredProfileRecord = {
       ...(existingRecord ?? {
         avatarKind: "preset",
@@ -694,9 +656,7 @@ export async function mutatePrivateProfile(
       avatarPresetId: rawId,
       updatedAt: now,
     };
-
     await upsertStoredProfileRecord(subject, nextRecord);
-
     // Keep auth_users.avatar_id and Community x1_bodies.avatar synchronized
     await Promise.all([
       db
@@ -711,10 +671,8 @@ export async function mutatePrivateProfile(
         .bind(rawId, now, subject)
         .run(),
     ]);
-
     return getPrivateProfile(user);
   }
-
   if (action === "update-profile") {
     const displayName = field(input.displayName, "Display name", 40, 1);
     const bio =
@@ -723,14 +681,12 @@ export async function mutatePrivateProfile(
       typeof input.handle === "string" && input.handle.trim().length > 0
         ? bodyHandle(input.handle)
         : null;
-
     const existingBody = await db
       .prepare(
         "SELECT handle, bio, avatar FROM x1_bodies WHERE subject = ?",
       )
       .bind(subject)
       .first<{ handle: string; bio: string; avatar: string }>();
-
     const currentAvatarId =
       input.avatarPresetId !== undefined
         ? normalizeAvatarId(input.avatarPresetId)
@@ -750,7 +706,6 @@ export async function mutatePrivateProfile(
         "Choose one of the 60 official Strategic Souls avatar presets.",
       );
     }
-
     await db.batch([
       db
         .prepare("UPDATE accounts SET alias = ?, last_active = ? WHERE subject = ?")
@@ -759,7 +714,6 @@ export async function mutatePrivateProfile(
         .prepare("UPDATE auth_users SET display_name = ?, updated_at = ? WHERE id = ?")
         .bind(displayName, now, subject),
     ]);
-
     if (rawHandle || existingBody) {
       const targetHandle = rawHandle ?? existingBody!.handle;
       const targetBio = bio ?? existingBody?.bio ?? "";
@@ -798,7 +752,6 @@ export async function mutatePrivateProfile(
         }
         throw err;
       }
-
       // New Body ID creation defaults to a public discoverable researcher profile without altering legacy users' explicit choices.
       if (!existingBody && rawHandle) {
         try {
@@ -813,7 +766,6 @@ export async function mutatePrivateProfile(
           /* Optional in X1-only fixtures. */
         }
       }
-
       // If handle changed on an existing Body, keep Web Soul & comment author_handle references synchronized.
       if (existingBody && existingBody.handle !== targetHandle) {
         await Promise.all([
@@ -834,7 +786,6 @@ export async function mutatePrivateProfile(
         ]);
       }
     }
-
     const nextBannerId =
       input.bannerPresetId !== undefined
         ? isValidBannerPresetId(input.bannerPresetId)
@@ -846,45 +797,37 @@ export async function mutatePrivateProfile(
               );
             })()
         : existingRecord?.bannerPresetId ?? DEFAULT_BANNER_ID;
-
     const nextBannerPos =
       input.bannerPosition !== undefined
         ? parseBannerPosition(input.bannerPosition)
         : existingRecord?.bannerPosition ?? "center";
-
     const nextBannerOverlay =
       typeof input.bannerOverlay === "number" &&
       Number.isFinite(input.bannerOverlay)
         ? Math.max(0.35, Math.min(0.92, input.bannerOverlay))
         : existingRecord?.bannerOverlay ?? 0.65;
-
     const nextAge =
       input.age !== undefined ? parseAge(input.age) : existingRecord?.age ?? null;
     const nextShowAge =
       typeof input.showAge === "boolean"
         ? input.showAge
         : existingRecord?.showAge === true;
-
     const nextGenderSymbol =
       input.genderSymbol !== undefined
         ? parseGenderSymbol(input.genderSymbol)
         : existingRecord?.genderSymbol ?? "HIDDEN";
-
     const nextInstagram =
       input.instagramHandle !== undefined
         ? sanitizeInstagram(input.instagramHandle)
         : existingRecord?.instagramHandle ?? "";
-
     const nextWebsite =
       input.websiteUrl !== undefined
         ? sanitizeWebsite(input.websiteUrl)
         : existingRecord?.websiteUrl ?? "";
-
     const nextInterests =
       input.researchInterests !== undefined
         ? sanitizeInterests(input.researchInterests)
         : existingRecord?.researchInterests ?? [];
-
     let nextStateCode: string | null = existingRecord?.stateCode ?? null;
     if (input.stateCode !== undefined) {
       try {
@@ -898,7 +841,6 @@ export async function mutatePrivateProfile(
         );
       }
     }
-
     await Promise.all([
       db
         .prepare("UPDATE auth_users SET avatar_id = ?, updated_at = ? WHERE id = ?")
@@ -919,7 +861,6 @@ export async function mutatePrivateProfile(
         .run()
         .catch(() => {}),
     ]);
-
     await upsertStoredProfileRecord(subject, {
       ...(existingRecord ?? {
         avatarKind: "preset",
@@ -941,10 +882,8 @@ export async function mutatePrivateProfile(
       researchInterests: nextInterests,
       updatedAt: now,
     });
-
     return getPrivateProfile({ ...user, displayName });
   }
-
   if (action === "update-preferences") {
     const nextPrefs = parsePreferences({
       ...(existingRecord?.preferences ?? DEFAULT_UI_PREFERENCES),
@@ -960,25 +899,21 @@ export async function mutatePrivateProfile(
         ? { privateTickerMode: input.privateTickerMode }
         : {}),
     });
-
     const nextPortfolioBackdrop =
       input.portfolioBackdrop !== undefined
         ? parsePortfolioBackdrop(input.portfolioBackdrop)
         : existingRecord?.portfolioBackdrop ?? { ...DEFAULT_PORTFOLIO_BACKDROP };
-
     const nextAudience =
       input.defaultPostAudience === "PUBLIC" ||
       input.defaultPostAudience === "FOLLOWERS" ||
       input.defaultPostAudience === "GROUP"
         ? input.defaultPostAudience
         : existingRecord?.defaultPostAudience ?? "PUBLIC";
-
     const currentPrefAvatarId = await resolveOrBackfillAvatarId(
       subject,
       existingRecord?.avatarPresetId,
       null,
     );
-
     await upsertStoredProfileRecord(subject, {
       ...(existingRecord ?? {
         avatarKind: "preset",
@@ -993,7 +928,6 @@ export async function mutatePrivateProfile(
       preferences: nextPrefs,
       updatedAt: now,
     });
-
     // If social privacy/notification settings were sent and user has an x1_bodies row, persist them in x2_social_preferences.
     if (
       input.social &&
@@ -1057,10 +991,8 @@ export async function mutatePrivateProfile(
           .run();
       }
     }
-
     return getPrivateProfile(user);
   }
-
   if (action === "mark-notifications-read") {
     await db.batch([
       db
@@ -1076,6 +1008,5 @@ export async function mutatePrivateProfile(
     ]);
     return getPrivateProfile(user);
   }
-
   throw new HttpError(400, "Unsupported profile settings action.");
 }

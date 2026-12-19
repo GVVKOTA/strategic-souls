@@ -1,14 +1,8 @@
 # Strategic Souls — Nifty 500 Universe Provenance & Governance
-
 **Audited:** 25 November 2026 IST  
 **Database Table:** `x78_market_universes` (migrations [`database/migrations/0012_x78_market_scans.sql`](../../database/migrations/0012_x78_market_scans.sql) + [`database/migrations/0014_x1_constituent_grants.sql`](../../database/migrations/0014_x1_constituent_grants.sql))
-
----
-
 ## 1. Read-Only Official Source Metadata Inspection
-
 A read-only metadata inspection of `https://www.niftyindices.com/IndexConstituent/ind_nifty500list.csv` was performed without storing or importing the file into production D1:
-
 | Field | Observed Value |
 | --- | --- |
 | Source URL | `https://www.niftyindices.com/IndexConstituent/ind_nifty500list.csv` |
@@ -18,11 +12,7 @@ A read-only metadata inspection of `https://www.niftyindices.com/IndexConstituen
 | Series Breakdown | `EQ`: 496 · `RR`: 3 · `BE`: 2 |
 | Legal Status (`https://www.niftyindices.com/terms-of-use`) | **BLOCKED WITHOUT WRITTEN PERMISSION**: *"No material from the Site may be copied, modified, reproduced, republished, uploaded, transmitted, posted or distributed in any form without prior written permission from the Company."* Official data subscription contact: `indices@nseids.co.in` (`https://www.niftyindices.com/offerings/data-subscription`). |
 | Production Import Status | **NOT IMPORTED** (sentinel row `x8-scoped-v1` only remains in production D1 `ss`). |
-
----
-
 ## 2. Canonical Universe Architecture Implemented (`application/backend/services/market-data/nifty-500.ts`)
-
 1. **No Hardcoded 500-Row Drop:**
    - Because official NSE Indices published constituent lists can contain >500 lines (e.g., `501` observed on 23 Nov 2026 across `EQ`, `BE`, and `RR` series, or temporary demerger/REIT/class entries), `validateNifty500()` accepts any documented official `expectedCount` in `[450, 550]` and verifies `input.length === expectedCount`.
    - Both `expectedCount` (official published count) and `distinctCount` (distinct validated tradable instruments) are surfaced cleanly in `niftyUniverse()` and `GET /api/strategy/universe`.

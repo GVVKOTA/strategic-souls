@@ -3,7 +3,6 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { runProductionMonitor } from "../monitoring/monitor.mjs";
 import { appRoot, repoRoot } from "./repo-paths.mjs";
-
 const worker = "strategic-souls";
 const origin = `https://${worker}.vishnukota20071005.workers.dev`;
 const configFile = resolve(appRoot, "dist/server/wrangler.json");
@@ -13,11 +12,9 @@ const adapterId = "01a2095b-f466-7c90-a813-4fad03735504";
 const indiaApiHost = "stock.indianapi.in";
 const shaPattern = /^[\da-f]{40}$/;
 const versionPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/;
-
 function verify(condition, reason) {
   if (!condition) throw new Error(reason);
 }
-
 function run(command, args, timeout = 60_000, cwd = repoRoot) {
   try {
     return execFileSync(command, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout, maxBuffer: 4_000_000 }).trim();
@@ -25,11 +22,9 @@ function run(command, args, timeout = 60_000, cwd = repoRoot) {
     throw new Error(`${command === process.execPath ? "Wrangler" : command} ${args[0] === wranglerBin ? args.slice(1, 3).join(" ") : args[0]} failed. Check the authorized release run.`);
   }
 }
-
 function wrangler(args, timeout) {
   return run(process.execPath, [wranglerBin, ...args, "--config", configFile], timeout, appRoot);
 }
-
 function checkArtifact(expectedSha) {
   verify(shaPattern.test(expectedSha), "A full tested Git commit SHA is required.");
   verify(run("git", ["rev-parse", "HEAD"]) === expectedSha, "Checkout differs from the intended Git commit.");
@@ -55,7 +50,6 @@ function checkArtifact(expectedSha) {
   const scripts = readdirSync(server, { recursive: true }).filter((file) => file.endsWith(".js"));
   verify(scripts.some((file) => readFileSync(resolve(server, file), "utf8").includes(expectedSha)), "Worker bundle lacks the exact Git SHA.");
 }
-
 function checkVersion(version) {
   verify(versionPattern.test(version), "Supply a Worker version UUID.");
   const row = JSON.parse(wrangler(["versions", "view", version, "--json"]));
@@ -75,12 +69,10 @@ function checkVersion(version) {
   return { number: row.number, uploadedAtUtc: row.metadata?.created_on, tag: row.annotations?.["workers/tag"],
     bindings: bindings.map(({ name, type }) => ({ name, type })) };
 }
-
 function remoteMain() {
   const line = run("git", ["ls-remote", "origin", "refs/heads/main"]);
   return line.split(/\s+/)[0];
 }
-
 async function smoke(version, sha, override) {
   const headers = override ? { "Cloudflare-Workers-Version-Overrides": `${worker}="${version}"` } : {};
   const get = (path) => fetch(origin + path, { headers, redirect: "error", signal: AbortSignal.timeout(15_000) });
@@ -93,7 +85,6 @@ async function smoke(version, sha, override) {
     verify(attempt < 4, "The public hostname returned a different commit or Worker version after propagation checks.");
     await new Promise((done) => setTimeout(done, 2_000));
   }
-
   const [overview, home] = await Promise.all([get("/api/markets/overview?source=public-cache"), get("/")]);
   verify(overview.ok && home.ok, "Overview or homepage smoke test failed.");
   const { cards } = await overview.json();
@@ -125,7 +116,6 @@ async function smoke(version, sha, override) {
     publicDataCards: cards.filter((card) => card.value !== null).length, assets: assets.length,
     monitoringChecks: monitor.summary.passed };
 }
-
 try {
   const [mode = "artifact", version] = process.argv.slice(2);
   const commit = process.env.WORKERS_CI_COMMIT_SHA ?? process.env.GITHUB_SHA ?? run("git", ["rev-parse", "HEAD"]);

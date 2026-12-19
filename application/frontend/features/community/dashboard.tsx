@@ -38,7 +38,6 @@ import {
   type SocialView,
 } from "./social-workspace";
 import "./social.css";
-
 type ResearcherProfile = {
   handle: string;
   displayName: string;
@@ -152,9 +151,7 @@ type PublicProfileSheet = {
   canMessage: boolean;
   souls: { id: string; title: string; summary: string; groupId: string; revision: number }[];
 };
-
 type CommunityTab = "explore" | "rooms" | "saved";
-
 const TOPIC_CHIPS = [
   { id: "all", label: "All" },
   { id: "indian", label: "Indian Stocks" },
@@ -162,7 +159,6 @@ const TOPIC_CHIPS = [
   { id: "fx", label: "FX" },
   { id: "macro", label: "Macro" },
 ] as const;
-
 export default function Community({
   authenticated = true,
   onRequireAuth,
@@ -243,7 +239,6 @@ export default function Community({
     [publish, setPublish] = useState<Soul | null>(null),
     [cursor, setCursor] = useState(""),
     commentRetry = useRef<{ signature: string; id: string } | null>(null);
-
   // Sync external deep-link tab changes (e.g., "Saved Research" in AccountQuickPanel)
   useEffect(() => {
     if (!initialTab || tabNonce <= 0) return;
@@ -255,7 +250,6 @@ export default function Community({
       alive = false;
     };
   }, [initialTab, tabNonce]);
-
   // Sync notification deep-link room & anchor even when staying mounted on Rooms tab
   useEffect(() => {
     if (!initialRoom) return;
@@ -270,7 +264,6 @@ export default function Community({
       alive = false;
     };
   }, [initialRoom, initialAnchor]);
-
   useEffect(() => {
     if (!initialAnchor || loading || !data) return;
     const el =
@@ -279,7 +272,6 @@ export default function Community({
       document.getElementById("ss-comment-" + initialAnchor);
     el?.scrollIntoView({ block: "center" });
   }, [initialAnchor, loading, data, roomSection]);
-
   // URL params and omnibar search event
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -303,7 +295,6 @@ export default function Community({
     window.addEventListener("x2-community-search", searchEvent);
     return () => window.removeEventListener("x2-community-search", searchEvent);
   }, []);
-
   // Load public discoverable Research Rooms directory (works for guests & members)
   useEffect(() => {
     const controller = new AbortController();
@@ -323,7 +314,6 @@ export default function Community({
       });
     return () => controller.abort();
   }, [profileRevision]);
-
   const reload = useCallback(
     async (selected = groupId, before = cursor) => {
       if (!authenticated) return;
@@ -347,7 +337,6 @@ export default function Community({
     },
     [authenticated, cursor, groupId],
   );
-
   useEffect(() => {
     if (!authenticated) {
       queueMicrotask(() => {
@@ -384,7 +373,6 @@ export default function Community({
       alive = false;
     };
   }, [authenticated, groupId, cursor, profileRevision]);
-
   async function mutate(
     input: Record<string, unknown>,
     success = "Saved privately.",
@@ -418,7 +406,6 @@ export default function Community({
       setBusy(false);
     }
   }
-
   async function openPublicProfile(handle: string) {
     if (onOpenProfile) {
       onOpenProfile(handle);
@@ -442,7 +429,6 @@ export default function Community({
       );
     }
   }
-
   function openCreateRoomFlow() {
     if (!authenticated) {
       onRequireAuth?.();
@@ -460,7 +446,6 @@ export default function Community({
     setCreateHandle("");
     setModal("room");
   }
-
   async function handleCreateRoomSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (mutationLock.current) return;
@@ -513,7 +498,6 @@ export default function Community({
       setBusy(false);
     }
   }
-
   const filteredPublicRooms = useMemo(() => {
     if (topicFilter === "all") return publicRooms;
     const matchers: Record<string, RegExp> = {
@@ -526,21 +510,18 @@ export default function Community({
     if (!re) return publicRooms;
     return publicRooms.filter((r) => re.test(`${r.name} ${r.description}`));
   }, [publicRooms, topicFilter]);
-
   const body = data?.body;
   const group = data?.selectedGroup;
   const joinedIds = useMemo(
     () => new Set((data?.groups ?? []).map((g) => g.id)),
     [data?.groups],
   );
-
   const resolveAvatarForHandle = (handle: string, fallback?: string | null) => {
     if (body && handle.toLowerCase() === body.handle.toLowerCase() && currentUserAvatarId) {
       return currentUserAvatarId;
     }
     return fallback || "a01";
   };
-
   return (
     <>
       <header className="x6-comm-topbar">
@@ -583,7 +564,6 @@ export default function Community({
           )}
         </div>
       </header>
-
       {/* EXACTLY THREE TOP-LEVEL TABS: Explore | My Rooms | Saved */}
       <nav className="x6-comm-tabs" aria-label="Community views" style={{ marginBottom: 16 }}>
         {(
@@ -603,7 +583,6 @@ export default function Community({
           </button>
         ))}
       </nav>
-
       {error && (
         <div className="x1-callout" role="alert">
           {error}
@@ -612,7 +591,6 @@ export default function Community({
           </button>
         </div>
       )}
-
       {/* TAB 1: EXPLORE — Guest & Member Browsable Discoverable Research Rooms + Search */}
       {tab === "explore" && (
         <>
@@ -633,7 +611,6 @@ export default function Community({
                 </button>
               ))}
             </div>
-
             {loadingPublic ? (
               <WorkspaceSkeleton label="Loading Research Room directory…" kind="panel" />
             ) : filteredPublicRooms.length > 0 ? (
@@ -720,7 +697,6 @@ export default function Community({
               </Empty>
             )}
           </Panel>
-
           {authenticated ? (
             <SocialWorkspace
               key={`${body?.handle || "new"}-${profileRevision}`}
@@ -764,7 +740,6 @@ export default function Community({
           )}
         </>
       )}
-
       {/* TAB 2: MY ROOMS — Active Research Rooms + Clean Research / Discussion Tabs */}
       {tab === "rooms" && (
         <>
@@ -875,7 +850,6 @@ export default function Community({
                     </button>
                   </div>
                 </Panel>
-
                 <div className="x1-source-note">
                   <ShieldCheck size={20} />
                   <div>
@@ -897,7 +871,6 @@ export default function Community({
                   </div>
                 </div>
               </aside>
-
               <div className="x1-community-main">
                 {loading && !data ? (
                   <WorkspaceSkeleton label="Opening your Research Rooms…" kind="panel" />
@@ -951,7 +924,6 @@ export default function Community({
                           </button>
                         )}
                       </div>
-
                       <div className="x1-segment" role="group" aria-label="Room detail sections">
                         <button
                           type="button"
@@ -969,7 +941,6 @@ export default function Community({
                         </button>
                       </div>
                     </Panel>
-
                     {roomSection === "research" ? (
                       <Panel
                         title="Shared Soul Workbench"
@@ -1467,7 +1438,6 @@ export default function Community({
           )}
         </>
       )}
-
       {/* TAB 3: SAVED — Bookmarked Souls & Researchers */}
       {tab === "saved" && (
         <>
@@ -1509,7 +1479,6 @@ export default function Community({
           )}
         </>
       )}
-
       {/* DIRECT MESSAGES DRAWER MODAL */}
       {inboxOpen && authenticated && (
         <Modal
@@ -1541,7 +1510,6 @@ export default function Community({
           />
         </Modal>
       )}
-
       {/* PUBLIC-SAFE RESEARCHER PROFILE SHEET (Never exposes private email or settings) */}
       {publicProfile && (
         <Modal
@@ -1651,7 +1619,6 @@ export default function Community({
           )}
         </Modal>
       )}
-
       {/* MODALS: 2-step Create Room, Set @handle Profile, Invite, Accept Invite, Members */}
       {modal && (
         <Modal
@@ -2020,7 +1987,6 @@ export default function Community({
           )}
         </Modal>
       )}
-
       {editor && (
         <Modal
           title={editor.id ? "Contribute a revision" : "Create a shared Soul"}
@@ -2106,7 +2072,6 @@ export default function Community({
           </form>
         </Modal>
       )}
-
       {revisionSoul && (
         <Modal
           title={revisionSoul.title + " · version history"}
@@ -2152,7 +2117,6 @@ export default function Community({
             ))}
         </Modal>
       )}
-
       {publish && (
         <Modal
           title="Publish to this Research Room"
@@ -2191,7 +2155,6 @@ export default function Community({
           </button>
         </Modal>
       )}
-
       {inviteCode && (
         <Modal
           title="Your one-time invitation"
@@ -2215,7 +2178,6 @@ export default function Community({
           </button>
         </Modal>
       )}
-
       {reply && (
         <Modal
           title={
@@ -2263,7 +2225,6 @@ export default function Community({
           </form>
         </Modal>
       )}
-
       {commentEdit && (
         <Modal title="Edit your comment" onClose={() => setCommentEdit(null)}>
           <form
@@ -2300,7 +2261,6 @@ export default function Community({
           </form>
         </Modal>
       )}
-
       {report && (
         <Modal title="Report a room post" onClose={() => setReport(null)}>
           <form

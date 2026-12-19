@@ -33,7 +33,6 @@ export async function readBoundedBody(request: Request, maxBytes: number): Promi
   for (const part of parts) { bytes.set(part, offset); offset += part.byteLength; }
   return bytes;
 }
-
 export async function body(request:Request,maxBytes=4096):Promise<Record<string,unknown>>{
   const bytes = await readBoundedBody(request, maxBytes);
   try{const value=JSON.parse(new TextDecoder().decode(bytes));if(!value||Array.isArray(value)||typeof value!=="object")throw new Error();return value;}catch{throw new HttpError(400,"Invalid JSON object.");}

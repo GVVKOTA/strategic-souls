@@ -90,7 +90,6 @@ const query = () => ({
     source: "TEST unconditional population",
   },
 });
-
 test("all Beginner scan presets compile through the single canonical AST and preserve UNKNOWN on missing data", () => {
   assert.ok(BEGINNER_SCAN_PRESETS.length >= 5, "At least 5 guided Beginner presets exist");
   assert.ok(RESEARCH_GLOSSARY.length >= 5, "Glossary covers key educational terms");
@@ -140,7 +139,6 @@ test("all Beginner scan presets compile through the single canonical AST and pre
     assert.equal(sparse?.status, "UNKNOWN", `${preset.id} must yield UNKNOWN when history is insufficient`);
   }
 });
-
 test("research definition requires meaningful Unicode-aware name/description and safe bounded settings", () => {
   assert.equal(definition().name, "TEST: named hypothesis");
   for (const patch of [

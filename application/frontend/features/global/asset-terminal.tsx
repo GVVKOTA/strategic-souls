@@ -34,7 +34,6 @@ import type { PublishedSoulCard } from "../../../backend/services/community/rese
 import type { NormalizedMarketQuote } from "../../../backend/services/market-data/angelone/types";
 import { fetchMarketQuotes } from "./private-market-client";
 import type { EconomicEventChartContext } from "./economic-calendar";
-
 type Props = {
   id: string;
   authenticated?: boolean;
@@ -49,7 +48,6 @@ type Props = {
   onAnalyze?: (formula?: string, instrumentId?: string) => void;
   notify?: (text: string, error?: boolean) => void;
 };
-
 type RangePreset = "1D" | "1W" | "1M" | "3M" | "1Y" | "ALL";
 type ResearchTab =
   | "Overview"
@@ -59,7 +57,6 @@ type ResearchTab =
   | "Ecosystem"
   | "Ideas"
   | "News";
-
 const TABS: readonly ResearchTab[] = [
   "Overview",
   "Technicals",
@@ -69,7 +66,6 @@ const TABS: readonly ResearchTab[] = [
   "Ideas",
   "News",
 ];
-
 const RANGE_PRESETS: readonly RangePreset[] = [
   "1D",
   "1W",
@@ -78,13 +74,11 @@ const RANGE_PRESETS: readonly RangePreset[] = [
   "1Y",
   "ALL",
 ];
-
 const emptyLayout: ChartLayout = {
   version: 0,
   payload: { mode: "line", interval: "1d", indicators: [], drawings: [] },
   updatedAt: null,
 };
-
 function sanitizeProviderLabel(raw: string | null | undefined): string {
   if (!raw) return "Market data";
   if (/angel\s*one|smartapi|private\s*owner|configured exchange feed/i.test(raw)) {
@@ -93,14 +87,12 @@ function sanitizeProviderLabel(raw: string | null | undefined): string {
   if (/ecb/i.test(raw)) return "ECB Reference";
   return raw;
 }
-
 function isIndexInstrument(id: string, asset: AssetResearch | null): boolean {
   if (asset?.instrument?.type === "INDEX") return true;
   return /^(NSE:(NIFTY|NIFTY50|BANKNIFTY|NIFTYMIDCAP100|MIDCPNIFTY|INDIAVIX)|BSE:SENSEX|GLOBAL:(SPX|NDX))$/i.test(
     id,
   );
 }
-
 function formatDisplayPrice(
   value: number | null | undefined,
   id: string,
@@ -126,7 +118,6 @@ function formatDisplayPrice(
   if (currency === "USD" || id === "GLOBAL:CL") return `$${formatted}`;
   return formatted;
 }
-
 function formatAxisTick(value: number, id: string): string {
   if (!Number.isFinite(value)) return "";
   if (id.startsWith("ECB:")) return value.toFixed(2);
@@ -136,7 +127,6 @@ function formatAxisTick(value: number, id: string): string {
   if (Math.abs(value) >= 10) return value.toFixed(1);
   return value.toFixed(2);
 }
-
 function formatShortDate(raw: string, intraday: boolean): string {
   if (!raw) return "";
   const ms = Date.parse(raw.includes("T") ? raw : `${raw}T00:00:00Z`);
@@ -157,7 +147,6 @@ function formatShortDate(raw: string, intraday: boolean): string {
     month: "short",
   }).format(new Date(ms));
 }
-
 function formatStatusSummary(
   asset: AssetResearch | null,
   ownerQuote: NormalizedMarketQuote | null,
@@ -216,7 +205,6 @@ function formatStatusSummary(
   }
   return "Data unavailable";
 }
-
 function venueSubtitle(
   id: string,
   asset: AssetResearch | null,
@@ -247,7 +235,6 @@ function venueSubtitle(
   }
   return `${venue} · ${type}`;
 }
-
 function rangeDaysForPreset(preset: RangePreset): number | null {
   if (preset === "1D") return 1;
   if (preset === "1W") return 7;
@@ -256,12 +243,10 @@ function rangeDaysForPreset(preset: RangePreset): number | null {
   if (preset === "1Y") return 366;
   return null;
 }
-
 const num = (v: number | null | undefined, digits = 2) =>
   v == null || !Number.isFinite(v)
     ? "—"
     : v.toLocaleString("en-IN", { maximumFractionDigits: digits });
-
 async function json<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(path, {
     ...init,
@@ -271,7 +256,6 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
   if (!r.ok) throw new Error(value.error ?? "Research request failed.");
   return value as T;
 }
-
 export default function AssetTerminal({
   id,
   authenticated = true,
@@ -320,12 +304,10 @@ export default function AssetTerminal({
   const [ideas, setIdeas] = useState<PublishedSoulCard[]>([]);
   const [ideasLoading, setIdeasLoading] = useState(false);
   const [clockMs, setClockMs] = useState(() => Date.now());
-
   useEffect(() => {
     const timer = window.setInterval(() => setClockMs(Date.now()), 15_000);
     return () => window.clearInterval(timer);
   }, []);
-
   const asset = assetEntry?.requestedId === id ? assetEntry.data : null;
   const surface = useRef<HTMLElement>(null);
   const chartBoxRef = useRef<HTMLDivElement>(null);
@@ -335,11 +317,9 @@ export default function AssetTerminal({
   const requestKey = useRef<string | null>(null);
   const loadedId = useRef("");
   const clipId = useId().replaceAll(":", "");
-
   useEffect(() => {
     activeIdRef.current = id;
   }, [id]);
-
   // Measure chart container responsively for crisp rendering across 320px–1440px
   useEffect(() => {
     const el = chartBoxRef.current ?? surface.current;
@@ -355,7 +335,6 @@ export default function AssetTerminal({
     observer.observe(el);
     return () => observer.disconnect();
   }, [chartFullscreen]);
-
   // Reset hover and zoom cleanly when asset changes
   useEffect(() => {
     queueMicrotask(() => {
@@ -367,7 +346,6 @@ export default function AssetTerminal({
       setTab("Overview");
     });
   }, [id]);
-
   // Fetch asset history + layout with stale-response protection
   useEffect(() => {
     const ctrl = new AbortController();
@@ -422,7 +400,6 @@ export default function AssetTerminal({
       clearTimeout(timeout);
     };
   }, [authenticated, id, interval, reload]);
-
   // Fetch owner quote snapshot when entitled on NSE/BSE/MCX
   useEffect(() => {
     if (!authenticated || !isOwner || !/^(NSE|BSE|MCX):/i.test(id)) {
@@ -444,7 +421,6 @@ export default function AssetTerminal({
       alive = false;
     };
   }, [authenticated, isOwner, id, reload]);
-
   // Fetch Ideas tab lazily
   useEffect(() => {
     if (tab !== "Ideas") return;
@@ -469,12 +445,10 @@ export default function AssetTerminal({
       alive = false;
     };
   }, [tab, id]);
-
   const ecosystem = useMemo(
     () => getCompanyEcosystem(id, asset?.name),
     [id, asset?.name],
   );
-
   const eventWindow = useMemo(() => {
     if (!eventContext) return null;
     return computeEventWindowReturn({
@@ -486,7 +460,6 @@ export default function AssetTerminal({
       })),
     });
   }, [eventContext, asset]);
-
   const relatedMacro = useMemo(() => {
     const country =
       id.startsWith("NSE:") ||
@@ -504,13 +477,11 @@ export default function AssetTerminal({
       5,
     );
   }, [id]);
-
   function change(next: Partial<ChartLayout["payload"]>) {
     requestKey.current = null;
     setSaveMessage("");
     setLayout((v) => ({ ...v, payload: { ...v.payload, ...next } }));
   }
-
   async function save() {
     if (!authenticated) {
       onRequireAuth?.();
@@ -543,7 +514,6 @@ export default function AssetTerminal({
       setSaving(false);
     }
   }
-
   async function compare() {
     if (!canShowDerived(asset)) {
       setError("Analysis and derived-display rights required.");
@@ -566,12 +536,10 @@ export default function AssetTerminal({
       setPeerBusy(false);
     }
   }
-
   const isIntraday = interval === "30m" || interval === "1h" || interval === "3h" || interval === "6h";
   const supportsIntraday =
     authenticated && !id.startsWith("ECB:") && !id.startsWith("UST:") && !id.startsWith("TREASURY:");
   const rows = useMemo(() => asset?.references ?? [], [asset]);
-
   // Apply range preset onto genuine loaded observations (never fabricating points)
   const rangedRows = useMemo(() => {
     if (rows.length === 0) return [];
@@ -594,7 +562,6 @@ export default function AssetTerminal({
     });
     return filtered.length >= 2 ? filtered : rows.slice(-Math.min(rows.length, 5));
   }, [rows, range, isIntraday]);
-
   const end = Math.max(1, rangedRows.length - offset);
   const start = Math.max(0, end - Math.min(windowSize, rangedRows.length));
   const shown = rangedRows.slice(start, end);
@@ -605,7 +572,6 @@ export default function AssetTerminal({
     return idx >= 0 ? idx : 0;
   }, [rows, shown]);
   const globalEnd = globalStart + shown.length;
-
   const derivedAllowed = canShowDerived(asset);
   const data = useMemo(() => assetAnalytics(asset), [asset]);
   const comparison = useMemo(
@@ -619,7 +585,6 @@ export default function AssetTerminal({
     () => new Map((asset?.candles ?? []).map((c) => [c.date, c])),
     [asset],
   );
-
   // Compute genuine selected-range return & semantic chart color
   const rangeMetrics = useMemo(() => {
     if (shown.length < 2) {
@@ -635,18 +600,15 @@ export default function AssetTerminal({
     const dir = abs > 1e-9 ? ("pos" as const) : abs < -1e-9 ? ("neg" as const) : ("flat" as const);
     return { abs, pct, dir };
   }, [shown]);
-
   const seriesStrokeColor =
     rangeMetrics.dir === "pos"
       ? "#42CF91"
       : rangeMetrics.dir === "neg"
         ? "#EF666A"
         : "#929CA7";
-
   const latestRow = rows.at(-1) ?? null;
   const priorRow = rows.length >= 2 ? rows[rows.length - 2] : null;
   const latestCandle = latestRow ? candleMap.get(latestRow.date) ?? null : null;
-
   const heroPrice = ownerQuote?.ltp ?? latestRow?.close ?? null;
   const sessionChangeAbs =
     ownerQuote?.change !== undefined && ownerQuote?.change !== null
@@ -668,11 +630,9 @@ export default function AssetTerminal({
         : sessionChangePct < 0
           ? "neg"
           : "flat";
-
   const priceOverlays = layout.payload.indicators.filter(
     (k) => derivedAllowed && ["SMA20", "EMA20", "BB20"].includes(k),
   );
-
   const values = shown.flatMap((p) => {
     const c = candleMap.get(p.date);
     return c ? [c.low, c.high] : [p.close];
@@ -694,7 +654,6 @@ export default function AssetTerminal({
   const pad = (high - low || Math.abs(high) * 0.01 || 1) * 0.1;
   const min = low - pad;
   const max = high + pad;
-
   const chartHeight = chartFullscreen ? 360 : 250;
   const plotTop = 18;
   const plotBottom = chartHeight - 32;
@@ -702,12 +661,10 @@ export default function AssetTerminal({
   const plotLeft = 54;
   const plotRight = chartWidth - 14;
   const plotWidth = Math.max(120, plotRight - plotLeft);
-
   const x = (i: number) =>
     plotLeft + (shown.length > 1 ? i / (shown.length - 1) : 0.5) * plotWidth;
   const y = (v: number) =>
     plotTop + ((max - v) / Math.max(1e-9, max - min)) * plotHeight;
-
   const linePath = (v: (number | null)[]) =>
     v
       .map((p, i) =>
@@ -716,14 +673,12 @@ export default function AssetTerminal({
           : `${i === 0 || v[i - 1] === null ? "M" : "L"}${x(i).toFixed(2)},${y(p).toFixed(2)}`,
       )
       .join(" ");
-
   const areaPath = useMemo(() => {
     if (shown.length < 2) return "";
     const pts = shown.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(2)},${y(p.close).toFixed(2)}`).join(" ");
     return `${pts} L${x(shown.length - 1).toFixed(2)},${plotBottom} L${x(0).toFixed(2)},${plotBottom} Z`;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, chartWidth, chartHeight, min, max]);
-
   const xTicks = useMemo(() => {
     if (shown.length === 0) return [];
     if (shown.length === 1) return [{ idx: 0, label: formatShortDate(shown[0].date, isIntraday) }];
@@ -737,10 +692,8 @@ export default function AssetTerminal({
       label: formatShortDate(shown[idx].date, isIntraday),
     }));
   }, [shown, chartWidth, isIntraday]);
-
   const point = shown[hover ?? shown.length - 1];
   const currentCandle = point ? candleMap.get(point.date) : null;
-
   function selectRangePreset(preset: RangePreset) {
     setRange(preset);
     setOffset(0);
@@ -752,7 +705,6 @@ export default function AssetTerminal({
       setInterval("1d");
     }
   }
-
   function addDrawing() {
     if (!derivedAllowed) {
       setError("Analysis and derived-display rights required.");
@@ -789,12 +741,10 @@ export default function AssetTerminal({
       ],
     });
   }
-
   const displayTitle =
     asset?.name ??
     X2_INSTRUMENTS.find((x) => x.id === id)?.name ??
     id;
-
   return (
     <section ref={surface} className="ss-v31-asset-page" aria-busy={loading}>
       {/* Compact Sticky Top Navigation Bar (Back + Watchlist Bookmark + Consolidated Info) */}
@@ -843,7 +793,6 @@ export default function AssetTerminal({
           </button>
         </div>
       </header>
-
       {/* Consolidated Source & Attribution Disclosure (keeps first screen clean) */}
       {infoOpen && (
         <div className="ss-v31-info-drawer" role="note">
@@ -887,7 +836,6 @@ export default function AssetTerminal({
           </p>
         </div>
       )}
-
       {/* Hero: White Asset Title + Quiet Venue + Tabular Price + Signed Move */}
       <div className="ss-v31-asset-hero">
         <div className="ss-v31-asset-sub">{venueSubtitle(id, asset, ownerQuote)}</div>
@@ -917,7 +865,6 @@ export default function AssetTerminal({
           )}
         </div>
       </div>
-
       {error && (
         <div role="alert" className="x2-error ss-v31-error-bar">
           <span>{error}</span>
@@ -926,7 +873,6 @@ export default function AssetTerminal({
           </button>
         </div>
       )}
-
       {eventContext && eventWindow && (
         <div
           className="x1-callout"
@@ -945,7 +891,6 @@ export default function AssetTerminal({
           </p>
         </div>
       )}
-
       {/* CHART-FIRST SECTION (Always immediately visible above the fold!) */}
       <div
         ref={chartBoxRef}
@@ -1027,7 +972,6 @@ export default function AssetTerminal({
                 </button>
               </div>
             </div>
-
             <svg
               viewBox={`0 0 ${chartWidth} ${chartHeight}`}
               className="x2-price-chart ss-v31-price-svg ss-v3-colored-svg"
@@ -1078,7 +1022,6 @@ export default function AssetTerminal({
                   />
                 </linearGradient>
               </defs>
-
               {[0, 1, 2, 3].map((i) => {
                 const gy = plotTop + (plotHeight * i) / 3;
                 const val = max - ((max - min) * i) / 3;
@@ -1104,7 +1047,6 @@ export default function AssetTerminal({
                   </g>
                 );
               })}
-
               <g clipPath={`url(#${clipId})`}>
                 {layout.payload.mode === "line" || !asset?.capabilities.candles ? (
                   <>
@@ -1179,7 +1121,6 @@ export default function AssetTerminal({
                     );
                   })
                 )}
-
                 {priceOverlays.map((k, i) => (
                   <path
                     key={k}
@@ -1192,7 +1133,6 @@ export default function AssetTerminal({
                     strokeDasharray={i % 2 ? "3 3" : "6 3"}
                   />
                 ))}
-
                 {derivedAllowed &&
                   layout.payload.indicators.includes("BB20") &&
                   (["BBUP", "BBLOW"] as const).map((k) => (
@@ -1205,7 +1145,6 @@ export default function AssetTerminal({
                       strokeDasharray="3 4"
                     />
                   ))}
-
                 {derivedAllowed &&
                   layout.payload.drawings.map((d) => {
                     const a = shown.findIndex((p) => p.date === d.date1);
@@ -1263,7 +1202,6 @@ export default function AssetTerminal({
                       />
                     );
                   })}
-
                 {point && hover !== null && (
                   <>
                     <line
@@ -1285,7 +1223,6 @@ export default function AssetTerminal({
                   </>
                 )}
               </g>
-
               {xTicks.map((t, idx) => (
                 <text
                   key={`${t.idx}-${t.label}`}
@@ -1314,7 +1251,6 @@ export default function AssetTerminal({
             </p>
           </div>
         )}
-
         {/* Horizontal Range Selector (1D · 1W · 1M · 3M · 1Y · ALL) */}
         <div className="ss-v31-range-bar" role="group" aria-label="Chart range">
           {RANGE_PRESETS.map((preset) => {
@@ -1340,7 +1276,6 @@ export default function AssetTerminal({
             );
           })}
         </div>
-
         {/* Compact Chart Options Row (View, Interval, Indicators toggle) */}
         <div className="ss-v31-chart-opts">
           <div className="ss-v31-mini-seg" role="group" aria-label="Chart style">
@@ -1367,7 +1302,6 @@ export default function AssetTerminal({
               Candles
             </button>
           </div>
-
           <label className="ss-v31-compact-select">
             <span className="x2-sr-only">Bar interval</span>
             <select
@@ -1401,7 +1335,6 @@ export default function AssetTerminal({
               </option>
             </select>
           </label>
-
           <button
             type="button"
             className={
@@ -1420,7 +1353,6 @@ export default function AssetTerminal({
             </span>
           </button>
         </div>
-
         {indicatorsOpen && derivedAllowed && (
           <div className="ss-v31-indicator-drawer">
             <div className="x51-chip-row" role="group" aria-label="Technical indicators">
@@ -1454,7 +1386,6 @@ export default function AssetTerminal({
           </div>
         )}
       </div>
-
       {/* Primary Action Strip: Blue Scan Asset + Teal Watchlist + Save Layout */}
       <div className="ss-v31-asset-cta-row">
         <button
@@ -1500,7 +1431,6 @@ export default function AssetTerminal({
           {saveMessage}
         </p>
       )}
-
       {/* Sub-indicator panels when enabled */}
       {layout.payload.indicators
         .filter(
@@ -1546,7 +1476,6 @@ export default function AssetTerminal({
             </div>
           );
         })}
-
       {/* Clean Underline Tabs (No clipping, teal active underline) */}
       <nav
         className="ss-v31-underline-tabs"
@@ -1568,7 +1497,6 @@ export default function AssetTerminal({
           </button>
         ))}
       </nav>
-
       {/* TAB CONTENT */}
       <div className="ss-v31-asset-tab-body">
         {tab === "Overview" && (
@@ -1629,7 +1557,6 @@ export default function AssetTerminal({
                 </strong>
               </div>
             </div>
-
             {asset?.capabilities.volume && shown.length > 0 && (
               <div className="x2-indicator-panel">
                 <strong>
@@ -1664,7 +1591,6 @@ export default function AssetTerminal({
                 </svg>
               </div>
             )}
-
             {shown.length > 0 && (
               <details className="ss-v31-adv-disclosure">
                 <summary>Price/date drawing tools</summary>
@@ -1754,7 +1680,6 @@ export default function AssetTerminal({
                 </fieldset>
               </details>
             )}
-
             {shown.length > 0 && (
               <details className="ss-v31-adv-disclosure">
                 <summary>
@@ -1796,7 +1721,6 @@ export default function AssetTerminal({
             )}
           </div>
         )}
-
         {tab === "Technicals" &&
           (!derivedAllowed ? (
             <p className="x1-caption">
@@ -1926,7 +1850,6 @@ export default function AssetTerminal({
               </details>
             </>
           ))}
-
         {tab === "Analysis" && (
           <div className="x51-genome-grid">
             <div className="x51-genome-card">
@@ -1979,7 +1902,6 @@ export default function AssetTerminal({
             </div>
           </div>
         )}
-
         {tab === "Fundamentals" && (
           <>
             {asset?.instrument?.type === "FUTURE" || id.startsWith("MCX:") ? (
@@ -2032,7 +1954,6 @@ export default function AssetTerminal({
             )}
           </>
         )}
-
         {tab === "Ecosystem" && (
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <div>
@@ -2099,7 +2020,6 @@ export default function AssetTerminal({
             )}
           </div>
         )}
-
         {tab === "Ideas" && (
           <div>
             <p className="x1-caption" style={{ marginTop: 0 }}>
@@ -2137,7 +2057,6 @@ export default function AssetTerminal({
             )}
           </div>
         )}
-
         {tab === "News" &&
           (asset?.events.length ? (
             asset.events.map((e) => (

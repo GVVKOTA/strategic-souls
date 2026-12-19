@@ -5,7 +5,6 @@
  * - Communicates with the private broker adapter via X-SS-Adapter-Token + optional Cloudflare Access service headers.
  * - Provides explicit dev-only DEMO mode ONLY when MARKET_DATA_DEMO_MODE=true (never silent fallback in production).
  */
-
 import { env } from "cloudflare:workers";
 import { formatIstTimestamp, getAllIndianExchangeSessions, qualityDisplayLabel } from "./calendar";
 import { InstrumentMaster, VERIFIED_SEED_INSTRUMENTS } from "./instrument-master";
@@ -24,13 +23,11 @@ import type {
   NormalizedMarketQuote,
   SegmentType,
 } from "./types";
-
 export class MarketGatewayError extends Error {
   readonly status: number;
   readonly code: MarketErrorCode;
   readonly actionHint: string;
   readonly retryAfterMs?: number;
-
   constructor(
     status: number,
     code: MarketErrorCode,
@@ -44,7 +41,6 @@ export class MarketGatewayError extends Error {
     this.actionHint = actionHint;
     this.retryAfterMs = retryAfterMs;
   }
-
   toResponseBody(nowMs = Date.now()): MarketErrorResponse {
     return {
       error: this.message,
@@ -55,13 +51,10 @@ export class MarketGatewayError extends Error {
     };
   }
 }
-
 const seedMaster = new InstrumentMaster(VERIFIED_SEED_INSTRUMENTS);
-
 export function getWorkerEnv(): Record<string, unknown> {
   return env as unknown as Record<string, unknown>;
 }
-
 export function isLocalRequestUrl(requestUrl?: string): boolean {
   if (!requestUrl) return false;
   try {
@@ -71,14 +64,12 @@ export function isLocalRequestUrl(requestUrl?: string): boolean {
     return false;
   }
 }
-
 export function resolveGatewayConfig(
   runtimeEnv: Record<string, unknown> = getWorkerEnv(),
   requestUrl?: string,
 ): WorkerGatewayConfig {
   return parseGatewayConfig(runtimeEnv, isLocalRequestUrl(requestUrl));
 }
-
 export function assertMarketDataAccess(input: {
   authenticated: boolean;
   isOwner: boolean;
@@ -92,7 +83,6 @@ export function assertMarketDataAccess(input: {
       "Enable MARKET_DATA_MODE=private and ENABLE_PRIVATE_BROKER_DATA=true for owner access.",
     );
   }
-
   if (!input.authenticated) {
     throw new MarketGatewayError(
       401,
@@ -101,7 +91,6 @@ export function assertMarketDataAccess(input: {
       "Sign in with your Strategic Souls account.",
     );
   }
-
   // Hard compliance gate: public visitors / non-owner members cannot access personal broker quotes
   // unless documented redistribution rights exist (ENABLE_PUBLIC_EXCHANGE_QUOTES=true + mode=public_licensed).
   if (!input.isOwner && !input.config.flags.enablePublicExchangeQuotes) {
@@ -112,7 +101,6 @@ export function assertMarketDataAccess(input: {
       "Continue using official ECB daily FX, US Treasury yields, 3D Earth, Soul Scan, Formula Lab, and Community.",
     );
   }
-
   if (input.isOwner && !input.config.flags.enablePrivateBrokerData && !input.config.flags.demoMode) {
     throw new MarketGatewayError(
       503,
@@ -122,7 +110,6 @@ export function assertMarketDataAccess(input: {
     );
   }
 }
-
 function buildDemoQuotes(ids: readonly string[], nowMs: number): MarketQuoteResponse {
   const utc = new Date(nowMs).toISOString();
   const ist = formatIstTimestamp(nowMs) ?? utc;
@@ -131,7 +118,6 @@ function buildDemoQuotes(ids: readonly string[], nowMs: number): MarketQuoteResp
     .map((id) => seedMaster.resolve(id, nowMs))
     .filter((x): x is InstrumentMasterEntry => x !== null)
     .slice(0, 20);
-
   const quotes: NormalizedMarketQuote[] = targets.map((inst, idx) => {
     const base = inst.exchange === "MCX" ? 75000 + idx * 100 : 1000 + idx * 50;
     const prev = base - 10;
@@ -174,7 +160,6 @@ function buildDemoQuotes(ids: readonly string[], nowMs: number): MarketQuoteResp
       errorMessage: null,
     };
   });
-
   return {
     provider: "DEMO / SYNTHETIC (NOT REAL BROKER DATA)",
     sourceMode: "DEMO_SYNTHETIC",
@@ -185,7 +170,6 @@ function buildDemoQuotes(ids: readonly string[], nowMs: number): MarketQuoteResp
     sessions,
   };
 }
-
 async function callPrivateAdapter<T>(
   config: WorkerGatewayConfig,
   path: string,
@@ -205,12 +189,10 @@ async function callPrivateAdapter<T>(
       "Configure the private adapter connection and MARKET_ADAPTER_AUTH_TOKEN (see documentation/MARKET_DATA.md).",
     );
   }
-
   const knownSecrets = [
     config.adapterAuthToken,
     config.cfAccessClientSecret ?? "",
   ].filter(Boolean);
-
   const headers: Record<string, string> = {
     Accept: "application/json",
     "X-SS-Adapter-Token": config.adapterAuthToken,
@@ -223,7 +205,6 @@ async function callPrivateAdapter<T>(
     headers["Content-Type"] = "application/json";
   }
   if (options.traceId) headers["X-SS-Scan-Trace"] = options.traceId;
-
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 12_000);
   try {
@@ -237,7 +218,6 @@ async function callPrivateAdapter<T>(
       redirect: "manual",
       signal: controller.signal,
     });
-
     if (res.status >= 300 && res.status < 400) {
       await res.body?.cancel();
       throw new MarketGatewayError(
@@ -247,7 +227,6 @@ async function callPrivateAdapter<T>(
         "Verify Cloudflare Access service token headers and Named Tunnel hostname.",
       );
     }
-
     const text = await res.text();
     let json: Record<string, unknown> | null = null;
     try {
@@ -255,7 +234,6 @@ async function callPrivateAdapter<T>(
     } catch {
       json = null;
     }
-
     if (!res.ok) {
       const code = (typeof json?.errorCode === "string"
         ? json.errorCode
@@ -282,7 +260,6 @@ async function callPrivateAdapter<T>(
         typeof json?.retryAfterMs === "number" ? json.retryAfterMs : undefined;
       throw new MarketGatewayError(res.status, code, msg, hint, retryAfterMs);
     }
-
     if (!json) {
       throw new MarketGatewayError(
         502,
@@ -307,7 +284,6 @@ async function callPrivateAdapter<T>(
     clearTimeout(timer);
   }
 }
-
 export async function gatewayHealth(options: {
   isOwner: boolean;
   runtimeEnv?: Record<string, unknown>;
@@ -319,7 +295,6 @@ export async function gatewayHealth(options: {
   const utc = new Date(nowMs).toISOString();
   const ist = formatIstTimestamp(nowMs) ?? utc;
   const config = resolveGatewayConfig(options.runtimeEnv, options.requestUrl);
-
   // Public / non-owner visitors receive strictly sanitized public status — never private broker details!
   if (!options.isOwner && !config.flags.enablePublicExchangeQuotes) {
     return {
@@ -346,7 +321,6 @@ export async function gatewayHealth(options: {
         "Indian exchange quotes (NSE/BSE/MCX) are restricted to the private workspace owner until exchange display and redistribution licences are active.",
     };
   }
-
   if (config.flags.demoMode) {
     return {
       ok: true,
@@ -371,7 +345,6 @@ export async function gatewayHealth(options: {
       message: "Explicit DEMO / SYNTHETIC development mode active. Do not treat as real exchange data.",
     };
   }
-
   if (!config.flags.enablePrivateBrokerData) {
     return {
       ok: false,
@@ -396,7 +369,6 @@ export async function gatewayHealth(options: {
       message: "Private broker data flag (ENABLE_PRIVATE_BROKER_DATA) is currently false.",
     };
   }
-
   try {
     const adapterHealth = await callPrivateAdapter<MarketHealthResponse>(
       config,
@@ -448,7 +420,6 @@ export async function gatewayHealth(options: {
     };
   }
 }
-
 export function gatewaySessionStatus(nowMs = Date.now()): MarketSessionResponse {
   const utc = new Date(nowMs).toISOString();
   return {
@@ -458,7 +429,6 @@ export function gatewaySessionStatus(nowMs = Date.now()): MarketSessionResponse 
     sessions: getAllIndianExchangeSessions(nowMs),
   };
 }
-
 export async function gatewaySearchInstruments(options: {
   isOwner: boolean;
   q?: string;
@@ -472,7 +442,6 @@ export async function gatewaySearchInstruments(options: {
 }): Promise<{ source: "LIVE_MASTER" | "IDENTITY_SEED"; instruments: InstrumentMasterEntry[] }> {
   const config = resolveGatewayConfig(options.runtimeEnv, options.requestUrl);
   const limit = Math.max(1, Math.min(50, options.limit ?? 20));
-
   if (options.isOwner && config.flags.enablePrivateBrokerData && config.adapterUrl && config.adapterAuthToken) {
     try {
       const qs = new URLSearchParams({
@@ -493,7 +462,6 @@ export async function gatewaySearchInstruments(options: {
       // Fall back safely to verified identity seeds (no prices fabricated)
     }
   }
-
   return {
     source: "IDENTITY_SEED",
     instruments: seedMaster.search({
@@ -504,7 +472,6 @@ export async function gatewaySearchInstruments(options: {
     }),
   };
 }
-
 export async function gatewayQuotes(options: {
   authenticated: boolean;
   isOwner: boolean;
@@ -521,23 +488,19 @@ export async function gatewayQuotes(options: {
     isOwner: options.isOwner,
     config,
   });
-
   const cleanIds = (options.ids ?? [])
     .map((s) => s.trim())
     .filter((s) => /^[A-Za-z0-9:._&-]{3,50}$/.test(s))
     .slice(0, 20);
-
   if (config.flags.demoMode) {
     return buildDemoQuotes(cleanIds, options.nowMs ?? Date.now());
   }
-
   const qs = cleanIds.length > 0 ? `?ids=${encodeURIComponent(cleanIds.join(","))}` : "";
   return callPrivateAdapter<MarketQuoteResponse>(config, `/internal/quote${qs}`, {
     fetcher: options.fetcher,
     timeoutMs: options.timeoutMs ?? 12_000,
   });
 }
-
 export async function gatewayCandles(options: {
   authenticated: boolean;
   isOwner: boolean;
@@ -556,7 +519,6 @@ export async function gatewayCandles(options: {
     isOwner: options.isOwner,
     config,
   });
-
   const id = options.id.trim();
   if (!/^[A-Za-z0-9:._&-]{3,50}$/.test(id)) {
     throw new MarketGatewayError(
@@ -574,7 +536,6 @@ export async function gatewayCandles(options: {
     interval === "1d" ? MAX_DAILY_CANDLE_DAYS : 365,
     Math.round(options.days ?? 90),
   ));
-
   const qs = new URLSearchParams({ id, interval, days: String(days) });
   return callPrivateAdapter<NormalizedCandleSeries>(
     config,
@@ -582,7 +543,6 @@ export async function gatewayCandles(options: {
     { fetcher: options.fetcher, timeoutMs: options.timeoutMs ?? 14_000, traceId: options.traceId },
   );
 }
-
 export async function gatewayAuthenticateTotp(options: {
   authenticated: boolean;
   isOwner: boolean;

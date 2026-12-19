@@ -5,7 +5,6 @@
  * - Writes atomically to gitignored `.secrets/angelone.env` with restrictive OS ACLs (icacls on Windows / 0600 on POSIX).
  * - Writes ONLY gateway flags + random 256-bit service auth token to `.dev.vars` (never Angel One MPIN/TOTP!).
  */
-
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
@@ -18,12 +17,10 @@ import {
 } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { appRoot } from "./repo-paths.mjs";
-
 const root = appRoot;
 const secretsDir = resolve(root, ".secrets");
 const secretsFile = resolve(secretsDir, "angelone.env");
 const devVarsFile = resolve(root, ".dev.vars");
-
 function readConcealed(promptText) {
   return new Promise((resolveInput, rejectInput) => {
     if (!process.stdin.isTTY) {
@@ -40,7 +37,6 @@ function readConcealed(promptText) {
     stdin.setRawMode(true);
     stdin.resume();
     stdin.setEncoding("utf8");
-
     let value = "";
     const onData = (ch) => {
       if (ch === "\r" || ch === "\n") {
@@ -69,17 +65,14 @@ function readConcealed(promptText) {
         }
       }
     };
-
     const cleanup = () => {
       stdin.removeListener("data", onData);
       if (stdin.isTTY) stdin.setRawMode(Boolean(prevRaw));
       stdin.pause();
     };
-
     stdin.on("data", onData);
   });
 }
-
 function parseEnvMap(filePath) {
   if (!existsSync(filePath)) return {};
   const map = {};
@@ -91,7 +84,6 @@ function parseEnvMap(filePath) {
   }
   return map;
 }
-
 function atomicWrite(targetPath, content) {
   mkdirSync(dirname(targetPath), { recursive: true });
   const tmpPath = `${targetPath}.${process.pid}.${Date.now()}.tmp`;
@@ -118,14 +110,11 @@ function atomicWrite(targetPath, content) {
     }
   }
 }
-
 async function main() {
   console.log("Strategic Souls — Private Local Angel One Secret Setup (Concealed Entry)");
   console.log("Input is masked. Credentials stay strictly in gitignored .secrets/angelone.env.\n");
-
   const existingSecrets = parseEnvMap(secretsFile);
   const existingDevVars = parseEnvMap(devVarsFile);
-
   const apiKey =
     (await readConcealed(
       `Angel One SmartAPI Key${existingSecrets.ANGELONE_API_KEY ? " [Enter to keep existing]" : ""}: `,
@@ -141,17 +130,14 @@ async function main() {
   const totpSecret = await readConcealed(
     "Optional Base32 TOTP seed (RECOMMENDED: leave blank for manual 6-digit TOTP at login): ",
   );
-
   if (!apiKey || !clientId || !mpin) {
     console.error("FAIL: API Key, Trading Client ID, and MPIN are required.");
     process.exit(1);
   }
-
   const serviceToken =
     existingSecrets.MARKET_ADAPTER_AUTH_TOKEN ||
     existingDevVars.MARKET_ADAPTER_AUTH_TOKEN ||
     randomBytes(32).toString("base64url");
-
   const secretsContent = [
     "# Gitignored local private Angel One SmartAPI credentials (Windows ACL / 0600 restricted).",
     "# Never commit, share in chat, or copy into Cloudflare Worker Secrets.",
@@ -163,9 +149,7 @@ async function main() {
     "MARKET_ADAPTER_PORT=8791",
     "",
   ].join("\n");
-
   atomicWrite(secretsFile, secretsContent);
-
   if (process.platform === "win32" && process.env.USERNAME) {
     try {
       execFileSync(
@@ -177,7 +161,6 @@ async function main() {
       /* best effort */
     }
   }
-
   const ownerSubject = existingDevVars.X2_OWNER_SUBJECT || "";
   const devVarsLines = [
     "# Gitignored local Cloudflare Worker gateway variables (NO Angel One MPIN/TOTP here!)",
@@ -193,12 +176,10 @@ async function main() {
     "",
   ];
   atomicWrite(devVarsFile, devVarsLines.join("\n"));
-
   console.log("\nPASS: Private credentials written to gitignored .secrets/angelone.env.");
   console.log("PASS: Local Worker gateway token & flags written to gitignored .dev.vars.");
   console.log("Next: Run `npm run broker:adapter` in one terminal and `npm run dev` in another.");
 }
-
 main().catch((err) => {
   console.error("Setup aborted:", err.message);
   process.exit(1);

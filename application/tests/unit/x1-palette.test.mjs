@@ -5,7 +5,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
-
 const require = createRequire(import.meta.resolve('@tailwindcss/postcss'));
 const postcss = require('postcss');
 const files = ['frontend/styles/globals.css', 'frontend/styles/x1.css', 'frontend/components/workspace/globe-visual.css', 'frontend/components/workspace/motion.css', 'frontend/styles/x2.css', 'frontend/features/global/data.css', 'frontend/features/strategy/research.css', 'frontend/features/community/social.css'].filter(existsSync);
@@ -65,7 +64,6 @@ function luminance(hex) {
   return channels[0] * .2126 + channels[1] * .7152 + channels[2] * .0722;
 }
 function contrast(a, b) { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); }
-
 test('One canonical X1 map has the exact founder colours and all aliases resolve', () => {
   for (const [name, value] of Object.entries(expected)) {
     const defs = declarations.filter(({ decl }) => decl.prop === name);
@@ -80,7 +78,6 @@ test('One canonical X1 map has the exact founder colours and all aliases resolve
     assert.ok(colours.length && colours.every(neutral), alias + ' must resolve to a neutral canonical token');
   }
 });
-
 test('CSS declarations contain neutral colours; blue is restricted to real h1/h2/h3 title colour', t => {
   let checked = 0, blueRules = 0;
   for (const { file, decl } of declarations) {
@@ -106,7 +103,6 @@ test('CSS declarations contain neutral colours; blue is restricted to real h1/h2
   assert.ok(checked > 400, 'Audit should inspect the real stylesheet declarations'); assert.ok(blueRules > 5);
   t.diagnostic(`Resolved ${checked} concrete colour uses across ${files.length} actual CSS files; ${blueRules} heading-only blue uses.`);
 });
-
 test('All four normal text tones exceed 4.5:1 on every matte surface', t => {
   const surfaces = ['--x1-bg', '--x1-surface-1', '--x1-surface-2', '--x1-surface-3'];
   const text = ['--x1-text-primary', '--x1-text-secondary', '--x1-text-tertiary', '--x1-text-muted'];
@@ -118,14 +114,12 @@ test('All four normal text tones exceed 4.5:1 on every matte surface', t => {
   for (const tone of ['--x1-title-blue', '--x1-title-blue-alt']) for (const surface of surfaces) assert.ok(contrast(expected[tone], expected[surface]) >= 4.5);
   t.diagnostic(`Lowest normal text contrast: ${minimum.toFixed(3)}:1. Static token math; browser opacity/third-party frames require separate QA.`);
 });
-
 test('No first-party glass blur or app-wide grayscale can defeat the title palette', () => {
   for (const { file, decl } of declarations) {
     if (/backdrop-filter/.test(decl.prop)) assert.equal(decl.value, 'none', location(file, decl));
     if (decl.prop === 'filter' && /grayscale/.test(decl.value)) assert.ok(!/(?:^|,)\s*(?:\.x1-app|body|\.v3-app|\.landing)\s*(?:,|$)/.test(decl.parent.selector || ''), 'Never grayscale an entire app: ' + location(file, decl));
   }
 });
-
 test('Ordinary metadata has a 12px declaration floor with explicit locked-logo and hidden-label exceptions', t => {
   const logo = [], small = [];
   for (const { file, decl } of declarations) {
@@ -144,7 +138,6 @@ test('Ordinary metadata has a 12px declaration floor with explicit locked-logo a
   assert.ok(body.some(value => /15px/.test(value)), 'Normal X1 body text remains 15px or more.');
   t.diagnostic(`Locked logo-only small-type exceptions recorded: ${logo.length}; normal metadata violations: 0.`);
 });
-
 test('Checkpoint brief and fixed market-card geometry remain in the real CSS', () => {
   const css = readFileSync('frontend/styles/x1.css', 'utf8');
   const root = postcss.parse(css), brief = [], cards = [];
@@ -155,7 +148,6 @@ test('Checkpoint brief and fixed market-card geometry remain in the real CSS', (
   assert.ok(cards.includes('190px')); assert.ok(cards.includes('210px'));
   assert.ok(/prefers-reduced-motion:\s*reduce/.test(css)); assert.ok(/forced-colors:\s*active/.test(css));
 });
-
 test('Primary buttons and mobile form inputs meet X3 legibility and anti-autozoom scale without altering text colors', () => {
   const x1 = roots.find(r => r.file === 'frontend/styles/x1.css').root;
   const x2 = roots.find(r => r.file === 'frontend/styles/x2.css').root;
@@ -165,7 +157,6 @@ test('Primary buttons and mobile form inputs meet X3 legibility and anti-autozoo
   });
   assert.ok(btnSizes.some(v => /^1[4-6]px$/.test(v)), 'Primary/secondary buttons must be 14–16px, not cramped 12px !important');
   assert.ok(btnSizes.every(v => !/!important/.test(v)), 'Primary/secondary button size must not rely on !important cascade');
-
   const mobileSearchSizes = [];
   x2.walkRules(/\.x2-omnisearch input/, rule => {
     if (inMedia(rule.first, /max-width:\s*680px/)) rule.walkDecls('font-size', d => mobileSearchSizes.push(d.value));

@@ -15,7 +15,6 @@
   </defs>
   <circle cx="64" cy="64" r="61" fill="url(#bg_d07)"/>
   <g clip-path="url(#clip_d07)">
-    
     <g fill="none" stroke="#CAD3DC" stroke-width="1.6" opacity="0.8">
       <ellipse cx="64" cy="64" rx="40" ry="18" transform="rotate(0 64 64)"/>
       <ellipse cx="64" cy="64" rx="40" ry="18" transform="rotate(36 64 64)"/>
@@ -24,7 +23,6 @@
       <ellipse cx="64" cy="64" rx="40" ry="18" transform="rotate(144 64 64)" stroke="#76C0FF"/>
     </g>
     <circle cx="64" cy="64" r="6" fill="#07090D" stroke="#E8EDF2" stroke-width="1.8"/>
-  
   </g>
   <circle cx="64" cy="64" r="60" fill="none" stroke="url(#rim_d07)" stroke-width="2"/>
 </svg>

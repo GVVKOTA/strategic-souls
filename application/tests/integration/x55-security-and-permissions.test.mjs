@@ -18,11 +18,9 @@ import { DatabaseSync } from "node:sqlite";
 import { webcrypto, randomUUID } from "node:crypto";
 import ts from "typescript";
 import { d1MigrationsDir } from "../helpers/paths.mjs";
-
 const CONSENT_VERSION = "2026-11-14-v4";
 const nowIso = "2026-11-22T10:00:00.000Z";
 let currentUser = null;
-
 const sql = new DatabaseSync(":memory:");
 sql.exec("PRAGMA foreign_keys=ON");
 for (const file of readdirSync(d1MigrationsDir)
@@ -30,7 +28,6 @@ for (const file of readdirSync(d1MigrationsDir)
   .sort()) {
   sql.exec(readFileSync(resolve(d1MigrationsDir, file), "utf8"));
 }
-
 class Statement {
   constructor(query, args = []) {
     this.query = query;
@@ -53,7 +50,6 @@ class Statement {
     return this.execute();
   }
 }
-
 const DB = {
   prepare: (q) => new Statement(q),
   async batch(statements) {
@@ -68,7 +64,6 @@ const DB = {
     }
   },
 };
-
 const context = vm.createContext({
   console,
   Response,
@@ -103,7 +98,6 @@ const context = vm.createContext({
     throw new Error("No external network access in offline security test.");
   },
 });
-
 function resolveFile(spec, from) {
   if (spec === "cloudflare:workers") return "virtual:cloudflare";
   if (spec === "next/headers") return "virtual:headers";
@@ -120,13 +114,11 @@ function resolveFile(spec, from) {
   }
   throw new Error("Cannot resolve " + spec + " from " + from);
 }
-
 const modulePromises = new Map();
 function load(path) {
   const file =
     path.startsWith("virtual:") ? path : resolve(path);
   if (modulePromises.has(file)) return modulePromises.get(file);
-
   const task = (async () => {
     const normalized = file.replaceAll("\\", "/");
     if (file === "virtual:cloudflare") {
@@ -211,11 +203,9 @@ function load(path) {
     await mod.link((spec) => load(resolveFile(spec, file)));
     return mod;
   })();
-
   modulePromises.set(file, task);
   return task;
 }
-
 async function importMod(path) {
   const m = await load(path);
   if (m.status === "linked" || m.status === "unlinked") {
@@ -224,7 +214,6 @@ async function importMod(path) {
   }
   return m.namespace;
 }
-
 function seedUser(
   subject,
   email,
@@ -262,13 +251,11 @@ function seedUser(
     }
   }
 }
-
 const profileRoute = await importMod("app/api/profile/route.ts");
 const releaseRoute = await importMod("app/api/release/route.ts");
 const networkRoute = await importMod("app/api/community/network/route.ts");
 const socialRoute = await importMod("app/api/x2/social/route.ts");
 const workspaceRoute = await importMod("app/api/x1/workspace/route.ts");
-
 seedUser("sec_owner", "owner@secret.invalid", "Owner Desk", {
   consented: true,
   handle: "owner_sec",
@@ -293,7 +280,6 @@ seedUser("sec_legacy", "legacy@secret.invalid", "Legacy Private", {
   handle: "legacy_sec",
   discoverable: 0,
 });
-
 function req(url, method = "GET", body = undefined) {
   const headers = new Headers({ Origin: "https://ss.example" });
   if (body !== undefined) headers.set("Content-Type", "application/json");
@@ -303,14 +289,11 @@ function req(url, method = "GET", body = undefined) {
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
 }
-
 test("guest gets 401 on private APIs; release reports public build provenance without leaking account details", async () => {
   currentUser = null;
-
   assert.equal((await profileRoute.GET(req("/api/profile"))).status, 401);
   assert.equal((await socialRoute.GET(req("/api/x2/social?view=home"))).status, 401);
   assert.equal((await workspaceRoute.GET(req("/api/x1/workspace"))).status, 401);
-
   const relRes = await releaseRoute.GET(req("/api/release"));
   assert.equal(relRes.status, 200);
   const rel = await relRes.json();
@@ -325,7 +308,6 @@ test("guest gets 401 on private APIs; release reports public build provenance wi
   assert.equal(rel.providerReadiness, undefined);
   assert.equal(rel.marketData.readOnlyOnly, true);
   assert.doesNotMatch(JSON.stringify(rel), /angel\s*one|smartapi|providerReadiness|demoMode/i);
-
   // Guest can open discoverable researcher profile, with ZERO email/subject leak
   const pubProfRes = await networkRoute.GET(
     req("/api/community/network?view=profile&handle=owner_sec"),
@@ -334,21 +316,18 @@ test("guest gets 401 on private APIs; release reports public build provenance wi
   const pubRaw = await pubProfRes.text();
   assert.doesNotMatch(pubRaw, /owner@secret\.invalid/);
   assert.doesNotMatch(pubRaw, /sec_owner/);
-
   // Guest cannot open legacy-private profile
   const privRes = await networkRoute.GET(
     req("/api/community/network?view=profile&handle=legacy_sec"),
   );
   assert.equal(privRes.status, 404);
 });
-
 test("X5.5 P3.2: pre-consent account blocked (403) from Community & DM mutations", async () => {
   currentUser = {
     userId: "sec_preconsent",
     email: "pre@secret.invalid",
     displayName: "Pre Consent",
   };
-
   const dmRes = await socialRoute.POST(
     req("/api/x2/social", "POST", {
       action: "start-thread",
@@ -356,7 +335,6 @@ test("X5.5 P3.2: pre-consent account blocked (403) from Community & DM mutations
     }),
   );
   assert.equal(dmRes.status, 403);
-
   const followRes = await networkRoute.POST(
     req("/api/community/network", "POST", {
       action: "follow",
@@ -366,7 +344,6 @@ test("X5.5 P3.2: pre-consent account blocked (403) from Community & DM mutations
   );
   assert.equal(followRes.status, 403);
 });
-
 test("X5.5 P3.2: Room member vs non-member isolation for GROUP-audience Souls & cross-user scan isolation", async () => {
   // Seed a private Room owned by sec_owner with sec_member invited, plus a GROUP-only Soul
   const groupId = randomUUID();
@@ -399,7 +376,6 @@ test("X5.5 P3.2: Room member vs non-member isolation for GROUP-audience Souls & 
          'ECB', 'Note', 'GROUP', ?, 'ik_grp_1', 0, 'dig', ?, NULL)`,
     )
     .run(groupPostId, scanId, groupId, nowIso);
-
   // Room member sees GROUP Soul comments endpoint (200)
   currentUser = {
     userId: "sec_member",
@@ -410,7 +386,6 @@ test("X5.5 P3.2: Room member vs non-member isolation for GROUP-audience Souls & 
     req(`/api/community/network?view=comments&postId=${groupPostId}`),
   );
   assert.equal(memberRes.status, 200);
-
   // Non-member outsider is rejected (404) on direct GROUP Soul ID & direct GROUP save/copy!
   currentUser = {
     userId: "sec_outsider",
@@ -421,7 +396,6 @@ test("X5.5 P3.2: Room member vs non-member isolation for GROUP-audience Souls & 
     req(`/api/community/network?view=comments&postId=${groupPostId}`),
   );
   assert.equal(outsiderComments.status, 404);
-
   const outsiderCopy = await networkRoute.POST(
     req("/api/community/network", "POST", {
       action: "copy-soul",
@@ -429,7 +403,6 @@ test("X5.5 P3.2: Room member vs non-member isolation for GROUP-audience Souls & 
     }),
   );
   assert.equal(outsiderCopy.status, 404);
-
   // Outsider cannot publish another user's private GRAVEYARD scan by direct scanId!
   const stolenPublish = await networkRoute.POST(
     req("/api/community/network", "POST", {
@@ -440,7 +413,6 @@ test("X5.5 P3.2: Room member vs non-member isolation for GROUP-audience Souls & 
     }),
   );
   assert.equal(stolenPublish.status, 404);
-
   // Outsider's workspace response never includes owner's scan
   const wsRes = await workspaceRoute.GET(req("/api/x1/workspace"));
   assert.equal(wsRes.status, 200);
@@ -448,7 +420,6 @@ test("X5.5 P3.2: Room member vs non-member isolation for GROUP-audience Souls & 
   assert.doesNotMatch(wsText, new RegExp(scanId));
   assert.doesNotMatch(wsText, /Secret Group Setup/);
 });
-
 test("X5.5 P3.3: worker middleware enforces security headers, request ID, Server-Timing, and zero PII/query logging", () => {
   const mw = readFileSync("backend/middleware/index.ts", "utf8");
   assert.match(mw, /X-Request-Id/);

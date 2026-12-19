@@ -1,12 +1,9 @@
 "use client";
-
 import { useEffect, useId, useMemo, useState } from "react";
 import { scoreCanonicalInstrument, type SearchableInstrument } from "../../../backend/services/market-data/instrument-registry";
 import { api, Modal } from "./shared";
-
 export type CatalogInstrument = SearchableInstrument & { category: string; inWatchlist: boolean };
 const CATEGORIES = ["All", "Stocks", "Indices", "Sectors", "Commodities", "Forex", "ETFs", "Watchlist"];
-
 export function useAssetCatalog(enabled: boolean) {
   const [instruments, setInstruments] = useState<CatalogInstrument[]>([]);
   const [error, setError] = useState("");
@@ -20,7 +17,6 @@ export function useAssetCatalog(enabled: boolean) {
   }, [enabled]);
   return { instruments, error };
 }
-
 export function AssetPicker({ label, value, onChange, instruments, onlySectors = false }: {
   label: string; value: string; onChange: (id: string) => void;
   instruments: CatalogInstrument[]; onlySectors?: boolean;

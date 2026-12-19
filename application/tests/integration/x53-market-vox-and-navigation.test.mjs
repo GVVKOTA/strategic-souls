@@ -18,10 +18,8 @@ import { DatabaseSync } from "node:sqlite";
 import { webcrypto, randomUUID } from "node:crypto";
 import ts from "typescript";
 import { d1MigrationsDir } from "../helpers/paths.mjs";
-
 const CONSENT_VERSION = "2026-11-14-v4";
 let nowMs = Date.parse("2026-11-22T03:00:00.000Z"); // Sunday 08:30 IST
-
 class MockDate extends Date {
   constructor(...args) {
     super(...(args.length ? args : [nowMs]));
@@ -30,7 +28,6 @@ class MockDate extends Date {
     return nowMs;
   }
 }
-
 const sql = new DatabaseSync(":memory:");
 sql.exec("PRAGMA foreign_keys=ON");
 for (const file of readdirSync(d1MigrationsDir)
@@ -38,7 +35,6 @@ for (const file of readdirSync(d1MigrationsDir)
   .sort()) {
   sql.exec(readFileSync(resolve(d1MigrationsDir, file), "utf8"));
 }
-
 class Statement {
   constructor(query, args = []) {
     this.query = query;
@@ -58,7 +54,6 @@ class Statement {
     return { meta: { changes: Number(info.changes) } };
   }
 }
-
 const dbAdapter = {
   prepare: (q) => new Statement(q),
   batch: async (stmts) => {
@@ -67,7 +62,6 @@ const dbAdapter = {
     return out;
   },
 };
-
 const vmContext = vm.createContext({
   console,
   Date: MockDate,
@@ -93,7 +87,6 @@ const vmContext = vm.createContext({
     randomUUID,
   },
 });
-
 const modCache = new Map();
 async function loadTs(filePath) {
   const abs = resolve(filePath);
@@ -133,10 +126,8 @@ async function loadTs(filePath) {
   await mod.evaluate();
   return mod;
 }
-
 const pulseMod = (await loadTs("backend/services/market-data/daily-pulse.ts"))
   .namespace;
-
 const seedIso = "2026-11-20T09:00:00.000Z";
 for (const sub of ["vox-user-1", "vox-user-2"]) {
   sql
@@ -145,7 +136,6 @@ for (const sub of ["vox-user-1", "vox-user-2"]) {
     )
     .run(sub, sub, seedIso, CONSENT_VERSION, seedIso);
 }
-
 test("X5.3 Market Vox NIFTY 50: enforces BOTH opensAtUtc and closesAtUtc across live hours, post-close, midnight, weekend & NSE holiday", async () => {
   // 1. Sunday 2026-11-22 08:30 IST (after Fri 2026-11-20 15:30 IST close, before Mon 2026-11-23 09:15 IST open)
   const sunMs = Date.parse("2026-11-22T03:00:00.000Z");
@@ -153,7 +143,6 @@ test("X5.3 Market Vox NIFTY 50: enforces BOTH opensAtUtc and closesAtUtc across 
   assert.equal(sunSpec.sessionDate, "2026-11-23");
   assert.equal(sunSpec.opensAtUtc, "2026-11-20T10:00:00.000Z", "Must open at prior Fri NSE close (15:30 IST)");
   assert.equal(sunSpec.closesAtUtc, "2026-11-23T03:45:00.000Z", "Must close at Mon NSE open (09:15 IST), NOT session close");
-
   // 2. Monday 2026-11-23 09:14 IST (1 min before NSE open) -> OPEN, vote succeeds
   const preOpenMs = Date.parse("2026-11-23T03:44:00.000Z");
   const votedMon = await pulseMod.castDailyPulseVote(
@@ -163,7 +152,6 @@ test("X5.3 Market Vox NIFTY 50: enforces BOTH opensAtUtc and closesAtUtc across 
   );
   assert.equal(votedMon.status, "OPEN");
   assert.equal(votedMon.totalVotes, 1);
-
   // 3. Monday 2026-11-23 09:15 IST EXACTLY (session open) -> CLOSED, late vote rejected 409
   const exactOpenMs = Date.parse("2026-11-23T03:45:00.000Z");
   await assert.rejects(
@@ -175,7 +163,6 @@ test("X5.3 Market Vox NIFTY 50: enforces BOTH opensAtUtc and closesAtUtc across 
       ),
     (err) => err.status === 409,
   );
-
   // 4. Monday 2026-11-23 11:30 IST & 15:29 IST (during live NSE session) -> next poll (2026-11-25) is UPCOMING/CLOSED, vote rejected 409!
   for (const liveIso of ["2026-11-23T06:00:00.000Z", "2026-11-23T09:59:00.000Z"]) {
     const liveMs = Date.parse(liveIso);
@@ -195,7 +182,6 @@ test("X5.3 Market Vox NIFTY 50: enforces BOTH opensAtUtc and closesAtUtc across 
       (err) => err.status === 409,
     );
   }
-
   // 5. Monday 2026-11-23 15:30 IST EXACTLY (post-close) -> 2026-11-25 poll OPENS!
   const exactCloseMs = Date.parse("2026-11-23T10:00:00.000Z");
   const openRes = await pulseMod.castDailyPulseVote(
@@ -206,7 +192,6 @@ test("X5.3 Market Vox NIFTY 50: enforces BOTH opensAtUtc and closesAtUtc across 
   assert.equal(openRes.status, "OPEN");
   assert.equal(openRes.windowState, "OPEN");
   assert.equal(openRes.totalVotes, 1);
-
   // 6. Midnight IST & UTC crossing on NSE holiday Tue 2026-11-24 -> still OPEN for Wed 2026-11-25
   for (const crossIso of [
     "2026-11-23T18:35:00.000Z", // 00:05 IST Tue Nov 24
@@ -218,7 +203,6 @@ test("X5.3 Market Vox NIFTY 50: enforces BOTH opensAtUtc and closesAtUtc across 
     assert.equal(n.status, "OPEN");
   }
 });
-
 test("X5.3 Market Vox Gold (GLOBAL:XAUUSD OTC): explicit benchmark disclosure & strict 21:00 UTC -> 07:00 UTC window", async () => {
   // During weekday London/NY active hours (12:00 UTC) -> UPCOMING/CLOSED, vote rejected 409
   const middayMs = Date.parse("2026-11-23T12:00:00.000Z");
@@ -230,7 +214,6 @@ test("X5.3 Market Vox Gold (GLOBAL:XAUUSD OTC): explicit benchmark disclosure & 
   assert.match(goldMid.referenceLabel, /Not MCX/i);
   assert.equal(goldMid.opensAtUtc, "2026-11-23T21:00:00.000Z");
   assert.equal(goldMid.closesAtUtc, "2026-11-24T07:00:00.000Z");
-
   await assert.rejects(
     () =>
       pulseMod.castDailyPulseVote(
@@ -240,7 +223,6 @@ test("X5.3 Market Vox Gold (GLOBAL:XAUUSD OTC): explicit benchmark disclosure & 
       ),
     (err) => err.status === 409,
   );
-
   // At 21:00 UTC after NY OTC close -> OPEN, vote succeeds
   const postNyCloseMs = Date.parse("2026-11-23T21:00:00.000Z");
   const votedGold = await pulseMod.castDailyPulseVote(
@@ -250,7 +232,6 @@ test("X5.3 Market Vox Gold (GLOBAL:XAUUSD OTC): explicit benchmark disclosure & 
   );
   assert.equal(votedGold.status, "OPEN");
   assert.equal(votedGold.totalVotes, 1);
-
   // At 07:00 UTC next day -> CLOSED, rejected 409
   const atCutoffMs = Date.parse("2026-11-24T07:00:00.000Z");
   await assert.rejects(
@@ -263,7 +244,6 @@ test("X5.3 Market Vox Gold (GLOBAL:XAUUSD OTC): explicit benchmark disclosure & 
     (err) => err.status === 409,
   );
 });
-
 test("X5.3 Market Vox: legacy X5.2 poll row schedule is repaired safely while preserving all existing votes", async () => {
   // Simulate a pre-existing X5.2 row with old Sun opens_at_utc & Mon 15:30 IST closes_at_utc + existing vote
   sql
@@ -279,7 +259,6 @@ test("X5.3 Market Vox: legacy X5.2 poll row schedule is repaired safely while pr
        VALUES ('poll:NIFTY50:2026-11-27', 'vox-user-2', 'STRONG_RISE', ?, ?)`,
     )
     .run(seedIso, seedIso);
-
   // Query on Fri 2026-11-27 08:30 IST (before 09:15 IST open): repairs closes_at_utc to 03:45Z AND preserves vox-user-2's vote!
   const friPreOpenMs = Date.parse("2026-11-27T03:00:00.000Z");
   const snap = await pulseMod.getDailyPulsePolls("vox-user-2", friPreOpenMs);

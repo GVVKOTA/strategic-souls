@@ -3,7 +3,6 @@ import { notFound } from "next/navigation";
 import { safeRelativeReturnPath } from "../../backend/auth/session";
 import { documents } from "../../backend/services/legacy/content";
 import AuthPanel from "../../frontend/features/auth/auth-panel";
-
 const pages: Record<string, string> = {
   product: "about",
   "how-it-works": "methodology",
@@ -14,9 +13,7 @@ const pages: Record<string, string> = {
   help: "contact",
   contact: "contact",
 };
-
 export const dynamic = "force-dynamic";
-
 export async function generateMetadata({
   params,
 }: {
@@ -32,7 +29,6 @@ export async function generateMetadata({
     title: doc ? `${doc.title} · Strategic Souls` : "Strategic Souls",
   };
 }
-
 export default async function ProductPage({
   params,
   searchParams,
@@ -63,7 +59,6 @@ export default async function ProductPage({
       </main>
     );
   }
-
   const key = pages[slug];
   if (!key) notFound();
   const d = documents[key];

@@ -1,10 +1,8 @@
 "use client";
-
 import { useEffect, useState } from "react";
 import { Sparkles } from "lucide-react";
 import type { FrozenSoulMemorySnapshot, SoulMemoryStatus } from "../../../backend/services/research/soul-memory";
 import { api } from "../../components/workspace/shared";
-
 type SoulMemorySummaryView = Pick<
   FrozenSoulMemorySnapshot,
   "istDay" | "status" | "scansAnalyzed" | "distinctSignals" | "evaluatedOutcomes" | "asOfCutoff"
@@ -12,7 +10,6 @@ type SoulMemorySummaryView = Pick<
   resetLabel?: string;
   note?: string;
 };
-
 const DEFAULT_RESET_LABEL = "Resets 00:00 IST";
 const DEFAULT_MEMORY_NOTE =
   "Adaptive ranking changes the order of original formula matches when there is enough comparable evidence.";
@@ -26,14 +23,12 @@ const memoryStatusLabels: Record<SoulMemoryStatus, string> = {
 const istTime = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
 });
-
 type Props = {
   authenticated: boolean;
   refreshNonce: number;
   enabled: boolean;
   onToggle: (next: boolean) => void;
 };
-
 function SoulMemoryConstellation({
   status,
   activeNodes,
@@ -68,7 +63,6 @@ function SoulMemoryConstellation({
       </svg>
     );
   }
-
   const nodes = [
     { cx: 7, cy: 19, r: 2.6 },
     { cx: 17, cy: 8, r: 3.1 },
@@ -77,7 +71,6 @@ function SoulMemoryConstellation({
     { cx: 42, cy: 13, r: 3.4 },
   ];
   const count = Math.max(2, Math.min(nodes.length, activeNodes));
-
   return (
     <svg
       className="ve-memory-constellation"
@@ -130,7 +123,6 @@ function SoulMemoryConstellation({
     </svg>
   );
 }
-
 export default function SoulMemoryStrip({
   authenticated,
   refreshNonce,
@@ -139,7 +131,6 @@ export default function SoulMemoryStrip({
 }: Props) {
   const [summary, setSummary] = useState<SoulMemorySummaryView | null>(null);
   const [unavailable, setUnavailable] = useState(false);
-
   useEffect(() => {
     if (!authenticated) {
       queueMicrotask(() => {
@@ -168,9 +159,7 @@ export default function SoulMemoryStrip({
       });
     return () => ctrl.abort();
   }, [authenticated, refreshNonce]);
-
   if (!authenticated) return null;
-
   const evidence = summary?.status === "UNAVAILABLE" ? null : summary;
   const currentStatus: SoulMemoryStatus | "LOADING" =
     summary?.status ?? (unavailable ? "UNAVAILABLE" : "LOADING");
@@ -178,7 +167,6 @@ export default function SoulMemoryStrip({
   const activeNodeCount = evidence
     ? Math.min(5, Math.max(2, evidence.distinctSignals || evidence.scansAnalyzed || 2))
     : 0;
-
   return (
     <div
       className="ss-x3-soul-memory-strip"

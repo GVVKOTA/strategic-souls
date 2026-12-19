@@ -4,9 +4,7 @@
  * Pattern Fit is strictly a descriptive geometric similarity (0-100), NEVER a future probability.
  */
 import type { ScanDataset } from "./scan";
-
 export type DrawPoint = { x: number; y: number };
-
 export type PatternTemplateId =
   | "double_bottom"
   | "double_top"
@@ -16,7 +14,6 @@ export type PatternTemplateId =
   | "head_and_shoulders"
   | "falling_wedge"
   | "resistance_breakout";
-
 export type PatternTemplate = {
   id: PatternTemplateId;
   label: string;
@@ -24,7 +21,6 @@ export type PatternTemplate = {
   /** Normalized coordinates where x in [0, 1] left-to-right and y in [0, 1] bottom-to-top (price-up). */
   points: readonly DrawPoint[];
 };
-
 export const PATTERN_TEMPLATES: readonly PatternTemplate[] = Object.freeze([
   {
     id: "double_bottom",
@@ -151,7 +147,6 @@ export const PATTERN_TEMPLATES: readonly PatternTemplate[] = Object.freeze([
     ],
   },
 ]);
-
 /**
  * Validates user-drawn stroke geometry before evaluation or quota consumption.
  * Rejects <2 finite points, nonfinite coordinates, or flat zero-variance horizontal lines.
@@ -181,7 +176,6 @@ export function validateStrokePoints(points: readonly DrawPoint[]): DrawPoint[] 
   }
   return clean;
 }
-
 /** Resamples an ordered polyline of (x, y) points into `length` evenly spaced y values along x. */
 export function resampleStroke(
   points: readonly DrawPoint[],
@@ -202,7 +196,6 @@ export function resampleStroke(
       return clean[lo].y * (1 - t) + clean[hi].y * t;
     });
   }
-
   const out: number[] = [];
   let seg = 0;
   for (let i = 0; i < n; i++) {
@@ -218,7 +211,6 @@ export function resampleStroke(
   }
   return out;
 }
-
 /** Z-score normalizes a numeric series (zero mean, unit standard deviation). Flat series returns zeros. */
 export function zNormalize(values: readonly number[]): number[] {
   const n = values.length;
@@ -229,7 +221,6 @@ export function zNormalize(values: readonly number[]): number[] {
   if (sd <= 1e-12) return new Array(n).fill(0);
   return values.map((v) => (v - mean) / sd);
 }
-
 /** Standard Pearson correlation in [-1, 1] between two equal-length series. */
 export function pearsonCorrelation(
   a: readonly number[],
@@ -245,7 +236,6 @@ export function pearsonCorrelation(
   if (normA <= 1e-12 || normB <= 1e-12) return 0;
   return Math.max(-1, Math.min(1, dot / (normA * normB)));
 }
-
 /** Bounded Sakoe-Chiba Dynamic Time Warping RMS distance between two Z-normalized equal-length series. */
 export function boundedDtwDistance(
   a: readonly number[],
@@ -259,7 +249,6 @@ export function boundedDtwDistance(
   const INF = 1e18;
   const dp = new Float64Array((n + 1) * (m + 1)).fill(INF);
   dp[0] = 0;
-
   for (let i = 1; i <= n; i++) {
     const jStart = Math.max(1, i - band);
     const jEnd = Math.min(m, i + band);
@@ -278,7 +267,6 @@ export function boundedDtwDistance(
   const total = dp[n * (m + 1) + m];
   return Number.isFinite(total) ? Math.sqrt(total / n) : Infinity;
 }
-
 export type DrawMatchResult = {
   instrumentId: string;
   source: string;
@@ -292,7 +280,6 @@ export type DrawMatchResult = {
   normalizedSeries: number[];
   explanation: string;
 };
-
 export type DrawScanReport = {
   method: "Normalized Close (Z-score Pearson + Sakoe-Chiba DTW)";
   windowBars: number;
@@ -303,7 +290,6 @@ export type DrawScanReport = {
   excluded: { instrumentId: string; reason: string }[];
   caveat: string;
 };
-
 /**
  * Matches a drawn normalized shape against the latest trailing `windowBars` closed prices
  * of each eligible dataset. Strictly descriptive; never fabricates matches when bars are missing.
@@ -333,12 +319,10 @@ export function matchDrawnPattern(
       "Draw a pattern with clear upward or downward movement; flat lines cannot be matched.",
     );
   }
-
   const matches: DrawMatchResult[] = [];
   const excluded: { instrumentId: string; reason: string }[] = [];
   let evaluated = 0;
   let insufficientBarsCount = 0;
-
   for (const ds of datasets) {
     if (ds.permitted !== true) {
       excluded.push({
@@ -360,7 +344,6 @@ export function matchDrawnPattern(
         o.close > 0
       );
     });
-
     if (eligibleObs.length < windowBars) {
       insufficientBarsCount++;
       excluded.push({
@@ -369,7 +352,6 @@ export function matchDrawnPattern(
       });
       continue;
     }
-
     evaluated++;
     const slice = eligibleObs.slice(-windowBars);
     const closes = slice.map((o) => o.close as number);
@@ -384,7 +366,6 @@ export function matchDrawnPattern(
     if (!Number.isFinite(corr) || !Number.isFinite(dtw)) {
       continue;
     }
-
     // Combine correlation (in [0, 1] for positive correlation) and DTW proximity exp(-0.65 * dtw)
     const corrScore = Math.max(0, Math.min(1, (corr + 1) / 2));
     const dtwScore = Math.max(0, Math.min(1, Math.exp(-0.65 * dtw)));
@@ -392,7 +373,6 @@ export function matchDrawnPattern(
       0,
       Math.min(100, Math.round((0.55 * corrScore + 0.45 * dtwScore) * 1000) / 10),
     );
-
     if (fit >= minPatternFit) {
       matches.push({
         instrumentId: ds.instrumentId,
@@ -409,9 +389,7 @@ export function matchDrawnPattern(
       });
     }
   }
-
   matches.sort((a, b) => b.patternFit - a.patternFit || a.instrumentId.localeCompare(b.instrumentId));
-
   return {
     method: "Normalized Close (Z-score Pearson + Sakoe-Chiba DTW)",
     windowBars,

@@ -1,5 +1,4 @@
 export const DEFAULT_PRODUCTION_URL = "https://strategic-souls.vishnukota20071005.workers.dev";
-
 export const DEFAULT_THRESHOLDS = Object.freeze({
   warnLatencyMs: 4000,
   failLatencyMs: 8000,
@@ -12,9 +11,7 @@ export const DEFAULT_THRESHOLDS = Object.freeze({
   nonCriticalConfirmRuns: 2,
   recoveryConfirmRuns: 2,
 });
-
 const PRIVATE_OR_LOCAL_HOSTS = new Set(["localhost", "0.0.0.0", "127.0.0.1", "::1", "[::1]"]);
-
 function isPrivateOrLocalHostname(hostname) {
   const lower = hostname.toLowerCase();
   if (PRIVATE_OR_LOCAL_HOSTS.has(lower)) return true;
@@ -31,7 +28,6 @@ function isPrivateOrLocalHostname(hostname) {
   }
   return false;
 }
-
 /**
  * Validates that the configured production target is a real public HTTPS origin
  * and never localhost, loopback, private RFC1918 space, or credential-bearing URL.
@@ -82,14 +78,12 @@ export function validateProductionUrl(raw) {
     error: null,
   };
 }
-
 function readPositiveInt(raw, fallback, min, max) {
   if (raw === undefined || raw === null || raw === "") return fallback;
   const parsed = Number(raw);
   if (!Number.isFinite(parsed) || parsed < min || parsed > max) return fallback;
   return Math.round(parsed);
 }
-
 export function resolveMonitorConfig(env = process.env) {
   const warnLatencyMs = readPositiveInt(env.SS_MONITOR_WARN_LATENCY_MS, DEFAULT_THRESHOLDS.warnLatencyMs, 500, 30000);
   const failLatencyMs = Math.max(

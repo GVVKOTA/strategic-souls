@@ -1,31 +1,21 @@
 # Strategic Souls Flagship Ultra verification
-
 ## Scope and evidence
-
 This audit uses the original Flagship Ultra Master Prompt and the Verify Commit Deploy brief. Both available copies of the original prompt have matching SHA-256 hashes. Its 64 implementation items are numbered 2 through 65. Original item 1, buying or upgrading an API plan, is explicitly excluded.
-
 The recovered source was the clean local branch `feat/flagship-ultra` at `bf334805667e017a0c2015418179aee21389b368`, 12 commits ahead of GitHub `main` at `cf610cfa9fc05c19061d88c091e6dac166911b2c` at opening inspection on 2 December 2026. The merge-base diff includes 50 files and leaves existing migrations, CI workflows and approved public assets intact. Tests and measurements below refer to dated checkpoint artifacts examined during this audit. They do not establish that the candidate is deployed.
-
 - **PASS** means the named task or conditional instruction is supported by the cited evidence within the tested scope.
 - **PARTIAL** means a substantive component or inherited behavior exists, with implementation or acceptance gaps identified.
 - **NOT IMPLEMENTED** means the audited diff has no implementation of the requested work.
 - **BLOCKED** means an external data, access or release gate prevents acceptance even where local readiness exists.
-
 The 2 December checkpoint logs record a green frozen install and Worker artifact, 417 app tests, 13 operations tests and 29 quant tests. The compiled browser report identifies `3125dd0892eb0883acf9c772a2be6b7564ef111c`, with 24 route assertions, 24 page/viewport checks and no final failures. The only subsequent checkpoint commit, `bf33480`, changes a test fixture's TypeScript resolver. The Globe repeat probe identifies `a08b2ff`. The archived local tests used synthetic provider fixtures and isolated D1. The checkpoint audit was red with one critical and two moderate findings. The existing baseline live monitor recorded seven passes against `cf610cf`. [Checkpoint details](FLAGSHIP_ULTRA_HANDOFF.md) · [Design evidence](FLAGSHIP_ULTRA_DESIGN.md) · [Current production identity](https://strategic-souls.vishnukota20071005.workers.dev/api/release).
-
 ## Release recheck on 2 December 2026
-
 - `git fetch origin --prune`, `git ls-remote` and `git merge-base` agreed on the opening baseline. The Flagship commits were already on the named local branch. The other worktrees contain separate histories and were preserved.
 - Using Node 24.22.3 and pnpm 11.25.0, `pnpm install --frozen-lockfile` and `pnpm run verify` passed. Typecheck, lint and 417 app tests passed. The operations suite passed 13 tests and the quant suite passed 29. The reference and commercial market checks used isolated fixtures and did not activate any feed.
 - `pnpm audit --audit-level high` returned exit code 1 with one critical and two moderate findings. The critical finding is in ESLint's development dependency `cross-spawn@7.0.6`. Version 7.1.1 is the earliest 7.x release that addresses both release-blocking advisories. It clears the existing seven-day dependency age requirement at approximately 04:39:50 IST on 6 December 2026. The documented green audit applies before merge into `main` and Cloudflare staging. [Critical advisory](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) · [Follow-up advisory](https://github.com/moxystudio/node-cross-spawn/security/advisories/GHSA-w3gc-668g-rf8f) · [Deployment runbook](../operations/deployment/DEPLOYMENT_RUNBOOK.md).
 - A fresh Figma editor session confirmed the saved fullscreen Draw annotation and the 360, 390, 768 and 1440 px Strategy frames. [Verified Figma annotation](https://www.figma.com/design/oJWZpyiTNywlyf6MYfwnhd/Strategic-Souls-X-3.0---Design-Review?node-id=2026743822-2).
 - The approved live monitor passed 7 of 7 checks at 09:44 UTC on the baseline. Cloudflare confirmed baseline Worker version 65 at 100%, the existing D1 `ss` database bound as `DB`, and the existing VPC and version metadata bindings. The guest browser loaded Global, Strategy, Community and sign-in without layout overflow or JavaScript page errors. Separate Strategy and Community navigations returned intermittent HTTP 503 for the public market-reference request. A subsequent direct request returned 200. Full baseline browser acceptance remains open. [Live release identity](https://strategic-souls.vishnukota20071005.workers.dev/api/release).
 - A synthetic refresh test reproduced a separate reference-cache defect. A fresh D1 read could leave its settled promise in the in-flight map, blocking later refreshes after expiry. The fix clears that entry after all terminal paths and preserves one fetch per source during concurrent refresh. The regression failed on the recovered code and passed with the fix. The cause of the intermittent live HTTP 503 remains unconfirmed.
-
 ## Numbered acceptance matrix
-
 The 64 rows record 27 PASS, 32 PARTIAL, 1 NOT IMPLEMENTED and 4 BLOCKED.
-
 | Item | Acceptance target | Status | Evidence and remaining acceptance |
 | ---: | --- | --- | --- |
 | 2 | Nifty 500 universe and readiness | PARTIAL | `shared-history.ts`, the universe route and `public-shared-market-data.test.mjs` exercise exact approved fixture IDs, membership expiry and full/partial coverage across 501 fixture members. Production still requires authorized constituent delivery and grant evidence. |

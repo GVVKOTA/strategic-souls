@@ -8,7 +8,6 @@ export type EarthRegionEntry = {
   readonly relatedInstruments: readonly string[];
   readonly summary: string;
 };
-
 /**
  * Curated geographic reference catalog for country/region search across SS Earth
  * (3D Globe + 2D Satellite World Map). Coordinates represent geographic centers /
@@ -38,7 +37,6 @@ export const EARTH_REGIONS: readonly EarthRegionEntry[] = Object.freeze([
   { id: "MM", name: "Myanmar", region: "Asia-Pacific", lat: 21.9162, lon: 95.956, zoom: 5.0, relatedInstruments: ["ECB:USDINR"], summary: "Southeast Asian overland corridor bordering India, China, and Thailand." },
   { id: "NG", name: "Nigeria & West Africa", region: "Middle East/Africa", lat: 9.082, lon: 8.6753, zoom: 5.0, relatedInstruments: ["MCX:CRUDEOIL18DEC26FUT"], summary: "West African crude oil producer and regional economic center." },
 ]);
-
 export function searchEarthRegions(query: string): readonly EarthRegionEntry[] {
   const q = query.trim().toLowerCase();
   if (!q) return EARTH_REGIONS;

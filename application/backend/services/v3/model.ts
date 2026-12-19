@@ -1,6 +1,5 @@
 import { HttpError } from "../../middleware/security";
 import { sourceUrl, timestamp } from "../legacy/notebook";
-
 export const PROFILE_LABEL = "Body"; // Presentation only; Buddy needs no migration.
 export const MODES = ["Beginner", "Standard", "Advanced"] as const;
 export type Mode = (typeof MODES)[number];

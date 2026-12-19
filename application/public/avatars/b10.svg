@@ -15,12 +15,10 @@
   </defs>
   <circle cx="64" cy="64" r="61" fill="url(#bg_b10)"/>
   <g clip-path="url(#clip_b10)">
-    
     <line x1="12" y1="66" x2="116" y2="66" stroke="#3B424C" stroke-width="1.4"/>
     <polyline points="14,66 36,66 44,50 54,84 66,34 78,76 88,58 96,66 114,66" fill="none" stroke="#6EE7B7" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
     <circle cx="66" cy="34" r="4.5" fill="#E8EDF2"/>
     <circle cx="66" cy="34" r="9" fill="#6EE7B7" opacity="0.22"/>
-  
   </g>
   <circle cx="64" cy="64" r="60" fill="none" stroke="url(#rim_b10)" stroke-width="2"/>
 </svg>

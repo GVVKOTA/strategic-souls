@@ -1,7 +1,5 @@
 import { env } from "cloudflare:workers";
-
 export type SecurityEmailPurpose = "PASSWORD_RESET" | "EMAIL_VERIFY";
-
 export type SecurityEmailMessage = {
   to: string;
   purpose: SecurityEmailPurpose;
@@ -11,7 +9,6 @@ export type SecurityEmailMessage = {
   token: string;
   actionUrl: string;
 };
-
 export type SecurityEmailDeliveryResult = {
   delivered: boolean;
   configured: boolean;
@@ -19,13 +16,10 @@ export type SecurityEmailDeliveryResult = {
   statusCode?: number;
   errorCode?: string;
 };
-
 type EmailTransportFn = (
   message: SecurityEmailMessage,
 ) => Promise<SecurityEmailDeliveryResult>;
-
 let testTransportOverride: EmailTransportFn | null = null;
-
 /**
  * Test-only hook for automated integration verification of reset/verification flows.
  * Never exposed to client code or HTTP routes.
@@ -33,7 +27,6 @@ let testTransportOverride: EmailTransportFn | null = null;
 export function setTestSecurityEmailTransport(fn: EmailTransportFn | null): void {
   testTransportOverride = fn;
 }
-
 function runtimeEnv(): Record<string, string | undefined> {
   try {
     return (env as unknown as Record<string, string | undefined>) ?? {};
@@ -41,7 +34,6 @@ function runtimeEnv(): Record<string, string | undefined> {
     return {};
   }
 }
-
 function validHttpsUrl(raw: string | undefined): string | null {
   const trimmed = raw?.trim();
   if (!trimmed || !/^https:\/\//i.test(trimmed)) return null;
@@ -62,13 +54,11 @@ function validHttpsUrl(raw: string | undefined): string | null {
     return null;
   }
 }
-
 function validSecret(raw: string | undefined): string | null {
   const trimmed = raw?.trim();
   if (!trimmed || trimmed === "demo" || !/^\S{8,2048}$/.test(trimmed)) return null;
   return trimmed;
 }
-
 export function isSecurityEmailConfigured(): boolean {
   if (testTransportOverride) return true;
   const e = runtimeEnv();
@@ -77,7 +67,6 @@ export function isSecurityEmailConfigured(): boolean {
       validHttpsUrl(e.SS_EMAIL_WEBHOOK_URL),
   );
 }
-
 /**
  * Honest transactional email transport for security workflows (password reset & email verification).
  * If no provider is configured in Worker secrets, returns { delivered: false, configured: false }
@@ -129,7 +118,6 @@ export async function sendSecurityEmail(
       clearTimeout(timer);
     }
   }
-
   const webhookUrl = validHttpsUrl(e.SS_EMAIL_WEBHOOK_URL);
   if (webhookUrl) {
     const controller = new AbortController();
@@ -170,6 +158,5 @@ export async function sendSecurityEmail(
       clearTimeout(timer);
     }
   }
-
   return { delivered: false, configured: false, provider: "none", errorCode: "EMAIL_NOT_CONFIGURED" };
 }

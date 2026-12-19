@@ -1,11 +1,9 @@
 "use client";
-
 import { Bell, Copy } from "lucide-react";
 import { notificationLabel } from "../../../../backend/services/community/notification-target";
 import type { UserProfileSnapshot } from "../../../../backend/services/profile/profile";
 import { APP_RELEASE } from "../../../../backend/services/release-meta";
 import { copyTextSafe, moment, type Notice } from "../../../components/workspace/shared";
-
 export function SettingsNotificationsSection({
   profile,
   busy,
@@ -45,7 +43,6 @@ export function SettingsNotificationsSection({
           </button>
         )}
       </div>
-
       {profile.hasCommunityProfile ? (
         <div className="x6-setting-row">
           <div>
@@ -79,13 +76,11 @@ export function SettingsNotificationsSection({
           rules.
         </p>
       )}
-
       {onOpenPriceAlerts && (
         <button type="button" className="x1-secondary" onClick={onOpenPriceAlerts}>
           <Bell size={16} /> Manage Price Alerts
         </button>
       )}
-
       <div className="x6-notif-list">
         {profile.notifications.length ? (
           profile.notifications.map((n) => (
@@ -117,7 +112,6 @@ export function SettingsNotificationsSection({
     </div>
   );
 }
-
 export function SettingsHelpSection({ notify }: { notify: Notice }) {
   return (
     <div className="x1-panel ss-x3-settings-pane">
@@ -129,7 +123,6 @@ export function SettingsHelpSection({ notify }: { notify: Notice }) {
           </p>
         </div>
       </div>
-
       <div className="x6-setting-row">
         <div>
           <strong>Support Email</strong>
@@ -160,7 +153,6 @@ export function SettingsHelpSection({ notify }: { notify: Notice }) {
           <span>Copy email</span>
         </button>
       </div>
-
       <dl className="x1-details" style={{ marginTop: 14 }}>
         <div>
           <dt>Body ID (@handle)</dt>
@@ -195,7 +187,6 @@ export function SettingsHelpSection({ notify }: { notify: Notice }) {
     </div>
   );
 }
-
 export function SettingsAboutSection() {
   return (
     <div className="x1-panel ss-x3-settings-pane">
@@ -208,7 +199,6 @@ export function SettingsAboutSection() {
           </p>
         </div>
       </div>
-
       <dl className="x1-details">
         <div>
           <dt>Application</dt>

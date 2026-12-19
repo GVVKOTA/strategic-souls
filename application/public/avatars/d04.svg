@@ -15,11 +15,9 @@
   </defs>
   <circle cx="64" cy="64" r="61" fill="url(#bg_d04)"/>
   <g clip-path="url(#clip_d04)">
-    
     <polygon points="34,30 82,30 94,48 46,48" fill="#E8EDF2"/>
     <polygon points="94,48 46,48 34,74 82,74" fill="#526072"/>
     <polygon points="34,74 82,74 94,96 46,96" fill="#94D0FF"/>
-  
   </g>
   <circle cx="64" cy="64" r="60" fill="none" stroke="url(#rim_d04)" stroke-width="2"/>
 </svg>

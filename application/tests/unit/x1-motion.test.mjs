@@ -7,7 +7,6 @@ import ts from "typescript";
 import * as React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
-
 const source = readFileSync("frontend/components/workspace/eclipse-intro.tsx", "utf8");
 const css = readFileSync("frontend/components/workspace/motion.css", "utf8");
 const context = vm.createContext({ console });
@@ -44,7 +43,6 @@ const {
 } = introModule.namespace;
 const render = (props) =>
   renderToStaticMarkup(React.createElement(EclipseIntro, props));
-
 test("one-shot intro policy prioritizes ready content and reduced motion over normal and preview display", () => {
   for (const ready of [false, true])
     for (const seen of [false, true])
@@ -70,12 +68,10 @@ test("one-shot intro policy prioritizes ready content and reduced motion over no
   assert.ok(INTRO_MAX_MS <= 1050);
   assert.ok(INTRO_EXIT_MS <= 100);
 });
-
 test("already-ready server rendering has no optional overlay or delayed dashboard", () => {
   assert.equal(render({ ready: true }), "");
   assert.equal(render({ ready: true, preview: true }), "");
 });
-
 test("cold-entry SSR has immediate skip, an aria-hidden lazy scene host and explicit nonblocking attributes", () => {
   const html = render({ ready: false });
   assert.match(html, /data-x1-intro=""/);
@@ -92,7 +88,6 @@ test("cold-entry SSR has immediate skip, an aria-hidden lazy scene host and expl
     /autofocus|aria-busy|progressbar|<audio|<video|<canvas|<iframe|\d+%/i,
   );
 });
-
 test("founder-approved GVV image and clean Strategic Souls identity use the supplied asset without X2 branding", () => {
   const html = render({ ready: false });
   assert.match(html, /class="x2-eclipse-approved-logo" src="\/gvv-approved.jpg"/);
@@ -110,7 +105,6 @@ test("founder-approved GVV image and clean Strategic Souls identity use the supp
     /\.x1-eclipse-brand-stack b\s*\{[^}]*font-size:\s*21px;[^}]*line-height:\s*1\.08;/s,
   );
 });
-
 test("first-visit eligibility guard and CSS-only failure deadline remove the overlay", () => {
   assert.match(
     css,
@@ -128,7 +122,6 @@ test("first-visit eligibility guard and CSS-only failure deadline remove the ove
     /preventDefault|stopPropagation|overflow\s*=\s*["']hidden|aria-modal|inert=/,
   );
 });
-
 test("pointer, keyboard, scroll, hidden-tab and motion preference changes dismiss and have cleanup", () => {
   for (const event of ["pointerdown", "keydown", "wheel", "scroll"]) {
     assert.ok(
@@ -151,7 +144,6 @@ test("pointer, keyboard, scroll, hidden-tab and motion preference changes dismis
     /setInterval|requestAnimationFrame|fetch\(|navigator\.(?:vibrate|sendBeacon)/,
   );
 });
-
 test("motion styles keep colors in canonical theme tokens, reserving blue for actual intro heading", () => {
   const colorValues = [
     ...css.matchAll(
@@ -172,7 +164,6 @@ test("motion styles keep colors in canonical theme tokens, reserving blue for ac
   assert.match(css, /var\(--x1-text-primary\)/);
   assert.match(css, /var\(--x1-text-secondary\)/);
 });
-
 test("timing contracts remain bounded and reduced motion bypasses all optional first-party motion", () => {
   assert.match(
     css,
@@ -196,7 +187,6 @@ test("timing contracts remain bounded and reduced motion bypasses all optional f
   );
   assert.doesNotMatch(css, /\binfinite\b/);
 });
-
 test("first-visit policy checks persistent storage, exact entry URL, visibility and bandwidth before loading WebGL", () => {
   assert.match(source, /localStorage.getItem\(VISIT_KEY\)/);
   assert.match(source, /localStorage.setItem\(VISIT_KEY, "1"\)/);

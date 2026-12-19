@@ -17,7 +17,6 @@ import { DatabaseSync } from "node:sqlite";
 import { webcrypto, randomUUID } from "node:crypto";
 import ts from "typescript";
 import { d1MigrationsDir } from "../helpers/paths.mjs";
-
 const NOW = Date.parse("2026-11-25T11:30:00Z"); // 17:00 IST (post NSE close 15:30 IST)
 class FixedClock extends Date {
   constructor(...args) {
@@ -27,7 +26,6 @@ class FixedClock extends Date {
     return NOW;
   }
 }
-
 function createTestHarness() {
   const sql = new DatabaseSync(":memory:");
   sql.exec("PRAGMA foreign_keys=ON");
@@ -39,7 +37,6 @@ function createTestHarness() {
       .prepare("INSERT INTO accounts VALUES (?,?,?,?,?,?)")
       .run(user, user, "2026-11-25T00:00:00Z", "2026-11-14-v4", 1, "2026-11-25T00:00:00Z");
   }
-
   let reservationBarrier = null;
   class Statement {
     constructor(q, args = []) {
@@ -75,7 +72,6 @@ function createTestHarness() {
       return { success: true, meta: { changes: Number(r.changes) } };
     }
   }
-
   const DB = {
     prepare: (q) => new Statement(q),
     async batch(statements) {
@@ -90,11 +86,9 @@ function createTestHarness() {
       }
     },
   };
-
   let activeUser = { userId: "owner" };
   let fetchCalls = [];
   let fetchReply = async () => Response.json({ data: [] });
-
   const env = {
     DB,
     X2_OWNER_SUBJECT: "owner",
@@ -103,7 +97,6 @@ function createTestHarness() {
     BHARATSTOCK_API_KEY: "test_bharatstock_key_fixture_only",
     ENABLE_PRIVATE_BROKER_DATA: "false",
   };
-
   const ecbHistory = [
     {
       id: "ECB:USDINR",
@@ -143,7 +136,6 @@ function createTestHarness() {
     ],
     fxHistory: ecbHistory,
   };
-
   let clock = NOW;
   const context = vm.createContext({
     console,
@@ -171,7 +163,6 @@ function createTestHarness() {
       return fetchReply(String(url), init);
     },
   });
-
   const modules = new Map();
   function synthetic(id, values) {
     return new vm.SyntheticModule(
@@ -182,7 +173,6 @@ function createTestHarness() {
       { context, identifier: id },
     );
   }
-
   function moduleFor(file) {
     if (modules.has(file)) return modules.get(file);
     let m;
@@ -218,7 +208,6 @@ function createTestHarness() {
     modules.set(file, m);
     return m;
   }
-
   async function load(name) {
     const m = moduleFor(resolve(name).replaceAll("\\", "/"));
     if (m.status === "unlinked") {
@@ -233,7 +222,6 @@ function createTestHarness() {
     if (m.status === "linked") await m.evaluate();
     return m.namespace;
   }
-
   return {
     sql,
     env,
@@ -255,7 +243,6 @@ function createTestHarness() {
     },
   };
 }
-
 function makeWeekdayDates(count, endDateIso = "2026-11-25") {
   const dates = [];
   let cursor = Date.parse(endDateIso + "T00:00:00Z");
@@ -269,7 +256,6 @@ function makeWeekdayDates(count, endDateIso = "2026-11-25") {
   }
   return dates.reverse();
 }
-
 function makeNifty501Fixture() {
   const core = [
     { id: "NSE:RELIANCE", isin: "INE002A01018", name: "Reliance Industries Ltd.", industry: "Oil Gas & Consumable Fuels", series: "EQ" },
@@ -292,11 +278,9 @@ function makeNifty501Fixture() {
   });
   return [...core, ...extras];
 }
-
 test("BharatStock equity OHLCV & Indian API close-only schema validators enforce strict bounds", async () => {
   const h = createTestHarness();
   const providers = await h.load("backend/services/market-data/providers.ts");
-
   const eqInst = {
     id: "NSE:RELIANCE",
     name: "Reliance Industries Ltd.",
@@ -324,7 +308,6 @@ test("BharatStock equity OHLCV & Indian API close-only schema validators enforce
   assert.equal(candles[1].close, 1435);
   assert.equal(candles[1].adjustedClose, 1435);
   assert.equal(candles[1].adjustment, "RAW_OHLC_ADJUSTED_CLOSE");
-
   // Reject impossible OHLC envelope, duplicate dates, future dates
   for (const bad of [
     [{ ...validRows[0], high: 1300 }],
@@ -337,7 +320,6 @@ test("BharatStock equity OHLCV & Indian API close-only schema validators enforce
       (err) => err.code === "INVALID_DATA",
     );
   }
-
   // Indian API rejects unauthorized host and parses close+volume only
   await assert.rejects(
     () => providers.indianDailyPrices("RELIANCE", "fixture_key", "evil.invalid", async () => Response.json({})),
@@ -359,13 +341,11 @@ test("BharatStock equity OHLCV & Indian API close-only schema validators enforce
   assert.equal(indianPrices[0].close, 1420.5);
   assert.equal("open" in indianPrices[0], false, "Close-only Indian API must never fabricate OHLC fields");
 });
-
 test("Derived-only rights separation vs raw display/redistribution and 501-member Nifty universe provenance", async () => {
   const h = createTestHarness();
   const providers = await h.load("backend/services/market-data/providers.ts");
   const shared = await h.load("backend/services/market-data/shared-history.ts");
   const nifty = await h.load("backend/services/market-data/nifty-500.ts");
-
   // 501-member universe with EQ/BE/RR series passes validation and preserves exact counts
   const constituents = makeNifty501Fixture();
   const imported = await nifty.importNiftyUniverse({
@@ -381,7 +361,6 @@ test("Derived-only rights separation vs raw display/redistribution and 501-membe
   const active = await nifty.niftyUniverse();
   assert.equal(active.expectedCount, 501);
   assert.equal(active.distinctCount, 501);
-
   // Derived-only shared grant (display=false, redistribution=false, derivedDisplay=true) is valid
   const derivedCfg = providers.validateConfig({
     provider: "BHARATSTOCK",
@@ -436,7 +415,6 @@ test("Derived-only rights separation vs raw display/redistribution and 501-membe
   assert.equal(shared.hasSharedDerivedRights(derivedCfg, NOW), true);
   assert.equal(shared.hasSharedDisplayRights(derivedCfg, NOW), false);
   assert.equal(shared.sharedRightsMode(derivedCfg, NOW), "DERIVED_ONLY");
-
   // Shared grant with display=true but redistribution=false MUST be rejected
   assert.throws(
     () =>
@@ -448,7 +426,6 @@ test("Derived-only rights separation vs raw display/redistribution and 501-membe
     /redistribution/i,
   );
 });
-
 test("Full 501-member derived-only shared scan: two ordinary users share D1 cache with 0 upstream calls, raw prices stripped, quotas atomic, expired grant fails closed while ECB stays alive", async () => {
   const h = createTestHarness();
   const dataService = await h.load("backend/services/market-data/data-service.ts");
@@ -475,12 +452,10 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
       ...extra,
     }),
   }));
-
   h.env.ENABLE_PRIVATE_BROKER_DATA = "true";
   const ownerUnready = await (await universeRoute.GET(new Request("https://site.invalid/api/strategy/universe"))).json();
   assert.equal(ownerUnready.scanReadiness.owner, false, "Private broker config cannot activate the shared Nifty universe");
   h.env.ENABLE_PRIVATE_BROKER_DATA = "false";
-
   // 1. Before universe/provider setup, ordinary user gets exact granular NIFTY_UNIVERSE_UNAVAILABLE & 0 quota charged
   h.setUser({ userId: "alice" });
   const unreadyRes = await scanRoute.POST(
@@ -509,7 +484,6 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
   assert.equal(unreadyBody.errorCode, "NIFTY_UNIVERSE_UNAVAILABLE");
   assert.equal(unreadyBody.retryable, false);
   assert.equal((await workspace.workspaceState("alice")).scanQuota.classic.used, 0);
-
   // Ordinary user CANNOT import universe or configure provider
   const putDenied = await universeRoute.PUT(
     new Request("https://site.invalid/api/strategy/universe", {
@@ -519,7 +493,6 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
     }),
   );
   assert.equal(putDenied.status, 404);
-
   // 2. Owner imports authorized 501-member Nifty universe and configures DERIVED_ONLY BharatStock shared grant
   h.setUser({ userId: "owner" });
   const constituents = makeNifty501Fixture();
@@ -532,7 +505,6 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
     constituents,
   });
   assert.equal(uniSaved.count, 501);
-
   await dataService.configureProvider("owner", {
     useNiftyUniverse: true,
     config: {
@@ -573,7 +545,6 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
       },
     },
   });
-
   // 3. Seed normalized completed daily OHLCV snapshots into D1 shared cache for all 501 members
   const dates = makeWeekdayDates(40, "2026-11-25");
   const expiresAt = NOW + 48 * 3_600_000;
@@ -619,7 +590,6 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
     );
   }
   h.sql.exec("COMMIT");
-
   // Verify /api/strategy/universe and /api/market/health report READY + DERIVED_ONLY + 501/501
   h.setUser({ userId: "alice" });
   const uniGet = await (await universeRoute.GET(new Request("https://site.invalid/api/strategy/universe"))).json();
@@ -629,7 +599,6 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
   assert.equal(uniGet.coverage.ready, 501);
   assert.equal(uniGet.scanReadiness.signedIn, true);
   assert.deepEqual(uniGet.eligibleTimeframes, ["1d", "1wk", "1mo"]);
-
   const preflight = await scanRequest({ action: "preflight-scan", instrumentIds: [constituents[0].id] });
   assert.equal(preflight.status, 200);
   assert.deepEqual((await preflight.json()).preflight, {
@@ -650,7 +619,6 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
   assert.match((await wrongMember.json()).error, /authorized Nifty 500 snapshot/);
   assert.equal((await scanRequest({ universe: "ECB_DAILY" })).status, 400);
   assert.equal((await scanRequest({ instrumentIds: "NSE:RELIANCE" })).status, 400);
-
   const watchlist = await workspace.mutateWorkspace("alice", {
     action: "create-list", requestId: randomUUID(), name: "Scoped scan fixture",
   });
@@ -667,7 +635,6 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
   const selectedWatchlistJob = await selectedWatchlist.json();
   assert.equal(selectedWatchlistJob.coverage.selected, 1);
   assert.equal((await jobs.cancelMarketScan("alice", selectedWatchlistJob.jobId)).state, "CANCELLED");
-
   const smallScope = { instrumentIds: [constituents[0].id], scanTier: "CLASSIC" };
   const initialJobs = [];
   for (let slot = 0; slot < 2; slot++) {
@@ -695,7 +662,6 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
     assert.equal((await jobs.cancelMarketScan("alice", jobId)).state, "CANCELLED");
   }
   assert.equal((await workspace.workspaceState("alice")).scanQuota.classic.remaining, 20);
-
   const providerRow = h.sql.prepare("SELECT payload FROM x2_providers WHERE provider='BHARATSTOCK'").get();
   const extended = JSON.parse(providerRow.payload);
   const template = extended.instruments[0];
@@ -709,7 +675,6 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
   assert.equal(tooBroad.status, 422);
   assert.match((await tooBroad.json()).error, /1,000-instrument budget/);
   h.sql.prepare("UPDATE x2_providers SET payload=? WHERE provider='BHARATSTOCK'").run(providerRow.payload);
-
   const tooManyDrawIds = await scanRequest({
     action: "run-draw-scan",
     universe: "ECB_DAILY",
@@ -721,20 +686,17 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
   assert.match((await tooManyDrawIds.json()).error, /1,000 exact instrument identifiers/);
   assert.equal((await workspace.workspaceState("alice")).scanQuota.classic.used, 0);
   assert.equal((await workspace.workspaceState("alice")).scanQuota.advanced.usedInWindow, 0);
-
   const healthGet = await (await healthRoute.GET(new Request("https://site.invalid/api/market/health"))).json();
   assert.equal(healthGet.accountType, "STANDARD_MEMBER");
   assert.equal(healthGet.sharedMarketData.status, "READY");
   assert.equal(healthGet.sharedMarketData.coverage.ready, 501);
   assert.equal(healthGet.sharedMarketData.providers, undefined, "Non-owner must not receive internal provider plan details");
-
   // 4. Derived-only grant MUST block raw display in assetResearch and loadExtendedMarketData
   const rawChart = await dataService.assetResearch("NSE:RELIANCE", "alice", "1d");
   assert.equal(rawChart.candles.length, 0, "Derived-only grant must NEVER serve raw chart candles");
   assert.equal(rawChart.references.length, 0, "Derived-only grant must NEVER serve raw close series");
   const overview = await dataService.loadExtendedMarketData("alice", ["NSE:RELIANCE"]);
   assert.equal(overview.marketQuotes.length, 0, "Derived-only grant must NEVER serve raw daily quotes");
-
   // 5. Intraday (30m / 1h) rejected cleanly with INTRADAY_NOT_SUPPORTED and 0 quota charged
   const intradayRes = await scanRoute.POST(
     new Request("https://site.invalid/api/strategy/scan", {
@@ -759,7 +721,6 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
   );
   assert.equal(intradayRes.status, 422);
   assert.equal((await intradayRes.json()).errorCode, "INTRADAY_NOT_SUPPORTED");
-
   // 6. Ordinary User A (alice) submits Classic Nifty 500 Daily scan (`close > sma(close, 20)`)
   h.resetFetchCalls();
   const reqIdA = randomUUID();
@@ -787,7 +748,6 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
   assert.equal(submitA.status, 202);
   const jobA = await submitA.json();
   assert.equal(jobA.coverage.selected, 501);
-
   // Idempotent duplicate requestId returns same job without double charging; mismatched payload returns 409
   const dupA = await scanRoute.POST(
     new Request("https://site.invalid/api/strategy/scan", {
@@ -811,7 +771,6 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
     }),
   );
   assert.equal((await dupA.json()).jobId, jobA.jobId);
-
   // Ordinary User B (bob) simultaneously submits Advanced Nifty 500 Daily scan (`all(close > sma(close, 10), rsi(close, 14) > 50)`)
   h.setUser({ userId: "bob" });
   const submitB = await scanRoute.POST(
@@ -838,11 +797,9 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
   );
   assert.equal(submitB.status, 202);
   const jobB = await submitB.json();
-
   // Cross-account IDOR: Bob CANNOT poll Alice's scan job
   const idorPoll = await scanRoute.GET(new Request(`https://site.invalid/api/strategy/scan?jobId=${jobA.jobId}`));
   assert.equal(idorPoll.status, 404);
-
   // Process all durable batches to completion
   let ticks = 0;
   while (await jobs.processMarketScanBatch(undefined, 100)) {
@@ -850,7 +807,6 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
     assert.ok(ticks < 50, "Batch processing must terminate cleanly");
   }
   assert.equal(h.getFetchCalls().length, 0, "Shared D1 cache reuse must trigger ZERO upstream provider calls across both users!");
-
   // Verify Alice's completed scan status, partition accounting, quota, GRAVEYARD & derived-only redaction
   h.setUser({ userId: "alice" });
   const statusA = await (await scanRoute.GET(new Request(`https://site.invalid/api/strategy/scan?jobId=${jobA.jobId}`))).json();
@@ -862,7 +818,6 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
   assert.equal(statusA.coverage.unmatched, 250);
   assert.equal(statusA.coverage.insufficient, 0);
   assert.equal(statusA.coverage.deferred, 0);
-
   const wsAlice = await workspace.workspaceState("alice");
   assert.equal(wsAlice.scanQuota.classic.used, 1);
   assert.equal(wsAlice.scans.length, 1);
@@ -873,7 +828,6 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
   assert.equal(archivedA.payload.results.results.length, 501);
   assert.equal(archivedA.payload.results.results[0].metrics, undefined, "Raw metrics MUST be stripped in DERIVED_ONLY mode");
   assert.equal(archivedA.payload.datasets, undefined, "Raw datasets MUST never appear in DERIVED_ONLY GRAVEYARD");
-
   // Verify Bob's completed Advanced scan & cross-account GRAVEYARD isolation
   h.setUser({ userId: "bob" });
   const statusB = await (await scanRoute.GET(new Request(`https://site.invalid/api/strategy/scan?jobId=${jobB.jobId}`))).json();
@@ -884,7 +838,6 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
   assert.equal(wsBob.scans.length, 1);
   assert.notEqual(wsBob.scans[0].id, archivedA.id);
   await assert.rejects(() => workspace.workspaceScanSnapshot("bob", archivedA.id), (e) => e.status === 404);
-
   // 7. Cancel a queued scan job -> 0 quota charged
   h.setUser({ userId: "alice" });
   const submitCancel = await scanRoute.POST(
@@ -920,7 +873,6 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
   ).json();
   assert.equal(cancelled.state, "CANCELLED");
   assert.equal((await workspace.workspaceState("alice")).scanQuota.classic.used, 1, "Cancelled scan must charge 0 quota");
-
   const twoMembers = [constituents[0].id, constituents[1].id];
   h.sql.prepare("DELETE FROM x8_shared_history_snapshot WHERE instrument_id=?").run(twoMembers[1]);
   const strict = await (await scanRequest({ instrumentIds: twoMembers, partialPolicy: "STRICT" })).json();
@@ -935,27 +887,22 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
   assert.equal(strictStatus.coverage.evaluated, 1);
   assert.equal(strictStatus.coverage.insufficient, 1);
   assert.equal(strictStatus.id, undefined);
-
   const partial = await (await scanRequest({ instrumentIds: twoMembers, partialPolicy: "ALLOW_UNKNOWN" })).json();
   const partialStatus = await jobs.marketScanStatus("alice", partial.jobId, true);
   assert.equal(partialStatus.state, "PARTIAL");
   assert.equal(partialStatus.coverage.insufficient, 1);
   assert.equal(partialStatus.coverage.evaluated, 1);
   assert.equal((await workspace.workspaceState("alice")).scanQuota.classic.used, 1, "Strict failures and saved partial results must charge 0 quota");
-
   // 8. Expired provider grant immediately stops public reads, withholds GRAVEYARD outcomes, and keeps ECB alive!
   const storedCfg = JSON.parse(h.sql.prepare("SELECT payload FROM x2_providers WHERE provider='BHARATSTOCK'").get().payload);
   storedCfg.rights.expiresAt = "2026-11-20T00:00:00.000Z";
   h.sql.prepare("UPDATE x2_providers SET payload=? WHERE provider='BHARATSTOCK'").run(JSON.stringify(storedCfg));
-
   const expiredUni = await (await universeRoute.GET(new Request("https://site.invalid/api/strategy/universe"))).json();
   assert.equal(expiredUni.status, "EXPIRED");
   assert.equal(expiredUni.reasonCode, "DATA_EXPIRED");
-
   const wsAliceExpired = await workspace.workspaceState("alice");
   assert.equal(wsAliceExpired.scans[0].redaction.mode, "WITHHELD");
   assert.equal(wsAliceExpired.scans[0].payload.results.matches, null, "Expired grant must immediately withhold archived outcomes");
-
   h.sql.prepare("UPDATE x78_market_universes SET rights_expires_at=? WHERE version=?")
     .run("2026-11-20T00:00:00.000Z", uniSaved.version);
   const replayAfterExpiry = await scanRequest({
@@ -969,7 +916,6 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
   assert.equal(expiredReplay.jobId, jobA.jobId);
   assert.equal(expiredReplay.redactionMode, "WITHHELD");
   assert.equal(expiredReplay.coverage.matched, undefined);
-
   // Unrelated ECB_DAILY scan continues working independently!
   const ecbRes = await scanRoute.POST(
     new Request("https://site.invalid/api/strategy/scan", {
@@ -996,13 +942,11 @@ test("Full 501-member derived-only shared scan: two ordinary users share D1 cach
   const ecbBody = await ecbRes.json();
   assert.equal(ecbBody.results.matches, 1);
 });
-
 test("Close-only Indian API evaluates close-based SMA/RSI cleanly and marks OHLC-requiring ATR as UNKNOWN without fabricating OHLC", async () => {
   const h = createTestHarness();
   const dataService = await h.load("backend/services/market-data/data-service.ts");
   const engine = await h.load("backend/engines/scan.ts");
   const shared = await h.load("backend/services/market-data/shared-history.ts");
-
   await dataService.configureProvider("owner", {
     config: {
       provider: "INDIANAPI",
@@ -1055,7 +999,6 @@ test("Close-only Indian API evaluates close-based SMA/RSI cleanly and marks OHLC
       },
     },
   });
-
   const dates = makeWeekdayDates(30, "2026-11-25");
   h.setFetchReply(async () =>
     Response.json({
@@ -1075,11 +1018,9 @@ test("Close-only Indian API evaluates close-based SMA/RSI cleanly and marks OHLC
       ],
     }),
   );
-
   // Run scheduled refreshSharedHistory() to ingest real Indian API format into D1
   await shared.refreshSharedHistory();
   assert.equal(h.getFetchCalls().length, 1);
-
   const universe = await dataService.researchUniverse("alice", {
     provider: "INDIANAPI",
     instrumentIds: ["NSE:SBIN"],
@@ -1089,7 +1030,6 @@ test("Close-only Indian API evaluates close-based SMA/RSI cleanly and marks OHLC
   assert.equal(universe.datasets[0].observations[0].open, undefined, "Never invent Open on close-only feed");
   assert.equal(universe.datasets[0].observations[0].high, undefined, "Never invent High on close-only feed");
   assert.equal(universe.datasets[0].observations[0].low, undefined, "Never invent Low on close-only feed");
-
   const stored = h.sql.prepare("SELECT last_event, last_close FROM x8_shared_history_snapshot WHERE instrument_id=?").get("NSE:SBIN");
   h.sql.prepare("UPDATE x8_shared_history_snapshot SET received_at=received_at-60000 WHERE instrument_id=?").run("NSE:SBIN");
   h.sql.prepare("UPDATE x8_shared_history_task SET next_attempt=0 WHERE instrument_id=?").run("NSE:SBIN");
@@ -1099,15 +1039,12 @@ test("Close-only Indian API evaluates close-based SMA/RSI cleanly and marks OHLC
   const publications = h.sql.prepare("SELECT last_event,last_close FROM x8_shared_history_snapshot WHERE instrument_id=?").all("NSE:SBIN");
   assert.deepEqual(publications, [stored]);
   assert.equal(h.sql.prepare("SELECT latest_event FROM x8_shared_history_task WHERE instrument_id=?").get("NSE:SBIN").latest_event, stored.last_event);
-
   const closeScan = engine.evaluateScan(engine.compileFormula("close > sma(close, 5)"), universe.datasets, universe.asOf);
   assert.equal(closeScan.matches, 1);
-
   const ohlcScan = engine.evaluateScan(engine.compileFormula("atr(14) > 0"), universe.datasets, universe.asOf);
   assert.equal(ohlcScan.matches, 0);
   assert.equal(ohlcScan.unknown, 1, "ATR on close-only history MUST be UNKNOWN, never fabricated OHLC");
 });
-
 test("Shared quote, sector-quotes, release & dashboard cards honor display+redistribution grants across providers and keep owner controls isolated", async () => {
   const h = createTestHarness();
   const dataService = await h.load("backend/services/market-data/data-service.ts");
@@ -1117,13 +1054,11 @@ test("Shared quote, sector-quotes, release & dashboard cards honor display+redis
   const sectorQuotesRoute = await h.load("app/api/market/sector-quotes/route.ts");
   const providersRoute = await h.load("app/api/x2/providers/route.ts");
   const releaseRoute = await h.load("app/api/release/route.ts");
-
   // 1. Before any commercial grant, /api/release reports honest capability flags and zero vendor leaks
   const relBefore = await (await releaseRoute.GET(new Request("https://site.invalid/api/release"))).json();
   assert.equal(relBefore.capabilities.sharedCommercialMarketData, false);
   assert.deepEqual(relBefore.capabilities.intradayIntervalsSupported, []);
   assert.equal(/angel\s*one|smartapi|bharatstock|indianapi/i.test(JSON.stringify(relBefore)), false);
-
   // 2. Non-owner fails closed on owner provider routes and on raw broker /api/market/quote (no scope=shared)
   h.setUser({ userId: "alice" });
   const ownerOnlyDenied = await providersRoute.POST(
@@ -1134,16 +1069,13 @@ test("Shared quote, sector-quotes, release & dashboard cards honor display+redis
     }),
   );
   assert.equal(ownerOnlyDenied.status, 404);
-
   const directQuoteDenied = await quoteRoute.GET(new Request("https://site.invalid/api/market/quote?ids=NSE:RELIANCE"));
   assert.equal(directQuoteDenied.status, 403);
   assert.equal((await directQuoteDenied.json()).errorCode, "PUBLIC_LICENSE_REQUIRED");
-
   const emptySharedBefore = await (
     await quoteRoute.GET(new Request("https://site.invalid/api/market/quote?scope=shared&ids=NSE:RELIANCE"))
   ).json();
   assert.deepEqual(emptySharedBefore.quotes, []);
-
   // 3. Owner configures BharatStock with DERIVED_ONLY + Nifty 500 + NSE:NIFTY index + MCX:GOLD future
   h.setUser({ userId: "owner" });
   const constituents = makeNifty501Fixture();
@@ -1155,7 +1087,6 @@ test("Shared quote, sector-quotes, release & dashboard cards honor display+redis
     rightsExpiresAt: "2027-06-30T23:59:59.000Z",
     constituents,
   });
-
   const dashboardInstruments = [
     {
       id: "NSE:RELIANCE",
@@ -1209,7 +1140,6 @@ test("Shared quote, sector-quotes, release & dashboard cards honor display+redis
       callsPerMinute: 120,
     },
   };
-
   await dataService.configureProvider("owner", {
     config: {
       provider: "BHARATSTOCK",
@@ -1224,7 +1154,6 @@ test("Shared quote, sector-quotes, release & dashboard cards honor display+redis
       sharedHistory: sharedHistoryCfg,
     },
   });
-
   const dates = makeWeekdayDates(15, "2026-11-25");
   const expiresAt = NOW + 48 * 3_600_000;
   const insertSnap = h.sql.prepare(
@@ -1273,28 +1202,23 @@ test("Shared quote, sector-quotes, release & dashboard cards honor display+redis
     }
   }
   seedVersion(1);
-
   // 4. With DERIVED_ONLY, shared quote / sector-quotes / Global tiles NEVER expose raw prices, while /api/release reflects READY screening
   h.setUser({ userId: "alice" });
   const derivedSharedQuotes = await (
     await quoteRoute.GET(new Request("https://site.invalid/api/market/quote?scope=shared&ids=NSE:RELIANCE"))
   ).json();
   assert.deepEqual(derivedSharedQuotes.quotes, []);
-
   const derivedSectorQuotes = await (
     await sectorQuotesRoute.GET(new Request("https://site.invalid/api/market/sector-quotes"))
   ).json();
   assert.deepEqual(derivedSectorQuotes.quotes, []);
   assert.deepEqual(derivedSectorQuotes.industryQuotes, []);
-
   const derivedOverview = await nineCard.getMarketOverviewPayload("alice");
   const niftyDerivedCard = derivedOverview.cards.find((c) => c.canonicalId === "NSE:NIFTY");
   assert.equal(niftyDerivedCard?.value, null, "DERIVED_ONLY grant must not expose raw index quote on dashboard");
-
   const relReady = await (await releaseRoute.GET(new Request("https://site.invalid/api/release"))).json();
   assert.equal(relReady.capabilities.sharedCommercialMarketData, true);
   assert.deepEqual(relReady.capabilities.intradayIntervalsSupported, []);
-
   // 5. Upgrade BHARATSTOCK grant to full display + redistribution (version 1 -> 2): multi-provider quotes & FUTURE cards light up
   h.setUser({ userId: "owner" });
   const upgraded = await dataService.configureProvider("owner", {
@@ -1313,7 +1237,6 @@ test("Shared quote, sector-quotes, release & dashboard cards honor display+redis
   });
   const upgradedVersion = upgraded.providers.find((p) => p.id === "BHARATSTOCK")?.config?.version ?? 2;
   seedVersion(upgradedVersion);
-
   h.setUser({ userId: "alice" });
   const displayShared = await (
     await quoteRoute.GET(new Request("https://site.invalid/api/market/quote?scope=shared&ids=NSE:RELIANCE,UNKNOWN:SYM"))
@@ -1322,14 +1245,12 @@ test("Shared quote, sector-quotes, release & dashboard cards honor display+redis
   assert.equal(displayShared.quotes[0].id, "NSE:RELIANCE");
   assert.equal(displayShared.quotes[0].providerId, "BHARATSTOCK");
   assert.equal(displayShared.quotes[0].attribution.label, "BharatStock EOD Feed");
-
   const displaySector = await (
     await sectorQuotesRoute.GET(new Request("https://site.invalid/api/market/sector-quotes"))
   ).json();
   const relIndustryQuote = displaySector.industryQuotes.find((q) => q.id === "NSE:RELIANCE");
   assert.ok(relIndustryQuote, "sector-quotes must include non-INDIANAPI equity display providers such as BHARATSTOCK");
   assert.equal(relIndustryQuote.providerId, "BHARATSTOCK");
-
   const displayOverview = await nineCard.getMarketOverviewPayload("alice");
   const niftyDisplayCard = displayOverview.cards.find((c) => c.canonicalId === "NSE:NIFTY");
   assert.ok(niftyDisplayCard && niftyDisplayCard.value > 0, "NSE:NIFTY card should populate from shared display snapshot");
@@ -1345,12 +1266,10 @@ test("Shared quote, sector-quotes, release & dashboard cards honor display+redis
   const adjacent = (await nineCard.getMarketOverviewPayload("alice")).cards.find(c => c.canonicalId === "NSE:NIFTY");
   assert.equal(adjacent.previousClose, 24300);
   assert.equal(adjacent.absoluteChange, adjacent.value - 24300);
-
   const tooManyIds = Array.from({ length: 161 }, (_, i) => `NSE:SYM${i}`).join(",");
   const tooManyRes = await quoteRoute.GET(new Request(`https://site.invalid/api/market/quote?scope=shared&ids=${tooManyIds}`));
   assert.equal(tooManyRes.status, 400);
 });
-
 test("Hardened provider config limits, BharatStock index+Nifty mapping, /api/markets/public rights gating, and private broker isolation", async () => {
   const h = createTestHarness();
   const dataService = await h.load("backend/services/market-data/data-service.ts");
@@ -1358,31 +1277,26 @@ test("Hardened provider config limits, BharatStock index+Nifty mapping, /api/mar
   const nineCard = await h.load("backend/services/market-data/nine-card-markets.ts");
   const providersRoute = await h.load("app/api/x2/providers/route.ts");
   const publicRoute = await h.load("app/api/markets/public/route.ts");
-
   // 1. vite.config.ts pins safe private broker defaults
   const viteCfg = readFileSync(resolve("vite.config.ts"), "utf8");
   assert.match(viteCfg, /ENABLE_PRIVATE_BROKER_DATA:\s*"true"/);
   assert.match(viteCfg, /ENABLE_PUBLIC_EXCHANGE_QUOTES:\s*"false"/);
   assert.match(viteCfg, /MARKET_DATA_MODE:\s*"private"/);
   assert.match(viteCfg, /INDIA_API_HOST:\s*"stock\.indianapi\.in"/);
-
   // 2. currentDisplayRights separates PRIVATE_EXCHANGE_FEED_LABEL from SHARED_EXCHANGE_FEED_LABEL
   h.env.ENABLE_PRIVATE_BROKER_DATA = "true";
   h.env.MARKET_DATA_MODE = "private";
   h.env.ENABLE_PUBLIC_EXCHANGE_QUOTES = "false";
   assert.equal((await dataService.currentDisplayRights("NSE:SBIN", dataService.PRIVATE_EXCHANGE_FEED_LABEL)).displayAllowed, true);
   assert.equal((await dataService.currentDisplayRights("NSE:SBIN", dataService.SHARED_EXCHANGE_FEED_LABEL)).displayAllowed, false);
-
   // 3. /api/markets/public fails closed when unconfigured
   const publicBefore = await publicRoute.GET(new Request("https://site.invalid/api/markets/public?id=NSE:NIFTY"));
   assert.equal(publicBefore.status, 200);
   const publicBeforeBody = await publicBefore.json();
   assert.equal(publicBeforeBody.asset.state, "UNAVAILABLE");
   assert.equal(publicBeforeBody.asset.candles.length, 0);
-
   const badIdRes = await publicRoute.GET(new Request("https://site.invalid/api/markets/public?id=NSE:BAD$ID"));
   assert.equal(badIdRes.status, 400);
-
   // 4. Owner imports Nifty 501 and configures BharatStock via POST /api/x2/providers with >32KB payload + includeBharatStockIndices
   h.setUser({ userId: "owner" });
   const constituents = makeNifty501Fixture();
@@ -1394,7 +1308,6 @@ test("Hardened provider config limits, BharatStock index+Nifty mapping, /api/mar
     rightsExpiresAt: "2027-06-30T23:59:59.000Z",
     constituents,
   });
-
   const baseConfig = {
     provider: "BHARATSTOCK",
     enabled: true,
@@ -1450,7 +1363,6 @@ test("Hardened provider config limits, BharatStock index+Nifty mapping, /api/mar
     config: baseConfig,
   });
   assert.ok(Buffer.byteLength(payloadStr, "utf8") > 32_768, "Fixture payload must exceed old 32KB limit");
-
   // Cross-origin POST is rejected (403); non-owner is rejected (404); oversized >256KB is rejected (413)
   const crossOrigin = await providersRoute.POST(
     new Request("https://site.invalid/api/x2/providers", {
@@ -1460,7 +1372,6 @@ test("Hardened provider config limits, BharatStock index+Nifty mapping, /api/mar
     }),
   );
   assert.equal(crossOrigin.status, 403);
-
   h.setUser({ userId: "alice" });
   const nonOwnerPost = await providersRoute.POST(
     new Request("https://site.invalid/api/x2/providers", {
@@ -1470,7 +1381,6 @@ test("Hardened provider config limits, BharatStock index+Nifty mapping, /api/mar
     }),
   );
   assert.equal(nonOwnerPost.status, 404);
-
   h.setUser({ userId: "owner" });
   const oversized = await providersRoute.POST(
     new Request("https://site.invalid/api/x2/providers", {
@@ -1480,7 +1390,6 @@ test("Hardened provider config limits, BharatStock index+Nifty mapping, /api/mar
     }),
   );
   assert.equal(oversized.status, 413);
-
   const saveRes = await providersRoute.POST(
     new Request("https://site.invalid/api/x2/providers", {
       method: "POST",
@@ -1492,7 +1401,6 @@ test("Hardened provider config limits, BharatStock index+Nifty mapping, /api/mar
   const savedSettings = await saveRes.json();
   const bs = savedSettings.providers.find((p) => p.id === "BHARATSTOCK");
   assert.equal(bs.config.instruments.length, 504, "Should include 501 Nifty equities + 3 BharatStock indices");
-
   // Seed snapshots for NSE:NIFTY and NSE:RELIANCE under version 1 (DERIVED_ONLY)
   const dates = makeWeekdayDates(15, "2026-11-25");
   const expiresAt = NOW + 48 * 3_600_000;
@@ -1516,7 +1424,6 @@ test("Hardened provider config limits, BharatStock index+Nifty mapping, /api/mar
     }
   }
   seedSample(1);
-
   const sharedHistory = await h.load("backend/services/market-data/shared-history.ts");
   const initialCoverage = await sharedHistory.sharedUniverseReadiness(NOW);
   assert.equal(initialCoverage.status, "READY", "One fresh member allows a partial scan");
@@ -1526,7 +1433,6 @@ test("Hardened provider config limits, BharatStock index+Nifty mapping, /api/mar
   assert.equal(initialCoverage.coverage.fetched, 1, "The ready Nifty index is not a constituent");
   assert.equal(initialCoverage.coverage.ready, 1);
   assert.equal(initialCoverage.coverage.unavailable, 500);
-
   h.env.X2_EODHD_API_TOKEN = "FIXTURE_EODHD_TOKEN_ONLY";
   const priorityConfig = {
     ...baseConfig,
@@ -1547,7 +1453,6 @@ test("Hardened provider config limits, BharatStock index+Nifty mapping, /api/mar
   assert.equal(intradayOnlyPriority.status, "READY");
   assert.equal(intradayOnlyPriority.rightsMode, "DERIVED_ONLY", "An intraday grant cannot set the daily coverage rights mode");
   assert.equal(intradayOnlyPriority.attribution.label, "BharatStock EOD Feed");
-
   await dataService.configureProvider("owner", {
     config: {
       ...priorityConfig,
@@ -1566,16 +1471,13 @@ test("Hardened provider config limits, BharatStock index+Nifty mapping, /api/mar
   assert.equal(stalePriority.latestEventDate, dates.at(-2), "Latest date must use the selected snapshot, including when a lower-priority snapshot is newer");
   assert.equal(stalePriority.attribution.label, "EODHD priority fixture");
   delete h.env.X2_EODHD_API_TOKEN;
-
   // DERIVED_ONLY: /api/markets/public stays UNAVAILABLE; assetResearch explains derived-only licence without raw prices
   const publicDerived = await (await publicRoute.GET(new Request("https://site.invalid/api/markets/public?id=NSE:NIFTY"))).json();
   assert.equal(publicDerived.asset.state, "UNAVAILABLE");
   assert.equal(publicDerived.asset.candles.length, 0);
-
   const memberResearchDerived = await dataService.assetResearch("NSE:RELIANCE", "alice", "1d");
   assert.equal(memberResearchDerived.candles.length, 0);
   assert.match(memberResearchDerived.limitations[0], /derived Soul Scans only/i);
-
   const scanRoute = await h.load("app/api/strategy/scan/route.ts");
   h.setUser({ userId: "alice" });
   const postDraw = (extra = {}) => scanRoute.POST(new Request("https://site.invalid/api/strategy/scan", {
@@ -1609,7 +1511,6 @@ test("Hardened provider config limits, BharatStock index+Nifty mapping, /api/mar
   assert.equal(drawResult.results.results[0].metrics, undefined);
   assert.equal(drawResult.drawReport, undefined);
   assert.equal(drawResult.redaction.mode, "DERIVED_ONLY");
-
   h.setUser({ userId: "bob" });
   const queuedDraw = await postDraw({ async: true });
   const queuedDrawResult = await queuedDraw.json();
@@ -1629,7 +1530,6 @@ test("Hardened provider config limits, BharatStock index+Nifty mapping, /api/mar
   assert.equal(durableDraw.redactionMode, "DERIVED_ONLY");
   assert.equal(durableDraw.coverage.evaluated, 1);
   assert.equal(jobRow().input, "{}");
-
   // Upgrade to display + redistribution (version 2) with cacheSeconds: 0 -> private, no-store on /api/markets/public
   await dataService.configureProvider("owner", {
     useNiftyUniverse: true,
@@ -1642,7 +1542,6 @@ test("Hardened provider config limits, BharatStock index+Nifty mapping, /api/mar
     },
   });
   seedSample(2);
-
   const pubDisplayNoCache = await publicRoute.GET(new Request("https://site.invalid/api/markets/public?id=NSE:NIFTY"));
   assert.equal(pubDisplayNoCache.status, 200);
   assert.match(pubDisplayNoCache.headers.get("Cache-Control"), /private, no-store/);
@@ -1652,13 +1551,11 @@ test("Hardened provider config limits, BharatStock index+Nifty mapping, /api/mar
   assert.equal(pubDisplayBody.asset.attribution.label, "BharatStock EOD Feed");
   assert.equal(pubDisplayBody.asset.attribution.url, "https://bharatstockapi.com/reference");
   assert.equal(pubDisplayBody.asset.capabilities.chart, true);
-
   // Dashboard overview serves NSE:NIFTY when DISPLAY_AND_DERIVED
   const guestOverview = await nineCard.getMarketOverviewPayload(null);
   const niftyTile = guestOverview.cards.find((c) => c.canonicalId === "NSE:NIFTY");
   assert.ok(niftyTile && niftyTile.value > 0 && niftyTile.redistributable === true);
   assert.equal(niftyTile.provider, "BharatStock EOD Feed");
-
   // A storage allowance keeps the D1 snapshot effective, with rights rechecked on each HTTP request.
   await dataService.configureProvider("owner", {
     useNiftyUniverse: true,
@@ -1674,10 +1571,8 @@ test("Hardened provider config limits, BharatStock index+Nifty mapping, /api/mar
   const pubCached = await publicRoute.GET(new Request("https://site.invalid/api/markets/public?id=NSE:NIFTY"));
   assert.equal(pubCached.headers.get("Cache-Control"), "private, no-store");
   assert.equal((await pubCached.json()).asset.state, "PUBLISHED_EOD");
-
   const official = await publicRoute.GET(new Request("https://site.invalid/api/markets/public?id=ECB:USDINR"));
   assert.match(official.headers.get("Cache-Control"), /^public,/);
-
   // Simulate revocation without pruning snapshots to exercise the read gate.
   h.sql.prepare("UPDATE x2_providers SET payload=json_set(payload,'$.rights.display',json('false')) WHERE provider='BHARATSTOCK'").run();
   const revoked = await publicRoute.GET(new Request("https://site.invalid/api/markets/public?id=NSE:NIFTY"));
@@ -1686,7 +1581,6 @@ test("Hardened provider config limits, BharatStock index+Nifty mapping, /api/mar
   assert.equal(revokedView.asset.state, "UNAVAILABLE");
   assert.equal(revokedView.asset.candles.length, 0);
 });
-
 test("Shared ingestion retries with a replacement canonical key after a bounded authentication cooldown", async () => {
   const h = createTestHarness();
   const shared = await h.load("backend/services/market-data/shared-history.ts");
@@ -1723,7 +1617,6 @@ test("Shared ingestion retries with a replacement canonical key after a bounded 
       },
     },
   });
-
   h.setFetchReply(() => new Response("Private upstream details", { status: 401 }));
   await shared.refreshSharedHistory();
   const pause = h.sql.prepare("SELECT paused_until,last_error FROM x8_shared_history_plan").get();
@@ -1732,7 +1625,6 @@ test("Shared ingestion retries with a replacement canonical key after a bounded 
   assert.ok(pause.paused_until <= NOW + 31 * 60_000);
   assert.equal(h.getFetchCalls().length, 1);
   assert.equal(h.getFetchCalls()[0].init.headers["X-API-Key"], "FIXTURE_REJECTED_KEY");
-
   h.env.MARKET_DATA_API_KEY = "FIXTURE_REPLACEMENT_KEY";
   h.setFetchReply(() => Response.json({ data: [{
     trade_date: "2026-11-25", open: 100, high: 103, low: 99, close: 102, volume: 2000,
@@ -1745,7 +1637,6 @@ test("Shared ingestion retries with a replacement canonical key after a bounded 
   assert.equal(h.getFetchCalls()[1].init.headers["X-API-Key"], "FIXTURE_REPLACEMENT_KEY");
   assert.equal(h.sql.prepare("SELECT config_version FROM x8_shared_history_snapshot").get()?.config_version, 1);
   assert.equal(h.sql.prepare("SELECT last_error FROM x8_shared_history_plan").get().last_error, null);
-
   h.sql.prepare("UPDATE x8_shared_history_plan SET paused_until=?,last_error='LOCAL_RATE_BUDGET'").run(NOW + 32 * 60_000);
   const probed = await service.testProvider("owner", { provider: "BHARATSTOCK" });
   assert.equal(probed.providers.find((p) => p.id === "BHARATSTOCK").health.state, "RATE_LIMITED");

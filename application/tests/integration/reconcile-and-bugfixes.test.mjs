@@ -22,10 +22,8 @@ import ts from "typescript";
 import { d1MigrationsDir } from "../helpers/paths.mjs";
 import { clearMarketCacheForTests, marketSnapshot } from "../../backend/services/market-data/market-data.ts";
 import { computePortfolioAllocation } from "../../backend/engines/analytics.ts";
-
 const appDir = resolve(d1MigrationsDir, "..", "..", "application");
 const NOW = Date.parse("2026-12-04T11:30:00.000Z");
-
 class FixedClock extends Date {
   constructor(...args) {
     super(...(args.length ? args : [NOW]));
@@ -34,14 +32,12 @@ class FixedClock extends Date {
     return NOW;
   }
 }
-
 function createHarness(envOverrides = {}) {
   const sql = new DatabaseSync(":memory:");
   sql.exec("PRAGMA foreign_keys = ON;");
   for (const file of readdirSync(d1MigrationsDir).filter((f) => f.endsWith(".sql")).sort()) {
     sql.exec(readFileSync(resolve(d1MigrationsDir, file), "utf8"));
   }
-
   class Statement {
     constructor(query, args = []) {
       this.query = query;
@@ -66,7 +62,6 @@ function createHarness(envOverrides = {}) {
       return this.execute();
     }
   }
-
   const DB = {
     prepare: (q) => new Statement(q),
     async batch(statements) {
@@ -81,7 +76,6 @@ function createHarness(envOverrides = {}) {
       }
     },
   };
-
   const env = {
     DB,
     X2_OWNER_SUBJECT: "owner-subj",
@@ -90,7 +84,6 @@ function createHarness(envOverrides = {}) {
     ENABLE_PUBLIC_EXCHANGE_QUOTES: "false",
     ...envOverrides,
   };
-
   let activeUser = null;
   const context = vm.createContext({
     console,
@@ -120,7 +113,6 @@ function createHarness(envOverrides = {}) {
     Uint8Array,
     process: { env: {} },
   });
-
   const modules = new Map();
   const resolveFile = (from, spec) => {
     const base = resolve(dirname(from), spec);
@@ -129,13 +121,11 @@ function createHarness(envOverrides = {}) {
     }
     throw new Error(`Cannot resolve ${spec} from ${from}`);
   };
-
   async function load(relPath) {
     const file = resolve(appDir, relPath);
     const mod = await compile(file);
     return mod.namespace;
   }
-
   function synthetic(key, exportsObj) {
     if (!modules.has(key)) {
       modules.set(
@@ -158,7 +148,6 @@ function createHarness(envOverrides = {}) {
     }
     return modules.get(key);
   }
-
   function compile(file) {
     if (modules.has(file)) return modules.get(file);
     const promise = (async () => {
@@ -210,7 +199,6 @@ function createHarness(envOverrides = {}) {
     modules.set(file, promise);
     return promise;
   }
-
   function seedAccount(subject, handle, displayName, discoverable = 1) {
     const now = new Date(NOW).toISOString();
     sql.prepare(
@@ -223,7 +211,6 @@ function createHarness(envOverrides = {}) {
       "INSERT INTO x2_social_preferences (subject,discoverable,messages,notifications,updated_at) VALUES (?,?,'EVERYONE',1,?)",
     ).run(subject, discoverable, now);
   }
-
   return {
     sql,
     env,
@@ -234,18 +221,15 @@ function createHarness(envOverrides = {}) {
     },
   };
 }
-
 const ecbXml = (date = "2026-12-01") => `<?xml version="1.0" encoding="UTF-8"?>
 <gesmes:Envelope xmlns:gesmes="http://www.gesmes.org/xml/2002-08-01" xmlns="http://www.ecb.int/vocabulary/2002-08-01/eurofxref">
   <gesmes:name>European Central Bank</gesmes:name>
   <Cube><Cube time="${date}"><Cube currency="USD" rate="1.0800"/><Cube currency="INR" rate="91.8000"/><Cube currency="GBP" rate="0.8500"/><Cube currency="JPY" rate="162.00"/><Cube currency="CHF" rate="0.9400"/><Cube currency="CNY" rate="7.8000"/><Cube currency="AUD" rate="1.6500"/><Cube currency="CAD" rate="1.5100"/><Cube currency="SGD" rate="1.4400"/><Cube currency="HKD" rate="8.4000"/></Cube></Cube>
 </gesmes:Envelope>`;
-
 const ustXml = (date = "2026-11-30") => `<?xml version="1.0" encoding="utf-8"?>
 <feed xmlns:d="http://schemas.microsoft.com/ado/2007/08/dataservices" xmlns:m="http://schemas.microsoft.com/ado/2007/08/dataservices/metadata">
   <entry><content><m:properties><d:NEW_DATE>${date}T00:00:00</d:NEW_DATE><d:BC_2YEAR>4.15</d:BC_2YEAR><d:BC_10YEAR>4.35</d:BC_10YEAR></m:properties></content></entry>
 </feed>`;
-
 test("Market Data: UTC month-rollover Treasury fallback serves prior month XML and avoids mutating cache", async () => {
   clearMarketCacheForTests();
   const rolloverNow = Date.parse("2026-12-02T05:00:00.000Z");
@@ -266,7 +250,6 @@ test("Market Data: UTC month-rollover Treasury fallback serves prior month XML a
   assert.ok(urls.some((u) => u.includes("202611")), "falls back to previous month on UTC day <= 5");
   assert.equal(snap.providers[1].state, "CONNECTED");
   assert.equal(snap.yields.find((y) => y.id === "UST:10Y")?.value, 4.35);
-
   // Negative case: both months empty/failing -> UST fails closed while ECB remains CONNECTED
   clearMarketCacheForTests();
   const badSnap = await marketSnapshot(async (url) => {
@@ -277,7 +260,6 @@ test("Market Data: UTC month-rollover Treasury fallback serves prior month XML a
   assert.equal(badSnap.providers[1].state, "ERROR");
   assert.ok(badSnap.yields.every((y) => y.value === null && y.state === "UNAVAILABLE"));
 });
-
 test("Market Data: Workers runtime avoids sharing cross-request inFlight I/O promises", async () => {
   clearMarketCacheForTests();
   const origNavDesc = Object.getOwnPropertyDescriptor(globalThis, "navigator");
@@ -306,7 +288,6 @@ test("Market Data: Workers runtime avoids sharing cross-request inFlight I/O pro
     clearMarketCacheForTests();
   }
 });
-
 test("Market Data: Angel One normalizes NIFTY MID SELECT to NSE:MIDCPNIFTY and instruments API gates Nifty 500 constituents", async () => {
   const h = createHarness({ __mockSession: true });
   const { normalizeScripMasterRow } = await h.load("backend/services/market-data/angelone/instrument-master.ts");
@@ -323,7 +304,6 @@ test("Market Data: Angel One normalizes NIFTY MID SELECT to NSE:MIDCPNIFTY and i
     NOW,
   );
   assert.equal(normalized?.id, "NSE:MIDCPNIFTY");
-
   const constituents = [
     { id: "NSE:SECRETCONST", name: "Secret Constituent Ltd", industry: "Capital Goods", isin: "INE999Z01099" },
     ...Array.from({ length: 449 }, (_, i) => ({
@@ -337,7 +317,6 @@ test("Market Data: Angel One normalizes NIFTY MID SELECT to NSE:MIDCPNIFTY and i
     `INSERT INTO x78_market_universes (version, effective_date, validated_at, provenance, constituents, expected_count, rights_expires_at)
      VALUES ('v-test', '2026-11-28', '2026-11-28T00:00:00Z', 'Licensed Test', ?, 450, '2027-12-31T00:00:00.000Z')`,
   ).run(JSON.stringify(constituents));
-
   const route = await h.load("app/api/market/instruments/route.ts");
   h.setUser(null);
   const guestRes = await (await route.GET(new Request("https://app.local/api/market/instruments?q=SECRETCONST&exchange=NSE"))).json();
@@ -346,7 +325,6 @@ test("Market Data: Angel One normalizes NIFTY MID SELECT to NSE:MIDCPNIFTY and i
     false,
     "Unauthenticated guests must not receive licensed Nifty 500 constituent rows",
   );
-
   h.setUser({ userId: "alice", email: "alice@example.test", displayName: "Alice" });
   const memberRes = await (await route.GET(new Request("https://app.local/api/market/instruments?q=SECRETCONST&exchange=NSE"))).json();
   assert.equal(
@@ -355,7 +333,6 @@ test("Market Data: Angel One normalizes NIFTY MID SELECT to NSE:MIDCPNIFTY and i
     "Authenticated users can search authorized Nifty 500 constituent metadata",
   );
 });
-
 test("Market Data: shared-history commodity future alias (GLOBAL:CL -> GLOBAL:CLF27 XNYM) renders with contractLabel", async () => {
   const fixtureKey = ["fixture", "eodhd", "placeholder", "001"].join("-");
   const h = createHarness({
@@ -408,7 +385,6 @@ test("Market Data: shared-history commodity future alias (GLOBAL:CL -> GLOBAL:CL
       { date: "2026-12-03", open: 69.0, high: 70.5, low: 68.8, close: 70.38, volume: 14500, knownAt: "2026-12-03" },
     ]),
   );
-
   const nineCard = await h.load("backend/services/market-data/nine-card-markets.ts");
   const overview = await nineCard.getMarketOverviewPayload(null, {
     asOf: nowIso,
@@ -425,7 +401,6 @@ test("Market Data: shared-history commodity future alias (GLOBAL:CL -> GLOBAL:CL
   assert.equal(crude.redistributable, true);
   assert.match(crude.contractLabel ?? "", /Jan 2027/i);
 });
-
 test("Auth: safeRelativeReturnPath blocks backslash open redirects and /api/auth/register revokes prior session", async () => {
   const h = createHarness();
   const sessionMod = await h.load("backend/auth/session.ts");
@@ -434,7 +409,6 @@ test("Auth: safeRelativeReturnPath blocks backslash open redirects and /api/auth
   assert.equal(sessionMod.safeRelativeReturnPath("//evil.com"), "/");
   assert.equal(sessionMod.safeRelativeReturnPath("/signin?foo=1"), "/");
   assert.equal(sessionMod.safeRelativeReturnPath("/signin/extra"), "/");
-
   const authRoute = await h.load("app/api/auth/[...action]/route.ts");
   const regA = await authRoute.POST(
     new Request("https://app.local/api/auth/register", {
@@ -453,7 +427,6 @@ test("Auth: safeRelativeReturnPath blocks backslash open redirects and /api/auth
   );
   assert.equal(regA.status, 201);
   const cookieA = regA.headers.get("set-cookie").split(";")[0];
-
   // Registering User B while presenting User A's cookie must revoke Session A
   const regB = await authRoute.POST(
     new Request("https://app.local/api/auth/register", {
@@ -482,13 +455,11 @@ test("Auth: safeRelativeReturnPath blocks backslash open redirects and /api/auth
   const bodyA = await checkA.json();
   assert.equal(bodyA.authenticated, false, "Prior browser session must be revoked on new registration");
 });
-
 test("Strategy & Research: private broker publish blocked for ALL audiences, NSE:M&M allowed, and sync ADVANCED quota enforced", async () => {
   const h = createHarness();
   h.seedAccount("owner-subj", "ownerbody", "Owner", 1);
   const rn = await h.load("backend/services/community/research-network.ts");
   const ws = await h.load("backend/services/research/workspace.ts");
-
   const privateScan = {
     id: "scan-priv-1",
     name: "Private Broker Scan",
@@ -504,7 +475,6 @@ test("Strategy & Research: private broker publish blocked for ALL audiences, NSE
     const summary = rn.buildShareSafeSoulSummary(privateScan, audience);
     assert.equal(summary.allowed, false, `Private broker scan must be blocked for audience ${audience}`);
   }
-
   // Positive: Watchlist accepts canonical NSE:M&M and NSE:M&MFIN; Negative: rejects invalid spaces
   const created = await ws.mutateWorkspace("owner-subj", {
     action: "create-list",
@@ -532,7 +502,6 @@ test("Strategy & Research: private broker publish blocked for ALL audiences, NSE
       }),
     /unique instrument IDs/i,
   );
-
   // Negative: Spoofing scanTier: "CLASSIC" on mode: "ADVANCED" still enforces ADVANCED quota (1/hr)
   const csv = "symbol,date,open,high,low,close,volume\n" +
     Array.from({ length: 30 }, (_, i) => {
@@ -569,16 +538,13 @@ test("Strategy & Research: private broker publish blocked for ALL audiences, NSE
     "Second ADVANCED scan within 60m must be blocked with 429 even if client sends scanTier: CLASSIC",
   );
 });
-
 test("Community: short @handle report, follow count privacy, DM mark-read sync, bilateral blocks, and idempotent comment-soul", async () => {
   const h = createHarness();
   h.seedAccount("subj-a", "alice", "Alice", 1);
   h.seedAccount("subj-b", "bob", "Bob", 1); // 3-char handle
   h.seedAccount("subj-priv", "privuser", "Private User", 0); // private discoverable=0
-
   const social = await h.load("backend/services/community/social.ts");
   const rn = await h.load("backend/services/community/research-network.ts");
-
   // 1. Report 3-char handle @bob succeeds
   const rep = await social.mutateSocial("subj-a", {
     action: "report",
@@ -587,7 +553,6 @@ test("Community: short @handle report, follow count privacy, DM mark-read sync, 
     reason: "Spam or unsolicited promotional content.",
   });
   assert.equal(rep.saved, true);
-
   // 2. Private profile follow returns PENDING with counts omitted (no hidden count leak)
   const privFollow = await rn.mutateResearchNetwork("subj-a", {
     action: "follow",
@@ -596,7 +561,6 @@ test("Community: short @handle report, follow count privacy, DM mark-read sync, 
   });
   assert.equal(privFollow.state, "PENDING");
   assert.equal(privFollow.counts, undefined, "Pending follow on private profile must not leak counts");
-
   // 3. DM mark-read clears the latest message's notification cleanly
   const started = await social.mutateSocial("subj-a", { action: "start-thread", handle: "bob" });
   const sent = await social.mutateSocial("subj-a", {
@@ -614,7 +578,6 @@ test("Community: short @handle report, follow count privacy, DM mark-read sync, 
   });
   const unreadAfter = h.sql.prepare("SELECT count(*) AS n FROM x2_notifications WHERE subject='subj-b' AND read_at IS NULL").get().n;
   assert.equal(unreadAfter, 0, "mark-read must clear notification for the latest read message");
-
   // 4. Idempotent comment-soul retry returns existing commentId and emits only 1 notification
   const postId = randomUUID();
   const nowIso = new Date(NOW).toISOString();
@@ -638,7 +601,6 @@ test("Community: short @handle report, follow count privacy, DM mark-read sync, 
   assert.equal(c1.commentId, c2.commentId, "Idempotent comment retry must return original commentId");
   const commentNotifs = h.sql.prepare("SELECT count(*) AS n FROM x2_notifications WHERE subject='subj-a' AND kind='SOUL_COMMENT'").get().n;
   assert.equal(commentNotifs, 1, "Idempotent comment retry must not send duplicate notifications");
-
   // 5. Bilateral blocks sever follows, hide comments on third-party posts, and reject respond-follow
   await rn.mutateResearchNetwork("subj-b", { action: "follow", handle: "alice", active: true });
   await social.mutateSocial("subj-a", { action: "block", handle: "bob", active: true });
@@ -646,7 +608,6 @@ test("Community: short @handle report, follow count privacy, DM mark-read sync, 
   assert.equal(followRemaining, 0, "Blocking must sever existing follows");
   const commentsForAlice = await rn.getPostComments("subj-a", postId);
   assert.equal(commentsForAlice.comments.length, 0, "Blocked author's comments must be hidden from blocker");
-
   // Pending follow request across a block cannot be approved
   await social.mutateSocial("subj-priv", { action: "block", handle: "alice", active: true });
   const pendingPriv = await rn.getPendingFollowRequests("subj-priv");
@@ -656,7 +617,6 @@ test("Community: short @handle report, follow count privacy, DM mark-read sync, 
     (err) => err.status === 404,
   );
 });
-
 test("Portfolio Allocation: positive cash included in Position view and sums to 100%", () => {
   const mixed = computePortfolioAllocation({
     currency: "INR",
@@ -669,14 +629,12 @@ test("Portfolio Allocation: positive cash included in Position view and sums to 
   assert.equal(mixed.status, "OK");
   assert.equal(mixed.value.byPosition.find((p) => p.label === "Cash")?.weightPct, 25);
   assert.equal(mixed.value.byPosition.reduce((sum, p) => sum + p.weightPct, 0), 100);
-
   const cashOnly = computePortfolioAllocation({ currency: "INR", cash: 50000, holdings: [] });
   assert.equal(cashOnly.status, "OK");
   assert.equal(cashOnly.value.byPosition.length, 1);
   assert.equal(cashOnly.value.byPosition[0].label, "Cash");
   assert.equal(cashOnly.value.byPosition[0].weightPct, 100);
 });
-
 test("UI Source Contracts: Strategy reconciliation, SOUL MEMORY, SCAN_COMPLETE, Backdrop, Globe retry & Mobile CSS", () => {
   const read = (p) => readFileSync(resolve(appDir, p), "utf8");
   const strategyWs = read("frontend/features/strategy/workspace.tsx");
@@ -687,7 +645,6 @@ test("UI Source Contracts: Strategy reconciliation, SOUL MEMORY, SCAN_COMPLETE, 
   const x51Css = read("frontend/styles/x51.css");
   const veCss = read("frontend/styles/visual-excellence.css");
   const messengerTypes = read("frontend/features/community/messenger/types.ts");
-
   assert.match(strategyWs, /useGraveyardHistory/);
   assert.match(strategyWs, /rk\.researchRankingIndex/, "SOUL MEMORY must read researchRankingIndex, never NaN");
   assert.doesNotMatch(strategyWs, /\.then\(\(record\) => \{ if \(!controller\.signal\.aborted\) setReview\(record\); \}\)/);

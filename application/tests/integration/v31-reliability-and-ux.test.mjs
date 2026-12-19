@@ -7,7 +7,6 @@ import vm from "node:vm";
 import { DatabaseSync } from "node:sqlite";
 import ts from "typescript";
 import { appRoot } from "../helpers/paths.mjs";
-
 const root = appRoot;
 const context = vm.createContext({
   console,
@@ -83,7 +82,6 @@ async function loadTs(relOrAbsPath) {
   moduleCache.set(file, promise);
   return (await promise).namespace;
 }
-
 const {
   InstrumentMaster,
   VERIFIED_SEED_INSTRUMENTS,
@@ -120,7 +118,6 @@ const {
 } = await loadTs("backend/engines/pattern-draw.ts");
 const { providerIntradayCandles } = await loadTs("backend/services/market-data/providers.ts");
 const { APP_RELEASE } = await loadTs("backend/services/release-meta.ts");
-
 // Lightweight synchronous D1 adapter backed by in-memory node:sqlite for quota concurrency tests
 function createTestQuotaDb() {
   const sqlite = new DatabaseSync(":memory:");
@@ -175,9 +172,7 @@ function createTestQuotaDb() {
     },
   };
 }
-
 // ── 1. R03 / R04 / R05: Canonical 8-card tokens & true exchange sessions ─────
-
 test("V3.1 R03/R04: NSE:NIFTYMIDCAP100 (99926011) and MCX Gold/Silver exact contracts resolve without mini/guinea mismatch", () => {
   const master = new InstrumentMaster();
   const midcap = master.resolve("NSE:NIFTYMIDCAP100");
@@ -185,12 +180,10 @@ test("V3.1 R03/R04: NSE:NIFTYMIDCAP100 (99926011) and MCX Gold/Silver exact cont
   assert.equal(midcap.token, "99926011");
   assert.equal(midcap.exchange, "NSE");
   assert.equal(midcap.segment, "INDEX");
-
   // Spaced alias resolves identically
   const midcapSpaced = master.resolve("NSE:NIFTY MIDCAP 100");
   assert.equal(midcapSpaced?.id, "NSE:NIFTYMIDCAP100");
   assert.equal(midcapSpaced?.token, "99926011");
-
   // Scrip-master normalization strips spaces in NSE AMXIDX IDs
   const norm = normalizeScripMasterRow({
     token: "99926011",
@@ -204,7 +197,6 @@ test("V3.1 R03/R04: NSE:NIFTYMIDCAP100 (99926011) and MCX Gold/Silver exact cont
     tick_size: "0.05",
   });
   assert.equal(norm?.id, "NSE:NIFTYMIDCAP100");
-
   // Verified seed catalog includes both MCX Gold and MCX Silver active contracts
   const goldSeeds = VERIFIED_SEED_INSTRUMENTS.filter(
     (i) => i.exchange === "MCX" && i.symbol === "GOLD",
@@ -216,17 +208,14 @@ test("V3.1 R03/R04: NSE:NIFTYMIDCAP100 (99926011) and MCX Gold/Silver exact cont
   assert.ok(silverSeeds.length >= 2, "Expected active + next MCX SILVER futures seeds");
   assert.ok(silverSeeds.every((s) => s.symbol === "SILVER" && s.lotSize === 30));
 });
-
 test("V3.1 R05: MCX partial-holiday schedule and NYMEX Globex CL schedule are timezone- and DST-accurate", () => {
   // 2026-11-24 is Guru Nanak Jayanti: NSE closed all day; MCX closed morning (11:00 IST) and open evening (18:00 IST)
   const gnjMorning = Date.parse("2026-11-24T05:30:00.000Z"); // 11:00 IST
   const gnjEvening = Date.parse("2026-11-24T12:30:00.000Z"); // 18:00 IST
-
   assert.equal(getIndianExchangeSession("NSE", gnjMorning).state, "HOLIDAY");
   assert.equal(getIndianExchangeSession("NSE", gnjEvening).state, "HOLIDAY");
   assert.equal(getIndianExchangeSession("MCX", gnjMorning).state, "HOLIDAY");
   assert.equal(getIndianExchangeSession("MCX", gnjEvening).state, "OPEN");
-
   // NYMEX Globex CL: Tuesday 14:00 ET (19:00 UTC in winter EST) is OPEN; 17:30 ET (22:30 UTC) is daily maintenance CLOSED; Saturday is WEEKEND
   const clOpen = getNymexGlobexSession(Date.parse("2026-11-24T19:00:00.000Z"));
   assert.equal(clOpen.state, "OPEN");
@@ -238,16 +227,12 @@ test("V3.1 R05: MCX partial-holiday schedule and NYMEX Globex CL schedule are ti
   const clSundayReopen = getNymexGlobexSession(Date.parse("2026-11-22T23:30:00.000Z")); // Sun 18:30 EST
   assert.equal(clSundayReopen.state, "OPEN");
 });
-
 // ── 2. R09 & R19: Atomic 20/day Classic quota, concurrency & parity ──────────
-
 test("V3.1 R09/R19: Classic quota enforces exact 20/day limit, blocks concurrent 20th-slot race, enforces owner/member parity, and recovers expired leases", async () => {
   assert.equal(CLASSIC_DAILY_LIMIT, 20);
   assert.equal(ADVANCED_ROLLING_LIMIT, 1);
-
   const db = createTestQuotaDb();
   const baseMs = Date.parse("2026-11-23T06:00:00.000Z"); // 11:30 IST
-
   // Complete 19 distinct scans for ordinary member
   for (let i = 1; i <= 19; i++) {
     const reqKey = `member_scan_${i}_${randomUUID().slice(0, 8)}`;
@@ -264,11 +249,9 @@ test("V3.1 R09/R19: Classic quota enforces exact 20/day limit, blocks concurrent
       completedAt: new Date(baseMs + i * 1000).toISOString(),
     });
   }
-
   const beforeRace = await getScanQuotaSummary(db, "member-1", baseMs + 25_000);
   assert.equal(beforeRace.classic.used, 19);
   assert.equal(beforeRace.classic.remaining, 1);
-
   // Two simultaneous requests racing for final 20th slot: strictly ONE succeeds, ONE rejected 429
   const raceOutcomes = await Promise.allSettled([
     reserveScanSlot(db, "member-1", "CLASSIC", "race_req_alpha_12345", baseMs + 30_000),
@@ -279,20 +262,16 @@ test("V3.1 R09/R19: Classic quota enforces exact 20/day limit, blocks concurrent
   assert.equal(fulfilled.length, 1, "Only one concurrent reservation may take the 20th slot");
   assert.equal(rejected.length, 1, "Second concurrent request must fail with 429");
   assert.equal(rejected[0].reason.status, 429);
-
   // If that 20th reservation never completes and lease expires (>90s), slot recovers automatically!
   const afterLeaseExpiry = await getScanQuotaSummary(db, "member-1", baseMs + 130_000);
   assert.equal(afterLeaseExpiry.classic.used, 19);
   assert.equal(afterLeaseExpiry.classic.remaining, 1);
-
   // Owner account gets the exact same 20/day limit (parity)
   const ownerQuota = await getScanQuotaSummary(db, "owner-1", baseMs);
   assert.equal(ownerQuota.classic.limit, 20);
   assert.equal(ownerQuota.classic.remaining, 20);
 });
-
 // ── 3. R13 & R14: Genuine 30m & 1h intraday session-boundary enforcement ─────
-
 test("V3.1 R13/R14: 30m and 1h intraday filters enforce exact NSE/MCX session closes and never fabricate bars from daily closes", async () => {
   // NSE regular day (2026-11-23 Monday): 09:15–15:30 IST
   // 09:15 IST = 03:45 UTC -> 30m closes at 09:45 IST (04:15 UTC); 1h closes at 10:15 IST (04:45 UTC)
@@ -305,7 +284,6 @@ test("V3.1 R13/R14: 30m and 1h intraday filters enforce exact NSE/MCX session cl
     new Date(hourlyBarCloseMs("NSE", bar0915)).toISOString(),
     "2026-11-23T04:45:00.000Z",
   );
-
   // Terminal 15:15 IST bar (09:45 UTC) closes cleanly at 15:30 IST (10:00 UTC) for BOTH 30m and 1h
   const bar1515 = Date.parse("2026-11-23T09:45:00.000Z");
   assert.equal(
@@ -316,10 +294,8 @@ test("V3.1 R13/R14: 30m and 1h intraday filters enforce exact NSE/MCX session cl
     new Date(hourlyBarCloseMs("NSE", bar1515)).toISOString(),
     "2026-11-23T10:00:00.000Z",
   );
-
   // Holiday bar (Guru Nanak Jayanti 2026-11-24 10:00 IST) returns null on NSE
   assert.equal(thirtyMinBarCloseMs("NSE", Date.parse("2026-11-24T04:30:00.000Z")), null);
-
   // Developing bar exclusion & date-only rejection on commercial feed
   const retrievalIso = "2026-11-23T04:30:00.000Z"; // 10:00 IST
   const commercialCandles = [
@@ -330,7 +306,6 @@ test("V3.1 R13/R14: 30m and 1h intraday filters enforce exact NSE/MCX session cl
   const obs30m = completedCommercialIntradayObservations(commercialCandles, "NSE", retrievalIso, "30m");
   assert.equal(obs30m.length, 1);
   assert.equal(obs30m[0].eventAt, "2026-11-23T03:45:00.000Z");
-
   // Broker series rejects mismatched interval (daily series passed for 30m -> empty)
   const fakeDailyFor30m = completedBrokerObservations(
     {
@@ -342,7 +317,6 @@ test("V3.1 R13/R14: 30m and 1h intraday filters enforce exact NSE/MCX session cl
     "30m",
   );
   assert.equal(fakeDailyFor30m.length, 0);
-
   // providerIntradayCandles requests TrueData `30min` cleanly and rejects EODHD `30m` honestly
   let capturedUrl = "";
   const tdCfg = {
@@ -379,7 +353,6 @@ test("V3.1 R13/R14: 30m and 1h intraday filters enforce exact NSE/MCX session cl
     Date.parse("2026-11-23T06:00:00.000Z"),
   );
   assert.match(capturedUrl, /interval=30min/);
-
   await assert.rejects(
     () =>
       providerIntradayCandles(
@@ -392,9 +365,7 @@ test("V3.1 R13/R14: 30m and 1h intraday filters enforce exact NSE/MCX session cl
     /30-minute/i,
   );
 });
-
 // ── 4. R10 & R16: Independent Differential Math + All 50 Classic Presets ─────
-
 function refSma(arr, n) {
   return arr.slice(-n).reduce((s, v) => s + v, 0) / n;
 }
@@ -421,7 +392,6 @@ function refWilderRsi(arr, n) {
   if (l === 0) return 100;
   return 100 - 100 / (1 + g / l);
 }
-
 function makeOhlcvDataset(instrumentId, closes, volumeFn = () => 100_000) {
   const base = Date.parse("2025-11-01T00:00:00.000Z");
   return {
@@ -442,24 +412,20 @@ function makeOhlcvDataset(instrumentId, closes, volumeFn = () => 100_000) {
     }),
   };
 }
-
 test("V3.1 R10/R16: Independent differential indicator verification, editable Classic AST changes outcome, and all 50 presets evaluate cleanly", () => {
   // Deterministic non-trivial 260-bar series (oscillating uptrend ~65 RSI, downtrend ~25 RSI, flat)
   const rising = Array.from({ length: 260 }, (_, i) => 100 + i * 0.6 + Math.sin(i / 2.2) * 5);
   const falling = Array.from({ length: 260 }, (_, i) => 400 - i * 0.9 + Math.cos(i / 2.5) * 4);
   const flat = Array.from({ length: 260 }, () => 150);
   const asOf = "2026-12-31T00:00:00.000Z";
-
   // Independent differential check: SMA(20), EMA(20), Wilder RSI(14), MACD(12,26)
   const expectedSma20 = refSma(rising, 20);
   const expectedEma20 = refEma(rising, 20);
   const expectedRsi14 = refWilderRsi(rising, 14);
   const expectedMacd = refEma(rising, 12) - refEma(rising, 26);
-
   const dsRising = makeOhlcvDataset("FIXTURE:RISE", rising, (i) => (i === 259 ? 500_000 : 100_000));
   const dsFalling = makeOhlcvDataset("FIXTURE:FALL", falling);
   const dsFlat = makeOhlcvDataset("FIXTURE:FLAT", flat);
-
   // Verify production AST agrees with independent reference within 1e-6
   const checkBound = (expr, ds, expectedPass) => {
     const rep = evaluateScan(compileFormula(expr), [ds], asOf);
@@ -473,18 +439,15 @@ test("V3.1 R10/R16: Independent differential indicator verification, editable Cl
   checkBound(`rsi(close, 14) < ${expectedRsi14 + 1e-5}`, dsRising, true);
   checkBound(`macd(close, 12, 26) > ${expectedMacd - 1e-5}`, dsRising, true);
   checkBound(`macd(close, 12, 26) < ${expectedMacd + 1e-5}`, dsRising, true);
-
   // Flat series RSI convention == 50, all-gains == 100, all-losses == 0
   checkBound("rsi(close, 14) == 50", dsFlat, true);
   const allUp = makeOhlcvDataset("FIXTURE:ALLUP", Array.from({ length: 40 }, (_, i) => 100 + i));
   const allDn = makeOhlcvDataset("FIXTURE:ALLDN", Array.from({ length: 40 }, (_, i) => 200 - i));
   checkBound("rsi(close, 14) == 100", allUp, true);
   checkBound("rsi(close, 14) == 0", allDn, true);
-
   // Divide-by-zero yields UNKNOWN cleanly (never NaN or uncaught throw)
   const divZero = evaluateScan(compileFormula("close / (close - close) > 1"), [dsRising], asOf);
   assert.equal(divZero.results[0].status, "UNKNOWN");
-
   // Editing a Classic formula parameter genuinely changes AST evaluation outcome while keeping preset immutable
   const rsiPreset = CLASSIC_50_PRESETS.find((p) => p.formula.includes("rsi(close, 14)"));
   assert.ok(rsiPreset);
@@ -499,7 +462,6 @@ test("V3.1 R10/R16: Independent differential indicator verification, editable Cl
     "Editing Classic threshold from 35 to 85 must change actual AST match outcome",
   );
   assert.equal(rsiPreset.formula, originalFormula, "Canonical Classic preset must remain immutable");
-
   // All 50 Classic presets compile, compute valid requiredScanBars, and run deterministically with zero errors
   assert.equal(CLASSIC_50_PRESETS.length, 50);
   for (const preset of CLASSIC_50_PRESETS) {
@@ -512,9 +474,7 @@ test("V3.1 R10/R16: Independent differential indicator verification, editable Cl
     assert.equal(run1.matches + run1.failed + run1.unknown, 3, `Disjoint partition conserved for ${preset.id}`);
   }
 });
-
 // ── 5. R17 & R18: Pattern Scan validation, flat-line rejection & no look-ahead ──
-
 test("V3.1 R17/R18: Pattern Scan rejects flat/invalid shapes, ignores future bars, clamps fit in [0,100], and ranks deterministically", () => {
   // Reject flat horizontal line
   assert.throws(
@@ -531,7 +491,6 @@ test("V3.1 R17/R18: Pattern Scan rejects flat/invalid shapes, ignores future bar
     () => validateStrokePoints([{ x: 0, y: Number.NaN }, { x: 1, y: 0.2 }]),
     /finite/i,
   );
-
   // Build dataset that matches Double Bottom in trailing 20 bars, plus a flat constant dataset, plus future bar
   const tpl = PATTERN_TEMPLATES[0]; // double_bottom
   const base = Date.parse("2026-10-01T00:00:00.000Z");
@@ -553,7 +512,6 @@ test("V3.1 R17/R18: Pattern Scan rejects flat/invalid shapes, ignores future bar
     ],
   };
   const dsFlat = makeOhlcvDataset("FIXTURE:FLATLINE", Array.from({ length: 25 }, () => 100));
-
   const rep1 = matchDrawnPattern(tpl.points, [dsMatch, dsFlat], {
     windowBars: 20,
     minPatternFit: 75,
@@ -570,14 +528,11 @@ test("V3.1 R17/R18: Pattern Scan rejects flat/invalid shapes, ignores future bar
   assert.ok(rep1.matches[0].patternFit >= 75 && rep1.matches[0].patternFit <= 100);
   assert.ok(Date.parse(rep1.matches[0].windowEndAt) <= Date.parse("2026-11-01T00:00:00.000Z"));
 });
-
 // ── 6. R01, R05, R07, R08, R10, R17, R23: V3.1 UI & Security Contracts ──────
-
 test("V3.1 UI & Release Contracts: zero 'Last available', clean chart-first Asset Research, editable Classic 20/day, simplified Pattern Scan, teal tokens, clean release meta", () => {
   assert.equal(APP_RELEASE.releaseTrack, "X 3.0");
   assert.equal(APP_RELEASE.revisionMarker, "x3-release-2026-11-28");
   assert.equal(APP_RELEASE.workspaceExperience, "X 3.0");
-
   const gridSrc = readFileSync("frontend/features/global/market-grid.tsx", "utf8");
   assert.doesNotMatch(gridSrc, /Last available/i, "Repetitive 'Last available' badge must be removed");
   assert.doesNotMatch(gridSrc, /SharedLiveClock|Live market clock/);
@@ -585,36 +540,30 @@ test("V3.1 UI & Release Contracts: zero 'Last available', clean chart-first Asse
   assert.match(gridSrc, /As of/);
   assert.match(gridSrc, /#42CF91/);
   assert.match(gridSrc, /#EF666A/);
-
   const assetSrc = readFileSync("frontend/features/global/asset-terminal.tsx", "utf8");
   assert.match(assetSrc, /Scan Asset/);
   assert.match(assetSrc, /"1D",\s*\n\s*"1W",\s*\n\s*"1M",\s*\n\s*"3M",\s*\n\s*"1Y",\s*\n\s*"ALL"/);
   assert.doesNotMatch(assetSrc, /Private Owner Read-Only/i);
   assert.doesNotMatch(assetSrc, /Token \{ownerQuote\.token\}/);
-
   const stratSrc = readFileSync("frontend/features/strategy/workspace.tsx", "utf8");
   assert.match(stratSrc, /Browse all 50 formulas/);
   assert.match(stratSrc, /ss-v31-classic-formula/);
   assert.match(stratSrc, /Did not match:/);
   assert.doesNotMatch(stratSrc, /\boptional\b/i);
   assert.doesNotMatch(stratSrc, /8 scans per IST day/);
-
   const drawSrc = readFileSync("frontend/features/strategy/draw-canvas.tsx", "utf8");
   assert.match(drawSrc, /Pattern Scan/);
   assert.match(drawSrc, /Draw a pattern\. Find similar historical market movements\./);
   assert.match(drawSrc, /Find Similar Patterns/);
   assert.match(drawSrc, /#4FA3A1/);
   assert.doesNotMatch(drawSrc, /5-stock Indian equity CSV fixture/i);
-
   const cssSrc = readFileSync("frontend/styles/ss-v3.css", "utf8");
   assert.match(cssSrc, /--ss-teal:\s*#4fa3a1/i);
   assert.match(cssSrc, /--ss-gain:\s*#42cf91/i);
   assert.match(cssSrc, /--ss-loss:\s*#ef666a/i);
   assert.match(cssSrc, /100dvh/);
 });
-
 // ── 7. Soul Scan Liquid Universe, Deterministic Metrics & Rich Output Contracts ──
-
 test("Soul Scan liquid seed catalog covers 30 NSE leaders + 5 core MCX commodities with clean canonical IDs", () => {
   const nseEq = VERIFIED_SEED_INSTRUMENTS.filter(
     (i) => i.exchange === "NSE" && i.segment === "EQUITY",
@@ -638,7 +587,6 @@ test("Soul Scan liquid seed catalog covers 30 NSE leaders + 5 core MCX commoditi
     assert.ok(mcxRoots.has(root), `Core MCX commodity ${root} missing from verified seeds`);
   }
 });
-
 test("evaluateScan computes independently verified deterministic metrics, crossover proof, and handles index null volume", () => {
   const closes = Array.from({ length: 65 }, (_, i) =>
     100 + i * 0.4 + Math.sin(i / 4) * 2.5,
@@ -646,20 +594,16 @@ test("evaluateScan computes independently verified deterministic metrics, crosso
   // Force clean upward crossover above EMA20 on the final bar
   closes[closes.length - 2] = refEma(closes.slice(0, -1), 20) - 0.8;
   closes[closes.length - 1] = refEma(closes, 20) + 3.5;
-
   const dsEq = makeOhlcvDataset("NSE:SBIN", closes);
   // Make latest volume exactly 2.0x the prior 19 bars' average -> check volRatio > 1.5
   for (let i = 0; i < dsEq.observations.length - 1; i++) {
     dsEq.observations[i].volume = 100_000;
   }
   dsEq.observations[dsEq.observations.length - 1].volume = 220_000;
-
   const dsIndex = makeOhlcvDataset("NSE:NIFTY", closes);
   for (const obs of dsIndex.observations) obs.volume = null;
-
   const rule = compileFormula("crossesAbove(close, ema(close, 20))");
   const report = evaluateScan(rule, [dsEq, dsIndex], "2026-12-01T00:00:00.000Z");
-
   const sbin = report.results.find((r) => r.instrumentId === "NSE:SBIN");
   assert.ok(sbin && sbin.metrics);
   assert.equal(sbin.status, "PASS");
@@ -684,20 +628,17 @@ test("evaluateScan computes independently verified deterministic metrics, crosso
       sbin.metrics.rangePosPct >= 0 &&
       sbin.metrics.rangePosPct <= 100,
   );
-
   // Index with null volume never fabricates volume or volRatio
   const nifty = report.results.find((r) => r.instrumentId === "NSE:NIFTY");
   assert.ok(nifty && nifty.metrics);
   assert.equal(nifty.metrics.volume, null);
   assert.equal(nifty.metrics.volRatio, null);
   assert.ok(typeof nifty.metrics.rsi14 === "number");
-
   // Empty observations produce strictly null metrics without throwing
   const emptyMetrics = computeScanMetrics([]);
   assert.equal(emptyMetrics.close, null);
   assert.equal(emptyMetrics.barsEvaluated, 0);
 });
-
 test("Soul Scan UI exposes trading analysis metrics, breadth, sort, CSV export, evaluated snapshot, and 65s timeout cleanly", () => {
   const stratSrc = readFileSync("frontend/features/strategy/workspace.tsx", "utf8");
   assert.match(stratSrc, /Universe Breadth/);
@@ -707,35 +648,27 @@ test("Soul Scan UI exposes trading analysis metrics, breadth, sort, CSV export, 
   assert.match(stratSrc, /timeoutMs:\s*65_000/);
   assert.doesNotMatch(stratSrc, /angel\s*one|smartapi/i);
   assert.doesNotMatch(stratSrc, /\boptional\b/i);
-
   const projSrc = readFileSync("backend/services/research/scan-projection.ts", "utf8");
   assert.match(projSrc, /raw && derived && row\.metrics/);
 });
-
 test("unavailable quota storage never reports a fresh allowance", async () => {
   const broken = { prepare() { throw new Error("quota store offline"); } };
   await assert.rejects(getScanQuotaSummary(broken, "fixture"), /quota store offline/);
 });
-
 test("Step 4 UI, navigation, Formula Lab, and mobile dock regressions remain fixed", () => {
   const stratSrc = readFileSync("frontend/features/strategy/workspace.tsx", "utf8");
   assert.match(stratSrc, /DEFAULT_ADVANCED_FORMULA\s*=\s*compileTree\(DEFAULT_ADVANCED_TREE\)\.formula/);
   assert.match(stratSrc, /sortedEvaluated\.length === 1 \? "instrument" : "instruments"/);
-
   const formulaSrc = readFileSync("frontend/features/strategy/formula-lab.tsx", "utf8");
   assert.match(formulaSrc, /Ready to compute/);
-
   const gridSrc = readFileSync("frontend/features/global/market-grid.tsx", "utf8");
   assert.doesNotMatch(gridSrc, /Replay eclipse/);
-
   const wsSrc = readFileSync("frontend/components/workspace/workspace.tsx", "utf8");
   assert.doesNotMatch(wsSrc, /Preview silver eclipse/);
   assert.match(wsSrc, /\/legal\/compliance/);
-
   const slugSrc = readFileSync("app/[slug]/page.tsx", "utf8");
   assert.match(slugSrc, /generateMetadata/);
   assert.match(slugSrc, /\/legal\/compliance/);
-
   const x2Css = readFileSync("frontend/styles/x2.css", "utf8");
   assert.match(x2Css, /padding:\s*0 16px calc\(94px \+ env\(safe-area-inset-bottom\)\)/);
 });

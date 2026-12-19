@@ -1,7 +1,6 @@
 import { HttpError } from "../../../../backend/middleware/security";
 import { requireMarketAccess } from "../../../../backend/services/market-data/market-access";
 import { companyReports } from "../../../../backend/services/market-data/company-reports";
-
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
 export async function GET(request: Request) {

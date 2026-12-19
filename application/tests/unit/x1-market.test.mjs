@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EXCHANGES,exchangeSession,exchangeLocalTime} from '../../backend/services/market-data/exchanges.ts';
 import {marketSnapshot,parseEcb,parseTreasury,clearMarketCacheForTests} from '../../backend/services/market-data/market-data.ts';
-
 const NOW=Date.parse('2026-11-17T14:00:00Z');
 const ecb=(days=[['2026-11-16',1.1014,103.452],['2026-11-13',1.10,103.00]])=>`<?xml version="1.0"?><gesmes:Envelope xmlns:gesmes="http://www.gesmes.org/xml/2002-08-01" xmlns="http://www.ecb.int/vocabulary/2002-08-01/eurofxref"><gesmes:name>European Central Bank</gesmes:name><Cube>${days.map(([date,usd,inr])=>`<Cube time='${date}'><Cube currency='USD' rate='${usd}'/><Cube currency='INR' rate='${inr}'/><Cube currency='JPY' rate='175.78'/><Cube currency='GBP' rate='0.8345'/></Cube>`).join('')}</Cube></gesmes:Envelope>`;
 const treasury=(days=[['2026-11-16',4.0,4.5],['2026-11-13',3.9,4.3]])=>`<feed xmlns:d="http://schemas.microsoft.com/ado/2007/08/dataservices">${days.map(([date,two,ten])=>`<entry><content><d:NEW_DATE>${date}T00:00:00</d:NEW_DATE><d:BC_2YEAR>${two}</d:BC_2YEAR><d:BC_10YEAR>${ten}</d:BC_10YEAR><d:BC_30YEAR m:null="true"/></content></entry>`).join('')}</feed>`;
@@ -11,7 +10,6 @@ function fetchFixture(options={}){
   const fetcher=async(url)=>{calls.push(url);if(url.includes('ecb'))return options.ecbFail?new Response('Down',{status:503}):new Response(options.ecb??ecb());return options.treasuryFail?new Response('Down',{status:503}):new Response(options.treasury??treasury());};
   return {calls,fetcher};
 }
-
 test('exchange registry contains 24 unique active MIC identities and valid geography/timezones',()=>{
   assert.equal(EXCHANGES.length,24);assert.equal(new Set(EXCHANGES.map(x=>x.mic)).size,24);
   for(const x of EXCHANGES){assert.match(x.mic,/^[A-Z0-9]{4}$/);assert.ok(Math.abs(x.lat)<=90&&Math.abs(x.lon)<=180);assert.equal(x.coordinatePrecision,'city');new Intl.DateTimeFormat('en',{timeZone:x.timeZone}).format(new Date(NOW));for(const url of [x.website,x.calendarUrl,...x.sources])assert.equal(new URL(url).protocol,'https:');}
@@ -124,7 +122,6 @@ test("a fresh shared reference releases its in-flight slot so the next expiry re
   assert.equal(fixture.calls.length, 0);
   assert.equal(sharedReads.length, 2);
   assert.equal(sharedWrites.length, 0);
-
   const refreshTime = NOW + 16 * 60_000;
   const expectedTime = new Date(refreshTime).toISOString();
   const [refreshed, concurrent] = await Promise.all([
@@ -190,7 +187,6 @@ test('runtime exception details cannot leak through source health or numeric rea
   assert.ok(data.quotes.every(q=>q.reason==='Provider connection unavailable. Please try again later.'));
   assert.doesNotMatch(JSON.stringify(data),/Invalid redirect|sensitive runtime|implemented\)/);
 });
-
 test("read-only official references use retained documents without network or cache writes", async () => {
   const calls = [];
   const cache = {

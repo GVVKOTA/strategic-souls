@@ -18,27 +18,23 @@ import type {
 import type { MarketSnapshot } from "../../../backend/services/market-data/market-data";
 import { AssetPicker, useAssetCatalog } from "../../components/workspace/asset-picker";
 import { Modal, api, number } from "../../components/workspace/shared";
-
 type CompareApiResponse = {
   asOfUTC: string;
   requestedStart: string;
   comparison: QuantitativeEnvelope<AssetComparisonResult>;
 };
-
 type SectorQuote = {
   id: string; value: number | null; pctChange: number | null; unit: string;
   provider: string; timestamp: string | null; quality: string; volume: number | null; change: number | null;
   latestDate?: string; referenceDate?: string | null;
   attribution?: { label: string; url: string };
 };
-
 type Props = {
   data: MarketSnapshot | null;
   onOpenAsset: (id: string) => void;
   initialCompare?: boolean;
   onCloseInitialCompare?: () => void;
 };
-
 function toneClass(tone: SectorHeatmapSummary["tiles"][number]["tone"]): string {
   if (tone === "FLAT") return "x52-hm-tile is-flat";
   if (tone === "UP_STRONG") return "x52-hm-tile is-up-strong";
@@ -47,7 +43,6 @@ function toneClass(tone: SectorHeatmapSummary["tiles"][number]["tone"]): string 
   if (tone === "DOWN") return "x52-hm-tile is-down";
   return "x52-hm-tile";
 }
-
 function ComparisonSvgChart({ comp }: { comp: AssetComparisonResult }) {
   const pts = comp.points;
   if (pts.length < 2) return null;
@@ -61,10 +56,8 @@ function ComparisonSvgChart({ comp }: { comp: AssetComparisonResult }) {
   const h = 190;
   const x = (i: number) => 38 + (i / (pts.length - 1)) * (w - 52);
   const y = (v: number) => 16 + ((hi - v) / (hi - lo)) * (h - 38);
-
   const pathA = pts.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.rebasedA).toFixed(1)}`).join(" ");
   const pathB = pts.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.rebasedB).toFixed(1)}`).join(" ");
-
   return (
     <svg
       viewBox={`0 0 ${w} ${h}`}
@@ -83,7 +76,6 @@ function ComparisonSvgChart({ comp }: { comp: AssetComparisonResult }) {
     </svg>
   );
 }
-
 /**
  * [16] NSE Sector Explorer + [17] Miniature & Full-Screen Expandable Heatmaps + [13] Asset Comparison Modal.
  * Zero fabricated quotes or fake colored heatmap tiles when licensed exchange quotes are pending.
@@ -91,7 +83,6 @@ function ComparisonSvgChart({ comp }: { comp: AssetComparisonResult }) {
 export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCloseInitialCompare }: Props) {
   const [expandedSectorId, setExpandedSectorId] = useState<string | null>(null);
   const [textMode, setTextMode] = useState(false);
-
   // [13] Quick Asset Comparison Modal state
   const [compareOpen, setCompareOpen] = useState(!!initialCompare);
   const [assetA, setAssetA] = useState("ECB:USDINR");
@@ -114,7 +105,6 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
   const [historicQuotes, setHistoricQuotes] = useState<SectorQuote[]>([]);
   const [historicStatus, setHistoricStatus] = useState("");
   const { instruments, error: catalogError } = useAssetCatalog(compareOpen);
-
   useEffect(() => {
     const controller = new AbortController();
     const refresh = () => {
@@ -145,7 +135,6 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
       window.clearInterval(timer);
     };
   }, [revision]);
-
   useEffect(() => {
     if (!expandedSectorId || heatPeriod === "1D") return;
     const controller = new AbortController();
@@ -159,13 +148,11 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
     });
     return () => controller.abort();
   }, [expandedSectorId, heatPeriod]);
-
   function changeHeatPeriod(period: string) {
     setHistoricQuotes([]);
     setHistoricStatus(period === "1D" ? "" : "Loading completed sector history…");
     setHeatPeriod(period);
   }
-
   const quoteMap = useMemo(() => {
     const map = new Map<
       string,
@@ -182,7 +169,6 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
     for (const quote of showIndustries && industryGroups.length ? industryQuotes : sectorQuotes) map.set(quote.id, quote);
     return map;
   }, [data, industryGroups.length, industryQuotes, sectorQuotes, showIndustries]);
-
   const heatmaps = useMemo(() => buildSectorHeatmaps(quoteMap, groups), [quoteMap, groups]);
   const expandedSector = useMemo(
     () => groups.find((s) => s.id === expandedSectorId) ?? null,
@@ -193,7 +179,6 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
       .find((h) => h.sectorId === expandedSectorId) ?? null,
     [heatmaps, expandedSectorId, heatPeriod, historicQuotes, groups],
   );
-
   const runCompare = useCallback(
     async (a: string, b: string, range: string, signal: AbortSignal) => {
       if (!a || !b || a === b) return;
@@ -210,7 +195,6 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
       }
     }, [],
   );
-
   useEffect(() => {
     if (!compareOpen) return;
     const controller = new AbortController();
@@ -219,13 +203,11 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
     });
     return () => controller.abort();
   }, [compareOpen, assetA, assetB, period, runCompare]);
-
   function resetComparison() {
     setCompareRes(null);
     setCompareErr("");
     setCompareBusy(false);
   }
-
   function openSectorComparison(id: string) {
     resetComparison();
     setCompareMode("Sectors");
@@ -235,13 +217,11 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
     changeHeatPeriod("1D");
     setCompareOpen(true);
   }
-
   const expandedTiles = [...(expandedHm?.tiles ?? [])].sort((a, b) =>
     sort === "symbol" ? a.symbol.localeCompare(b.symbol) :
       (b.pctChange ?? -Infinity) - (a.pctChange ?? -Infinity) || a.symbol.localeCompare(b.symbol));
   const latestSession = (groups === industryGroups ? industryQuotes : sectorQuotes)
     .filter(({ quality }) => quality !== "STALE").map(({ latestDate }) => latestDate ?? "").sort().at(-1);
-
   return (
     <section aria-labelledby="x52-sectors-heading">
       <div className="x52-section-center">
@@ -270,7 +250,6 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
           </button>
         </div>
       </div>
-
       <div className="x52-sector-grid" role="list" aria-label="NSE sectoral benchmarks">
         {groups.filter((sector) => {
           const term = query.trim().toLowerCase();
@@ -306,7 +285,6 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
                   <Maximize2 size={14} />
                 </button>
               </div>
-
               {/* [17] Miniature Expandable Heatmap — neutral when quotes unavailable, colored ONLY from real % change */}
               <div
                 role="button"
@@ -334,7 +312,6 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
                   </div>
                 ))}
               </div>
-
               <div
                 style={{
                   display: "flex",
@@ -370,7 +347,6 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
           );
         })}
       </div>
-
       {/* [17] Full-Screen Accessible Expanded Heatmap Modal */}
       {expandedSector && expandedHm && (
         <Modal
@@ -389,7 +365,6 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
             </a>{" "}
             (index review {expandedSector.reviewDate}).
           </p>
-
           <div
             style={{
               display: "flex",
@@ -425,7 +400,6 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
               {textMode ? "Tile View" : "Accessible Table"}
             </button>
           </div>
-
           {historicStatus && <p role="status" className="x1-caption">{historicStatus}</p>}
           {textMode ? (
             <table className="x6-accessible-table">
@@ -494,7 +468,6 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
               ))}
             </div>
           )}
-
           <div style={{ marginTop: 14 }}>
             <span className="x1-caption">
               Key macro drivers: {expandedSector.macroDrivers.join(" · ")}
@@ -502,7 +475,6 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
           </div>
         </Modal>
       )}
-
       {/* [13] Asset Comparison Modal */}
       {compareOpen && (
         <Modal
@@ -536,7 +508,6 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
             </div>
             {catalogError && <p role="alert">{catalogError}</p>}
           </div>
-
           {!assetA || !assetB || assetA === assetB ? (
             <p className="x1-caption">Choose two different instruments.</p>
           ) : compareBusy ? (

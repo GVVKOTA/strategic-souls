@@ -3,7 +3,6 @@
  * ISO/IEC 18004 Byte Mode, Error Correction Level L, Versions 1..6 (up to 134 UTF-8 bytes).
  * Zero external CDNs, zero third-party requests, deterministic output.
  */
-
 const VERSION_SPECS: readonly {
   version: number;
   size: number;
@@ -19,7 +18,6 @@ const VERSION_SPECS: readonly {
   { version: 5, size: 37, dataCodewords: 108, ecCodewords: 26, blocks: 1, align: [6, 30] },
   { version: 6, size: 41, dataCodewords: 136, ecCodewords: 18, blocks: 2, align: [6, 34] },
 ];
-
 // GF(256) with primitive polynomial 0x11d
 const GF_EXP = new Uint8Array(512);
 const GF_LOG = new Uint8Array(256);
@@ -33,12 +31,10 @@ const GF_LOG = new Uint8Array(256);
   }
   for (let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i - 255];
 }
-
 function gfMul(a: number, b: number): number {
   if (a === 0 || b === 0) return 0;
   return GF_EXP[GF_LOG[a] + GF_LOG[b]];
 }
-
 function rsGeneratorPoly(degree: number): Uint8Array {
   let poly = new Uint8Array([1]);
   for (let i = 0; i < degree; i++) {
@@ -52,7 +48,6 @@ function rsGeneratorPoly(degree: number): Uint8Array {
   }
   return poly;
 }
-
 function rsComputeEc(data: Uint8Array, ecCount: number): Uint8Array {
   const gen = rsGeneratorPoly(ecCount);
   const rem = new Uint8Array(ecCount);
@@ -66,7 +61,6 @@ function rsComputeEc(data: Uint8Array, ecCount: number): Uint8Array {
   }
   return rem;
 }
-
 function encodeDataBits(bytes: Uint8Array, totalDataCodewords: number): Uint8Array {
   const bits: number[] = [];
   const pushBits = (val: number, len: number) => {
@@ -76,12 +70,10 @@ function encodeDataBits(bytes: Uint8Array, totalDataCodewords: number): Uint8Arr
   pushBits(0b0100, 4);
   pushBits(bytes.length, 8);
   for (const b of bytes) pushBits(b, 8);
-
   const capacityBits = totalDataCodewords * 8;
   const terminatorLen = Math.min(4, capacityBits - bits.length);
   pushBits(0, terminatorLen);
   while (bits.length % 8 !== 0) bits.push(0);
-
   const codewords = new Uint8Array(totalDataCodewords);
   for (let i = 0; i < bits.length / 8; i++) {
     let val = 0;
@@ -97,7 +89,6 @@ function encodeDataBits(bytes: Uint8Array, totalDataCodewords: number): Uint8Arr
   }
   return codewords;
 }
-
 function interleaveBlocks(
   data: Uint8Array,
   blocks: number,
@@ -120,25 +111,21 @@ function interleaveBlocks(
   }
   return new Uint8Array(result);
 }
-
 // Precomputed BCH(15,5) format strings for ECC-L (01) and masks 0..7, XORed with 0x5412
 const FORMAT_BITS_L = [
   0x77c4, 0x72f3, 0x7daa, 0x789d, 0x662f, 0x6318, 0x6c41, 0x6976,
 ];
-
 export type QrMatrix = {
   size: number;
   version: number;
   modules: boolean[][];
 };
-
 export function generateQrMatrix(text: string): QrMatrix {
   const bytes = new TextEncoder().encode(text);
   const spec = VERSION_SPECS.find((s) => bytes.length + 2 <= s.dataCodewords);
   if (!spec) {
     throw new Error("QR payload exceeds supported length (max 134 bytes).");
   }
-
   const size = spec.size;
   const modules: boolean[][] = Array.from({ length: size }, () =>
     Array<boolean>(size).fill(false),
@@ -146,13 +133,11 @@ export function generateQrMatrix(text: string): QrMatrix {
   const isFunc: boolean[][] = Array.from({ length: size }, () =>
     Array<boolean>(size).fill(false),
   );
-
   const setFunc = (r: number, c: number, dark: boolean) => {
     if (r < 0 || c < 0 || r >= size || c >= size) return;
     modules[r][c] = dark;
     isFunc[r][c] = true;
   };
-
   // Finder patterns + separators
   const drawFinder = (top: number, left: number) => {
     for (let dr = -1; dr <= 7; dr++) {
@@ -175,13 +160,11 @@ export function generateQrMatrix(text: string): QrMatrix {
   drawFinder(0, 0);
   drawFinder(0, size - 7);
   drawFinder(size - 7, 0);
-
   // Timing patterns
   for (let i = 8; i < size - 8; i++) {
     setFunc(6, i, i % 2 === 0);
     setFunc(i, 6, i % 2 === 0);
   }
-
   // Alignment patterns (Versions 2..6)
   for (const r of spec.align) {
     for (const c of spec.align) {
@@ -196,7 +179,6 @@ export function generateQrMatrix(text: string): QrMatrix {
       }
     }
   }
-
   // Reserve format info cells & dark module
   for (let i = 0; i <= 8; i++) {
     if (!isFunc[8][i]) isFunc[8][i] = true;
@@ -207,11 +189,9 @@ export function generateQrMatrix(text: string): QrMatrix {
     isFunc[i][8] = true;
   }
   setFunc(size - 8, 8, true);
-
   // Encode & interleave data + EC codewords
   const dataCw = encodeDataBits(bytes, spec.dataCodewords);
   const allCw = interleaveBlocks(dataCw, spec.blocks, spec.ecCodewords);
-
   // Place data bits in zigzag columns (right to left, skipping vertical timing column 6)
   let bitIndex = 0;
   const totalBits = allCw.length * 8;
@@ -235,7 +215,6 @@ export function generateQrMatrix(text: string): QrMatrix {
     }
     upward = !upward;
   }
-
   // Write ECC-L Mask 0 format bits
   const fmt = FORMAT_BITS_L[0];
   for (let i = 0; i <= 5; i++) modules[8][i] = ((fmt >> (14 - i)) & 1) === 1;
@@ -243,13 +222,10 @@ export function generateQrMatrix(text: string): QrMatrix {
   modules[8][8] = ((fmt >> 7) & 1) === 1;
   modules[7][8] = ((fmt >> 6) & 1) === 1;
   for (let i = 0; i <= 5; i++) modules[5 - i][8] = ((fmt >> (5 - i)) & 1) === 1;
-
   for (let i = 0; i <= 7; i++) modules[8][size - 1 - i] = ((fmt >> i) & 1) === 1;
   for (let i = 0; i <= 6; i++) modules[size - 1 - i][8] = ((fmt >> (14 - i)) & 1) === 1;
-
   return { size, version: spec.version, modules };
 }
-
 export function buildQrSvgString(text: string, px = 196): string {
   const { size, modules } = generateQrMatrix(text);
   const quiet = 4;

@@ -11,20 +11,15 @@ import re
 import shutil
 import time
 import uuid
-
 import duckdb
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
-
 from .core import Bar, Rights, GateError, VERSION, canonical, digest, utc, validate_bars, sma, ema, rsi, atr, volatility, period, source_hash
-
 INDICATORS = "indicators-1:sma20,sma50,ema20,rsi14,atr14,volatility20,momentum21,avg_value20"
 OPERATORS = {"gt": ">", "gte": ">=", "lt": "<", "lte": "<="}
 FIELDS = {"close_vs_sma": "ratio", "rsi": "percent", "avg_traded_value": "INR", "delivery_pct": "percent",
           "median_turnover": "INR", "spread_bps": "bps", "impact_bps": "bps"}
-
-
 def validate_scan(scan: Mapping[str, Any]) -> None:
     if scan.get("schema") != "scan-v3.1" or scan.get("timeframe") != "EOD" or not isinstance(scan.get("universe"),str):
         raise GateError("Unsupported scan schema or timeframe")
@@ -48,8 +43,6 @@ def validate_scan(scan: Mapping[str, Any]) -> None:
     h=scan.get("exit",{}).get("holdingBars")
     if isinstance(h,bool) or not isinstance(h,int) or not 1<=h<=252:
         raise GateError("Holding horizon invalid")
-
-
 def validate_memberships(memberships: Sequence[Mapping[str,Any]]) -> None:
     for m in memberships:
         for k in ("instrument_id","valid_from","known_at","source"):
@@ -57,14 +50,10 @@ def validate_memberships(memberships: Sequence[Mapping[str,Any]]) -> None:
                 raise GateError("Point-in-time constituent provenance missing")
         if m.get("valid_until") and utc(m["valid_until"]) <= utc(m["valid_from"]):
             raise GateError("Invalid membership interval")
-
-
 def constituents(memberships: Sequence[Mapping[str,Any]], at: str) -> set[str]:
     validate_memberships(memberships)
     return {m["instrument_id"] for m in memberships if utc(m["known_at"])<=utc(at) and utc(m["valid_from"])<=utc(at)
             and (not m.get("valid_until") or utc(at)<utc(m["valid_until"]))}
-
-
 def require_calendar(bars: Sequence[Bar], sessions: Mapping[str,Sequence[str]]) -> None:
     """An explicit source calendar, not weekday assumptions, establishes missing bars."""
     actual={}
@@ -75,16 +64,12 @@ def require_calendar(bars: Sequence[Bar], sessions: Mapping[str,Sequence[str]]) 
     for instrument, expected in sessions.items():
         if set(expected) != actual[instrument] or len(set(expected)) != len(expected):
             raise GateError("Missing or unexpected completed session for "+instrument)
-
-
 def _write_new(path: Path, content: bytes) -> None:
     path.parent.mkdir(parents=True,exist_ok=True)
     with path.open("xb") as stream:
         stream.write(content)
         stream.flush()
         os.fsync(stream.fileno())
-
-
 @contextmanager
 def writer_lock(root: Path):
     root.mkdir(parents=True,exist_ok=True)
@@ -99,8 +84,6 @@ def writer_lock(root: Path):
         yield
     finally:
         path.unlink()
-
-
 def ingest(root: Path, bars: Sequence[Bar], rights: Rights, as_of: str, *,
            sessions: Mapping[str,Sequence[str]], memberships: Sequence[Mapping[str,Any]],
            corporate_action_manifest: Mapping[str,Any], allow_test: bool = False) -> dict[str,Any]:
@@ -133,8 +116,6 @@ def ingest(root: Path, bars: Sequence[Bar], rights: Rights, as_of: str, *,
                   "files":[{"path":"bars.parquet","sha256":raw_hash}],"rows":len(bars),"testOnly":rights.test_only}
         _write_new(directory/"manifest.json",canonical(manifest))
     return manifest
-
-
 def load_dataset(manifest_path: Path, at: str, *, team: bool=False, allow_test: bool=False) -> tuple[list[Bar],dict[str,Any]]:
     manifest=json.loads(manifest_path.read_text())
     Rights(**manifest["rights"]).check(datetime.now(timezone.utc).isoformat(),team=team,allow_test=allow_test)
@@ -149,8 +130,6 @@ def load_dataset(manifest_path: Path, at: str, *, team: bool=False, allow_test: 
     bars=[Bar(**r) for r in records]
     validate_bars(bars,manifest["asOf"])
     return bars,manifest
-
-
 def indicator_rows(bars: Sequence[Bar]) -> list[dict[str,Any]]:
     groups:dict[str,list[Bar]]={}
     for b in bars:
@@ -169,8 +148,6 @@ def indicator_rows(bars: Sequence[Bar]) -> list[dict[str,Any]]:
             row["momentum21"]=float(close[i]/close[i-21]-1) if i>=21 else None
             rows.append(row)
     return rows
-
-
 def publish_cache(root: Path, bars: Sequence[Bar], dataset_manifest: Mapping[str,Any]) -> dict[str,Any]:
     """Immutable generations + one atomic pointer swap. Unchanged buckets are reused."""
     signature=digest({"dataset":dataset_manifest["version"],"indicators":INDICATORS,"code":VERSION,"normalizedBarsHash":digest([asdict(b) for b in bars]),"sourceHash":source_hash()})
@@ -208,8 +185,6 @@ def publish_cache(root: Path, bars: Sequence[Bar], dataset_manifest: Mapping[str
         _write_new(temp,canonical(manifest))
         os.replace(temp,previous_path)
     return manifest
-
-
 def cache_files(root: Path) -> tuple[list[str],dict[str,Any]]:
     current=json.loads((root/"CURRENT.json").read_text())
     files=[]
@@ -221,8 +196,6 @@ def cache_files(root: Path) -> tuple[list[str],dict[str,Any]]:
     if not files:
         raise GateError("No published cache")
     return files,current
-
-
 def screen(root: Path, scan: Mapping[str,Any], memberships: Sequence[Mapping[str,Any]], as_of: str,
            *, allow_test: bool=False) -> dict[str,Any]:
     validate_scan(scan)

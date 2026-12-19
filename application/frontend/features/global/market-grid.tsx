@@ -19,14 +19,12 @@ import {
 import { registryInstrument } from "../../../backend/services/market-data/instrument-registry";
 import type { MarketSnapshot } from "../../../backend/services/market-data/market-data";
 import { api, Modal, number, type Notice } from "../../components/workspace/shared";
-
 type OverviewResponse = {
   asOf: string;
   layout: MarketLayoutRecord;
   cards: MarketOverviewCard[];
   disclosure: string;
 };
-
 type Props = {
   authenticated: boolean;
   market: MarketSnapshot | null;
@@ -35,7 +33,6 @@ type Props = {
   onCelebration?: (label: string, mutationId: string) => void;
   notify: Notice;
 };
-
 const GUEST_STORAGE_KEY = "ss-v3-guest-market-grid-v2";
 const OVERVIEW_TIMEOUT_MS = 10_000;
 const PUBLIC_REFERENCE_IDS = ["ECB:USDINR", "ECB:EURINR", "ECB:EURUSD", "UST:10Y"];
@@ -45,7 +42,6 @@ const PUBLIC_REFERENCE_LABELS: Record<string, string> = {
   "ECB:EURUSD": "EUR / USD",
   "UST:10Y": "US Treasury 10Y",
 };
-
 function guestMarketIds(): string[] {
   try {
     const saved = window.localStorage.getItem(GUEST_STORAGE_KEY) ??
@@ -55,9 +51,7 @@ function guestMarketIds(): string[] {
     return [...DEFAULT_EIGHT_CARD_IDS];
   }
 }
-
 const LIVE_OBSERVATION_FRESHNESS_MS = 60_000;
-
 function cardIsGenuinelyLive(card: MarketOverviewCard, checkedAt: string | null, clockMs: number): boolean {
   const observedAt = Date.parse(card.sourceObservedAtUTC ?? "");
   const retrievalTime = Date.parse(checkedAt ?? "");
@@ -74,7 +68,6 @@ function cardIsGenuinelyLive(card: MarketOverviewCard, checkedAt: string | null,
     Math.max(retrievalTime, clockMs) - observedAt < LIVE_OBSERVATION_FRESHNESS_MS
   );
 }
-
 function formatPriceWithUnit(card: MarketOverviewCard): string {
   if (card.value === null || !Number.isFinite(card.value)) return "—";
   if (card.assetClass === "FX") {
@@ -91,7 +84,6 @@ function formatPriceWithUnit(card: MarketOverviewCard): string {
   }
   return number(card.value, 2);
 }
-
 function formatCompactObservation(
   card: MarketOverviewCard,
   serverNowIso: string | null,
@@ -104,7 +96,6 @@ function formatCompactObservation(
       statusText: "Unavailable",
     };
   }
-
   if (card.quality === "REFERENCE") {
     const rawDate = card.sourceObservedAtUTC
       ? card.sourceObservedAtUTC.slice(0, 10)
@@ -122,11 +113,9 @@ function formatCompactObservation(
       statusText: "Reference",
     };
   }
-
   const tz = card.marketTimezone || (["NSE", "BSE", "MCX"].includes(card.venue) ? "Asia/Kolkata" : "UTC");
   const tzTag = tz === "Asia/Kolkata" ? "IST" : tz === "America/New_York" ? "ET" : "";
   const rawObs = card.sourceObservedAtUTC;
-
   let obsLabel = "";
   if (rawObs) {
     if (card.sourceObservedPrecision === "DATE_ONLY" || !rawObs.includes("T")) {
@@ -163,7 +152,6 @@ function formatCompactObservation(
       }
     }
   }
-
   if (cardIsGenuinelyLive(card, serverNowIso, clockMs)) {
     return {
       text: `As of ${obsLabel}`,
@@ -207,7 +195,6 @@ function formatCompactObservation(
     statusText: suffix,
   };
 }
-
 function MiniSpark({
   values,
   windowReturnPct,
@@ -253,7 +240,6 @@ function MiniSpark({
     </svg>
   );
 }
-
 /**
  * Strategic Souls X 3.0 — Strict 8-Tile Global Market Overview Grid.
  * Displays NIFTY 50, SENSEX, BANK NIFTY, Nifty Midcap Select, GOLD, SILVER MCX, Crude Oil, and USD/INR
@@ -288,7 +274,6 @@ export default function MarketOverviewGrid({
   const [showAllMarkets, setShowAllMarkets] = useState(false);
   const overviewRequest = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
-
   useEffect(() => {
     const deadlines = cards
       .filter((card) => cardIsGenuinelyLive(card, asOfUTC, quoteClock))
@@ -298,13 +283,11 @@ export default function MarketOverviewGrid({
     const timer = window.setTimeout(() => setQuoteClock(Math.max(Date.now(), next)), Math.max(0, next - Date.now()));
     return () => window.clearTimeout(timer);
   }, [cards, asOfUTC, quoteClock]);
-
   useEffect(() => {
     if (!saveBadge) return;
     const timer = window.setTimeout(() => setSaveBadge(""), 4000);
     return () => window.clearTimeout(timer);
   }, [saveBadge]);
-
   const loadOverview = useCallback(async () => {
     abortRef.current?.abort();
     const ctrl = new AbortController();
@@ -343,7 +326,6 @@ export default function MarketOverviewGrid({
       if (request === overviewRequest.current) setLoading(false);
     }
   }, [authenticated]);
-
   useEffect(() => {
     let alive = true;
     queueMicrotask(() => {
@@ -355,7 +337,6 @@ export default function MarketOverviewGrid({
       overviewRequest.current += 1;
     };
   }, [loadOverview]);
-
   const showQuotes = !error && loadedForAuthenticated === authenticated;
   const layoutIds = loadedForAuthenticated === authenticated ? layout.ids : DEFAULT_EIGHT_CARD_IDS;
   const hasExchangePrices = showQuotes && cards.some((card) =>
@@ -366,13 +347,11 @@ export default function MarketOverviewGrid({
       market?.yields.find((quote) => quote.id === id);
     return point && point.value !== null && point.sourceDate ? [point] : [];
   });
-
   function openCustomize() {
     setDraftIds([...layoutIds]);
     setActiveSlot(0);
     setEditOpen(true);
   }
-
   function swapSlots(from: number, to: number) {
     const maxIdx = DEFAULT_EIGHT_CARD_IDS.length - 1;
     if (from === to || from < 0 || to < 0 || from > maxIdx || to > maxIdx) return;
@@ -385,7 +364,6 @@ export default function MarketOverviewGrid({
     });
     setActiveSlot(to);
   }
-
   async function saveLayout(idsToSave: string[], isReset = false) {
     if (saving) return;
     const cleanIds = reconcileGlobalMarketIds(idsToSave);
@@ -406,7 +384,6 @@ export default function MarketOverviewGrid({
       await loadOverview();
       return;
     }
-
     setSaving(true);
     try {
       const res = await api<{
@@ -443,7 +420,6 @@ export default function MarketOverviewGrid({
       setSaving(false);
     }
   }
-
   return (
     <section className="x53-dashboard-hero" aria-labelledby="x53-dashboard-title">
       <div className="x53-dashboard-head">
@@ -494,7 +470,6 @@ export default function MarketOverviewGrid({
           </div>
         </div>
       </div>
-
       {error && (
         <div role="alert" className="x1-callout" style={{ marginBottom: 10 }}>
           <span>{error}</span>
@@ -507,7 +482,6 @@ export default function MarketOverviewGrid({
           </button>
         </div>
       )}
-
       {!hasExchangePrices && (publicReferences.length > 0 || market === null) && (
         <section className="x11-public-references" aria-labelledby="x11-public-reference-heading">
           <h2 id="x11-public-reference-heading">Public market references</h2>
@@ -540,7 +514,6 @@ export default function MarketOverviewGrid({
       {!hasExchangePrices && <p className="x1-caption x11-exchange-coverage">
         Exchange and futures quotes appear when a permitted feed returns data.
       </p>}
-
       <div
         className={"x51-market-grid ss-v3-market-grid-8" + (showAllMarkets ? "" : " x11-markets-collapsed")}
         id="x11-market-cards"
@@ -561,7 +534,6 @@ export default function MarketOverviewGrid({
               </div>
             );
           }
-
           const hasValue = card.value !== null && Number.isFinite(card.value);
           const deltaClass =
             card.percentChange === null
@@ -573,10 +545,8 @@ export default function MarketOverviewGrid({
                   : "is-flat";
           const obs = formatCompactObservation(card, asOfUTC, quoteClock);
           const sparkReturn = card.sparklineReturnPct ?? null;
-
           const venueInName = card.name.toUpperCase().includes(card.venue.toUpperCase());
           const cardTitle = `${card.name}${venueInName ? "" : ` (${card.venue})`}${card.contractLabel ? ` · ${card.contractLabel}` : ""} · ${obs.text}`;
-
           return (
             <button
               key={card.canonicalId}
@@ -629,11 +599,9 @@ export default function MarketOverviewGrid({
                   </span>
                 )}
               </div>
-
               <div className="x51-mcard-price ss-v31-mcard-price">
                 {formatPriceWithUnit(card)}
               </div>
-
               {hasValue ? (
                 <>
                   <div className="ss-v31-mcard-mid">
@@ -653,7 +621,6 @@ export default function MarketOverviewGrid({
                       <span className="ss-v31-mcard-time">No sparkline</span>
                     )}
                   </div>
-
                   <div className="ss-v31-mcard-foot">
                     <span className="ss-v31-mcard-time">{obs.text}</span>
                     {card.sparklinePeriodLabel && card.sparkline && card.sparkline.length >= 2 && (
@@ -680,7 +647,6 @@ export default function MarketOverviewGrid({
         aria-controls="x11-market-cards"
         onClick={() => setShowAllMarkets((show) => !show)}
       >{showAllMarkets ? "Show fewer markets" : "Show all 8 markets"}</button>
-
       {editOpen && (
         <Modal
           title="Reorder Market Tiles"
@@ -705,7 +671,6 @@ export default function MarketOverviewGrid({
               </>
             )}
           </p>
-
           <div
             className="x51-slot-grid ss-v3-slot-grid-8"
             role="list"
@@ -789,7 +754,6 @@ export default function MarketOverviewGrid({
               );
             })}
           </div>
-
           <div
             className="x1-actions"
             style={{ justifyContent: "space-between", flexWrap: "wrap" }}

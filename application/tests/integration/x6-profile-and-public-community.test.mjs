@@ -8,13 +8,11 @@ import { DatabaseSync } from 'node:sqlite';
 import ts from 'typescript';
 import { webcrypto, randomUUID } from 'node:crypto';
 import { d1MigrationsDir } from '../helpers/paths.mjs';
-
 const sql = new DatabaseSync(':memory:');
 sql.exec('PRAGMA foreign_keys=ON');
 for (const file of readdirSync(d1MigrationsDir).filter((f) => f.endsWith('.sql')).sort()) {
   sql.exec(readFileSync(resolve(d1MigrationsDir, file), 'utf8'));
 }
-
 class Statement {
   constructor(query, args = []) {
     this.query = query;
@@ -37,7 +35,6 @@ class Statement {
     return this.execute();
   }
 }
-
 const DB = {
   prepare: (query) => new Statement(query),
   async batch(statements) {
@@ -52,7 +49,6 @@ const DB = {
     }
   },
 };
-
 let currentUser = null;
 const context = vm.createContext({
   console,
@@ -73,7 +69,6 @@ const context = vm.createContext({
   Map,
 });
 const cache = new Map();
-
 async function load(path) {
   const file = resolve(path);
   if (cache.has(file)) return cache.get(file);
@@ -115,7 +110,6 @@ async function load(path) {
   });
   return m;
 }
-
 const profileRoute = await load('app/api/profile/route.ts');
 await profileRoute.evaluate();
 const publicCommRoute = await load('app/api/community/public/route.ts');
@@ -124,7 +118,6 @@ const commRoute = await load('app/api/x1/community/route.ts');
 await commRoute.evaluate();
 const socialRoute = await load('app/api/x2/social/route.ts');
 await socialRoute.evaluate();
-
 // Seed two isolated synthetic users in auth_users + accepted consent in accounts
 const now = new Date().toISOString();
 for (const [id, email, name] of [
@@ -142,7 +135,6 @@ for (const [id, email, name] of [
     )
     .run(id, name, '2026-11-14-v4', now, now);
 }
-
 async function callProfile(input, user = { userId: 'user_alice', email: 'alice@example.invalid', displayName: 'Alice Researcher', authProvider: 'password' }, extraHeaders = {}) {
   currentUser = user;
   const req = new Request('https://test.invalid/api/profile', {
@@ -157,9 +149,7 @@ async function callProfile(input, user = { userId: 'user_alice', email: 'alice@e
   const res = await profileRoute.namespace[input === undefined ? 'GET' : 'POST'](req);
   return { status: res.status, data: await res.json(), headers: res.headers };
 }
-
 test.beforeEach(() => sql.prepare('DELETE FROM rate_limits').run());
-
 test('/api/profile rejects unauthenticated and cross-origin requests', async () => {
   assert.equal((await callProfile(undefined, null)).status, 401);
   assert.equal((await callProfile({ action: 'update-avatar', avatarId: 'b04' }, null)).status, 401);
@@ -174,17 +164,14 @@ test('/api/profile rejects unauthenticated and cross-origin requests', async () 
     403,
   );
 });
-
 test('/api/profile persists avatar selection from 60 presets, rejects invalid IDs, and resists IDOR', async () => {
   const initial = await callProfile();
   assert.equal(initial.status, 200);
   assert.match(initial.data.profile.avatarId, /^[a-f](?:0[1-9]|10)$/);
   assert.equal(initial.headers.get('cache-control'), 'private, no-store');
-
   // Idempotent one-time backfill: second read returns the exact same assigned avatar
   const initialRepeat = await callProfile();
   assert.equal(initialRepeat.data.profile.avatarId, initial.data.profile.avatarId);
-
   const bobInitial = await callProfile(undefined, {
     userId: 'user_bob',
     email: 'bob@example.invalid',
@@ -192,13 +179,11 @@ test('/api/profile persists avatar selection from 60 presets, rejects invalid ID
     authProvider: 'password',
   });
   assert.match(bobInitial.data.profile.avatarId, /^[a-f](?:0[1-9]|10)$/);
-
   // Invalid external URL or arbitrary preset ID rejected with 400
   const bad1 = await callProfile({ action: 'update-avatar', avatarId: 'https://evil.invalid/a.svg' });
   assert.equal(bad1.status, 400);
   const bad2 = await callProfile({ action: 'update-avatar', avatarId: 'z99' });
   assert.equal(bad2.status, 400);
-
   // Valid update persists and ignores forged target userId (IDOR protection)
   const targetAvatar = bobInitial.data.profile.avatarId === 'e07' ? 'e08' : 'e07';
   const ok = await callProfile({
@@ -209,7 +194,6 @@ test('/api/profile persists avatar selection from 60 presets, rejects invalid ID
   });
   assert.equal(ok.status, 200);
   assert.equal(ok.data.profile.avatarId, targetAvatar);
-
   // Verify Alice updated & Bob untouched
   const aliceAfter = await callProfile();
   assert.equal(aliceAfter.data.profile.avatarId, targetAvatar);
@@ -224,7 +208,6 @@ test('/api/profile persists avatar selection from 60 presets, rejects invalid ID
     await callProfile({ action: 'update-avatar', avatarId: 'e07' });
   }
 });
-
 test('/api/profile updates handle, displayName, bio, preferences and syncs x1_bodies', async () => {
   const before = await callProfile();
   assert.equal(before.status, 200);
@@ -239,20 +222,17 @@ test('/api/profile updates handle, displayName, bio, preferences and syncs x1_bo
   assert.equal(updated.data.profile.displayName, 'Alice Quant');
   assert.equal(updated.data.profile.handle, 'alice_quant');
   assert.equal(updated.data.profile.avatarId, avatar);
-
   // Updating profile details preserves the chosen avatar across both views.
   const bodyRow = sql.prepare('SELECT handle, avatar, display_name FROM x1_bodies WHERE subject=?').get('user_alice');
   assert.equal(bodyRow.handle, 'alice_quant');
   assert.equal(bodyRow.avatar, avatar);
   assert.equal(bodyRow.display_name, 'Alice Quant');
-
   // Handle collision from Bob returns 409
   const collide = await callProfile(
     { action: 'update-profile', displayName: 'Bob', handle: 'ALICE_QUANT', bio: '' },
     { userId: 'user_bob', email: 'bob@example.invalid', displayName: 'Bob Analyst', authProvider: 'password' },
   );
   assert.equal(collide.status, 409);
-
   // Preferences persist cleanly
   const prefs = await callProfile({
     action: 'update-preferences',
@@ -268,7 +248,6 @@ test('/api/profile updates handle, displayName, bio, preferences and syncs x1_bo
   assert.equal(prefs.data.profile.social.discoverable, true);
   assert.equal(prefs.data.profile.social.messages, 'GROUPS');
 });
-
 test('/api/community/public returns ONLY explicitly opt-in discoverable rooms with zero private leakage', async () => {
   currentUser = { userId: 'user_alice', email: 'alice@example.invalid', displayName: 'Alice Quant', authProvider: 'password' };
   const makeRoom = async (name) => {
@@ -280,11 +259,9 @@ test('/api/community/public returns ONLY explicitly opt-in discoverable rooms wi
     const res = await commRoute.namespace.POST(req);
     return (await res.json()).groupId;
   };
-
   const privateRoomId = await makeRoom('Secret Private Desk');
   const publicRoomId = await makeRoom('Public Macro Room');
   assert.ok(privateRoomId && publicRoomId);
-
   // Opt ONLY publicRoomId into directory discovery
   const dirReq = new Request('https://test.invalid/api/x2/social', {
     method: 'POST',
@@ -298,7 +275,6 @@ test('/api/community/public returns ONLY explicitly opt-in discoverable rooms wi
   });
   const dirRes = await socialRoute.namespace.POST(dirReq);
   assert.equal(dirRes.status, 200);
-
   // Unauthenticated guest hits /api/community/public
   currentUser = null;
   const pubRes = await publicCommRoute.namespace.GET(

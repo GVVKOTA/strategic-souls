@@ -18,10 +18,8 @@ import {
   getIstDateAndMinutes,
   type ExchangeCode,
 } from "./exchange-calendar";
-
 export type ActiveScanInterval = "30m" | "1h" | "3h" | "6h" | "1d";
 export type NativeHistoryInterval = "30m" | "1h" | "1d";
-
 export const ACTIVE_SCAN_INTERVALS: readonly ActiveScanInterval[] = Object.freeze([
   "30m",
   "1h",
@@ -29,17 +27,6 @@ export const ACTIVE_SCAN_INTERVALS: readonly ActiveScanInterval[] = Object.freez
   "6h",
   "1d",
 ]);
-
-export const ALL_SUPPORTED_INTERVALS: readonly Interval[] = Object.freeze([
-  "30m",
-  "1h",
-  "3h",
-  "6h",
-  "1d",
-  "1wk",
-  "1mo",
-]);
-
 export const SCAN_TIMEFRAME_SPEC: Readonly<
   Record<
     ActiveScanInterval,
@@ -95,11 +82,8 @@ export const SCAN_TIMEFRAME_SPEC: Readonly<
     calendarMonths: 12,
   },
 });
-
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
-const MINUTE_MS = 60_000;
-
 /**
  * Normalizes user/API interval tokens cleanly (e.g. "24H"/"24h" -> "1d", "3H" -> "3h").
  * Returns null for unrecognized values so callers fail closed rather than silently defaulting to daily.
@@ -128,11 +112,9 @@ export function normalizeIntervalInput(raw: unknown): Interval | null {
       return null;
   }
 }
-
 export function isIntradayInterval(interval: Interval): boolean {
   return interval === "30m" || interval === "1h" || interval === "3h" || interval === "6h";
 }
-
 /**
  * Exhaustive mapping from logical interval to native storage/fetch interval.
  * Never falls back silently to "1d" on unknown values.
@@ -155,7 +137,6 @@ export function resolveNativeInterval(interval: Interval): NativeHistoryInterval
     }
   }
 }
-
 /**
  * Subtracts `months` calendar months in UTC with end-of-month clamping
  * (e.g., 2026-03-31 minus 1 month -> 2026-02-28; 2024-03-31 minus 1 month -> 2024-02-29).
@@ -169,7 +150,6 @@ export function subtractCalendarMonthsClamped(utcMs: number, months: number): nu
   const mm = d.getUTCMinutes();
   const ss = d.getUTCSeconds();
   const ms = d.getUTCMilliseconds();
-
   const totalMonths = year * 12 + month - months;
   const targetYear = Math.floor(totalMonths / 12);
   const targetMonth = ((totalMonths % 12) + 12) % 12;
@@ -178,7 +158,6 @@ export function subtractCalendarMonthsClamped(utcMs: number, months: number): nu
   const clampedDay = Math.min(day, daysInTargetMonth);
   return Date.UTC(targetYear, targetMonth, clampedDay, hh, mm, ss, ms);
 }
-
 export type HistoryWindowBounds = {
   interval: Interval;
   nativeInterval: NativeHistoryInterval;
@@ -189,7 +168,6 @@ export type HistoryWindowBounds = {
   policyLabel: string;
   calendarDaysApprox: number;
 };
-
 /**
  * Computes deterministic history window boundaries anchored to a pinned scan cutoff.
  * Complexity: O(1).
@@ -201,7 +179,6 @@ export function historyWindowForInterval(
   const native = resolveNativeInterval(interval);
   let startMs: number;
   let policyLabel: string;
-
   switch (interval) {
     case "30m":
       startMs = cutoffMs - 7 * DAY_MS;
@@ -232,7 +209,6 @@ export function historyWindowForInterval(
       policyLabel = "Monthly (archived compatibility) · 120 calendar months";
       break;
   }
-
   return {
     interval,
     nativeInterval: native,
@@ -244,7 +220,6 @@ export function historyWindowForInterval(
     calendarDaysApprox: Math.max(1, Math.round((cutoffMs - startMs) / DAY_MS)),
   };
 }
-
 function isValidOhlcvBar(bar: {
   open: number;
   high: number;
@@ -272,13 +247,11 @@ function isValidOhlcvBar(bar: {
   }
   return true;
 }
-
 export type IntradayAggregationResult<T> = {
   bars: T[];
   excludedIncompleteBuckets: number;
   excludedOutOfSessionBars: number;
 };
-
 /**
  * Deterministically aggregates completed native 1h candles into session-anchored 3h or 6h candles.
  *
@@ -300,7 +273,6 @@ export function aggregateIntradayCandles(
 ): IntradayAggregationResult<Candle> {
   const bucketHours = targetInterval === "3h" ? 3 : 6;
   const bucketMinutes = bucketHours * 60;
-
   type ParsedHourly = {
     startMs: number;
     closeMs: number;
@@ -308,11 +280,9 @@ export function aggregateIntradayCandles(
     slotIndex: number;
     bar: Candle;
   };
-
   const dedup = new Map<number, Candle>();
   const duplicates = new Set<number>();
   let excludedOutOfSessionBars = 0;
-
   for (const bar of hourlyBars) {
     if (!bar.date.includes("T") || !isValidOhlcvBar(bar)) {
       excludedOutOfSessionBars++;
@@ -327,14 +297,11 @@ export function aggregateIntradayCandles(
     dedup.set(startMs, bar);
   }
   for (const dup of duplicates) dedup.delete(dup);
-
   const buckets = new Map<string, ParsedHourly[]>();
-
   for (const [startMs, bar] of [...dedup.entries()].sort((a, b) => a[0] - b[0])) {
     let bucketKey: string;
     let slotIndex: number;
     let closeMs: number;
-
     if (exchange === "NSE" || exchange === "BSE" || exchange === "MCX") {
       const { dateIST, minutesIST } = getIstDateAndMinutes(startMs);
       const session = getExchangeSessionWindowMinutes(exchange, dateIST);
@@ -378,15 +345,12 @@ export function aggregateIntradayCandles(
       if (closeMs > cutoffMs) continue;
       bucketKey = `GLOBAL:${utcDay}:b${bucketIdx}`;
     }
-
     const list = buckets.get(bucketKey) ?? [];
     list.push({ startMs, closeMs, bucketKey, slotIndex, bar });
     buckets.set(bucketKey, list);
   }
-
   const out: Candle[] = [];
   let excludedIncompleteBuckets = 0;
-
   for (const entries of buckets.values()) {
     entries.sort((a, b) => a.startMs - b.startMs);
     // Verify exact contiguous slots 0..bucketHours-1 with zero missing bars
@@ -421,7 +385,6 @@ export function aggregateIntradayCandles(
       provider: last.provider,
     });
   }
-
   out.sort((a, b) => a.date.localeCompare(b.date));
   return {
     bars: out,
@@ -429,7 +392,6 @@ export function aggregateIntradayCandles(
     excludedOutOfSessionBars,
   };
 }
-
 /**
  * Aggregates completed 1h ScanObservations into session-anchored 3h or 6h ScanObservations.
  */
@@ -476,42 +438,6 @@ export function aggregateIntradayObservations(
     excludedOutOfSessionBars: agg.excludedOutOfSessionBars,
   };
 }
-
-/**
- * Filters sorted observations to the documented history window `[startMs, cutoffMs]`.
- * Never silently extends the window beyond the policy bounds.
- */
-export function sliceObservationsToHistoryWindow(
-  observations: readonly ScanObservation[],
-  interval: Interval,
-  cutoffMs: number,
-): {
-  observations: ScanObservation[];
-  window: HistoryWindowBounds;
-  droppedBeforeWindow: number;
-  droppedAfterCutoff: number;
-} {
-  const window = historyWindowForInterval(interval, cutoffMs);
-  const kept: ScanObservation[] = [];
-  let droppedBeforeWindow = 0;
-  let droppedAfterCutoff = 0;
-
-  for (const obs of observations) {
-    const ts = Date.parse(obs.eventAt);
-    if (!Number.isFinite(ts)) continue;
-    if (ts > cutoffMs) {
-      droppedAfterCutoff++;
-      continue;
-    }
-    if (ts < window.startMs) {
-      droppedBeforeWindow++;
-      continue;
-    }
-    kept.push(obs);
-  }
-  return { observations: kept, window, droppedBeforeWindow, droppedAfterCutoff };
-}
-
 export function validateWarmupCoverage(
   availableBars: number,
   requiredBars: number,
@@ -535,22 +461,4 @@ export function validateWarmupCoverage(
       ? null
       : `Formula requires ${requiredBars} completed ${spec?.displayLabel ?? interval} bars, but only ${availableBars} completed bars exist within the ${spec?.windowLabel ?? interval} history window.`,
   };
-}
-
-/** Returns intraday bar duration in minutes for NSE/BSE/MCX session calculations. */
-export function intervalMinutes(interval: "30m" | "1h" | "3h" | "6h"): number {
-  switch (interval) {
-    case "30m":
-      return 30;
-    case "1h":
-      return 60;
-    case "3h":
-      return 180;
-    case "6h":
-      return 360;
-  }
-}
-
-export function isMinuteAligned(ms: number): boolean {
-  return ms % MINUTE_MS === 0;
 }

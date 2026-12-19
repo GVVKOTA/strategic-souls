@@ -1,6 +1,5 @@
 export type IndianReportPeriod = { period: "ANNUAL" | "INTERIM"; end: string; statementDate: string | null;
   sections: ("BALANCE_SHEET" | "INCOME" | "CASH_FLOW")[] };
-
 export function normalizeIndianReportPeriods(value: unknown, symbol: string, today = new Date().toISOString().slice(0, 10)) {
   const body = value as {
     companyProfile?: { exchangeCodeNse?: string; isInId?: string };

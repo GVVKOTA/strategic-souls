@@ -12,7 +12,6 @@ import {
   type ChatMessage,
   type ChatThread,
 } from "./types";
-
 type Props = {
   thread: ChatThread | null;
   hasActiveThread?: boolean;
@@ -45,7 +44,6 @@ type Props = {
   shareSoul?: { id: string; revision: number; title: string } | null;
   onClearShare?: () => void;
 };
-
 export default function ConversationView({
   thread,
   hasActiveThread = false,
@@ -86,12 +84,10 @@ export default function ConversationView({
   const lastThreadIdRef = useRef<string>("");
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
-
   const messages = useMemo(
     () => (thread ? mergeUniqueMessages(older, thread.messages) : []),
     [older, thread],
   );
-
   // Sync Android Chrome / iOS visualViewport height & offset so virtual keyboard never obscures composer
   useEffect(() => {
     const el = paneRef.current;
@@ -112,10 +108,8 @@ export default function ConversationView({
       el.style.removeProperty("--x54-vv-top");
     };
   }, [thread?.id]);
-
   const lastMessageId = messages.at(-1)?.id ?? "";
   const resolvedMessage = useRef("");
-
   // Preserve scroll anchor on "Earlier messages", or smooth-scroll to latest when opening thread / at bottom
   useLayoutEffect(() => {
     const log = logRef.current;
@@ -143,7 +137,6 @@ export default function ConversationView({
       stickBottomRef.current = true;
     }
   }, [thread, messages.length, lastMessageId, initialMessageId]);
-
   // Auto-mark read ONLY after server confirms, with visibility recovery and bounded backoff retry
   useEffect(() => {
     if (!thread) return;
@@ -153,12 +146,10 @@ export default function ConversationView({
     const incomingId = lastIncoming.id;
     const key = `${activeThreadId}:${incomingId}`;
     if (confirmedReadRef.current === key) return;
-
     let cancelled = false;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     const delays = [2000, 6000, 15000];
     let attempt = 0;
-
     const tryMark = () => {
       if (cancelled || confirmedReadRef.current === key) return;
       if (document.visibilityState !== "visible") return;
@@ -172,7 +163,6 @@ export default function ConversationView({
         }
       });
     };
-
     tryMark();
     const onVisibility = () => {
       if (document.visibilityState === "visible") {
@@ -187,14 +177,12 @@ export default function ConversationView({
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [messages, onAutoMarkRead, thread]);
-
   function handleScroll() {
     const log = logRef.current;
     if (!log) return;
     const distFromBottom = log.scrollHeight - log.scrollTop - log.clientHeight;
     stickBottomRef.current = distFromBottom < 80;
   }
-
   async function handleEarlierClick() {
     if (loadingOlder || !logRef.current) return;
     setLoadingOlder(true);
@@ -208,7 +196,6 @@ export default function ConversationView({
       setLoadingOlder(false);
     }
   }
-
   if (!thread) {
     return (
       <div className="x54-chat-pane" ref={paneRef}>
@@ -241,7 +228,6 @@ export default function ConversationView({
       </div>
     );
   }
-
   const pendingIncomingRequest =
     thread.state === "REQUESTED" && !thread.requestedByMe;
   const pendingSentAlreadyOne =
@@ -250,7 +236,6 @@ export default function ConversationView({
     messages.some((m) => m.isMine);
   const composerDisabled =
     !editingMessage && (pendingIncomingRequest || pendingSentAlreadyOne);
-
   const composerPlaceholder = editingMessage
     ? "Edit message…"
     : pendingIncomingRequest
@@ -258,7 +243,6 @@ export default function ConversationView({
       : pendingSentAlreadyOne
         ? "Waiting for recipient to accept request…"
         : `Message @${thread.peer.handle}…`;
-
   return (
     <section
       className="x54-chat-pane"
@@ -275,7 +259,6 @@ export default function ConversationView({
         onBlockPeer={onBlockPeer}
         onReportPeer={onReportPeer}
       />
-
       {thread.state === "REQUESTED" && (
         <div className="x54-chat-request-bar" role="status">
           <span>
@@ -307,7 +290,6 @@ export default function ConversationView({
           )}
         </div>
       )}
-
       <div
         className="x54-chat-log"
         ref={logRef}
@@ -340,13 +322,11 @@ export default function ConversationView({
             )}
           </div>
         )}
-
         {messages.length === 0 && (
           <div className="x54-chat-empty-pane" style={{ padding: "24px 12px" }}>
             <span>Start the conversation with @{thread.peer.handle}.</span>
           </div>
         )}
-
         {messages.map((m, idx) => {
           const prev = idx > 0 ? messages[idx - 1] : null;
           const curDay = dateDayKey(m.createdAt);
@@ -360,7 +340,6 @@ export default function ConversationView({
             !m.retractedAt &&
             Math.abs(Date.parse(m.createdAt) - Date.parse(prev.createdAt)) <
               180_000;
-
           return (
             <div key={m.id} style={{ display: "contents" }}>
               {showDate && (
@@ -384,7 +363,6 @@ export default function ConversationView({
           );
         })}
       </div>
-
       <ChatComposer
         value={draft}
         onChange={onDraftChange}

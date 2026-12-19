@@ -6,10 +6,8 @@
  * - [25] Country Profiles (12 major economies with exact agency + observation period, benchmarks, FX)
  * - Provider Integration Readiness Matrix (secret variable NAMES only — zero values)
  */
-
 import { getEconomicCalendarEvents } from "../market-data/economic-calendar";
 import { X2_INSTRUMENTS } from "../market-data/instrument-registry";
-
 const CANONICAL_SYMBOL_MAP: Map<string, string> = (() => {
   const map = new Map<string, string>();
   const setIfMissing = (key: string, id: string) => {
@@ -28,7 +26,6 @@ const CANONICAL_SYMBOL_MAP: Map<string, string> = (() => {
   }
   return map;
 })();
-
 /**
  * Maps documented Marketaux entity symbols to verified canonical instrument IDs
  * without fabricating unmentioned companies, honoring .NS (NSE) / .BO (BSE) suffixes.
@@ -56,7 +53,6 @@ export function extractRelatedAssetsFromEntities(rawEntities: unknown): string[]
   }
   return [...matched].slice(0, 5);
 }
-
 export type NaturalHazardEvent = {
   id: string;
   kind: "EARTHQUAKE" | "DISASTER";
@@ -74,7 +70,6 @@ export type NaturalHazardEvent = {
   regionId: string;
   geoPrecision: "EXACT_COORDINATE" | "EVENT_CENTROID";
 };
-
 export type NewsArticle = {
   id: string;
   category: "INDIA" | "GLOBAL" | "COMMODITIES" | "MACRO" | "GEOPOLITICS";
@@ -85,7 +80,6 @@ export type NewsArticle = {
   sourceUrl: string;
   relatedAssets: string[];
 };
-
 export type OfficialAgencyPortal = {
   id: string;
   category: "INDIA" | "GLOBAL" | "COMMODITIES" | "MACRO" | "GEOPOLITICS";
@@ -94,7 +88,6 @@ export type OfficialAgencyPortal = {
   description: string;
   url: string;
 };
-
 export type DailyBriefingItem = {
   id: string;
   kind: "EARTHQUAKE" | "DISASTER" | "MACRO_SCHEDULE";
@@ -107,7 +100,6 @@ export type DailyBriefingItem = {
   lon: number;
   regionId: string;
 };
-
 export type CountryProfile = {
   code: string;
   regionId: string;
@@ -128,7 +120,6 @@ export type CountryProfile = {
   relatedSectors: readonly string[];
   calendarCountry: "IN" | "US" | "EU" | "GLOBAL";
 };
-
 export type ProviderReadinessEntry = {
   id: string;
   provider: string;
@@ -139,7 +130,6 @@ export type ProviderReadinessEntry = {
   currentStatus: "CONNECTED_KEYLESS" | "READY_AWAITING_SECRETS" | "ACCOUNT_NOT_ENABLED";
   notes: string;
 };
-
 export const PROVIDER_READINESS_MATRIX: readonly ProviderReadinessEntry[] = Object.freeze([
   {
     id: "ecb-treasury",
@@ -212,7 +202,6 @@ export const PROVIDER_READINESS_MATRIX: readonly ProviderReadinessEntry[] = Obje
     notes: "Cloudflare R2 returned 403 code 10042 (not enabled on Cloudflare account). Upload endpoint fails closed with magic-byte/MIME validation ready once founder activates R2.",
   },
 ]);
-
 export const OFFICIAL_NEWS_PORTALS: readonly OfficialAgencyPortal[] = Object.freeze([
   {
     id: "rbi-press",
@@ -271,7 +260,6 @@ export const OFFICIAL_NEWS_PORTALS: readonly OfficialAgencyPortal[] = Object.fre
     url: "https://earthobservatory.nasa.gov/global-maps",
   },
 ]);
-
 export const COUNTRY_PROFILES: readonly CountryProfile[] = Object.freeze([
   {
     code: "IN",
@@ -419,7 +407,6 @@ export const COUNTRY_PROFILES: readonly CountryProfile[] = Object.freeze([
     calendarCountry: "GLOBAL",
   },
 ]);
-
 function inferRegionId(lat: number, lon: number): string {
   if (lat >= 6 && lat <= 36 && lon >= 68 && lon <= 98) return "india";
   if (lat >= 24 && lat <= 50 && lon >= -126 && lon <= -65) return "united-states";
@@ -430,7 +417,6 @@ function inferRegionId(lat: number, lon: number): string {
   if (lat >= -10 && lat <= 18 && lon >= 95 && lon <= 125) return "singapore";
   return "global";
 }
-
 // Bounded 10-minute in-memory cache so Workers stay fast and polite to USGS/NASA
 let hazardCache: {
   expiresAt: number;
@@ -441,13 +427,10 @@ let hazardCache: {
     fetchedAtUTC: string;
   };
 } | null = null;
-
 type Fetcher = (input: string, init?: RequestInit) => Promise<Response>;
-
 const USGS_URL =
   "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson";
 const EONET_URL = "https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=25";
-
 async function fetchJsonBounded(
   url: string,
   fetcher: Fetcher,
@@ -471,14 +454,12 @@ async function fetchJsonBounded(
     clearTimeout(timer);
   }
 }
-
 export function parseUsgsGeoJson(raw: unknown, ingestedAtUTC: string): NaturalHazardEvent[] {
   if (!raw || typeof raw !== "object") return [];
   const features = (raw as { features?: unknown[] }).features;
   if (!Array.isArray(features)) return [];
   const seen = new Set<string>();
   const out: NaturalHazardEvent[] = [];
-
   for (const item of features.slice(0, 60)) {
     if (!item || typeof item !== "object") continue;
     const f = item as {
@@ -508,12 +489,10 @@ export function parseUsgsGeoJson(raw: unknown, ingestedAtUTC: string): NaturalHa
     const id = `usgs:${String(f.id ?? `${lat.toFixed(2)}_${lon.toFixed(2)}_${timeMs}`)}`;
     if (seen.has(id)) continue;
     seen.add(id);
-
     const url =
       typeof props.url === "string" && props.url.startsWith("https://")
         ? props.url
         : "https://earthquake.usgs.gov/earthquakes/map/";
-
     out.push({
       id,
       kind: "EARTHQUAKE",
@@ -534,7 +513,6 @@ export function parseUsgsGeoJson(raw: unknown, ingestedAtUTC: string): NaturalHa
   }
   return out.sort((a, b) => b.occurredAtUTC.localeCompare(a.occurredAtUTC));
 }
-
 function decodeHtmlEntities(input: string): string {
   const named: Record<string, string> = {
     amp: "&",
@@ -556,14 +534,12 @@ function decodeHtmlEntities(input: string): string {
     return named[entity.toLowerCase()] ?? full;
   });
 }
-
 export function parseEonetEvents(raw: unknown, ingestedAtUTC: string): NaturalHazardEvent[] {
   if (!raw || typeof raw !== "object") return [];
   const events = (raw as { events?: unknown[] }).events;
   if (!Array.isArray(events)) return [];
   const seen = new Set<string>();
   const out: NaturalHazardEvent[] = [];
-
   for (const item of events.slice(0, 30)) {
     if (!item || typeof item !== "object") continue;
     const ev = item as {
@@ -596,7 +572,6 @@ export function parseEonetEvents(raw: unknown, ingestedAtUTC: string): NaturalHa
     const id = `eonet:${String(ev.id ?? `${lat.toFixed(2)}_${lon.toFixed(2)}`)}`;
     if (seen.has(id)) continue;
     seen.add(id);
-
     const rawTitle =
       typeof ev.title === "string" && ev.title.trim()
         ? decodeHtmlEntities(ev.title.trim()).slice(0, 140)
@@ -614,7 +589,6 @@ export function parseEonetEvents(raw: unknown, ingestedAtUTC: string): NaturalHa
       (typeof ev.sources?.[0]?.url === "string" && ev.sources[0].url.startsWith("https://")
         ? ev.sources[0].url
         : null) ?? "https://eonet.gsfc.nasa.gov/";
-
     out.push({
       id,
       kind: "DISASTER",
@@ -635,7 +609,6 @@ export function parseEonetEvents(raw: unknown, ingestedAtUTC: string): NaturalHa
   }
   return out.sort((a, b) => b.occurredAtUTC.localeCompare(a.occurredAtUTC));
 }
-
 export async function fetchNaturalHazards(
   fetcher: Fetcher = fetch,
   nowMs = Date.now(),
@@ -668,7 +641,6 @@ export async function fetchNaturalHazards(
   }
   return data;
 }
-
 /**
  * [15] Market Intelligence News adapter.
  * Connects to Marketaux/licensed feed ONLY when SS_NEWS_API_KEY secret is present.
@@ -688,7 +660,6 @@ export async function fetchMarketIntelligenceNews(
 }> {
   const fetchedAtUTC = new Date(nowMs).toISOString();
   const apiKey = (env.SS_NEWS_API_KEY ?? "").trim();
-
   if (!apiKey) {
     return {
       status: "NOT_CONNECTED",
@@ -699,7 +670,6 @@ export async function fetchMarketIntelligenceNews(
       note: "Live financial newswire headlines connect automatically once SS_NEWS_API_KEY is added to Cloudflare Worker secrets. Official regulatory and central-bank press portals below remain directly accessible.",
     };
   }
-
   // Real Marketaux v1 adapter ready for immediate activation once SS_NEWS_API_KEY is supplied
   const url = `https://api.marketaux.com/v1/news/all?language=en&filter_entities=true&limit=15&api_token=${encodeURIComponent(apiKey)}`;
   const raw = await fetchJsonBounded(url, fetcher, 6000);
@@ -713,7 +683,6 @@ export async function fetchMarketIntelligenceNews(
       note: "News provider did not respond within timeout. Official agency portals remain available below.",
     };
   }
-
   const rows = (raw as { data: Record<string, unknown>[] }).data;
   const articles: NewsArticle[] = [];
   for (const r of rows.slice(0, 15)) {
@@ -745,7 +714,6 @@ export async function fetchMarketIntelligenceNews(
       relatedAssets: extractRelatedAssetsFromEntities(r.entities),
     });
   }
-
   return {
     status: "CONNECTED",
     providerName: "Marketaux Financial News",
@@ -755,7 +723,6 @@ export async function fetchMarketIntelligenceNews(
     note: "Verified third-party publisher headlines; links open the primary publisher.",
   };
 }
-
 /**
  * [20] Daily World Briefing: 3-5 factual verified items (USGS largest earthquakes + NASA EONET + next statutory central bank release).
  */
@@ -768,7 +735,6 @@ export function buildDailyWorldBriefing(
   emptyMessage: string;
 } {
   const items: DailyBriefingItem[] = [];
-
   // 1. Up to 2 highest-magnitude recent USGS M>=5.0 (or >=4.5) earthquakes
   const quakes = hazards
     .filter((h) => h.kind === "EARTHQUAKE")
@@ -788,7 +754,6 @@ export function buildDailyWorldBriefing(
       regionId: q.regionId,
     });
   }
-
   // 2. Up to 2 active NASA EONET natural events
   const disasters = hazards.filter((h) => h.kind === "DISASTER").slice(0, 2);
   for (const d of disasters) {
@@ -805,7 +770,6 @@ export function buildDailyWorldBriefing(
       regionId: d.regionId,
     });
   }
-
   // 3. Next upcoming statutory macro release (from verified official calendar)
   const upcoming = getEconomicCalendarEvents({ range: "upcoming", nowMs }).events.slice(0, 1);
   for (const ev of upcoming) {
@@ -830,7 +794,6 @@ export function buildDailyWorldBriefing(
       regionId: loc.regionId,
     });
   }
-
   return {
     asOfUTC: new Date(nowMs).toISOString(),
     items: items.slice(0, 5),

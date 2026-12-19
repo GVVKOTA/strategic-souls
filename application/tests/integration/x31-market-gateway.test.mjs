@@ -8,7 +8,6 @@
  * - Explicit DEMO / SYNTHETIC isolation when opted in
  * - Zero leakage into data-service.ts for non-owner users
  */
-
 import "../../tooling/ts-node-hooks.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -19,19 +18,16 @@ import { DatabaseSync } from "node:sqlite";
 import { webcrypto } from "node:crypto";
 import ts from "typescript";
 import { d1MigrationsDir } from "../helpers/paths.mjs";
-
 const { startMarketAdapterServer } = await import(
   "../../backend/services/market-data/angelone/adapter-server.ts"
 );
 const { InstrumentMaster } = await import("../../backend/services/market-data/angelone/instrument-master.ts");
 const { normalizeAngelOneCandles } = await import("../../backend/services/market-data/angelone/normalizer.ts");
-
 const FAKE_API_KEY = "FAKE_ANGEL_API_KEY_99";
 const FAKE_CLIENT_ID = "FAKECLT999";
 const FAKE_MPIN = "9876";
 const FAKE_TOTP_SECRET = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
 const FAKE_SERVICE_TOKEN = "local-adapter-service-token-32-chars-minimum-xyz";
-
 function createMockAngelOneFetcher() {
   return async (url, init) => {
     const u = String(url);
@@ -127,7 +123,6 @@ function createMockAngelOneFetcher() {
     return new Response("Not found", { status: 404 });
   };
 }
-
 function buildWorkerHarness(env, getUser, fetchOfficial = fetch, clock = Date) {
   const sql = new DatabaseSync(":memory:");
   sql.exec("PRAGMA foreign_keys=ON");
@@ -161,7 +156,6 @@ function buildWorkerHarness(env, getUser, fetchOfficial = fetch, clock = Date) {
   }
   const DB = { prepare: (q) => new Statement(q), async batch(stmts) { return Promise.all(stmts.map((s) => s.run())); } };
   env.DB = DB;
-
   const context = vm.createContext({
     console,
     Date: clock,
@@ -227,7 +221,6 @@ function buildWorkerHarness(env, getUser, fetchOfficial = fetch, clock = Date) {
   }
   return { load };
 }
-
 test("standard accounts read only licensed shared Indian snapshots with exact source and contracts", async () => {
   const now = Date.parse("2026-11-25T05:00:00Z");
   class FixtureClock extends Date {
@@ -289,7 +282,6 @@ test("standard accounts read only licensed shared Indian snapshots with exact so
   assert.equal(await research.exchangeScanAvailable("alice"), false);
   assert.ok(upstream.every((url) => /ecb\.europa\.eu|home\.treasury\.gov/.test(url)));
 });
-
 test("eight-card overview survives an absent adapter and unavailable official feeds", async () => {
   let user = null;
   const env = {
@@ -310,7 +302,6 @@ test("eight-card overview survives an absent adapter and unavailable official fe
     assert.ok(data.cards.every((card) => card.value === null && !card.isLive && !card.redistributable));
   }
 });
-
 test("malformed quotes and a timed-out sparkline leave the valid owner card private", async () => {
   let user = { userId: "alice" };
   let adapterCalls = 0;
@@ -375,7 +366,6 @@ test("malformed quotes and a timed-out sparkline leave the valid owner card priv
   assert.ok(Date.parse(refreshed.asOf) >= Date.parse(at));
   assert.deepEqual(refreshed.cards.find((card) => card.canonicalId === "NSE:NIFTY").sparkline, [120, 121]);
 });
-
 test("owner Classic coverage uses longer candle history and saves a daily scan only with eligible bars", async () => {
   const master = new InstrumentMaster();
   const requests = [];
@@ -445,7 +435,6 @@ test("owner Classic coverage uses longer candle history and saves a daily scan o
   assert.equal(ready.body.preflight.minimumBars, 201);
   assert.equal(ready.body.preflight.eligible, 1);
   assert.ok(requests[0].days > 300 && requests[0].days <= 365);
-
   const beforeScopeChecks = requests.length;
   const noScope = await call("preflight-scan", "NSE:SBIN", { scanRequestVersion: 2 });
   assert.equal(noScope.status, 400);
@@ -480,13 +469,11 @@ test("owner Classic coverage uses longer candle history and saves a daily scan o
   assert.match(unsupportedEcbIntraday.body.error, /30m|30-minute/i);
   assert.equal((await env.DB.prepare("SELECT count(*) AS count FROM x51_scan_reservations WHERE state='COMPLETED'").first()).count, 0);
   assert.equal(requests.length, beforeScopeChecks);
-
   const short = await call("preflight-scan", "BSE:SBIN");
   assert.equal(short.body.preflight.blocked, true);
   assert.match(short.body.preflight.exclusions[0].reasons[0], /201 bars.*124 available/);
   const unavailable = await call("preflight-scan", "NSE:RELIANCE");
   assert.match(unavailable.body.preflight.reason, /BROKER_TOTP_REQUIRED/);
-
   const requestCount = requests.length;
   const intraday = await call("preflight-scan", "ECB:USDINR", { universe: "ECB_DAILY", universePreset: "ECB_DAILY", interval: "30m" });
   assert.match(intraday.body.preflight.reason, /30m|30-minute/i);
@@ -499,7 +486,6 @@ test("owner Classic coverage uses longer candle history and saves a daily scan o
   const member = await call("preflight-scan", "NSE:SBIN");
   assert.equal(member.body.preflight.blocked, true);
   assert.equal(requests.length, requestCount);
-
   activeUser = { userId: "owner" };
   const blocked = await call("run-scan", "BSE:SBIN", { requestId: webcrypto.randomUUID() });
   assert.equal(blocked.status, 422);
@@ -515,7 +501,6 @@ test("owner Classic coverage uses longer candle history and saves a daily scan o
   const replay = await call("run-scan", "NSE:SBIN", { requestId });
   assert.equal(replay.body.id, saved.body.id);
   assert.equal(replay.body.replayed, true);
-
   const equities = await call("preflight-scan", "NSE:SBIN", {
     scanRequestVersion: 2,
     universePreset: "INDIAN_EQUITIES",
@@ -527,7 +512,6 @@ test("owner Classic coverage uses longer candle history and saves a daily scan o
   assert.equal(equities.body.preflight.accounting.eligible, 1);
   assert.equal(equities.body.preflight.accounting.excluded, 2);
   assert.equal(equities.body.preflight.accounting.coveragePct, 33.3);
-
   for (const size of [25, 51, 501, 1_000]) {
     const start = requests.length;
     const capped = await call("preflight-scan", "NSE:SBIN", {
@@ -543,7 +527,6 @@ test("owner Classic coverage uses longer candle history and saves a daily scan o
     assert.equal(capped.body.preflight.accounting.excluded, size);
     assert.equal(capped.body.preflight.accounting.coveragePct, 0);
   }
-
   const mcx = await call("preflight-scan", "NSE:SBIN", {
     universePreset: "MCX_FUTURES",
     instrumentIds: ["NSE:SBIN"],
@@ -552,7 +535,6 @@ test("owner Classic coverage uses longer candle history and saves a daily scan o
   assert.equal(mcx.body.sourceExclusions[0].id, "NSE:SBIN");
   const noCsv = await call("preflight-scan", "NSE:SBIN", { universePreset: "CUSTOM_CSV" });
   assert.match(noCsv.body.preflight.reason, /Upload a dated daily CSV/);
-
   await env.DB.prepare(`
     INSERT INTO x1_records (id,subject,kind,name,payload,version,archived,last_write,created_at,updated_at)
     VALUES ('wl-fixture','owner','watchlist','Watchlist',?,1,0,'fixture',?,?)
@@ -573,7 +555,6 @@ test("owner Classic coverage uses longer candle history and saves a daily scan o
   assert.match(otherList.body.preflight.reason, /selected watchlist is unavailable/);
   assert.equal(otherList.body.preflight.accounting.discovered, 0);
 });
-
 test("full local loopback adapter + Cloudflare Worker route authorization, multi-exchange quotes, candles, offline degradation & zero leak", async () => {
   const adapter = await startMarketAdapterServer({
     env: {
@@ -588,12 +569,10 @@ test("full local loopback adapter + Cloudflare Worker route authorization, multi
     fetcher: createMockAngelOneFetcher(),
     skipRemoteScripMaster: true,
   });
-
   try {
     // 1. Direct unauthenticated call to local adapter MUST fail closed with 401
     const unauthAdapter = await fetch(`http://127.0.0.1:${adapter.port}/internal/health`);
     assert.equal(unauthAdapter.status, 401);
-
     let activeUser = null;
     const workerEnv = {
       X2_OWNER_SUBJECT: "owner",
@@ -606,7 +585,6 @@ test("full local loopback adapter + Cloudflare Worker route authorization, multi
       MARKET_DATA_ADAPTER_URL: `http://127.0.0.1:${adapter.port}`,
       MARKET_ADAPTER_AUTH_TOKEN: FAKE_SERVICE_TOKEN,
     };
-
     const harness = buildWorkerHarness(workerEnv, () => activeUser);
     const healthRoute = await harness.load("app/api/market/health/route.ts");
     const sessionRoute = await harness.load("app/api/market/session/route.ts");
@@ -614,7 +592,6 @@ test("full local loopback adapter + Cloudflare Worker route authorization, multi
     const candleRoute = await harness.load("app/api/market/candles/route.ts");
     const instRoute = await harness.load("app/api/market/instruments/route.ts");
     const dataService = await harness.load("backend/services/market-data/data-service.ts");
-
     // 2. Unauthenticated public visitor: health is sanitized, quote/candles return 401, but instrument identity discovery finds HDFC!
     const pubInstRes = await (await instRoute.GET(new Request("http://127.0.0.1:5173/api/market/instruments?q=HDFC"))).json();
     assert.equal(pubInstRes.accessScope, "PUBLIC_IDENTITY_ONLY");
@@ -624,7 +601,6 @@ test("full local loopback adapter + Cloudflare Worker route authorization, multi
     assert.equal(pubHealth.authState, "HIDDEN");
     assert.equal((await quoteRoute.GET(new Request("http://127.0.0.1:5173/api/market/quote"))).status, 401);
     assert.equal((await candleRoute.GET(new Request("http://127.0.0.1:5173/api/market/candles?id=NSE:SBIN"))).status, 401);
-
     // 3. Authenticated NON-owner (alice) is strictly blocked (403 PUBLIC_LICENSE_REQUIRED)
     activeUser = { userId: "alice" };
     const aliceQuoteRes = await quoteRoute.GET(new Request("http://127.0.0.1:5173/api/market/quote?ids=NSE:SBIN"));
@@ -632,7 +608,6 @@ test("full local loopback adapter + Cloudflare Worker route authorization, multi
     assert.equal((await aliceQuoteRes.json()).errorCode, "PUBLIC_LICENSE_REQUIRED");
     const aliceAsset = await dataService.assetResearch("NSE:SBIN", "alice");
     assert.equal(aliceAsset.candles.length, 0, "Non-owner must NEVER receive private broker candles");
-
     // 4. Authenticated OWNER receives verified normalized NSE, BSE, MCX quotes & candles!
     activeUser = { userId: "owner" };
     const ownerQuoteRes = await quoteRoute.GET(
@@ -646,13 +621,11 @@ test("full local loopback adapter + Cloudflare Worker route authorization, multi
     assert.equal(quoteBody.quotes.find((q) => q.id === "MCX:GOLD04DEC26FUT").ltp, 121778);
     assert.equal(quoteBody.quotes.find((q) => q.id === "MCX:GOLD04DEC26FUT").openInterest, 11430);
     assert.equal(quoteBody.quotes.find((q) => q.id === "NSE:SBIN").openInterest, null);
-
     // Verify ZERO secret leakage across quote payload
     const quoteText = JSON.stringify(quoteBody);
     for (const secret of [FAKE_API_KEY, FAKE_CLIENT_ID, FAKE_MPIN, FAKE_TOTP_SECRET, FAKE_SERVICE_TOKEN, "MOCK_REFRESH", "PRIVATE ACCOUNT HOLDER"]) {
       assert.equal(quoteText.includes(secret), false, `Secret leaked into API response: ${secret}`);
     }
-
     // Owner candles route + Asset Terminal / Soul Scan data-service integration
     const candleRes = await candleRoute.GET(
       new Request("http://127.0.0.1:5173/api/market/candles?id=MCX:GOLD04DEC26FUT&interval=1d&days=45"),
@@ -660,7 +633,6 @@ test("full local loopback adapter + Cloudflare Worker route authorization, multi
     assert.equal(candleRes.status, 200);
     const candleBody = await candleRes.json();
     assert.equal(candleBody.candles.length, 25);
-
     // A production VPC binding routes through the private service and keeps its receiver.
     const binding = {
       requests: 0,
@@ -694,7 +666,6 @@ test("full local loopback adapter + Cloudflare Worker route authorization, multi
     assert.equal(boundResponse.status, 200);
     assert.equal((await boundResponse.json()).quotes[0].id, "NSE:SBIN");
     assert.equal(binding.requests, 1);
-
     const overview = await boundHarness.load("backend/services/market-data/nine-card-markets.ts");
     const snapshot = { asOf: new Date().toISOString(), quotes: [], yields: [], fxHistory: [] };
     // Strict 8-tile Global allowlist rejects non-allowlisted symbols like NSE:SBIN
@@ -712,18 +683,15 @@ test("full local loopback adapter + Cloudflare Worker route authorization, multi
     const ownerCards = (await overview.getMarketOverviewPayload("owner", snapshot)).cards;
     assert.equal(ownerCards.length, 8);
     assert.ok(binding.requests >= 2);
-
     const ownerAsset = await dataService.assetResearch("NSE:SBIN", "owner");
     assert.equal(ownerAsset.candles.length, 25);
     assert.equal(ownerAsset.provider, "Configured Exchange Feed (Private)");
     assert.doesNotMatch(ownerAsset.provider, /angel\s*one|smartapi/i);
-
     const ownerUniverse = await dataService.researchUniverse("owner", {
       provider: "CONNECTED_MARKETS",
       instrumentIds: ["NSE:SBIN"],
     });
     assert.equal(ownerUniverse.datasets.length, 1);
-
     // Full unscoped owner universe evaluates curated liquid NSE + indices + MCX futures (24 instruments!)
     const fullOwnerUniverse = await dataService.researchUniverse("owner", {
       provider: "CONNECTED_MARKETS",
@@ -740,7 +708,6 @@ test("full local loopback adapter + Cloudflare Worker route authorization, multi
       fullOwnerUniverse.datasets.some((d) => d.instrumentId === "NSE:MARUTI"),
       "Full owner scan universe must include expanded NIFTY-50 leaders like NSE:MARUTI",
     );
-
     // Bare MCX:GOLD single-asset scan resolves to active unexpired dated futures contract
     const mcxGoldScan = await dataService.researchUniverse("owner", {
       provider: "CONNECTED_MARKETS",
@@ -748,14 +715,12 @@ test("full local loopback adapter + Cloudflare Worker route authorization, multi
     });
     assert.equal(mcxGoldScan.datasets.length, 1);
     assert.match(mcxGoldScan.datasets[0].instrumentId, /^MCX:GOLD\d{2}[A-Z]{3}\d{2}FUT$/);
-
     // Non-owner must NEVER read owner's cached broker candles
     const aliceUniverse = await dataService.researchUniverse("alice", {
       provider: "CONNECTED_MARKETS",
       instrumentIds: ["NSE:SBIN"],
     });
     assert.equal(aliceUniverse.datasets.length, 0);
-
     // Transient WAF 403 (BROKER_AUTH_FAILED) burst recovers via paced retry without dropping symbols
     let flakyHits = 0;
     const flakyBinding = {
@@ -800,11 +765,9 @@ test("full local loopback adapter + Cloudflare Worker route authorization, multi
     });
     assert.equal(cachedRepeat.datasets.length, 2);
     assert.equal(flakyBinding.requests, reqBeforeCacheHit, "Owner candle cache must serve repeat scans with 0 upstream calls");
-
     // Session endpoint works independently
     const sessBody = await (await sessionRoute.GET()).json();
     assert.ok(sessBody.sessions.NSE && sessBody.sessions.BSE && sessBody.sessions.MCX);
-
     // 5. Explicit DEMO mode produces unmistakably labeled DEMO / SYNTHETIC data
     workerEnv.MARKET_DATA_DEMO_MODE = "true";
     const demoBody = await (await quoteRoute.GET(new Request("http://127.0.0.1:5173/api/market/quote?ids=NSE:SBIN"))).json();
@@ -812,7 +775,6 @@ test("full local loopback adapter + Cloudflare Worker route authorization, multi
     assert.equal(demoBody.quotes[0].quality, "DEMO");
     assert.equal(demoBody.quotes[0].isLive, false);
     workerEnv.MARKET_DATA_DEMO_MODE = "false";
-
     // 6. Shut down adapter -> Worker returns clean 503 ADAPTER_OFFLINE without crashing!
     await adapter.close();
     const offlineRes = await quoteRoute.GET(new Request("http://127.0.0.1:5173/api/market/quote?ids=NSE:SBIN"));

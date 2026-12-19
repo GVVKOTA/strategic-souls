@@ -12,7 +12,6 @@ import {
 } from "lucide-react";
 import AvatarBadge from "../../account/avatar-badge";
 import type { ChatThread } from "./types";
-
 type Props = {
   thread: ChatThread;
   busy: boolean;
@@ -23,7 +22,6 @@ type Props = {
   onBlockPeer: () => void;
   onReportPeer: () => void;
 };
-
 export default function ChatHeader({
   thread,
   busy,
@@ -37,7 +35,6 @@ export default function ChatHeader({
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmKind, setConfirmKind] = useState<"hide" | "block" | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-
   useEffect(() => {
     if (!menuOpen) return;
     const onDown = (e: MouseEvent) => {
@@ -55,7 +52,6 @@ export default function ChatHeader({
       document.removeEventListener("keydown", onKey);
     };
   }, [menuOpen]);
-
   return (
     <>
       <header className="x54-chat-header">
@@ -67,7 +63,6 @@ export default function ChatHeader({
         >
           <ArrowLeft size={20} aria-hidden="true" />
         </button>
-
         <button
           type="button"
           className="x54-chat-peer-btn"
@@ -87,7 +82,6 @@ export default function ChatHeader({
             </span>
           </span>
         </button>
-
         <div className="x54-chat-menu-anchor" ref={menuRef}>
           <button
             type="button"
@@ -100,7 +94,6 @@ export default function ChatHeader({
           >
             <MoreVertical size={19} aria-hidden="true" />
           </button>
-
           {menuOpen && (
             <div className="x54-dropdown-menu" role="menu">
               <button
@@ -167,7 +160,6 @@ export default function ChatHeader({
           )}
         </div>
       </header>
-
       {confirmKind && (
         <div
           className="x54-chat-confirm-bar"

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { validateRepoLayout } from "./check-repo-layout.mjs";
-
 const BASE_VALID_ENTRIES = [
   { mode: "100644", path: ".github/workflows/verify.yml" },
   { mode: "100644", path: "application/package.json" },
@@ -13,26 +12,22 @@ const BASE_VALID_ENTRIES = [
   { mode: "100644", path: "operations/scripts/check-repo-layout.mjs" },
   { mode: "100644", path: "README.md" },
 ];
-
 test("valid six-folder layout with non-runtime archive passes", () => {
   const result = validateRepoLayout(BASE_VALID_ENTRIES);
   assert.equal(result.result, "PASS");
   assert.deepEqual(result.violations, []);
   assert.equal(result.archiveFiles, 2);
 });
-
 test("missing archive or extra seventh top-level directory fails", () => {
   const withoutArchive = BASE_VALID_ENTRIES.filter((entry) => !entry.path.startsWith("archive/"));
   const resMissing = validateRepoLayout(withoutArchive);
   assert.equal(resMissing.result, "FAIL");
   assert.ok(resMissing.violations.some((v) => v.reason.startsWith("ROOT_DIR_MISMATCH")));
-
   const withExtraDir = [...BASE_VALID_ENTRIES, { mode: "100644", path: "scratch/note.md" }];
   const resExtra = validateRepoLayout(withExtraDir);
   assert.equal(resExtra.result, "FAIL");
   assert.ok(resExtra.violations.some((v) => v.reason.startsWith("ROOT_DIR_MISMATCH")));
 });
-
 test("extra root-level file fails", () => {
   const res = validateRepoLayout([
     ...BASE_VALID_ENTRIES,
@@ -41,7 +36,6 @@ test("extra root-level file fails", () => {
   assert.equal(res.result, "FAIL");
   assert.ok(res.violations.some((v) => v.reason.startsWith("ROOT_FILE_MISMATCH")));
 });
-
 test("archive rejects executable scripts, SQL, lockfiles, and config manifests", () => {
   for (const badPath of [
     "archive/old-script.mjs",
@@ -57,7 +51,6 @@ test("archive rejects executable scripts, SQL, lockfiles, and config manifests",
     assert.ok(res.violations.some((v) => v.path === badPath));
   }
 });
-
 test("active code or workflow referencing archive fails while prose mentions of archive/restore pass", () => {
   const activeContents = new Map([
     ["application/backend/services/legacy/content.ts", 'const note = "supports archive/restore and JSON exports";'],
@@ -77,7 +70,6 @@ test("active code or workflow referencing archive fails while prose mentions of 
     [["application/app/page.tsx", "ACTIVE_CODE_OR_WORKFLOW_REFERENCES_ARCHIVE"]],
   );
 });
-
 test("symlinks, submodules, duplicate lockfiles, and tracked secrets fail", () => {
   const res = validateRepoLayout([
     ...BASE_VALID_ENTRIES,

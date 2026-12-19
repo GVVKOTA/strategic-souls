@@ -9,11 +9,8 @@ import { env } from "cloudflare:workers";
 import { getAuthenticatedUser } from "../../../../backend/auth/session";
 import { HttpError, readBoundedBody } from "../../../../backend/middleware/security";
 import { rate } from "../../../../database/queries/repository";
-
 export const dynamic = "force-dynamic";
-
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
-
 export function detectSafeImageMagicBytes(
   bytes: Uint8Array,
 ): "image/png" | "image/jpeg" | "image/webp" | null {
@@ -64,7 +61,6 @@ export function detectSafeImageMagicBytes(
   }
   return null;
 }
-
 function json(data: unknown, status = 200): Response {
   return Response.json(data, {
     status,
@@ -74,7 +70,6 @@ function json(data: unknown, status = 200): Response {
     },
   });
 }
-
 export async function POST(request: Request): Promise<Response> {
   try {
     const user = await getAuthenticatedUser(request);
@@ -86,18 +81,14 @@ export async function POST(request: Request): Promise<Response> {
     if (!origin || origin !== expected) {
       throw new HttpError(403, "Cross-origin image upload rejected.");
     }
-
     await rate(user.userId + ":x51-media-upload", 15, 60_000);
-
     const contentLength = Number(request.headers.get("content-length") ?? 0);
     if (contentLength > MAX_IMAGE_BYTES + 65_536) {
       throw new HttpError(413, "Image exceeds the 2 MB upload limit.");
     }
-
     const ct = request.headers.get("content-type") ?? "";
     let bytes: Uint8Array;
     let declaredMime = "";
-
     if (ct.includes("multipart/form-data")) {
       const payload = await readBoundedBody(request, MAX_IMAGE_BYTES + 65_536);
       const form = await new Response(payload, { headers: { "Content-Type": ct } }).formData()
@@ -114,14 +105,12 @@ export async function POST(request: Request): Promise<Response> {
     } else {
       throw new HttpError(400, "Use multipart/form-data with a PNG, JPEG, or WebP file.");
     }
-
     if (declaredMime.includes("svg") || declaredMime.includes("html")) {
       throw new HttpError(
         400,
         "SVG and HTML uploads are rejected for security. Use PNG, JPEG, or WebP.",
       );
     }
-
     const detected = detectSafeImageMagicBytes(bytes);
     if (!detected) {
       throw new HttpError(
@@ -135,12 +124,10 @@ export async function POST(request: Request): Promise<Response> {
         `Declared MIME (${declaredMime}) does not match file signature (${detected}).`,
       );
     }
-
     const runtimeEnv = env as unknown as Record<string, unknown>;
     const bucket = runtimeEnv.MEDIA_BUCKET as
       | { put?: (key: string, value: Uint8Array, opts?: unknown) => Promise<unknown> }
       | undefined;
-
     if (!bucket || typeof bucket.put !== "function") {
       return json(
         {
@@ -154,13 +141,11 @@ export async function POST(request: Request): Promise<Response> {
         503,
       );
     }
-
     const ext = detected === "image/png" ? "png" : detected === "image/webp" ? "webp" : "jpg";
     const objectKey = `users/${user.userId}/${crypto.randomUUID()}.${ext}`;
     await bucket.put(objectKey, bytes, {
       httpMetadata: { contentType: detected },
     });
-
     return json({ ok: true, key: objectKey, contentType: detected, bytes: bytes.length });
   } catch (err) {
     return json(

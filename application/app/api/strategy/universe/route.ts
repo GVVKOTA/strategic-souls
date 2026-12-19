@@ -4,17 +4,14 @@ import { isDataOwner, requireDataOwner } from "../../../../backend/services/mark
 import { importNiftyUniverse } from "../../../../backend/services/market-data/nifty-500";
 import { sharedUniverseReadiness } from "../../../../backend/services/market-data/shared-history";
 import { rate } from "../../../../database/queries/repository";
-
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
-
 export async function GET(request: Request) {
   try {
     const user = await getAuthenticatedUser(request);
     const owner = user ? isDataOwner(user.userId) : false;
     const readiness = await sharedUniverseReadiness();
     const signedInReady = readiness.status === "READY";
-
     return Response.json(
       {
         universe: "NIFTY_500",
@@ -74,7 +71,6 @@ export async function GET(request: Request) {
     );
   }
 }
-
 export async function PUT(request: Request) {
   try {
     const user = await getAuthenticatedUser(request);

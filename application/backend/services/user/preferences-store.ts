@@ -3,11 +3,9 @@
  * - [11] Smart Search History (x52_search_history: recents, favorites, opt-out)
  * - [24] My Watch Regions (x52_watch_regions: followed region IDs, categories, last_seen_at)
  */
-
 import { account, database, rate } from "../../../database/queries/repository";
 import { HttpError } from "../../middleware/security";
 import { COUNTRY_PROFILES } from "../intelligence/news-and-disasters";
-
 export type SearchHistoryEntry = {
   id: string;
   label: string;
@@ -15,16 +13,13 @@ export type SearchHistoryEntry = {
   target: string;
   savedAt: string;
 };
-
 export type SearchHistoryState = {
   recents: SearchHistoryEntry[];
   favorites: SearchHistoryEntry[];
   optedOut: boolean;
   updatedAt: string | null;
 };
-
 const VALID_KINDS = new Set(["ASSET", "BODY", "GROUP", "SOUL", "QUERY"]);
-
 function sanitizeEntry(raw: unknown, nowIso: string): SearchHistoryEntry | null {
   if (!raw || typeof raw !== "object") return null;
   const o = raw as Record<string, unknown>;
@@ -42,7 +37,6 @@ function sanitizeEntry(raw: unknown, nowIso: string): SearchHistoryEntry | null 
     savedAt: typeof o.savedAt === "string" ? o.savedAt : nowIso,
   };
 }
-
 function parseEntryList(json: string | null | undefined): SearchHistoryEntry[] {
   if (!json) return [];
   try {
@@ -56,7 +50,6 @@ function parseEntryList(json: string | null | undefined): SearchHistoryEntry[] {
     return [];
   }
 }
-
 export async function getSearchHistory(subject: string): Promise<SearchHistoryState> {
   try {
     const row = await database()
@@ -83,7 +76,6 @@ export async function getSearchHistory(subject: string): Promise<SearchHistorySt
     return { recents: [], favorites: [], optedOut: false, updatedAt: null };
   }
 }
-
 export async function mutateSearchHistory(
   subject: string,
   input: Record<string, unknown>,
@@ -93,15 +85,12 @@ export async function mutateSearchHistory(
   if (!acc) {
     throw new HttpError(403, "Complete account setup before saving search history.");
   }
-
   const action = String(input.action ?? "");
   const current = await getSearchHistory(subject);
   const nowIso = new Date().toISOString();
-
   let recents = [...current.recents];
   let favorites = [...current.favorites];
   let optedOut = current.optedOut;
-
   if (action === "record") {
     if (!optedOut) {
       const entry = sanitizeEntry(input.entry ?? input, nowIso);
@@ -130,7 +119,6 @@ export async function mutateSearchHistory(
   } else {
     throw new HttpError(400, "Unsupported search history action.");
   }
-
   await database()
     .prepare(
       `INSERT INTO x52_search_history (subject, recents_json, favorites_json, opted_out, updated_at)
@@ -149,28 +137,21 @@ export async function mutateSearchHistory(
       nowIso,
     )
     .run();
-
   return { recents, favorites, optedOut, updatedAt: nowIso };
 }
-
-// ──────────────────────────────────────────────────────────────────────────────
 // [24] MY WATCH REGIONS (x52_watch_regions)
-// ──────────────────────────────────────────────────────────────────────────────
-
 export type WatchRegionCategory =
   | "EARTHQUAKE"
   | "DISASTER"
   | "CONFLICT"
   | "MACRO"
   | "ENERGY";
-
 export type WatchRegionsState = {
   regions: string[];
   categories: WatchRegionCategory[];
   lastSeenAt: string;
   updatedAt: string | null;
 };
-
 const VALID_REGION_IDS = new Set([
   ...COUNTRY_PROFILES.map((c) => c.regionId),
   "global",
@@ -182,14 +163,12 @@ const VALID_CATEGORIES = new Set<WatchRegionCategory>([
   "MACRO",
   "ENERGY",
 ]);
-
 const DEFAULT_WATCH_CATEGORIES: WatchRegionCategory[] = [
   "EARTHQUAKE",
   "DISASTER",
   "MACRO",
   "ENERGY",
 ];
-
 export async function getWatchRegions(subject: string): Promise<WatchRegionsState> {
   const fallbackNow = new Date().toISOString();
   try {
@@ -235,7 +214,6 @@ export async function getWatchRegions(subject: string): Promise<WatchRegionsStat
     };
   }
 }
-
 export async function mutateWatchRegions(
   subject: string,
   input: Record<string, unknown>,
@@ -245,15 +223,12 @@ export async function mutateWatchRegions(
   if (!acc) {
     throw new HttpError(403, "Complete account setup before saving Watch Regions.");
   }
-
   const current = await getWatchRegions(subject);
   const nowIso = new Date().toISOString();
   const action = String(input.action ?? "save");
-
   let regions = [...current.regions];
   let categories = [...current.categories];
   let lastSeenAt = current.lastSeenAt;
-
   if (action === "toggle-region") {
     const regionId = typeof input.regionId === "string" ? input.regionId.trim().toLowerCase() : "";
     if (!VALID_REGION_IDS.has(regionId)) {
@@ -293,7 +268,6 @@ export async function mutateWatchRegions(
   } else {
     throw new HttpError(400, "Unsupported Watch Regions action.");
   }
-
   await database()
     .prepare(
       `INSERT INTO x52_watch_regions (subject, regions_json, categories_json, last_seen_at, updated_at)
@@ -312,6 +286,5 @@ export async function mutateWatchRegions(
       nowIso,
     )
     .run();
-
   return { regions, categories, lastSeenAt, updatedAt: nowIso };
 }

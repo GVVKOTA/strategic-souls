@@ -200,7 +200,6 @@ async function api<T = unknown>(path: string, input?: unknown): Promise<T> {
   }
   return data as T;
 }
-
 function Badge({ children }: { children: ReactNode }) {
   return <span className="badge">{children}</span>;
 }
@@ -1308,7 +1307,6 @@ function Consent({
     </section>
   );
 }
-
 function Portfolio({
   entries,
   busy,
@@ -1913,7 +1911,6 @@ function Builder({
     </div>
   );
 }
-
 function Scan({
   strategies,
   busy,

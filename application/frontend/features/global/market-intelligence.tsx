@@ -5,7 +5,6 @@ import type {
   NewsArticle,
   OfficialAgencyPortal,
 } from "../../../backend/services/intelligence/news-and-disasters";
-
 type NewsPayload = {
   status: "CONNECTED" | "NOT_CONNECTED" | "UNAVAILABLE";
   providerName: string;
@@ -14,13 +13,11 @@ type NewsPayload = {
   officialPortals: readonly OfficialAgencyPortal[];
   note: string;
 };
-
 type Props = {
   news: NewsPayload | null;
   loading: boolean;
   onOpenAsset?: (id: string) => void;
 };
-
 const CATEGORIES = [
   { id: "ALL", label: "All" },
   { id: "INDIA", label: "India" },
@@ -29,7 +26,6 @@ const CATEGORIES = [
   { id: "MACRO", label: "Macro" },
   { id: "GEOPOLITICS", label: "Geopolitics" },
 ] as const;
-
 function formatPublished(iso: string): string {
   try {
     return new Intl.DateTimeFormat("en-IN", {
@@ -42,7 +38,6 @@ function formatPublished(iso: string): string {
     return iso.slice(0, 10);
   }
 }
-
 /**
  * [15] Market Intelligence News — CENTRAL VISUAL PRIORITY on Global Overview.
  * Full usable width, centered blue heading, clean source-linked headlines,
@@ -54,19 +49,16 @@ export default function MarketIntelligenceNews({
   onOpenAsset,
 }: Props) {
   const [category, setCategory] = useState<string>("ALL");
-
   const filteredArticles = useMemo(() => {
     const list = news?.articles ?? [];
     if (category === "ALL") return list;
     return list.filter((a) => a.category === category);
   }, [news, category]);
-
   const filteredPortals = useMemo(() => {
     const list = news?.officialPortals ?? [];
     if (category === "ALL") return list;
     return list.filter((p) => p.category === category);
   }, [news, category]);
-
   return (
     <section className="x52-news-shell" aria-labelledby="x52-news-heading">
       <div className="x52-section-center">
@@ -94,7 +86,6 @@ export default function MarketIntelligenceNews({
           ))}
         </div>
       </div>
-
       {loading && !news ? (
         <p className="x1-caption" style={{ textAlign: "center", margin: 0 }}>
           Checking official sources and news feed…
@@ -179,7 +170,6 @@ export default function MarketIntelligenceNews({
               below.
             </span>
           </div>
-
           <div className="x52-news-grid" aria-label="Official press release portals">
             {filteredPortals.map((portal) => (
               <a

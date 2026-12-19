@@ -31,11 +31,8 @@ import {
 import { captureFrozenSoulMemory } from "../../../../backend/services/research/soul-memory";
 import { getScanLineage } from "../../../../backend/services/research/reproducible-research";
 import { mutateWorkspace } from "../../../../backend/services/research/workspace";
-
 export const dynamic = "force-dynamic";
-
 const MAX_SCAN_BODY_BYTES = 524_288; // 512 KB for private CSV OHLCV / Draw payloads
-
 async function shouldUseDurableJob(userId: string, input: Record<string, unknown>): Promise<boolean> {
   if (input.async === true) return true;
   const preset = typeof input.universePreset === "string" ? input.universePreset : "";
@@ -61,7 +58,6 @@ async function shouldUseDurableJob(userId: string, input: Record<string, unknown
   }
   return false;
 }
-
 async function handle(request: Request): Promise<Response> {
   const traceId = crypto.randomUUID();
   const started = Date.now();
@@ -78,7 +74,6 @@ async function handle(request: Request): Promise<Response> {
         current.adult_confirmed === 1 &&
         current.consent_version === "2026-11-14-v4",
     );
-
     if (request.method === "GET") {
       const searchParams = new URL(request.url).searchParams;
       const jobId = searchParams.get("jobId");
@@ -134,7 +129,6 @@ async function handle(request: Request): Promise<Response> {
         { headers },
       );
     }
-
     protectMutation(request, MAX_SCAN_BODY_BYTES);
     const input = await body(request, MAX_SCAN_BODY_BYTES);
     const action = String(input.action ?? "");
@@ -173,7 +167,6 @@ async function handle(request: Request): Promise<Response> {
       console.info({ event: "soul_scan_request", traceId, action, status: 202, durationMs: Date.now() - started });
       return Response.json(submitted, { status: 202, headers });
     }
-
     const result = await mutateWorkspace(user.userId, input, traceId);
     console.info({ event: "soul_scan_request", traceId, action, status: 200, durationMs: Date.now() - started });
     return Response.json(
@@ -204,6 +197,5 @@ async function handle(request: Request): Promise<Response> {
     );
   }
 }
-
 export const GET = handle;
 export const POST = handle;

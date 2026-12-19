@@ -1,5 +1,4 @@
 "use client";
-
 import "../../community/profile.css";
 import { useState } from "react";
 import { Check, Image as ImageIcon, Plus, X } from "lucide-react";
@@ -19,7 +18,6 @@ import type {
 } from "../../../../backend/services/profile/profile";
 import { Modal, type Notice } from "../../../components/workspace/shared";
 import AvatarBadge from "../avatar-badge";
-
 const CURATED_INTERESTS = [
   "Indian Equities",
   "NSE Large Cap",
@@ -38,7 +36,6 @@ const CURATED_INTERESTS = [
   "Index Breadth",
   "Trend Following",
 ] as const;
-
 type Props = {
   profile: UserProfileSnapshot;
   busy: boolean;
@@ -70,7 +67,6 @@ type Props = {
   onSaveProfile: (e: React.FormEvent) => Promise<void>;
   notify: Notice;
 };
-
 export default function SettingsProfileSection({
   profile,
   busy,
@@ -106,7 +102,6 @@ export default function SettingsProfileSection({
   const [bannerFilter, setBannerFilter] = useState<"ALL" | "dark" | "light">("ALL");
   const [previewModalOpen, setPreviewModalOpen] = useState(false);
   const [interestSearch, setInterestSearch] = useState("");
-
   const currentPreset = resolveAvatarPreset(profile.avatarId);
   const activeBanner = resolveBannerPreset(bannerPresetId);
   const activeState = getIndianStateByCode(stateCode || null);
@@ -124,7 +119,6 @@ export default function SettingsProfileSection({
     bannerFilter === "ALL"
       ? BANNER_PRESETS
       : BANNER_PRESETS.filter((b) => b.theme === bannerFilter);
-
   function toggleInterest(tag: string) {
     setSelectedInterests((prev) => {
       if (prev.some((x) => x.toLowerCase() === tag.toLowerCase())) {
@@ -137,7 +131,6 @@ export default function SettingsProfileSection({
       return [...prev, tag];
     });
   }
-
   function addCustomInterest() {
     const clean = interestSearch.trim().replace(/\s+/g, " ").slice(0, 28);
     if (!clean) return;
@@ -152,7 +145,6 @@ export default function SettingsProfileSection({
     setSelectedInterests((prev) => [...prev, clean]);
     setInterestSearch("");
   }
-
   return (
     <div className="x1-panel x54-settings-panel ss-x3-settings-pane">
       <div className="x54-settings-preview-card">
@@ -219,7 +211,6 @@ export default function SettingsProfileSection({
           </div>
         </div>
       </div>
-
       <form className="x1-form x54-settings-form" onSubmit={(e) => void onSaveProfile(e)}>
         <fieldset className="x54-settings-group">
           <legend>Identity</legend>
@@ -234,7 +225,6 @@ export default function SettingsProfileSection({
               placeholder="Your researcher name"
             />
           </label>
-
           <label>
             Body ID
             <input
@@ -256,7 +246,6 @@ export default function SettingsProfileSection({
               messages, portfolios, GRAVEYARD scans, and email always remain private.
             </span>
           </label>
-
           <label>
             Short bio
             <textarea
@@ -268,7 +257,6 @@ export default function SettingsProfileSection({
             />
           </label>
         </fieldset>
-
         <fieldset className="x54-settings-group">
           <legend>Research Focus ({selectedInterests.length}/6)</legend>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -293,7 +281,6 @@ export default function SettingsProfileSection({
               </button>
             )}
           </div>
-
           {customSelectedInterests.length > 0 && (
             <div className="ss-v3-interest-grid">
               {customSelectedInterests.map((tag) => (
@@ -309,7 +296,6 @@ export default function SettingsProfileSection({
               ))}
             </div>
           )}
-
           <div className="ss-v3-interest-grid" role="group" aria-label="Research focus areas">
             {filteredCuratedInterests.map((tag) => {
               const isSelected = selectedInterests.some(
@@ -330,7 +316,6 @@ export default function SettingsProfileSection({
             })}
           </div>
         </fieldset>
-
         <fieldset className="x54-settings-group">
           <legend>Links &amp; Public Badges</legend>
           <div className="x54-optional-grid">
@@ -354,7 +339,6 @@ export default function SettingsProfileSection({
               />
             </label>
           </div>
-
           <label>
             State / Union Territory
             <select
@@ -384,7 +368,6 @@ export default function SettingsProfileSection({
               profile header when chosen.
             </span>
           </label>
-
           <div className="x54-optional-grid">
             <label>
               Age
@@ -409,7 +392,6 @@ export default function SettingsProfileSection({
               </select>
             </label>
           </div>
-
           <label className="x1-checkbox">
             <input
               type="checkbox"
@@ -419,7 +401,6 @@ export default function SettingsProfileSection({
             <span>Show my age on my public Body ID profile</span>
           </label>
         </fieldset>
-
         <div className="x1-actions">
           <button
             type="submit"
@@ -432,7 +413,6 @@ export default function SettingsProfileSection({
           </button>
         </div>
       </form>
-
       {bannerModalOpen && (
         <Modal
           title={`Profile Cover Banner Library (${BANNER_PRESETS.length} designs)`}
@@ -479,7 +459,6 @@ export default function SettingsProfileSection({
                 )}
               </div>
             </div>
-
             <div className="x1-segment" role="group" aria-label="Filter banners by tone">
               {(
                 [
@@ -498,7 +477,6 @@ export default function SettingsProfileSection({
                 </button>
               ))}
             </div>
-
             <div
               className="x56-banner-grid"
               role="listbox"
@@ -541,7 +519,6 @@ export default function SettingsProfileSection({
                 );
               })}
             </div>
-
             <div className="x56-banner-align-row">
               <span className="x56-banner-align-label">Focal alignment</span>
               <div className="x1-segment" role="group" aria-label="Banner vertical alignment">
@@ -563,12 +540,10 @@ export default function SettingsProfileSection({
                 ))}
               </div>
             </div>
-
             <p className="x56-banner-subtle-note">
               Profile cover banners are completely independent from your My Portfolio
               backdrop. Save profile after closing to persist.
             </p>
-
             <div className="x1-actions">
               <button
                 type="button"
@@ -582,7 +557,6 @@ export default function SettingsProfileSection({
           </div>
         </Modal>
       )}
-
       {previewModalOpen && (
         <Modal title="Public Profile Preview" onClose={() => setPreviewModalOpen(false)}>
           <div className="x54-settings-preview-card" style={{ marginBottom: 0 }}>

@@ -1,5 +1,4 @@
 "use client";
-
 import {
   CLASSIC_50_PRESETS,
   CLASSIC_CATEGORY_COUNTS,
@@ -9,7 +8,6 @@ import {
 } from "../../../backend/services/research/classic-presets";
 import { Modal } from "../../components/workspace/shared";
 import { IconPin } from "../../components/workspace/ss-icons";
-
 type Props = {
   open: boolean;
   onClose: () => void;
@@ -29,7 +27,6 @@ type Props = {
   onApplyPreset: (p: ClassicPreset) => void;
   onTogglePin: (id: string) => void;
 };
-
 export default function FormulaPickerModal({
   open,
   onClose,
@@ -46,7 +43,6 @@ export default function FormulaPickerModal({
   onTogglePin,
 }: Props) {
   if (!open) return null;
-
   const renderItem = (p: ClassicPreset, pinned: boolean) => {
     const isSelected = p.id === classicPresetId;
     const isExpanded = expandedFormulaId === p.id;
@@ -102,7 +98,6 @@ export default function FormulaPickerModal({
       </div>
     );
   };
-
   return (
     <Modal title="Browse all 50 Classic Formulas" onClose={onClose}>
       <div className="x56-formula-modal-shell">
@@ -115,7 +110,6 @@ export default function FormulaPickerModal({
             {filteredPresets.total} of {CLASSIC_50_PRESETS.length}
           </span>
         </div>
-
         <div className="x56-formula-search-row">
           <input
             id="ss-v31-formula-picker-search"
@@ -137,7 +131,6 @@ export default function FormulaPickerModal({
             </button>
           )}
         </div>
-
         <div className="x56-formula-chip-bar" role="group" aria-label="Formula categories">
           <button
             type="button"
@@ -157,7 +150,6 @@ export default function FormulaPickerModal({
             </button>
           ))}
         </div>
-
         <div className="x56-formula-list">
           {filteredPresets.pinned.length > 0 && (
             <>
@@ -172,9 +164,7 @@ export default function FormulaPickerModal({
               )}
             </>
           )}
-
           {filteredPresets.unpinned.map((p) => renderItem(p, false))}
-
           {filteredPresets.total === 0 && (
             <div className="x56-formula-empty">
               <strong>No formulas matched</strong>

@@ -71,7 +71,6 @@ import {
   fetchActiveMarketScans,
   fetchUniverseReadiness,
   MarketScanStoppedError,
-  resultPhase,
   waitForMarketScan,
   type MarketScanProgress,
   type UniverseReadinessView,
@@ -83,7 +82,9 @@ import {
   formatScanPrice,
   formatSignedPct,
   replaceFormulaToken,
+  resultPhase,
   rsiZoneBadge,
+  selectScan,
   sortScanRows,
   sourceBadgeLabel,
   type ScanSortKey,
@@ -91,10 +92,8 @@ import {
 import "./research.css";
 import "./scanner-x54.css";
 import "./strategy-workspace.css";
-
 const FormulaLab = lazy(() => import("./formula-lab"));
 const PatternDrawCanvas = lazy(() => import("./draw-canvas"));
-
 type Props = {
   data: MarketSnapshot | null;
   workspace: WorkspaceState | null;
@@ -116,7 +115,6 @@ type Props = {
   panel: StrategyTab;
   onPanelChange: (panel: StrategyTab) => void;
 };
-
 type StrategyTab = "scan" | "lab";
 type ScanTierMode = "CLASSIC" | "ADVANCED";
 type AdvancedEntryMode = "BUILD" | "DISCOVER" | "DRAW";
@@ -130,9 +128,7 @@ type ScanPhase =
   | "BLOCKED"
   | "FAILED"
   | "CANCELED";
-
 const STRATEGY_DRAFT_STORAGE_KEY = "ss-x3-strategy-draft-v1";
-
 const TIMEFRAME_LABEL: Record<string, string> = {
   "30m": "30m",
   "1h": "1H",
@@ -142,7 +138,6 @@ const TIMEFRAME_LABEL: Record<string, string> = {
   "1wk": "Weekly",
   "1mo": "Monthly",
 };
-
 const DEFAULT_OUTCOME: OutcomeDefinition = {
   family: "POSITIVE_RETURN",
   horizon: 10,
@@ -151,7 +146,6 @@ const DEFAULT_OUTCOME: OutcomeDefinition = {
   stop: 3,
   costBps: 0,
 };
-
 const DEFAULT_ADVANCED_TREE: RuleTree = {
   kind: "ALL",
   children: [
@@ -159,9 +153,7 @@ const DEFAULT_ADVANCED_TREE: RuleTree = {
     { kind: "condition", rule: { id: "r2", field: "rsi14", op: "<", value: 70 } },
   ],
 };
-
 const DEFAULT_ADVANCED_FORMULA = compileTree(DEFAULT_ADVANCED_TREE).formula;
-
 export function FinancialCalendar() {
   return (
     <Panel title="Financial calendar">
@@ -187,7 +179,6 @@ export function FinancialCalendar() {
     </Panel>
   );
 }
-
 export default function Strategy({
   workspace,
   authenticated = true,
@@ -209,7 +200,6 @@ export default function Strategy({
 }: Props) {
   const [scanTier, setScanTier] = useState<ScanTierMode>("CLASSIC");
   const [advancedEntry, setAdvancedEntry] = useState<AdvancedEntryMode>("BUILD");
-
   // Classic preset + editable formula state (presets themselves stay immutable!)
   const initialClassic = CLASSIC_50_PRESETS[0];
   const [classicPresetId, setClassicPresetId] = useState<string>(initialClassic.id);
@@ -221,22 +211,18 @@ export default function Strategy({
   const [activeInfoOpen, setActiveInfoOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
-
   // Per-user D1 formula pins (optimistic with rollback)
   const [pinnedIds, setPinnedIds] = useState<string[]>(
     workspace?.pinnedFormulaIds ?? [],
   );
   const [pinningId, setPinningId] = useState<string | null>(null);
-
   const [name, setName] = useState("");
-
   // Advanced rule tree + formula
   const [tree, setTree] = useState<RuleTree>(DEFAULT_ADVANCED_TREE);
   const [advancedFormula, setAdvancedFormula] = useState<string>(DEFAULT_ADVANCED_FORMULA);
   const [discoverQuery, setDiscoverQuery] = useState("");
   const [discoverBlueprint, setDiscoverBlueprint] = useState<DiscoverBlueprint | null>(null);
   const [discoverLoading, setDiscoverLoading] = useState(false);
-
   const [scopedInstrument, setScopedInstrument] = useState<string>(
     initialInstrument?.trim() ?? "",
   );
@@ -250,13 +236,11 @@ export default function Strategy({
   const [soulMemoryRefreshNonce, setSoulMemoryRefreshNonce] = useState(0);
   const niftyReady = universeReadiness?.status === "READY";
   const exchangeAvailable = (workspace?.marketScanAvailable ?? false) || niftyReady || isOwner;
-  const scanSource: ScanUniversePreset = chosenScope;
+  const scanSource = chosenScope;
   const exchangeScopeUnavailable = !exchangeAvailable && scanSource === "MARKET";
   const [watchlistId, setWatchlistId] = useState<string>(initialWatchlistId ?? "");
-
   // Timeframe: strictly 30m, 1H, 3H, 6H, 24H (default 24H / 1d)
   const [interval, setInterval] = useState<UserTimeframe>("1d");
-
   // Restore saved guest/member draft on initial mount when no explicit formula/instrument was passed
   useEffect(() => {
     if (initialFormula || initialInstrument || initialUniversePreset) return;
@@ -303,7 +287,6 @@ export default function Strategy({
       /* Ignore storage failures */
     }
   }, [initialFormula, initialInstrument, initialUniversePreset]);
-
   // Persist current Strategy draft across reloads and guest sign-in handoff
   useEffect(() => {
     try {
@@ -323,51 +306,50 @@ export default function Strategy({
       /* Ignore storage quota errors */
     }
   }, [scanTier, classicPresetId, classicFormula, advancedFormula, chosenScope, interval, name]);
-
   // Explicit scan execution lifecycle & cancellation
   const [scanPhase, setScanPhase] = useState<ScanPhase>("IDLE");
   const [busy, setBusy] = useState(false);
   const [cancelPending, setCancelPending] = useState(false);
   const [scanError, setScanError] = useState("");
   const [nameError, setNameError] = useState("");
-  const [selectedScanId, setSelectedScanId] = useState<string | null>(null);
+  const [selectedScanId, setSelectedScanId] = useState<string | null>(initialRunId || null);
   const [justCompletedId, setJustCompletedId] = useState<string | null>(null);
   const [runningContext, setRunningContext] = useState<{
     name: string;
     sourceLabel: string;
     timeframeLabel: string;
   } | null>(null);
-
   // Results analysis controls (sorting, universe snapshot toggle, quick watchlist add)
   const [resultSort, setResultSort] = useState<ScanSortKey>("move_desc");
   const [universeTableOpen, setUniverseTableOpen] = useState<boolean | null>(null);
   const [addingWatchId, setAddingWatchId] = useState<string | null>(null);
-
   // GRAVEYARD filters & actions
   const [graveyardFilter, setGraveyardFilter] = useState<
     "ALL" | "CLASSIC" | "ADVANCED" | "RETIRED"
   >("ALL");
   const [graveyardQuery, setGraveyardQuery] = useState("");
-  const [linkedScan, setLinkedScan] = useState<ScanRun | null>(null);
+  const [linkedScan, setLinkedScan] = useState<{
+    workspace: WorkspaceState | null;
+    id: string;
+    scan: ScanRun | null;
+  } | null>(null);
   const [paramDrafts, setParamDrafts] = useState<Record<string, string>>({});
   const [review, setReview] = useState<ScanRun | null>(null);
   useEffect(() => {
-    if (!initialRunId || !authenticated) return;
-    const controller = new AbortController();
-    void api<ScanRun>("/api/x1/workspace?scanId=" + encodeURIComponent(initialRunId), undefined, { signal: controller.signal })
-      .then((record) => {
-        if (controller.signal.aborted) return;
-        setLinkedScan(record);
-        setSelectedScanId(record.id);
-        setJustCompletedId(record.id);
-        void reload();
-      })
-      .catch(() => { if (!controller.signal.aborted) notify("This saved Soul is unavailable.", true); });
-    return () => controller.abort();
-  }, [initialRunId, authenticated, notify, reload]);
+    if (!authenticated) {
+      queueMicrotask(() => {
+        setSelectedScanId(null);
+        setLinkedScan(null);
+      });
+    } else if (initialRunId) {
+      queueMicrotask(() => {
+        setSelectedScanId(initialRunId);
+        setJustCompletedId(initialRunId);
+      });
+    }
+  }, [initialRunId, authenticated]);
   const [publishingId, setPublishingId] = useState<string | null>(null);
   const [reviewBusy, setReviewBusy] = useState(false);
-
   const lock = useRef(false);
   const runSeqRef = useRef(0);
   const scanAbortRef = useRef<AbortController | null>(null);
@@ -375,7 +357,6 @@ export default function Strategy({
   const reviewKeyRef = useRef<{ sig: string; id: string } | null>(null);
   const resultsRef = useRef<HTMLElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
-
   // Fetch Nifty 500 shared universe readiness & recover any in-flight durable job on mount/reload
   useEffect(() => {
     let alive = true;
@@ -406,12 +387,11 @@ export default function Strategy({
           if (!alive || seq !== runSeqRef.current) return;
           await reload();
           if (!alive || seq !== runSeqRef.current) return;
-          if (completed.id) {
-            setSelectedScanId(completed.id);
-            setJustCompletedId(completed.id);
-          }
-          setScanPhase(resultPhase(completed) as ScanPhase);
-          notify("Resumed scan completed and archived to GRAVEYARD.");
+          setSelectedScanId(completed.id);
+          setJustCompletedId(completed.id);
+          const phase = resultPhase(completed);
+          setScanPhase(phase);
+          notify(phase === "PARTIAL" ? "Partial results saved to GRAVEYARD." : "Resumed scan completed and archived to GRAVEYARD.");
         } catch (err) {
           if (!alive || ctrl.signal.aborted || seq !== runSeqRef.current) return;
           setScanPhase(err instanceof MarketScanStoppedError && err.state === "CANCELLED" ? "CANCELED" : "FAILED");
@@ -434,17 +414,19 @@ export default function Strategy({
       if (scanAbortRef.current === ctrl) {
         scanAbortRef.current = null;
         lock.current = false;
+        setBusy(false);
+        setActiveJob(null);
+        setRunningContext(null);
+        setScanPhase("IDLE");
       }
     };
   }, [authenticated, reload, notify]);
-
   // Cleanup any in-flight scan abort controller on unmount
   useEffect(() => {
     return () => {
       scanAbortRef.current?.abort();
     };
   }, []);
-
   // Sync D1 formula pins from workspace payload
   useEffect(() => {
     const incoming = workspace?.pinnedFormulaIds;
@@ -457,7 +439,6 @@ export default function Strategy({
       alive = false;
     };
   }, [workspace?.pinnedFormulaIds]);
-
   // Sync single-asset scope when launched via "Scan Asset"
   useEffect(() => {
     const clean = (initialInstrument ?? "").trim();
@@ -472,7 +453,6 @@ export default function Strategy({
       alive = false;
     };
   }, [initialInstrument]);
-
   // Handle "Try this formula" handoff from Community (never auto-runs!)
   useEffect(() => {
     const clean = initialFormula.trim();
@@ -497,7 +477,6 @@ export default function Strategy({
       alive = false;
     };
   }, [initialFormula]);
-
   // Watchlists
   const watchlists = useMemo(
     () => (workspace?.records ?? []).filter((r) => r.kind === "watchlist"),
@@ -509,31 +488,25 @@ export default function Strategy({
     [watchlists, watchlistId],
   );
   const watchlistItems = activeWatchlist?.payload.items ?? [];
-
   const activePreset = useMemo(
     () => findClassicPresetById(classicPresetId) ?? CLASSIC_50_PRESETS[0],
     [classicPresetId],
   );
   const pinnedSet = useMemo(() => new Set(pinnedIds), [pinnedIds]);
-
   const filteredPresets = useMemo(() => {
     const matches = searchClassicPresets(formulaQuery, formulaCategory);
     const pinned = matches.filter((p) => pinnedSet.has(p.id));
     const unpinned = matches.filter((p) => !pinnedSet.has(p.id));
     return { pinned, unpinned, total: matches.length };
   }, [formulaQuery, formulaCategory, pinnedSet]);
-
   const isClassicCustomized =
     classicFormula.trim() !== activePreset.formula.trim();
-
   const editableClassicParams = useMemo(
     () => extractFormulaParameters(classicFormula),
     [classicFormula],
   );
-
   const effectiveFormula =
     scanTier === "CLASSIC" ? classicFormula : advancedFormula;
-
   const formulaCompile = useMemo(() => {
     try {
       const compiled = compileFormula(effectiveFormula);
@@ -546,32 +519,39 @@ export default function Strategy({
       return { ok: false as const, error: (e as Error).message };
     }
   }, [effectiveFormula]);
-
   const sharedSupportsIntraday = Boolean(
     universeReadiness?.eligibleTimeframes?.includes("30m") ||
       universeReadiness?.eligibleTimeframes?.includes("1h"),
   );
   const dailyOnlyScope =
     scanSource === "MARKET" && niftyReady && !isOwner && !sharedSupportsIntraday;
-
   useEffect(() => {
     if (dailyOnlyScope && interval !== "1d") {
       queueMicrotask(() => setInterval("1d"));
     }
   }, [dailyOnlyScope, interval]);
-
   // Select latest scan cleanly, prioritizing explicit completed scan
   const graveyard = useGraveyardHistory(authenticated ? workspace : null);
   const scans = graveyard.scans;
-  const activeScan = useMemo(() => {
-    if (selectedScanId) {
-      const found = scans.find((s) => s.id === selectedScanId);
-      if (found) return found;
-      if (linkedScan?.id === selectedScanId) return linkedScan;
-    }
-    return scans[0] ?? linkedScan ?? null;
-  }, [scans, selectedScanId, linkedScan]);
-
+  const linked = linkedScan?.workspace === workspace && linkedScan.id === selectedScanId ? linkedScan : null;
+  const activeScan = useMemo(
+    () => authenticated ? selectScan(scans, selectedScanId, linked?.scan ?? null) : null,
+    [authenticated, scans, selectedScanId, linked],
+  );
+  useEffect(() => {
+    if (!authenticated || !selectedScanId || activeScan || linked) return;
+    const controller = new AbortController();
+    void api<ScanRun>("/api/x1/workspace?scanId=" + encodeURIComponent(selectedScanId), undefined, { signal: controller.signal })
+      .then((scan) => {
+        if (controller.signal.aborted) return;
+        if (scan.id !== selectedScanId) throw new Error("Unexpected saved scan.");
+        setLinkedScan({ workspace, id: selectedScanId, scan });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setLinkedScan({ workspace, id: selectedScanId, scan: null });
+      });
+    return () => controller.abort();
+  }, [activeScan, authenticated, linked, selectedScanId, workspace]);
   // Smooth-scroll to Scan Results ONLY after an explicit Run Scan completes
   useEffect(() => {
     if (!justCompletedId) return;
@@ -586,7 +566,6 @@ export default function Strategy({
     const timer = window.setTimeout(() => setJustCompletedId(null), 1500);
     return () => window.clearTimeout(timer);
   }, [justCompletedId]);
-
   function invalidatePendingRun() {
     if (busy) {
       runSeqRef.current += 1;
@@ -599,13 +578,10 @@ export default function Strategy({
       setScanPhase("CANCELED");
     }
   }
-
   function selectMode(nextTier: ScanTierMode) {
     setScanTier(nextTier);
     setScanError("");
-
   }
-
   function applyClassicPreset(preset: ClassicPreset) {
     if (scanTier === "ADVANCED") {
       setAdvancedFormula(preset.formula);
@@ -618,13 +594,11 @@ export default function Strategy({
     setClassicFormula(preset.formula);
     setScanError("");
   }
-
   function handleScopeChange(nextScope: "MARKET" | "MY_WATCHLIST") {
     if (nextScope !== scanSource) setScopedInstrument("");
     setScanSource(nextScope);
     setScanError("");
   }
-
   async function saveClassicCopy() {
     if (!authenticated) {
       onRequireAuth?.();
@@ -673,7 +647,6 @@ export default function Strategy({
       setSavingDraft(false);
     }
   }
-
   async function togglePin(presetId: string) {
     if (!authenticated) {
       onRequireAuth?.();
@@ -711,7 +684,6 @@ export default function Strategy({
       setPinningId(null);
     }
   }
-
   async function handleDiscoverParse() {
     if (!discoverQuery.trim() || discoverLoading) return;
     setDiscoverLoading(true);
@@ -725,7 +697,6 @@ export default function Strategy({
         setAdvancedFormula(res.blueprint.formula);
         const parsed = treeFromFormula(res.blueprint.formula);
         if (parsed) setTree(parsed);
-
       }
     } catch (err) {
       notify(
@@ -736,12 +707,10 @@ export default function Strategy({
       setDiscoverLoading(false);
     }
   }
-
   function requireScanName(message: string) {
     setNameError(message);
     nameRef.current?.focus();
   }
-
   async function handleCancelScan() {
     if (!busy || cancelPending) return;
     const jobId = activeJob?.jobId;
@@ -766,7 +735,6 @@ export default function Strategy({
       setCancelPending(false);
     }
   }
-
   async function executeScan() {
     if (sessionPending) return;
     if (!authenticated) {
@@ -774,26 +742,23 @@ export default function Strategy({
       return;
     }
     if (lock.current || busy) return;
-    if (exchangeScopeUnavailable) return;
-    if (scanSource === "NIFTY_500" && !niftyReady) {
+    if (exchangeScopeUnavailable) {
       setScanPhase("BLOCKED");
       setScanErrorRetryable(
         universeReadiness?.status === "WARMING" || universeReadiness?.status === "RATE_LIMITED",
       );
       setScanError(
         universeReadiness?.reason ??
-          "Nifty 500 requires authorized constituents and eligible historical coverage.",
+          "Markets data is unavailable. Check Source for coverage or select Watchlist.",
       );
       return;
     }
-
     const cleanName = name.trim();
     if ([...cleanName].length < 3) {
       requireScanName(cleanName ? "Enter a Soul name of at least 3 characters." : "Enter a Soul name.");
       return;
     }
     setNameError("");
-
     if (scanSource === "MY_WATCHLIST" && watchlistItems.length === 0) {
       setScanPhase("BLOCKED");
       setScanError(
@@ -801,18 +766,15 @@ export default function Strategy({
       );
       return;
     }
-
     if (!formulaCompile.ok) {
       setScanPhase("BLOCKED");
       setScanError(formulaCompile.error);
       return;
     }
-
     const autoDescription =
       scanTier === "CLASSIC"
         ? `${activePreset.label}${isClassicCustomized ? " (Customized)" : ""}: ${effectiveFormula}`
         : `Advanced rule evaluation for ${cleanName}: ${effectiveFormula}`.slice(0, 1900);
-
     const requestDef: ResearchDefinition = {
       name: cleanName,
       description:
@@ -831,7 +793,6 @@ export default function Strategy({
       outcome: DEFAULT_OUTCOME,
       instrumentIds: scopedInstrument ? [scopedInstrument] : [],
     };
-
     try {
       validateResearch(requestDef as unknown as Record<string, unknown>);
     } catch (err) {
@@ -839,7 +800,6 @@ export default function Strategy({
       setScanError((err as Error).message);
       return;
     }
-
     lock.current = true;
     setBusy(true);
     setScanPhase("RUNNING");
@@ -864,24 +824,16 @@ export default function Strategy({
     if (scanRequestRef.current?.signature !== signature) {
       scanRequestRef.current = { signature, id: crypto.randomUUID() };
     }
-
     try {
-      const initial = await api<
-        MarketScanProgress & {
-          id?: string;
-          results?: { matches?: number };
-        }
-      >(
+      const initial = await api<MarketScanProgress>(
         "/api/strategy/scan",
         { ...request, requestId: scanRequestRef.current.id },
         { signal: ctrl.signal, timeoutMs: 65_000 },
       );
       if (seq !== runSeqRef.current) return;
-      const res = initial.jobId
-        ? await waitForMarketScan(initial, ctrl.signal, (status) => {
-            if (seq === runSeqRef.current) setActiveJob(status);
-          })
-        : initial;
+      const res = await waitForMarketScan(initial, ctrl.signal, (status) => {
+        if (seq === runSeqRef.current) setActiveJob(status);
+      });
       if (seq !== runSeqRef.current) return;
       await reload();
       void fetchUniverseReadiness().then((status) => {
@@ -889,21 +841,13 @@ export default function Strategy({
       });
       if (seq !== runSeqRef.current) return;
       scanRequestRef.current = null;
-      const scanId = res.id ?? null;
-      if (scanId) {
-        setSelectedScanId(scanId);
-        setJustCompletedId(scanId);
-      }
+      setSelectedScanId(res.id);
+      setJustCompletedId(res.id);
       setSoulMemoryRefreshNonce((n) => n + 1);
       setUniverseTableOpen(null);
-      setScanPhase(
-        initial.jobId
-          ? (resultPhase(res, initial.results?.matches) as ScanPhase)
-          : (initial.results?.matches ?? 0) > 0
-            ? "COMPLETE"
-            : "NO_MATCHES",
-      );
-      notify("Scan completed and archived to GRAVEYARD.");
+      const phase = resultPhase(res);
+      setScanPhase(phase);
+      notify(phase === "PARTIAL" ? "Partial results saved to GRAVEYARD." : "Scan completed and archived to GRAVEYARD.");
     } catch (err) {
       if (seq !== runSeqRef.current) return;
       const typed = err as Error & { errorCode?: string; retryable?: boolean; status?: number };
@@ -942,7 +886,6 @@ export default function Strategy({
       }
     }
   }
-
   async function quickAddToWatchlist(instrumentId: string) {
     if (!authenticated) {
       onRequireAuth?.();
@@ -989,9 +932,7 @@ export default function Strategy({
       setAddingWatchId(null);
     }
   }
-
   const publishKeyRef = useRef<Map<string, string>>(new Map());
-
   async function publishScanToCommunity(
     scan: ScanRun,
     audience: "PUBLIC" | "FOLLOWERS" = "PUBLIC",
@@ -1041,7 +982,6 @@ export default function Strategy({
       setPublishingId(null);
     }
   }
-
   const graveyardScans = useMemo(() => {
     const q = graveyardQuery.trim().toLowerCase();
     return scans.filter((s) => {
@@ -1057,7 +997,6 @@ export default function Strategy({
       );
     });
   }, [scans, graveyardFilter, graveyardQuery]);
-
   const quota = workspace?.scanQuota;
   const classicAllowance = !authenticated
     ? "20 Classic scans per IST day · Sign in to run"
@@ -1070,7 +1009,6 @@ export default function Strategy({
       ? `${quota.advanced.remaining} of ${quota.advanced.limit} Advanced scans available this hour`
       : "Scan allowance unavailable";
   const isDrawMode = scanTier === "ADVANCED" && advancedEntry === "DRAW";
-
   const scopeAndTimeframeControls = (
     <StrategyScopeBar
       scanSource={scanSource}
@@ -1091,7 +1029,6 @@ export default function Strategy({
       authenticated={authenticated}
     />
   );
-
   return (
     <div className="x53-focused-stack ss-strategy-workspace">
       {/* Top Strategy Section Switcher: Soul Scan vs Formula Lab */}
@@ -1121,7 +1058,6 @@ export default function Strategy({
           <span>Formula Lab</span>
         </button>
       </div>
-
       {section === "lab" ? (
         <Suspense
           fallback={<WorkspaceSkeleton label="Opening Formula Lab…" kind="panel" />}
@@ -1130,7 +1066,6 @@ export default function Strategy({
         </Suspense>
       ) : (
         <div className="ve-strategy-workstation">
-          {/* 1. SOUL SCAN BUILDER */}
           <section
             className="ss-v3-strategy-card"
             aria-labelledby="ss-v3-strategy-heading"
@@ -1158,8 +1093,6 @@ export default function Strategy({
                 <span>Guide &amp; Limits</span>
               </button>
             </div>
-
-            {/* 2. Classic / Advanced */}
             <div
               className="ss-v3-seg-row ss-x3-source-grid-2"
               role="group"
@@ -1187,10 +1120,8 @@ export default function Strategy({
                 Advanced
               </button>
             </div>
-
             {/* Mobile-first flow: 1. Source (Markets/Watchlist) & 2. Timeframe (30m/1H/3H/6H/24H) */}
             {scopeAndTimeframeControls}
-
             {/* Compact daily SOUL MEMORY status & ranking toggle */}
             <SoulMemoryStrip
               authenticated={authenticated}
@@ -1198,8 +1129,6 @@ export default function Strategy({
               enabled={soulMemoryEnabled}
               onToggle={setSoulMemoryEnabled}
             />
-
-            {/* 3. Formula (Classic 50 editable OR Advanced) */}
             {scanTier === "CLASSIC" ? (
               <div className="x54-field-group">
                 <div className="x54-field-label">
@@ -1209,7 +1138,6 @@ export default function Strategy({
                     50 Classic rules
                   </span>
                 </div>
-
                 {/* Active Rule Summary Card with compact Pin & Info icons */}
                 <div className="ss-v31-classic-box">
                   <div className="ss-v31-classic-box-head">
@@ -1263,7 +1191,6 @@ export default function Strategy({
                       </button>
                     </div>
                   </div>
-
                   {/* Quick numeric parameter controls synced live to the actual AST expression */}
                   {editableClassicParams.length > 0 && (
                     <div
@@ -1310,7 +1237,6 @@ export default function Strategy({
                       ))}
                     </div>
                   )}
-
                   {/* Editable validated Classic Formula input */}
                   <div className="ss-v31-formula-editor">
                     <div className="ss-v31-formula-editor-head">
@@ -1365,7 +1291,6 @@ export default function Strategy({
                       </div>
                     )}
                   </div>
-
                   {activeInfoOpen && (
                     <div className="x56-formula-drawer" role="note">
                       <p className="x56-formula-meaning" style={{ margin: 0 }}>
@@ -1378,7 +1303,6 @@ export default function Strategy({
                     </div>
                   )}
                 </div>
-
                 {/* Large full-width Strategic Blue Browse button (zero truncation at 320px) */}
                 <button
                   type="button"
@@ -1434,7 +1358,6 @@ export default function Strategy({
                     <span>Draw</span>
                   </button>
                 </div>
-
                 {advancedEntry === "DISCOVER" && (
                   <div className="x54-field-group">
                     <label className="x54-field-label" htmlFor="ss-v3-discover">
@@ -1482,7 +1405,6 @@ export default function Strategy({
                     )}
                   </div>
                 )}
-
                 {isDrawMode ? (
                   <>
                     <Suspense
@@ -1510,9 +1432,7 @@ export default function Strategy({
                           setSelectedScanId(res.id);
                           setJustCompletedId(res.id);
                           setSoulMemoryRefreshNonce((n) => n + 1);
-                          setScanPhase(
-                            resultPhase(res, res.drawReport?.matches?.length ?? res.results?.matches ?? undefined),
-                          );
+                          setScanPhase(resultPhase(res, res.drawReport?.matches?.length));
                         }}
                         onOpenAsset={openAsset}
                         notify={notify}
@@ -1569,8 +1489,6 @@ export default function Strategy({
                 )}
               </div>
             )}
-
-            {/* 4. Soul Name */}
             <div className="x54-field-group">
               <label className="x54-field-label" htmlFor="ss-v3-soul-name">
                 <span>Soul Name</span>
@@ -1593,7 +1511,6 @@ export default function Strategy({
               />
               {nameError && <p id="ss-v3-soul-name-error" className="x54-inline-error" role="alert">{nameError}</p>}
             </div>
-
             {scanError && (
               <div className="x1-callout" role="alert" style={{ margin: 0 }}>
                 <div style={{ marginBottom: scanErrorRetryable ? 8 : 0 }}>
@@ -1619,8 +1536,6 @@ export default function Strategy({
                 )}
               </div>
             )}
-
-            {/* 5. Primary Run Scan CTA (Guest CTA always enabled: "Sign in to run this scan") */}
             {(!isDrawMode || busy) && (
               <div className="ss-v31-run-row" data-scan-phase={scanPhase}>
                 <button
@@ -1656,9 +1571,7 @@ export default function Strategy({
               </div>
             )}
           </section>
-
           <div className="ve-strategy-results-col">
-          {/* 2. SCAN RESULTS (Explicit Loading State + Truthful Disjoint Breakdown) */}
           <section
             ref={resultsRef}
             className="ss-v3-results-card"
@@ -1724,11 +1637,10 @@ export default function Strategy({
                 </div>
               ) : (
                 <p className="ss-v3-results-context">
-                  Run a scan above to see matching instruments here.
+                  {authenticated && selectedScanId ? "Saved scan" : "Run a scan above to see matching instruments here."}
                 </p>
               )}
             </div>
-
             {busy ? (
               <WorkspaceSkeleton
                 label="Fetching authorized bars and evaluating rule…"
@@ -1803,7 +1715,6 @@ export default function Strategy({
                 const isSingleBarCross = /\bcrosses(?:above|below)\s*\(/i.test(
                   scanFormula,
                 );
-
                 // Deterministic market breadth from real evaluated bars
                 let upCount = 0;
                 let downCount = 0;
@@ -1831,7 +1742,6 @@ export default function Strategy({
                 const watchlistSet = new Set(watchlistItems);
                 const showSnapshotTable =
                   universeTableOpen ?? (sortedMatched.length === 0 && sortedEvaluated.length > 0);
-
                 return (
                   <>
                     <div className="ss-v32-results-headline">
@@ -1873,14 +1783,12 @@ export default function Strategy({
                         </div>
                       )}
                     </div>
-
                     {activeScan.redaction?.applied && (
                       <p className="x1-caption" role="note" style={{ margin: "4px 0 8px" }}>
                         {activeScan.redaction.reason ||
                           "Raw exchange prices are withheld by data licence; showing permitted derived scan outcomes only."}
                       </p>
                     )}
-
                     {/* Truthful Disjoint Breakdown (never labels non-matches as "Failed"!) */}
                     <div className="ss-v31-breakdown-row" aria-label="Scan coverage breakdown">
                       {(!outcomesWithheld || sortedMatched.length > 0) && (
@@ -1917,7 +1825,6 @@ export default function Strategy({
                           </span>
                         )}
                     </div>
-
                     {/* Market Breadth Strip derived strictly from real evaluated bars */}
                     {(upCount + downCount > 0 || emaTotal > 0 || avgRsi !== null) && (
                       <div className="ss-v32-breadth-bar" aria-label="Scanned universe breadth">
@@ -1944,7 +1851,6 @@ export default function Strategy({
                         )}
                       </div>
                     )}
-
                     {sortedMatched.length > 0 ? (
                       <div className="ss-v3-match-list" role="list">
                         {sortedMatched.map((item, matchIdx) => {
@@ -1981,7 +1887,6 @@ export default function Strategy({
                             typeof m?.low20 === "number" &&
                             typeof m?.high20 === "number" &&
                             typeof m?.rangePosPct === "number";
-
                           return (
                             <article
                               key={item.instrumentId}
@@ -2032,13 +1937,11 @@ export default function Strategy({
                                   </div>
                                 )}
                               </div>
-
                               {primaryProof && (
                                 <div className="ss-v32-proof-strip" title={primaryProof}>
                                   <code>{primaryProof}</code>
                                 </div>
                               )}
-
                               {m && (
                                 <div className="ss-v32-metrics-grid">
                                   <div className="ss-v32-metric-cell">
@@ -2054,7 +1957,6 @@ export default function Strategy({
                                       )}
                                     </div>
                                   </div>
-
                                   <div className="ss-v32-metric-cell">
                                     <span className="ss-v32-metric-k">vs EMA (20)</span>
                                     <div className="ss-v32-metric-v-row">
@@ -2068,7 +1970,6 @@ export default function Strategy({
                                       </span>
                                     )}
                                   </div>
-
                                   <div className="ss-v32-metric-cell">
                                     <span className="ss-v32-metric-k">
                                       {typeof m.volRatio === "number" ? "Vol / ATR(14)" : "ATR(14) / SMA50"}
@@ -2098,7 +1999,6 @@ export default function Strategy({
                                             : "—"}
                                     </span>
                                   </div>
-
                                   <div className="ss-v32-metric-cell">
                                     <span className="ss-v32-metric-k">20-Bar S/R Range</span>
                                     {hasRange ? (
@@ -2121,7 +2021,6 @@ export default function Strategy({
                                   </div>
                                 </div>
                               )}
-
                               <div className="ss-v32-match-actions">
                                 <button
                                   type="button"
@@ -2210,7 +2109,6 @@ export default function Strategy({
                         )}
                       </div>
                     ) : null}
-
                     {sortedEvaluated.length > 0 && (
                       <EvaluatedSnapshot title="Evaluated Market Snapshot"
                         itemCount={`${sortedEvaluated.length} ${sortedEvaluated.length === 1 ? "instrument" : "instruments"}`}
@@ -2220,6 +2118,12 @@ export default function Strategy({
                   </>
                 );
               })()
+            ) : authenticated && selectedScanId && !linked ? (
+              <WorkspaceSkeleton label="Loading the selected scan…" kind="panel" />
+            ) : authenticated && selectedScanId ? (
+              <Empty title="Selected scan unavailable">
+                <button type="button" className="x1-secondary" onClick={() => setLinkedScan(null)}>Try again</button>
+              </Empty>
             ) : (
               <Empty title={exchangeScopeUnavailable ? "Markets data unavailable" : "Ready for your first scan"}>
                 {!authenticated
@@ -2230,8 +2134,6 @@ export default function Strategy({
               </Empty>
             )}
           </section>
-
-          {/* 3. GRAVEYARD (Preserved Approved Visual DNA, Standalone Heading, Zero Subtitle) */}
           <GraveyardPanel
             totalSavedCount={scans.length}
             graveyardFilter={graveyardFilter}
@@ -2260,7 +2162,6 @@ export default function Strategy({
           </div>
         </div>
       )}
-
       {/* 50-Formula Picker Modal with Pinned Section First */}
       <FormulaPickerModal
         open={formulaPickerOpen}
@@ -2277,7 +2178,6 @@ export default function Strategy({
         onApplyPreset={applyClassicPreset}
         onTogglePin={(id) => void togglePin(id)}
       />
-
       {/* Consolidated Guide & Limits Modal */}
       {guideOpen && (
         <Modal title="Soul Scan Guide & Limits" onClose={() => setGuideOpen(false)}>
@@ -2306,7 +2206,6 @@ export default function Strategy({
           </div>
         </Modal>
       )}
-
       {/* GRAVEYARD Review Scan Modal */}
       {review && (
         <Modal

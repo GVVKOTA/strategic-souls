@@ -5,9 +5,7 @@ import { completedResearchPrices } from "../../../../backend/services/market-dat
 import { readSharedDailyQuotes, sharedHistoryGrants } from "../../../../backend/services/market-data/shared-history";
 import { approvedIndustryGroups } from "../../../../backend/services/market-data/industry-heatmap";
 import { NSE_SECTOR_INDICES } from "../../../../backend/services/market-data/sectors-and-ecosystem";
-
 export const dynamic = "force-dynamic";
-
 export async function GET(request: Request) {
   const headers = { "Cache-Control": "private, no-store" };
   try {

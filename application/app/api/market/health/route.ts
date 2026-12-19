@@ -2,14 +2,11 @@ import { getAuthenticatedUser } from "../../../../backend/auth/session";
 import { gatewayHealth } from "../../../../backend/services/market-data/angelone/gateway";
 import { isDataOwner } from "../../../../backend/services/market-data/data-service";
 import { sharedUniverseReadiness } from "../../../../backend/services/market-data/shared-history";
-
 export const dynamic = "force-dynamic";
-
 const HEADERS = {
   "Cache-Control": "private, no-store",
   "X-Content-Type-Options": "nosniff",
 };
-
 export async function GET(request: Request): Promise<Response> {
   try {
     const user = await getAuthenticatedUser(request);

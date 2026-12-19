@@ -8,7 +8,6 @@ import {
 } from "drizzle-orm/sqlite-core";
 import { accounts } from "./schema";
 import { x1Bodies } from "./x1-community";
-
 export const x51ScanReservations = sqliteTable(
   "x51_scan_reservations",
   {
@@ -31,7 +30,6 @@ export const x51ScanReservations = sqliteTable(
     index("x51_scan_res_adv_time").on(t.subject, t.tier, t.state, t.completedAt),
   ],
 );
-
 export const x51Follows = sqliteTable(
   "x51_follows",
   {
@@ -50,7 +48,6 @@ export const x51Follows = sqliteTable(
     index("x51_follows_target").on(t.targetSubject, t.state),
   ],
 );
-
 export const x51WebSouls = sqliteTable(
   "x51_web_souls",
   {
@@ -93,7 +90,6 @@ export const x51WebSouls = sqliteTable(
     ),
   ],
 );
-
 export const x51WebSoulSaves = sqliteTable(
   "x51_web_soul_saves",
   {
@@ -107,7 +103,6 @@ export const x51WebSoulSaves = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.subject, t.postId] })],
 );
-
 export const x51WebSoulComments = sqliteTable(
   "x51_web_soul_comments",
   {

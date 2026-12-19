@@ -12,17 +12,14 @@
  * Editorial priority numbers (01–50) reflect navigation familiarity only, never investment ranking.
  */
 import { compileFormula } from "../../engines/scan";
-
 export type ClassicPresetCategory =
   | "Moving Averages"
   | "RSI"
   | "MACD"
   | "Volatility & Breakouts"
   | "Trend & Volume";
-
 export type ClassicRuleType = "event" | "state";
 export type ClassicSignalBias = "bullish" | "bearish" | "neutral";
-
 export type ClassicPreset = {
   readonly number: number;
   readonly rankCode: string;
@@ -42,7 +39,6 @@ export type ClassicPreset = {
   readonly synonyms: readonly string[];
   readonly note: string;
 };
-
 export const CLASSIC_PRESET_CATEGORIES: readonly ClassicPresetCategory[] =
   Object.freeze([
     "Moving Averages",
@@ -51,9 +47,7 @@ export const CLASSIC_PRESET_CATEGORIES: readonly ClassicPresetCategory[] =
     "Volatility & Breakouts",
     "Trend & Volume",
   ]);
-
 const DEFAULT_TIMEFRAMES = Object.freeze(["1D", "1W"]);
-
 export const CLASSIC_50_PRESETS: readonly ClassicPreset[] = Object.freeze([
   {
     number: 1,
@@ -1058,7 +1052,6 @@ export const CLASSIC_50_PRESETS: readonly ClassicPreset[] = Object.freeze([
     note: "Supertrend(10,3) direction is +1 (bullish) on bar t-1 and -1 (bearish) on bar t.",
   },
 ]);
-
 export const CLASSIC_CATEGORY_COUNTS: Readonly<
   Record<ClassicPresetCategory, number>
 > = Object.freeze(
@@ -1072,7 +1065,6 @@ export const CLASSIC_CATEGORY_COUNTS: Readonly<
     {} as Record<ClassicPresetCategory, number>,
   ),
 );
-
 /**
  * Backward-compatible translation layer mapping legacy X5.1 preset IDs to the canonical X5.6 50-rule catalog.
  */
@@ -1129,18 +1121,15 @@ export const LEGACY_CLASSIC_PRESET_ALIASES: Readonly<Record<string, string>> =
     "classic-49-stoch-k-cross-above-d": "classic-49-supertrend-turns-bullish",
     "classic-50-stoch-k-cross-below-d": "classic-50-supertrend-turns-bearish",
   });
-
 export function resolveClassicPresetId(id: string): string {
   const trimmed = (id ?? "").trim();
   if (!trimmed) return CLASSIC_50_PRESETS[0].id;
   return LEGACY_CLASSIC_PRESET_ALIASES[trimmed] ?? trimmed;
 }
-
 export function findClassicPresetById(id: string): ClassicPreset | undefined {
   const resolved = resolveClassicPresetId(id);
   return CLASSIC_50_PRESETS.find((p) => p.id === resolved);
 }
-
 export function findClassicPresetByFormula(
   formula: string,
 ): ClassicPreset | undefined {
@@ -1150,11 +1139,9 @@ export function findClassicPresetByFormula(
     return undefined;
   }
 }
-
 const classicPresetsByCanonicalFormula = new Map(
   CLASSIC_50_PRESETS.map((preset) => [compileFormula(preset.formula).formula, preset]),
 );
-
 export function searchClassicPresets(
   query = "",
   category: ClassicPresetCategory | "ALL" = "ALL",

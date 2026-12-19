@@ -1,7 +1,5 @@
 from pathlib import Path
 from uuid import uuid4
-
-
 def pytest_configure(config):
     # Use a separate checkout-local scratch directory for every test run.
     if config.option.basetemp is None:

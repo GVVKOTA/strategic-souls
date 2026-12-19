@@ -19,9 +19,7 @@ import {
   getWatchRegions,
   mutateWatchRegions,
 } from "../../../backend/services/user/preferences-store";
-
 export const dynamic = "force-dynamic";
-
 function json(data: unknown, status = 200, isPrivate = true): Response {
   return Response.json(data, {
     status,
@@ -33,7 +31,6 @@ function json(data: unknown, status = 200, isPrivate = true): Response {
     },
   });
 }
-
 function readWorkerSecrets(): Record<string, string | undefined> {
   try {
     const raw = cfEnv as unknown as Record<string, unknown>;
@@ -47,7 +44,6 @@ function readWorkerSecrets(): Record<string, string | undefined> {
     return { SS_NEWS_API_KEY: process.env.SS_NEWS_API_KEY };
   }
 }
-
 export async function GET(request: Request): Promise<Response> {
   try {
     const user = await getAuthenticatedUser(request).catch(() => null);
@@ -57,7 +53,6 @@ export async function GET(request: Request): Promise<Response> {
       user ? getWatchRegions(user.userId) : Promise.resolve(null),
     ]);
     const briefing = buildDailyWorldBriefing(hazards.events);
-
     return json(
       {
         asOfUTC: new Date().toISOString(),
@@ -85,7 +80,6 @@ export async function GET(request: Request): Promise<Response> {
     );
   }
 }
-
 export async function POST(request: Request): Promise<Response> {
   try {
     const user = await getAuthenticatedUser(request);

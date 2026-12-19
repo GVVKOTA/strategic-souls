@@ -2,7 +2,6 @@ import { account, database, rate } from '../../../database/queries/repository';
 import { HttpError } from '../../middleware/security';
 import { compileFormula } from '../../engines/scan';
 import { avatar, bodyHandle, canAdmin, canWrite, COMMUNITY_LIMITS, field, id, assignableRole, revisionNumber, type GroupRole } from './community-model';
-
 const CONSENT_VERSION = '2026-11-14-v4';
 type ProfileRow = { subject: string; handle: string; display_name: string; bio: string; avatar: string; created_at: string; updated_at: string };
 type MemberRow = { group_id: string; role: GroupRole; owner_subject: string; name: string; description: string; created_at: string };
@@ -12,17 +11,14 @@ const stamp = () => new Date().toISOString();
 const digest = async (text: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), n => n.toString(16).padStart(2, '0')).join('');
 const publicBody = (row: ProfileRow | null) => row ? { handle: row.handle, displayName: row.display_name, bio: row.bio, avatar: row.avatar, createdAt: row.created_at, updatedAt: row.updated_at } : null;
 const jsonRule = (value: string) => JSON.parse(value) as ReturnType<typeof compileFormula>;
-
 export async function communityBody(subject: string): Promise<ProfileRow | null> {
   return database().prepare('SELECT * FROM x1_bodies WHERE subject=?').bind(subject).first<ProfileRow>();
 }
-
 async function requireBody(subject: string): Promise<ProfileRow> {
   const profile = await communityBody(subject);
   if (!profile) throw new HttpError(403, 'Create your Body before using Community.');
   return profile;
 }
-
 async function membership(subject: string, groupId: unknown, permission: 'read' | 'write' | 'admin' | 'owner' = 'read'): Promise<MemberRow> {
   const group = id(groupId, 'Group');
   const row = await database().prepare('SELECT m.group_id,m.role,g.owner_subject,g.name,g.description,g.created_at FROM x1_memberships m JOIN x1_groups g ON g.id=m.group_id WHERE m.subject=? AND m.group_id=?').bind(subject, group).first<MemberRow>();
@@ -30,14 +26,12 @@ async function membership(subject: string, groupId: unknown, permission: 'read' 
   if ((permission === 'write' && !canWrite(row.role)) || (permission === 'admin' && !canAdmin(row.role)) || (permission === 'owner' && row.role !== 'OWNER')) throw new HttpError(403, 'Your group role does not permit this action.');
   return row;
 }
-
 async function groupSoul(subject: string, soulId: unknown, permission: 'read' | 'write' | 'admin' = 'read'): Promise<{ soul: SoulRow; member: MemberRow }> {
   const soul = await database().prepare('SELECT * FROM x1_group_souls WHERE id=?').bind(id(soulId, 'Soul')).first<SoulRow>();
   if (!soul) throw new HttpError(404, 'Soul not found.');
   const member = await membership(subject, soul.group_id, permission);
   return { soul, member };
 }
-
 async function groupPost(subject: string, postId: unknown, permission: 'read' | 'admin' = 'read'): Promise<{ post: PostRow; member: MemberRow }> {
   const post = await database().prepare('SELECT id,group_id,soul_id,revision,revision_id,hidden_at FROM x1_group_posts WHERE id=?').bind(id(postId, 'Post')).first<PostRow>();
   if (!post) throw new HttpError(404, 'Post not found.');
@@ -45,7 +39,6 @@ async function groupPost(subject: string, postId: unknown, permission: 'read' | 
   if (post.hidden_at && !canAdmin(member.role)) throw new HttpError(404, 'Post not found.');
   return { post, member };
 }
-
 /** Bounded, server-authoritative group projection. Internal subjects and invitations are never returned. */
 export async function getCommunity(subject: string, selectedId?: string | null, before?: string | null): Promise<Record<string, unknown>> {
   const db = database(), profile = await communityBody(subject);
@@ -89,7 +82,6 @@ export async function getCommunity(subject: string, selectedId?: string | null, 
     pagination: { ...base.pagination, nextPostBefore: posts.results.length > COMMUNITY_LIMITS.readPage && last ? `${last.createdAt}|${last.id}` : null, commentsTruncated: comments.results.length > COMMUNITY_LIMITS.commentsPage },
   };
 }
-
 async function saveProfile(subject: string, input: Record<string, unknown>): Promise<Record<string, unknown>> {
   const handle = bodyHandle(input.handle), displayName = field(input.displayName, 'Display name', 60), bio = field(input.bio ?? '', 'Bio', 320, 0), colour = avatar(input.avatar ?? 'mint');
   const db = database(), current = await account(subject), existingBody = await communityBody(subject), now = stamp();
@@ -136,14 +128,12 @@ async function saveProfile(subject: string, input: Record<string, unknown>): Pro
   }
   return { body: publicBody(await communityBody(subject)) };
 }
-
 function soulContent(input: Record<string, unknown>) {
   const title = field(input.title, 'Soul title', 100), summary = field(input.summary, 'Methodology summary', 2000, 10), source = field(input.formula, 'Formula', 4000);
   let rule: ReturnType<typeof compileFormula>;
   try { rule = compileFormula(source); } catch (error) { throw new HttpError(400, error instanceof Error ? error.message : 'Formula is invalid.'); }
   return { title, summary, formula: rule.formula, rule: JSON.stringify(rule) };
 }
-
 /** All side effects use stable Site subjects. No incoming email/account/role is trusted. */
 export async function mutateCommunity(subject: string, input: Record<string, unknown>): Promise<Record<string, unknown>> {
   await rate(subject + ':x1-community-write', COMMUNITY_LIMITS.writesPerMinute, 60000);
@@ -342,7 +332,6 @@ export async function mutateCommunity(subject: string, input: Record<string, unk
   }
   throw new HttpError(400, 'Unsupported Community action.');
 }
-
 /** Used by the existing explicit privacy erasure flow before deleting accounts.
  * Deleting an owner cascades that owner's group workspace; transfer ownership first to retain it.
  */
@@ -354,7 +343,6 @@ export function communityPrivacyStatements(subject: string): D1PreparedStatement
     db.prepare('UPDATE x1_comments SET author_handle=\'deleted\',author_subject=NULL,content=\'[Deleted by author]\',deleted_at=? WHERE author_subject=?').bind(stamp(), subject),
   ];
 }
-
 export async function exportCommunityData(subject: string): Promise<Record<string, unknown>> {
   const db = database();
   // These projections do not depend on each other; do not serialize D1 round trips.

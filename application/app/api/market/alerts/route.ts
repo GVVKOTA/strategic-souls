@@ -1,9 +1,7 @@
 import { requireMarketAccess } from "../../../../backend/services/market-data/market-access";
 import { listPriceAlerts, mutatePriceAlert } from "../../../../backend/services/market-data/price-alerts";
 import { body, HttpError, protectMutation } from "../../../../backend/middleware/security";
-
 export const dynamic = "force-dynamic";
-
 async function handle(request: Request) {
   const headers = { "Cache-Control": "private, no-store" };
   try {

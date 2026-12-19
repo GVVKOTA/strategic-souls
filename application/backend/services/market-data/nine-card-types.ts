@@ -2,7 +2,6 @@
  * Client-safe types and strict 8-instrument allowlist for the Global Markets Overview Grid.
  * Contains zero server/database imports so browser bundles stay clean.
  */
-
 export const DEFAULT_EIGHT_CARD_IDS: readonly string[] = Object.freeze([
   "NSE:NIFTY",
   "BSE:SENSEX",
@@ -13,14 +12,11 @@ export const DEFAULT_EIGHT_CARD_IDS: readonly string[] = Object.freeze([
   "GLOBAL:CL",
   "ECB:USDINR",
 ]);
-
 export const ALLOWED_GLOBAL_MARKET_IDS: ReadonlySet<string> = new Set(
   DEFAULT_EIGHT_CARD_IDS,
 );
-
 /** Backward-compatible alias pointing strictly to the 8 allowed Global dashboard instruments. */
 export const DEFAULT_NINE_CARD_IDS: readonly string[] = DEFAULT_EIGHT_CARD_IDS;
-
 /**
  * Existing dashboard layouts keep their order when an instrument slot is replaced.
  * Normalizes dated NYMEX WTI crude futures IDs (e.g. legacy GLOBAL:CLF27) back to
@@ -32,7 +28,6 @@ export function normalizeMarketTileId(raw: string): string {
   if (/^GLOBAL:CL[FGHJKMNQUVXZ]\d{2}$/.test(id)) return "GLOBAL:CL";
   return id;
 }
-
 /** Reconciles any legacy 9-card or custom layout strictly onto the 8 allowed Global dashboard tiles. */
 export function reconcileGlobalMarketIds(raw: unknown): string[] {
   const kept: string[] = [];
@@ -62,7 +57,6 @@ export function reconcileGlobalMarketIds(raw: unknown): string[] {
   }
   return kept.slice(0, DEFAULT_EIGHT_CARD_IDS.length);
 }
-
 export type QuoteQuality =
   | "REAL_TIME"
   | "DELAYED"
@@ -73,14 +67,12 @@ export type QuoteQuality =
   | "NOT_CONNECTED"
   | "RESTRICTED"
   | "UNAVAILABLE";
-
 export type MarketSessionState =
   | "OPEN"
   | "CLOSED"
   | "PREMARKET"
   | "POSTMARKET"
   | "UNKNOWN";
-
 export type MarketOverviewCard = {
   canonicalId: string;
   shortLabel: string;
@@ -111,7 +103,6 @@ export type MarketOverviewCard = {
   reasonCode: string;
   redistributable: boolean;
 };
-
 export type MarketLayoutRecord = {
   ids: string[];
   version: number;

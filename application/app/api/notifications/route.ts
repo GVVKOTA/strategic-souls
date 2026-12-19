@@ -8,10 +8,8 @@ import {
 } from "../../../backend/services/community/notification-target";
 import { listWebSouls } from "../../../backend/services/community/research-network";
 import { account, database, rate } from "../../../database/queries/repository";
-
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
-
 async function handle(request: Request) {
   try {
     const user = await getAuthenticatedUser(request);

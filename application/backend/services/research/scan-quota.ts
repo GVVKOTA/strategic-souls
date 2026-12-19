@@ -7,16 +7,12 @@
  */
 import type { database } from "../../../database/queries/repository";
 import { HttpError } from "../../middleware/security";
-
 export type QuotaDb = ReturnType<typeof database>;
-
 export const CLASSIC_DAILY_LIMIT = 20;
 export const ADVANCED_ROLLING_LIMIT = 1;
 export const ADVANCED_ROLLING_WINDOW_MS = 60 * 60 * 1000;
 export const RESERVATION_LEASE_MS = 90 * 1000;
-
 export type ScanQuotaTier = "CLASSIC" | "ADVANCED";
-
 export type ScanQuotaSummary = {
   classic: {
     limit: number;
@@ -35,19 +31,16 @@ export type ScanQuotaSummary = {
   };
   serverTimeUTC: string;
 };
-
 const IST_DATE_FMT = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Kolkata",
   year: "numeric",
   month: "2-digit",
   day: "2-digit",
 });
-
 /** Returns YYYY-MM-DD in IANA Asia/Kolkata civil calendar day. */
 export function istCalendarDay(nowMs: number): string {
   return IST_DATE_FMT.format(new Date(nowMs));
 }
-
 /** Returns exact UTC ISO timestamp for the next 00:00:00 Asia/Kolkata reset. */
 export function nextIstMidnightUtc(nowMs: number): string {
   const istDay = istCalendarDay(nowMs);
@@ -59,7 +52,6 @@ export function nextIstMidnightUtc(nowMs: number): string {
   }
   return new Date(nextMidnightUtcMs).toISOString();
 }
-
 async function expireStaleReservations(db: QuotaDb, nowIso: string): Promise<void> {
   try {
     await db
@@ -72,7 +64,6 @@ async function expireStaleReservations(db: QuotaDb, nowIso: string): Promise<voi
     // Graceful no-op if migration 0008 hasn't been applied in an isolated legacy test fixture
   }
 }
-
 export async function getScanQuotaSummary(
   db: QuotaDb,
   subject: string,
@@ -84,7 +75,6 @@ export async function getScanQuotaSummary(
   const windowStartIso = new Date(
     nowMs - ADVANCED_ROLLING_WINDOW_MS,
   ).toISOString();
-
   // The predicates ignore expired leases. A quota read never mutates account state.
   const [classicRow, advRow] = await Promise.all([
     db
@@ -113,7 +103,6 @@ export async function getScanQuotaSummary(
   const nextEligibleAtUTC = advCompletedAt
     ? new Date(Date.parse(advCompletedAt) + ADVANCED_ROLLING_WINDOW_MS).toISOString()
     : null;
-
   return {
     classic: {
       limit: CLASSIC_DAILY_LIMIT,
@@ -133,13 +122,11 @@ export async function getScanQuotaSummary(
     serverTimeUTC: nowIso,
   };
 }
-
 export type ReservationHandle = {
   id: string;
   tier: ScanQuotaTier;
   reusedCompletedScanId: string | null;
 };
-
 /**
  * Atomically reserves one scan slot using conditional SQL INSERT ... SELECT ... WHERE.
  * Prevents concurrent multi-device requests from both consuming the final slot.
@@ -157,9 +144,7 @@ export async function reserveScanSlot(
   const windowStartIso = new Date(
     nowMs - ADVANCED_ROLLING_WINDOW_MS,
   ).toISOString();
-
   await expireStaleReservations(db, nowIso);
-
   // Check if this exact idempotencyKey already has a reservation row
   const existing = await db
     .prepare(
@@ -173,7 +158,6 @@ export async function reserveScanSlot(
       scan_id: string | null;
     }>()
     .catch(() => null);
-
   if (existing) {
     if (existing.state === "COMPLETED" && existing.scan_id) {
       return {
@@ -196,9 +180,7 @@ export async function reserveScanSlot(
       .bind(existing.id, subject)
       .run();
   }
-
   const reservationId = crypto.randomUUID();
-
   if (tier === "CLASSIC") {
     const res = await db
       .prepare(
@@ -224,7 +206,6 @@ export async function reserveScanSlot(
         CLASSIC_DAILY_LIMIT,
       )
       .run();
-
     if (!res.meta.changes) {
       const nextReset = nextIstMidnightUtc(nowMs);
       throw new HttpError(
@@ -259,7 +240,6 @@ export async function reserveScanSlot(
         nowIso,
       )
       .run();
-
     if (!res.meta.changes) {
       const summary = await getScanQuotaSummary(db, subject, nowMs);
       const nextText = summary.advanced.nextEligibleAtUTC
@@ -271,10 +251,8 @@ export async function reserveScanSlot(
       );
     }
   }
-
   return { id: reservationId, tier, reusedCompletedScanId: null };
 }
-
 export async function persistReservedScan(
   db: QuotaDb,
   scan: {
@@ -312,7 +290,6 @@ export async function persistReservedScan(
   if (stored.meta.changes !== 1 || completed.meta.changes !== 1)
     throw new HttpError(409, "The scan reservation expired before the result could be saved. Retry the scan.");
 }
-
 export async function releaseScanReservation(
   db: QuotaDb,
   reservationId: string,

@@ -15,7 +15,6 @@ const STATIC_URLS = [
   "/favicon-32x32.png",
   "/gvv-approved.jpg",
 ];
-
 function isCacheableStaticPath(pathname) {
   if (pathname.startsWith("/api/")) return false;
   return (
@@ -29,7 +28,6 @@ function isCacheableStaticPath(pathname) {
     pathname.startsWith("/avatars/")
   );
 }
-
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
@@ -39,7 +37,6 @@ self.addEventListener("install", (event) => {
       .catch(() => self.skipWaiting()),
   );
 });
-
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
@@ -54,7 +51,6 @@ self.addEventListener("activate", (event) => {
       .then(() => self.clients.claim()),
   );
 });
-
 self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "CLEAR_USER_CACHES") {
     event.waitUntil(
@@ -62,14 +58,12 @@ self.addEventListener("message", (event) => {
     );
   }
 });
-
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   if (!isCacheableStaticPath(url.pathname)) return;
-
   event.respondWith(
     caches.match(req).then((cached) => {
       if (cached) return cached;

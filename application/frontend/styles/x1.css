@@ -689,15 +689,6 @@
 .x1-data-card > .x1-caption:last-child {
   margin-top: auto;
 }
-.x1-spark {
-  position: absolute;
-  width: 120px;
-  height: 50px;
-  right: 0;
-  top: 52px;
-  opacity: 0.65;
-  pointer-events: none;
-}
 .x1-overview-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.9fr) minmax(260px, 1fr);
@@ -1310,12 +1301,6 @@
   margin: 10px 0 0;
   display: block;
   font-family: Inter, sans-serif;
-}
-.x1-chart {
-  display: block;
-  width: 100%;
-  height: 200px;
-  margin: 28px 0 12px;
 }
 .x1-inline-code {
   display: block;
@@ -2039,9 +2024,6 @@
   .x1-data-card > strong {
     font-size: 25px;
   }
-  .x1-spark {
-    width: 85px;
-  }
   .x1-overview-grid {
     grid-template-columns: minmax(0, 1.55fr) minmax(230px, 1fr);
     gap: 18px;
@@ -2199,11 +2181,6 @@
   .x1-data-card > .x1-caption {
     font-size: 12px;
   }
-  .x1-spark {
-    width: 70px;
-    top: 65px;
-    opacity: 0.35;
-  }
   .x1-community-grid {
     grid-template-columns: 1fr;
   }
@@ -2339,10 +2316,6 @@
   }
   .x1-data-card-top {
     font-size: 12px;
-  }
-  .x1-spark {
-    width: 70px;
-    top: 60px;
   }
   .x1-data-card > .x1-caption {
     font-size: 12px;
@@ -2530,9 +2503,6 @@
   }
   .x1-asset-value {
     font-size: 33px;
-  }
-  .x1-chart {
-    height: 170px;
   }
   .x1-scan-grid {
     display: block;
@@ -2818,7 +2788,6 @@
     backdrop-filter: none;
   }
 }
-
 /* Stable brief geometry and minimum readable supporting type. */
 .x1-private-brief {
   display: grid;
@@ -2912,7 +2881,6 @@
     display: none;
   }
 }
-
 /* Final founder palette: neutral controls and data; blue only for h1/h2/h3. */
 .x1-app .x1-primary {
   background: var(--x1-surface-3);
@@ -3022,17 +2990,7 @@
   font-size: 15px;
   line-height: 1.65;
 }
-.x1-app .x1-spark {
-  opacity: 1;
-}
 @media (max-width: 680px) {
-  .x1-app .x1-metrics > .x1-data-card .x1-spark {
-    top: 112px;
-    left: 14px;
-    right: auto;
-    width: calc(100% - 28px);
-    height: 30px;
-  }
 }
 .x1-app .x1-post-hidden {
   opacity: 1;

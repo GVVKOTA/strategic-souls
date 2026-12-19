@@ -35,7 +35,6 @@ import {
   computeBrierScore,
   formatStatPct,
 } from "../../backend/engines/evidence-stats.ts";
-
 const vmCtx = vm.createContext({
   console,
   Date,
@@ -68,10 +67,8 @@ async function loadTs(filePath) {
   await mod.evaluate();
   return mod;
 }
-
 const newsMod = (await loadTs("backend/services/intelligence/news-and-disasters.ts"))
   .namespace;
-
 test("X1 Global menu groups twelve destinations and preserves existing deep links", () => {
   assert.deepEqual(GLOBAL_MENU_ITEMS.map(({ label }) => label), ["Market Overview", "Global Intelligence", "Personal Workspace"]);
   assert.deepEqual(GLOBAL_MENU_ITEMS.flatMap(({ items }) => items.map(({ label }) => label)), [
@@ -89,27 +86,22 @@ test("X1 Global menu groups twelve destinations and preserves existing deep link
   assert.equal(parseIntelligenceSubViewParam("calendar"), "CALENDAR");
   assert.equal(parseIntelligenceSubViewParam("unknown"), "HEADLINES");
 });
-
 // ── 2. Four-block main overview and regional map handoff ──────────────────
 test("X1 overview retains four blocks and lazy-loads the regional map at the zoom threshold", () => {
   const dashSrc = readFileSync("frontend/features/global/dashboard.tsx", "utf8");
   const globeSrc = readFileSync("frontend/features/global/strategic-globe.tsx", "utf8");
   const layoutSrc = readFileSync("app/layout.tsx", "utf8");
   const wsSrc = readFileSync("frontend/components/workspace/workspace.tsx", "utf8");
-
   assert.doesNotMatch(dashSrc, /world-conflict-map|WorldConflictMap|maplibre/i);
   assert.match(globeSrc, /lazy\(\(\) => import\("\.\/regional-map"\)/);
   assert.match(globeSrc, /MAP_ENTER_GLOBE_ZOOM/);
   assert.match(globeSrc, /onExit=\{returnToEarth\}/);
   assert.doesNotMatch(layoutSrc, /earth-map\.css/);
-
   // No remount key churn on Global & uses GLOBAL_MENU_ITEMS
   assert.doesNotMatch(wsSrc, /key=\{"global-" \+ globalPanel\}/);
   assert.match(wsSrc, /GLOBAL_MENU_ITEMS\.map/);
-
   // No redundant top ScrollTabs rail on Global Overview
   assert.doesNotMatch(dashSrc, /<ScrollTabs/);
-
   // Inspect strictly the DASHBOARD JSX block (between DASHBOARD and INTELLIGENCE)
   const startDash = dashSrc.indexOf('{globalView === "DASHBOARD" && (');
   const endDash = dashSrc.indexOf('{globalView === "INTELLIGENCE" && (');
@@ -124,20 +116,17 @@ test("X1 overview retains four blocks and lazy-loads the regional map at the zoo
   assert.doesNotMatch(dashBlock, /<SectorExplorer/);
   assert.doesNotMatch(dashBlock, /<DailyMarketPulse/);
   assert.doesNotMatch(dashBlock, /Review data coverage/);
-
   // Verify exact order of the 4 blocks in DASHBOARD
   const idxA = dashBlock.indexOf("<MarketOverviewGrid");
   const idxB = dashBlock.indexOf("My Portfolio");
   const idxC = dashBlock.indexOf("<StrategicGlobe");
   const idxD = dashBlock.indexOf("<EconomicCalendar");
   assert.ok(idxA < idxB && idxB < idxC && idxC < idxD, "4 blocks must appear in strict A -> B -> C -> D order");
-
   // Centered Strategic Dashboard title in market-grid.tsx without redundant "Markets" subtitle
   const gridSrc = readFileSync("frontend/features/global/market-grid.tsx", "utf8");
   assert.match(gridSrc, /Strategic Dashboard/);
   assert.doesNotMatch(gridSrc, /3×3 workspace/);
 });
-
 // ── 3. Perspective 3D Globe Zoom, Circularity, Occlusion & Ray Picking ────────
 test("X5.3 Perspective 3D Globe math: 1.0x-5.0x zoom bounds, circularity, occlusion, poles/dateline & unproject", () => {
   assert.equal(GLOBE_ZOOM_MIN, 1.0);
@@ -145,7 +134,6 @@ test("X5.3 Perspective 3D Globe math: 1.0x-5.0x zoom bounds, circularity, occlus
   assert.equal(clampGlobeZoom(-5), 1.0);
   assert.equal(clampGlobeZoom(99), 5.0);
   assert.equal(clampGlobeZoom(Number.NaN), 1.0);
-
   // Camera stays strictly outside sphere + elevated arcs at max zoom 5x (no clipping!)
   for (const [w, h] of [
     [360, 440],
@@ -162,7 +150,6 @@ test("X5.3 Perspective 3D Globe math: 1.0x-5.0x zoom bounds, circularity, occlus
       Math.abs(expectedFill - 0.86) < 0.01,
       `Expected ~86% fill on ${w}x${h}, got ${expectedFill}`,
     );
-
     // Circularity check: +10 deg east vs +10 deg north from (0,0) must have equal pixel offset
     const center = projectPerspective({ lat: 0, lon: 0 }, 0, 0, w, h, 2.5);
     const east = projectPerspective({ lat: 0, lon: 10 }, 0, 0, w, h, 2.5);
@@ -174,7 +161,6 @@ test("X5.3 Perspective 3D Globe math: 1.0x-5.0x zoom bounds, circularity, occlus
       `Sphere must remain perfectly circular on ${w}x${h}: dx=${dx}, dy=${dy}`,
     );
   }
-
   // Every exchange centers cleanly at (w/2, h/2) across zoom 1x..5x, and antipode is occluded
   for (const z of [1.0, 2.0, 3.5, 5.0]) {
     for (const v of EXCHANGES) {
@@ -183,7 +169,6 @@ test("X5.3 Perspective 3D Globe math: 1.0x-5.0x zoom bounds, circularity, occlus
       const p = projectPerspective(v, yaw, pitch, 800, 600, z);
       assert.ok(Math.abs(p.x - 400) < 1e-6 && Math.abs(p.y - 300) < 1e-6);
       assert.equal(p.visible, true);
-
       const antipode = {
         lat: -v.lat,
         lon: v.lon > 0 ? v.lon - 180 : v.lon + 180,
@@ -192,7 +177,6 @@ test("X5.3 Perspective 3D Globe math: 1.0x-5.0x zoom bounds, circularity, occlus
       assert.equal(antiP.visible, false, "Antipode must be occluded behind horizon");
     }
   }
-
   // Poles and international dateline stay finite
   for (const pt of [
     { lat: 90, lon: 0 },
@@ -204,7 +188,6 @@ test("X5.3 Perspective 3D Globe math: 1.0x-5.0x zoom bounds, circularity, occlus
     const p = projectPerspective(pt, 0.3, 0.2, 600, 600, 3.0);
     assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z));
   }
-
   // Inverse ray-sphere unprojection round-trips cleanly across zoom levels & rejects sky clicks
   for (const z of [1.0, 2.5, 4.5]) {
     const target = { lat: 19.076, lon: 72.8777 }; // Mumbai
@@ -220,22 +203,18 @@ test("X5.3 Perspective 3D Globe math: 1.0x-5.0x zoom bounds, circularity, occlus
   // Corner sky pixel at 1.0x must return null
   assert.equal(unprojectScreenToLatLon(2, 2, 0, 0, 800, 600, 1.0), null);
 });
-
 // ── 4. Evidence & Probability Statistics Math & Zero-Division Guards ──────────
 test("X5.3 Evidence & Probability stats: Coverage%, Match%, Wilson 95% CI, Brier & zero-division N/A guards", () => {
   assert.equal(computeCoveragePct(8, 10), 80);
   assert.equal(computeCoveragePct(0, 0), null);
   assert.equal(formatStatPct(computeCoveragePct(0, 0)), "N/A");
-
   assert.equal(computeMatchPct(3, 12), 25);
   assert.equal(computeMatchPct(0, 0), null);
   assert.equal(formatStatPct(computeMatchPct(0, 0)), "N/A");
-
   assert.equal(computeEmpiricalProbability(6, 10), 0.6);
   assert.equal(computeEmpiricalProbability(0, 0), null);
   assert.equal(computeEmpiricalProbability(12, 10), null);
   assert.equal(computeEmpiricalProbability(-1, 10), null);
-
   // Wilson 95% CI analytical check for k=50, n=100, z=1.96
   const w = computeWilsonInterval95(50, 100, 1.96);
   assert.ok(w);
@@ -247,7 +226,6 @@ test("X5.3 Evidence & Probability stats: Coverage%, Match%, Wilson 95% CI, Brier
   const wZero = computeWilsonInterval95(0, 20);
   assert.ok(wZero && wZero.low === 0 && wZero.high > 0 && wZero.high < 0.25);
   assert.equal(computeWilsonInterval95(0, 0), null);
-
   // Brier score exact check
   assert.equal(
     computeBrierScore([
@@ -259,7 +237,6 @@ test("X5.3 Evidence & Probability stats: Coverage%, Match%, Wilson 95% CI, Brier
   assert.equal(computeBrierScore([]), null);
   assert.equal(computeBrierScore([{ predicted: 1.5, outcome: 1 }]), null);
 });
-
 // ── 5. Date-Only Timestamp Precision & Marketaux Related Assets ───────────────
 test("X5.3 Data fidelity: no synthetic T16:00:00Z on date-only quotes; Marketaux entity mapping without hallucination", () => {
   const nineCardSrc = readFileSync("backend/services/market-data/nine-card-markets.ts", "utf8");
@@ -269,7 +246,6 @@ test("X5.3 Data fidelity: no synthetic T16:00:00Z on date-only quotes; Marketaux
     "Date-only ECB/Treasury observations must never have synthetic T16:00:00.000Z appended",
   );
   assert.match(nineCardSrc, /sourceObservedPrecision/);
-
   const mapped = newsMod.extractRelatedAssetsFromEntities([
     { symbol: "HDFCBANK.NS" },
     { symbol: "USDINR" },
@@ -278,7 +254,6 @@ test("X5.3 Data fidelity: no synthetic T16:00:00Z on date-only quotes; Marketaux
   assert.deepEqual([...mapped], ["NSE:HDFCBANK", "ECB:USDINR"]);
   assert.deepEqual([...newsMod.extractRelatedAssetsFromEntities(null)], []);
 });
-
 // ── 6. Strategy Compact Results, Bold GRAVEYARD & Redesigned Calendar Contracts
 test("X5.3 UI contracts: Strategy matches collapsed by default, bold GRAVEYARD, Evidence charts, Calendar clean", () => {
   const stratSrc =
@@ -294,13 +269,10 @@ test("X5.3 UI contracts: Strategy matches collapsed by default, bold GRAVEYARD, 
   assert.match(stratSrc, /x53-graveyard-shell/);
   assert.match(stratSrc, /GRAVEYARD/);
   assert.doesNotMatch(stratSrc, />Replay<|>Backtest<|>Probability</);
-
   const controlsSrc = readFileSync("frontend/features/strategy/controls.tsx", "utf8");
   assert.match(controlsSrc, /<EmpiricalProbabilityChart/);
-
   const chartSrc = readFileSync("frontend/features/strategy/evidence-charts.tsx", "utf8");
   assert.match(chartSrc, /Insufficient verified observations/);
-
   const calSrc = readFileSync("frontend/features/global/economic-calendar.tsx", "utf8");
   assert.match(calSrc, /Time not announced/);
   assert.doesNotMatch(calSrc, /HIGH|MEDIUM|LOW/);

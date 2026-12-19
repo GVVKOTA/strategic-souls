@@ -2,14 +2,11 @@
  * Minimal Node ESM hook allowing Node --experimental-strip-types to resolve
  * extensionless relative TypeScript imports (`./foo` -> `./foo.ts`) shared with Vite/Vinext/Workers.
  */
-
 import { existsSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-
 let registered = false;
-
 export function registerTsExtensionHook() {
   if (registered) return;
   registered = true;
@@ -35,5 +32,4 @@ export function registerTsExtensionHook() {
     },
   });
 }
-
 registerTsExtensionHook();

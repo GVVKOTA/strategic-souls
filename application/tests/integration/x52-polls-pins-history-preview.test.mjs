@@ -19,10 +19,8 @@ import { DatabaseSync } from "node:sqlite";
 import { webcrypto, randomUUID } from "node:crypto";
 import ts from "typescript";
 import { d1MigrationsDir } from "../helpers/paths.mjs";
-
 const CONSENT_VERSION = "2026-11-14-v4";
 let nowMs = Date.parse("2026-11-23T03:00:00.000Z"); // Monday 08:30 IST (post Fri close, before Mon 09:15 IST open)
-
 class MockDate extends Date {
   constructor(...args) {
     super(...(args.length ? args : [nowMs]));
@@ -31,7 +29,6 @@ class MockDate extends Date {
     return nowMs;
   }
 }
-
 const sql = new DatabaseSync(":memory:");
 sql.exec("PRAGMA foreign_keys=ON");
 for (const file of readdirSync(d1MigrationsDir)
@@ -39,7 +36,6 @@ for (const file of readdirSync(d1MigrationsDir)
   .sort()) {
   sql.exec(readFileSync(resolve(d1MigrationsDir, file), "utf8"));
 }
-
 for (const tbl of [
   "x52_market_polls",
   "x52_market_poll_votes",
@@ -53,7 +49,6 @@ for (const tbl of [
     `Migration 0009 must create table ${tbl}`,
   );
 }
-
 class Statement {
   constructor(query, args = []) {
     this.query = query;
@@ -79,7 +74,6 @@ class Statement {
     return this.execute();
   }
 }
-
 const DB = {
   prepare: (q) => new Statement(q),
   async batch(statements) {
@@ -94,7 +88,6 @@ const DB = {
     }
   },
 };
-
 const context = vm.createContext({
   console,
   crypto: {
@@ -116,7 +109,6 @@ const context = vm.createContext({
   clearTimeout,
   process: { env: {} },
 });
-
 const cache = new Map();
 function resolveFile(spec, from) {
   const base = resolve(dirname(from), spec);
@@ -125,7 +117,6 @@ function resolveFile(spec, from) {
   }
   throw new Error(`Cannot resolve ${spec} from ${from}`);
 }
-
 async function loadTs(filePath) {
   const abs = resolve(filePath);
   if (cache.has(abs)) return cache.get(abs);
@@ -155,13 +146,11 @@ async function loadTs(filePath) {
   await mod.evaluate();
   return mod;
 }
-
 const pulseMod = (await loadTs("backend/services/market-data/daily-pulse.ts")).namespace;
 const communityMod = (await loadTs("backend/services/community/community.ts")).namespace;
 const networkMod = (await loadTs("backend/services/community/research-network.ts")).namespace;
 const prefsMod = (await loadTs("backend/services/user/preferences-store.ts")).namespace;
 const profileMod = (await loadTs("backend/services/profile/profile.ts")).namespace;
-
 function seedUser(subject, handle, displayName, discoverable = 1) {
   const now = new Date(nowMs).toISOString();
   sql
@@ -185,10 +174,8 @@ function seedUser(subject, handle, displayName, discoverable = 1) {
     )
     .run(subject, discoverable, now);
 }
-
 seedUser("user-a", "alice_quant", "Alice Quant", 1);
 seedUser("user-b", "bob_macro", "Bob Macro", 1);
-
 // ── [19] Daily Market Pulse ───────────────────────────────────────────────────
 test("[19] Daily Market Pulse: zero-vote 0% (no NaN), concurrent double-vote race -> 1 vote, cutoff enforcement", async () => {
   const initial = await pulseMod.getDailyPulsePolls(null, nowMs);
@@ -197,7 +184,6 @@ test("[19] Daily Market Pulse: zero-vote 0% (no NaN), concurrent double-vote rac
   assert.equal(nifty.sessionDate, "2026-11-23");
   assert.equal(nifty.totalVotes, 0);
   assert.ok(nifty.tallies.every((t) => t.pct === 0 && !Number.isNaN(t.pct)));
-
   // Concurrent double-vote race from same account
   await Promise.all([
     pulseMod.castDailyPulseVote("user-a", { pollId: nifty.pollId, choice: "STRONG_RISE" }, nowMs),
@@ -206,7 +192,6 @@ test("[19] Daily Market Pulse: zero-vote 0% (no NaN), concurrent double-vote rac
   const afterA = await pulseMod.getDailyPulsePolls("user-a", nowMs);
   const niftyA = afterA.polls.find((p) => p.underlying === "NIFTY50");
   assert.equal(niftyA.totalVotes, 1, "Same account must hold at most 1 effective vote");
-
   // Second user votes -> 2 total votes, 50% / 50%
   await pulseMod.castDailyPulseVote("user-a", { pollId: nifty.pollId, choice: "STRONG_RISE" }, nowMs);
   await pulseMod.castDailyPulseVote("user-b", { pollId: nifty.pollId, choice: "STRONG_FALL" }, nowMs);
@@ -215,7 +200,6 @@ test("[19] Daily Market Pulse: zero-vote 0% (no NaN), concurrent double-vote rac
   assert.equal(niftyBoth.totalVotes, 2);
   assert.equal(niftyBoth.tallies.find((t) => t.choice === "STRONG_RISE").pct, 50);
   assert.equal(niftyBoth.tallies.find((t) => t.choice === "STRONG_FALL").pct, 50);
-
   // Strict server-time cutoff gate: 09:15 IST (03:45 UTC) on 2026-11-23 rejects vote for 2026-11-23 poll!
   const atSessionOpenMs = Date.parse("2026-11-23T03:45:00.000Z");
   await assert.rejects(
@@ -227,7 +211,6 @@ test("[19] Daily Market Pulse: zero-vote 0% (no NaN), concurrent double-vote rac
       ),
     (err) => err.status === 409,
   );
-
   // During live NSE trading hours (11:30 IST), next-session poll (2026-11-25, skipping Nov 24 holiday) is UPCOMING/CLOSED until 15:30 IST!
   const duringMarketMs = Date.parse("2026-11-23T06:00:00.000Z");
   const nextSpec = pulseMod.resolveActivePollSpec("NIFTY50", duringMarketMs);
@@ -241,7 +224,6 @@ test("[19] Daily Market Pulse: zero-vote 0% (no NaN), concurrent double-vote rac
       ),
     (err) => err.status === 409,
   );
-
   // After 15:30 IST (10:01 UTC) on 2026-11-23, the 2026-11-25 poll opens cleanly!
   const afterCloseMs = Date.parse("2026-11-23T10:01:00.000Z");
   const afterCloseSnapshot = await pulseMod.getDailyPulsePolls("user-a", afterCloseMs);
@@ -249,7 +231,6 @@ test("[19] Daily Market Pulse: zero-vote 0% (no NaN), concurrent double-vote rac
   assert.equal(niftyNext.sessionDate, "2026-11-25");
   assert.equal(niftyNext.status, "OPEN");
 });
-
 // ── [29] Pinned Group Research ────────────────────────────────────────────────
 test("[29] Pinned Group Research: role check (403 for non-moderator), atomic max-3 limit (400), unpin/repin", async () => {
   const { groupId } = await communityMod.mutateCommunity("user-a", {
@@ -268,7 +249,6 @@ test("[29] Pinned Group Research: role check (403 for non-moderator), atomic max
     action: "accept-invite",
     code: inv.code,
   });
-
   // Create & publish 4 group posts
   const postIds = [];
   for (let i = 1; i <= 4; i++) {
@@ -286,7 +266,6 @@ test("[29] Pinned Group Research: role check (403 for non-moderator), atomic max
     });
     postIds.push(pub.postId);
   }
-
   // Non-admin EDITOR rejected with 403
   await assert.rejects(
     () =>
@@ -298,7 +277,6 @@ test("[29] Pinned Group Research: role check (403 for non-moderator), atomic max
       }),
     (err) => err.status === 403,
   );
-
   // OWNER pins 3 posts cleanly
   for (let i = 0; i < 3; i++) {
     const r = await communityMod.mutateCommunity("user-a", {
@@ -309,7 +287,6 @@ test("[29] Pinned Group Research: role check (403 for non-moderator), atomic max
     });
     assert.equal(r.pinned, true);
   }
-
   // 4th pin rejected with 400
   await assert.rejects(
     () =>
@@ -321,7 +298,6 @@ test("[29] Pinned Group Research: role check (403 for non-moderator), atomic max
       }),
     (err) => err.status === 400,
   );
-
   // Unpin post 1, then pin post 4 succeeds
   await communityMod.mutateCommunity("user-a", {
     action: "unpin-group-item",
@@ -336,12 +312,10 @@ test("[29] Pinned Group Research: role check (403 for non-moderator), atomic max
     targetId: postIds[3],
   });
   assert.equal(fourth.pinned, true);
-
   const view = await communityMod.getCommunity("user-a", groupId);
   assert.equal(view.pinnedItems.length, 3);
   assert.equal(view.capabilities.canPin, true);
 });
-
 // ── [30] Server-Validated Post Preview ────────────────────────────────────────
 test("[30] Post Preview: mirrors exact source-rights blocks (Angel One & Test CSV) and zero DB side effects", async () => {
   const now = new Date(nowMs).toISOString();
@@ -352,7 +326,6 @@ test("[30] Post Preview: mirrors exact source-rights blocks (Angel One & Test CS
       )
       .run(id, name, JSON.stringify(payload), `rk-${id}`, now);
   };
-
   insertScan("scan-broker-1", "Broker Intraday", {
     source: "Angel One SmartAPI (Owner Private)",
     rule: { formula: "rsi14 < 30" },
@@ -371,7 +344,6 @@ test("[30] Post Preview: mirrors exact source-rights blocks (Angel One & Test CS
     rule: { formula: "close > sma(close, 20)" },
     results: { total: 10, matches: 3, results: [{ instrumentId: "ECB:USDINR", status: "PASS" }] },
   });
-
   const brokerPrev = await networkMod.previewSoulPublish("user-a", {
     scanId: "scan-broker-1",
     audience: "PUBLIC",
@@ -379,14 +351,12 @@ test("[30] Post Preview: mirrors exact source-rights blocks (Angel One & Test CS
   assert.equal(brokerPrev.allowed, false);
   assert.match(brokerPrev.blockReason, /private non-redistributable/i);
   assert.doesNotMatch(brokerPrev.blockReason, /Angel One|SmartAPI/i);
-
   const testCsvPrev = await networkMod.previewSoulPublish("user-a", {
     scanId: "scan-testcsv-1",
     audience: "PUBLIC",
   });
   assert.equal(testCsvPrev.allowed, false);
   assert.match(testCsvPrev.blockReason, /Test CSV/i);
-
   const ecbPrev = await networkMod.previewSoulPublish("user-a", {
     scanId: "scan-ecb-1",
     audience: "PUBLIC",
@@ -395,12 +365,10 @@ test("[30] Post Preview: mirrors exact source-rights blocks (Angel One & Test CS
   assert.equal(ecbPrev.allowed, true);
   assert.equal(ecbPrev.preview.authorHandle, "alice_quant");
   assert.deepEqual([...ecbPrev.preview.matchedSymbols], ["ECB:USDINR"]);
-
   // Confirm preview wrote zero rows to x51_web_souls
   const count = sql.prepare("SELECT count(*) AS n FROM x51_web_souls").get().n;
   assert.equal(count, 0);
 });
-
 // ── [11] Smart Search History & [24] My Watch Regions Isolation ───────────────
 test("[11][24] Search History & Watch Regions: per-user isolation, favorites, and opt-out", async () => {
   await prefsMod.mutateSearchHistory("user-a", {
@@ -416,7 +384,6 @@ test("[11][24] Search History & Watch Regions: per-user isolation, favorites, an
   assert.equal(aHist.recents.length, 1);
   assert.equal(aHist.favorites.length, 1);
   assert.equal(bHist.recents.length, 0, "User B must never read User A history");
-
   // Opt-out clears recents and suppresses new recording
   const optedOut = await prefsMod.mutateSearchHistory("user-a", {
     action: "set-opt-out",
@@ -430,7 +397,6 @@ test("[11][24] Search History & Watch Regions: per-user isolation, favorites, an
   });
   const stillEmpty = await prefsMod.getSearchHistory("user-a");
   assert.equal(stillEmpty.recents.length, 0);
-
   // Watch regions isolation
   await prefsMod.mutateWatchRegions("user-a", {
     action: "toggle-region",
@@ -441,7 +407,6 @@ test("[11][24] Search History & Watch Regions: per-user isolation, favorites, an
   assert.deepEqual([...aWatch.regions], ["india"]);
   assert.deepEqual([...bWatch.regions], []);
 });
-
 // ── Profile Opt-In Age Privacy (Never DOB) ────────────────────────────────────
 test("Profile Privacy: age stays hidden publicly unless showAge=true and rejects <18", async () => {
   const userObj = {
@@ -459,7 +424,6 @@ test("Profile Privacy: age stays hidden publicly unless showAge=true and rejects
       }),
     (err) => err.status === 400,
   );
-
   await profileMod.mutatePrivateProfile(userObj, {
     action: "update-profile",
     displayName: "Alice Quant",
@@ -468,7 +432,6 @@ test("Profile Privacy: age stays hidden publicly unless showAge=true and rejects
   });
   const pubHidden = await networkMod.getPublicResearcherProfile("user-b", "alice_quant");
   assert.equal(pubHidden.profile.age, null, "Age must stay hidden when showAge=false");
-
   await profileMod.mutatePrivateProfile(userObj, {
     action: "update-profile",
     displayName: "Alice Quant",

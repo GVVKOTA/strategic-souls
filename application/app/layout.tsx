@@ -11,7 +11,6 @@ export const viewport: Viewport = {
   themeColor: "#070809",
   colorScheme: "dark",
 };
-
 export const metadata: Metadata = {
   title: "Strategic Souls · Market intelligence that remembers",
   description:

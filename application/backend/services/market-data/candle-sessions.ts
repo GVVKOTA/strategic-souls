@@ -1,7 +1,6 @@
 import type { ScanObservation } from "../../engines/scan";
 import type { Candle, Interval } from "./data-types";
 import { getExchangeSessionWindowMinutes, getIstDateAndMinutes, type ExchangeCode } from "./exchange-calendar";
-
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 const HALF_HOUR_MS = 1_800_000;
@@ -15,7 +14,6 @@ const PERIOD_DAYS: Record<Interval, number> = {
   "1wk": 7,
   "1mo": 31,
 };
-
 function validOhlcv(c: {
   open: number;
   high: number;
@@ -43,7 +41,6 @@ function validOhlcv(c: {
   }
   return true;
 }
-
 /**
  * Computes the completion instant (UTC ms) for a genuine intraday bar (`30m` or `1h`) starting at `startMs`
  * on an Indian exchange (`NSE`, `BSE`, or `MCX`).
@@ -68,21 +65,18 @@ export function intradayBarCloseMs(
   const barDurationMs = Math.min(maxBarMs, remainingMinutes * MINUTE_MS);
   return startMs + barDurationMs;
 }
-
 export function hourlyBarCloseMs(
   exchange: ExchangeCode,
   startMs: number,
 ): number | null {
   return intradayBarCloseMs(exchange, startMs, "1h");
 }
-
 export function thirtyMinBarCloseMs(
   exchange: ExchangeCode,
   startMs: number,
 ): number | null {
   return intradayBarCloseMs(exchange, startMs, "30m");
 }
-
 /**
  * Filters and validates genuine intraday (`30m` or `1h`) candles from a commercial shared feed
  * without ever synthesizing intraday bars from daily candles or forward-filling gaps.
@@ -130,7 +124,6 @@ export function completedCommercialIntradayObservations(
       fields: { openinterest: c.openInterest },
     }));
 }
-
 // Grouped observations retain their last constituent's timestamp.
 export const scanFreshnessMs = (interval: Interval) =>
   (PERIOD_DAYS[interval] + 4) * DAY_MS;

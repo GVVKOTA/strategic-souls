@@ -4,7 +4,6 @@
  * - Discovering an instrument (e.g., NSE:HDFCBANK via "HDFC", "HDFC Bank", "HDFCBANK")
  *   never implies live quote availability or public redistribution rights.
  */
-
 export type InstrumentAvailabilityState =
   | "DATA_CONNECTED"
   | "IDENTIFIED_ONLY"
@@ -16,7 +15,6 @@ export type InstrumentAvailabilityState =
   | "UNMAPPED"
   | "STALE"
   | "UNSUPPORTED";
-
 export type CanonicalRegistryEntry = {
   id: string;
   label: string;
@@ -33,7 +31,6 @@ export type CanonicalRegistryEntry = {
   mappingStatus: string;
   availabilityState?: InstrumentAvailabilityState;
 };
-
 /** Well-known Indian & global search aliases mapped to canonical symbol/name tokens. */
 export const COMMON_INSTRUMENT_ALIASES: Readonly<Record<string, readonly string[]>> = Object.freeze({
   "NSE:HDFCBANK": ["HDFC", "HDFC BANK", "HDFCBANK", "HDFCBANK-EQ", "HDFC LTD", "1333"],
@@ -90,7 +87,6 @@ export const COMMON_INSTRUMENT_ALIASES: Readonly<Record<string, readonly string[
   "UST:10Y": ["US 10Y", "10Y YIELD", "TREASURY 10Y", "US10Y"],
   "UST:2Y": ["US 2Y", "2Y YIELD", "TREASURY 2Y", "US2Y"],
 });
-
 export const X2_INSTRUMENTS: readonly CanonicalRegistryEntry[] = [
   {
     id: "NSE:NIFTY",
@@ -702,10 +698,8 @@ export const X2_INSTRUMENTS: readonly CanonicalRegistryEntry[] = [
     mappingStatus: "OFFICIAL_REFERENCE",
   },
 ] as const;
-
 export const registryInstrument = (id: string) =>
   X2_INSTRUMENTS.find((i) => i.id.toUpperCase() === id.trim().toUpperCase());
-
 function cleanToken(text: string): string {
   return text
     .normalize("NFKC")
@@ -713,11 +707,9 @@ function cleanToken(text: string): string {
     .toUpperCase()
     .replace(/\s+/g, " ");
 }
-
 function stripTickerSuffix(symbol: string): string {
   return symbol.replace(/-(EQ|BE|BZ|BL)$/i, "");
 }
-
 export type SearchableInstrument = {
   id: string;
   label?: string;
@@ -736,7 +728,6 @@ export type SearchableInstrument = {
   mappingStatus?: string;
   availabilityState?: InstrumentAvailabilityState;
 };
-
 /**
  * Deterministic canonical instrument scorer & ranker.
  * Tiers:
@@ -754,7 +745,6 @@ export function scoreCanonicalInstrument(
 ): number {
   const q = cleanToken(rawQuery);
   if (!q) return 1;
-
   const id = cleanToken(item.id);
   const exch = cleanToken(item.market ?? item.exchange ?? id.split(":")[0] ?? "");
   const rawSym = cleanToken(
@@ -769,7 +759,6 @@ export function scoreCanonicalInstrument(
     ...(item.aliases ?? []),
     ...(COMMON_INSTRUMENT_ALIASES[id] ?? []),
   ].map(cleanToken);
-
   const hasExplicitExch = q.includes(":");
   const qNorm = stripTickerSuffix(q);
   // Slight preference (+1) for primary NSE listing or dated MCX contract when no exchange prefix was typed
@@ -779,7 +768,6 @@ export function scoreCanonicalInstrument(
       : !hasExplicitExch && item.mappingStatus !== "CONTRACT_SELECTION_REQUIRED"
         ? 0.5
         : 0;
-
   if (id === q || id === qNorm) return 100 + venueBonus;
   if (
     !hasExplicitExch &&
@@ -805,16 +793,13 @@ export function scoreCanonicalInstrument(
   if (baseName.startsWith(q) || words.some((w) => w.startsWith(q))) {
     return 68 + venueBonus;
   }
-
   const haystack = `${id} ${sym} ${tradingSym} ${name} ${token} ${item.sector ?? ""} ${aliases.join(" ")}`.toUpperCase();
   const qTokens = q.split(/[\s:,-]+/).filter(Boolean);
   if (qTokens.length > 0 && qTokens.every((t) => haystack.includes(t))) {
     return 55 + venueBonus;
   }
-
   return 0;
 }
-
 export function searchCanonicalInstruments<T extends SearchableInstrument>(
   query: string,
   items: readonly T[],
@@ -833,7 +818,6 @@ export function searchCanonicalInstruments<T extends SearchableInstrument>(
     options.assetClass && options.assetClass !== "ALL"
       ? options.assetClass.toUpperCase()
       : null;
-
   const deduped = new Map<string, { item: T; score: number; index: number }>();
   items.forEach((item, index) => {
     const id = item.id.toUpperCase();
@@ -844,19 +828,15 @@ export function searchCanonicalInstruments<T extends SearchableInstrument>(
       ""
     ).toUpperCase();
     const itemClass = (item.assetClass ?? item.segment ?? "").toUpperCase();
-
     if (marketFilter && itemMarket !== marketFilter) return;
     if (classFilter && itemClass !== classFilter) return;
-
     const score = scoreCanonicalInstrument(query, item);
     if (score <= 0) return;
-
     const existing = deduped.get(id);
     if (!existing || score > existing.score) {
       deduped.set(id, { item, score, index });
     }
   });
-
   return [...deduped.values()]
     .sort((a, b) => b.score - a.score || a.index - b.index)
     .slice(0, limit)

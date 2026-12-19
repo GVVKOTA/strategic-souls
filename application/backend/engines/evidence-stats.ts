@@ -5,7 +5,6 @@
  * - Probabilities and Wilson 95% CI bounds strictly clamped within [0, 1].
  * - Brier score computed strictly over finite predicted p in [0, 1] and binary outcomes y in {0, 1}.
  */
-
 export function computeCoveragePct(
   eligible: number,
   total: number,
@@ -21,7 +20,6 @@ export function computeCoveragePct(
   const pct = (100 * Math.min(eligible, total)) / total;
   return Math.round(pct * 10) / 10;
 }
-
 export function computeMatchPct(
   passed: number,
   eligible: number,
@@ -37,7 +35,6 @@ export function computeMatchPct(
   const pct = (100 * Math.min(passed, eligible)) / eligible;
   return Math.round(pct * 10) / 10;
 }
-
 export function computeEmpiricalProbability(
   observedSuccesses: number,
   observedTrials: number,
@@ -54,7 +51,6 @@ export function computeEmpiricalProbability(
   const p = observedSuccesses / observedTrials;
   return Math.max(0, Math.min(1, p));
 }
-
 export type WilsonInterval = {
   p: number;
   center: number;
@@ -64,7 +60,6 @@ export type WilsonInterval = {
   n: number;
   z: number;
 };
-
 /**
  * Wilson score confidence interval (default z = 1.96 for 95% nominal CI)
  * for independent binomial samples. Returns null when n <= 0 or inputs invalid.
@@ -94,12 +89,10 @@ export function computeWilsonInterval95(
     z,
   };
 }
-
 export type CalibrationPair = {
   predicted: number;
   outcome: 0 | 1;
 };
-
 /**
  * Brier score = mean((p_i - y_i)^2) over real, timestamp-valid out-of-sample predictions.
  * Returns null if no valid finite pairs exist.
@@ -127,7 +120,6 @@ export function computeBrierScore(
   if (count === 0) return null;
   return Math.round((sumSq / count) * 10000) / 10000;
 }
-
 export function formatStatPct(value: number | null, digits = 1): string {
   if (value === null || !Number.isFinite(value)) return "N/A";
   return `${value.toFixed(digits)}%`;

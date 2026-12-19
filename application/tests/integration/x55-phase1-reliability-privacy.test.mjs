@@ -17,11 +17,9 @@ import { DatabaseSync } from "node:sqlite";
 import { webcrypto, randomUUID } from "node:crypto";
 import ts from "typescript";
 import { d1MigrationsDir } from "../helpers/paths.mjs";
-
 const CONSENT_VERSION = "2026-11-14-v4";
 const baseNow = "2026-11-22T06:00:00.000Z";
 let currentUser = null;
-
 const sql = new DatabaseSync(":memory:");
 sql.exec("PRAGMA foreign_keys=ON");
 for (const file of readdirSync(d1MigrationsDir)
@@ -29,7 +27,6 @@ for (const file of readdirSync(d1MigrationsDir)
   .sort()) {
   sql.exec(readFileSync(resolve(d1MigrationsDir, file), "utf8"));
 }
-
 class Statement {
   constructor(query, args = []) {
     this.query = query;
@@ -52,7 +49,6 @@ class Statement {
     return this.execute();
   }
 }
-
 const DB = {
   prepare: (q) => new Statement(q),
   async batch(statements) {
@@ -67,7 +63,6 @@ const DB = {
     }
   },
 };
-
 const context = vm.createContext({
   console,
   Response,
@@ -102,7 +97,6 @@ const context = vm.createContext({
     throw new Error("Unexpected external network fetch in offline Phase 1 test.");
   },
 });
-
 const cache = new Map();
 function resolveFile(spec, from) {
   if (spec === "cloudflare:workers") return "virtual:cloudflare";
@@ -120,7 +114,6 @@ function resolveFile(spec, from) {
   }
   throw new Error("Cannot resolve " + spec + " from " + from);
 }
-
 async function load(path) {
   if (cache.has(path)) return cache.get(path);
   let mod;
@@ -186,7 +179,6 @@ async function load(path) {
   await mod.evaluate();
   return mod;
 }
-
 function seedAccount(subject, email, handle, displayName, discoverable = 1) {
   sql
     .prepare(
@@ -213,7 +205,6 @@ function seedAccount(subject, email, handle, displayName, discoverable = 1) {
     )
     .run(subject, discoverable, baseNow);
 }
-
 const messengerTypes = (
   await load(resolve("frontend/features/community/messenger/types.ts"))
 ).namespace;
@@ -227,7 +218,6 @@ const scanEngine = (await load(resolve("backend/engines/scan.ts"))).namespace;
 const classicPresets = (
   await load(resolve("backend/services/research/classic-presets.ts"))
 ).namespace;
-
 // ── 1. Monotonic message merging & inbox calendar-day boundary ──────────────
 test("X5.5 P1: mergeUniqueMessages never downgrades newer edits, retractions, or read receipts", () => {
   const newer = {
@@ -249,13 +239,11 @@ test("X5.5 P1: mergeUniqueMessages never downgrades newer edits, retractions, or
     version: 1,
     status: "SENT",
   };
-
   const merged = messengerTypes.mergeUniqueMessages([newer], [stalePoll]);
   assert.equal(merged.length, 1);
   assert.equal(merged[0].text, "Edited confirmed text");
   assert.equal(merged[0].version, 2);
   assert.equal(merged[0].status, "READ");
-
   // Once retracted, stale snapshot must never revive old text
   const retracted = {
     ...newer,
@@ -272,23 +260,19 @@ test("X5.5 P1: mergeUniqueMessages never downgrades newer edits, retractions, or
   assert.equal(mergedRetracted[0].text, "");
   assert.equal(mergedRetracted[0].status, "READ");
 });
-
 test("X5.5 P1: inboxTimeLabel handles midnight yesterday boundary cleanly", () => {
   const now = new Date(2026, 10, 22, 0, 5, 0); // 00:05 local today
   const lateYesterday = new Date(2026, 10, 21, 23, 55, 0).toISOString(); // 10 minutes earlier, yesterday!
   assert.equal(messengerTypes.inboxTimeLabel(lateYesterday, now), "Yesterday");
-
   const twoDaysAgo = new Date(2026, 10, 20, 14, 0, 0).toISOString();
   const label = messengerTypes.inboxTimeLabel(twoDaysAgo, now);
   assert.notEqual(label, "Yesterday");
   assert.ok(label.length > 0);
 });
-
 // ── 2. Messaging mutations, mark-read accuracy, read-notifications, report ──
 test("X5.5 P1: messaging mutations return snapshots, mark-read reconciles unread accurately, read-notifications & report work", async () => {
   seedAccount("u-alpha", "alpha@test.local", "alpha_p1", "Alpha One", 1);
   seedAccount("u-beta", "beta@test.local", "beta_p1", "Beta Two", 1);
-
   // Start thread & accept
   const { threadId } = await socialSvc.mutateSocial("u-alpha", {
     action: "start-thread",
@@ -303,12 +287,10 @@ test("X5.5 P1: messaging mutations return snapshots, mark-read reconciles unread
   assert.ok(send1.message);
   assert.equal(send1.message.text, "Hello Beta");
   assert.equal(send1.message.version, 1);
-
   await socialSvc.mutateSocial("u-beta", {
     action: "accept-thread",
     threadId,
   });
-
   // Alpha edits message -> response returns authoritative message snapshot v2
   const edit1 = await socialSvc.mutateSocial("u-alpha", {
     action: "edit-message",
@@ -319,7 +301,6 @@ test("X5.5 P1: messaging mutations return snapshots, mark-read reconciles unread
   assert.equal(edit1.saved, true);
   assert.equal(edit1.message.version, 2);
   assert.equal(edit1.message.text, "Hello Beta edited");
-
   // Alpha sends a second message 2 seconds later via real service so Beta has 2 unread messages
   const send2 = await socialSvc.mutateSocial("u-alpha", {
     action: "send",
@@ -337,7 +318,6 @@ test("X5.5 P1: messaging mutations return snapshots, mark-read reconciles unread
       "UPDATE x2_notifications SET created_at=? WHERE subject='u-beta' AND event_key=?",
     )
     .run(laterIso, "msg:" + m2Id);
-
   // Beta marks ONLY first message read -> unread must be 1 (not blindly 0!), and newer notification stays unread
   const mark1 = await socialSvc.mutateSocial("u-beta", {
     action: "mark-read",
@@ -347,7 +327,6 @@ test("X5.5 P1: messaging mutations return snapshots, mark-read reconciles unread
   assert.equal(mark1.saved, true);
   assert.equal(mark1.unread, 1);
   assert.ok(mark1.unreadNotifications >= 1);
-
   // Beta marks second message read -> unread drops to 0
   const mark2 = await socialSvc.mutateSocial("u-beta", {
     action: "mark-read",
@@ -355,7 +334,6 @@ test("X5.5 P1: messaging mutations return snapshots, mark-read reconciles unread
     lastMessageId: m2Id,
   });
   assert.equal(mark2.unread, 0);
-
   // Add an extra unread notification and verify bulk read-notifications works
   sql
     .prepare(
@@ -368,7 +346,6 @@ test("X5.5 P1: messaging mutations return snapshots, mark-read reconciles unread
   });
   assert.equal(bulkRead.saved, true);
   assert.equal(bulkRead.unreadNotifications, 0);
-
   // Retract message returns retracted snapshot
   const retract1 = await socialSvc.mutateSocial("u-alpha", {
     action: "retract-message",
@@ -378,7 +355,6 @@ test("X5.5 P1: messaging mutations return snapshots, mark-read reconciles unread
   assert.equal(retract1.saved, true);
   assert.ok(retract1.message.retractedAt);
   assert.equal(retract1.message.text, "");
-
   // Profile report works with both canonical kind and defensive targetKind+note
   const rep1 = await socialSvc.mutateSocial("u-beta", {
     action: "report",
@@ -387,7 +363,6 @@ test("X5.5 P1: messaging mutations return snapshots, mark-read reconciles unread
     reason: "MISLEADING_CLAIM: unsupported claim in note",
   });
   assert.equal(rep1.saved, true);
-
   const rep2 = await socialSvc.mutateSocial("u-beta", {
     action: "report",
     targetKind: "BODY",
@@ -396,7 +371,6 @@ test("X5.5 P1: messaging mutations return snapshots, mark-read reconciles unread
     note: "Repeated unsolicited link",
   });
   assert.equal(rep2.saved, true);
-
   // Block returns avatar & bio in getSocial blocked list
   await socialSvc.mutateSocial("u-beta", {
     action: "block",
@@ -412,13 +386,11 @@ test("X5.5 P1: messaging mutations return snapshots, mark-read reconciles unread
   assert.equal(betaHome.blocked[0].avatar, "a02");
   assert.equal(betaHome.blocked[0].bio, "Research analyst");
 });
-
 // ── 3. Research network: >80 posts single-row lookup, hidden count isolation, 100-record cap ──
 test("X5.5 P1: single-row post authorization works beyond 80 posts, profile hides non-public counts, copy-soul enforces limit", async () => {
   seedAccount("u-author", "author@test.local", "author_p1", "Author P1", 1);
   seedAccount("u-visitor", "visitor@test.local", "visitor_p1", "Visitor P1", 1);
   seedAccount("u-flood", "flood@test.local", "flood_p1", "Flood P1", 1);
-
   const insertScanAndSoul = (subject, handle, title, audience, createdAt) => {
     const scanId = randomUUID();
     const postId = randomUUID();
@@ -442,7 +414,6 @@ test("X5.5 P1: single-row post authorization works beyond 80 posts, profile hide
       .run(postId, subject, handle, scanId, title, audience, "key_" + postId, createdAt);
     return postId;
   };
-
   // Author's oldest public post + 1 followers-only post
   const oldestPostId = insertScanAndSoul(
     "u-author",
@@ -458,7 +429,6 @@ test("X5.5 P1: single-row post authorization works beyond 80 posts, profile hide
     "FOLLOWERS",
     "2026-10-02T00:00:00.000Z",
   );
-
   // Seed 85 newer posts from another author so oldestPostId falls outside global LIMIT 80
   for (let i = 0; i < 85; i++) {
     const tsIso = new Date(Date.UTC(2026, 10, 1, 0, i)).toISOString();
@@ -470,7 +440,6 @@ test("X5.5 P1: single-row post authorization works beyond 80 posts, profile hide
       tsIso,
     );
   }
-
   // Non-follower visitor views author's profile -> MUST see oldest public Soul AND publishedSouls === 1 (NOT 2!)
   const visitorView = await netSvc.getPublicResearcherProfile(
     "u-visitor",
@@ -479,7 +448,6 @@ test("X5.5 P1: single-row post authorization works beyond 80 posts, profile hide
   assert.equal(visitorView.profile.posts.length, 1);
   assert.equal(visitorView.profile.posts[0].id, oldestPostId);
   assert.equal(visitorView.profile.counts.publishedSouls, 1);
-
   // Author views own profile -> sees both (count 2)
   const selfView = await netSvc.getPublicResearcherProfile(
     "u-author",
@@ -487,7 +455,6 @@ test("X5.5 P1: single-row post authorization works beyond 80 posts, profile hide
   );
   assert.equal(selfView.profile.posts.length, 2);
   assert.equal(selfView.profile.counts.publishedSouls, 2);
-
   // Visitor can save, comment, read comments, and copy oldestPostId even though >85 newer posts exist!
   const saved = await netSvc.mutateResearchNetwork("u-visitor", {
     action: "save-soul",
@@ -495,7 +462,6 @@ test("X5.5 P1: single-row post authorization works beyond 80 posts, profile hide
     active: true,
   });
   assert.equal(saved.saved, true);
-
   const comment = await netSvc.mutateResearchNetwork("u-visitor", {
     action: "comment-soul",
     postId: oldestPostId,
@@ -503,17 +469,14 @@ test("X5.5 P1: single-row post authorization works beyond 80 posts, profile hide
     requestId: "req_comment_oldest_01",
   });
   assert.ok(comment.commentId);
-
   const commentsRes = await netSvc.getPostComments("u-visitor", oldestPostId);
   assert.equal(commentsRes.comments.length, 1);
   assert.equal(commentsRes.comments[0].text, "Great historical setup");
-
   const copyOk = await netSvc.mutateResearchNetwork("u-visitor", {
     action: "copy-soul",
     postId: oldestPostId,
   });
   assert.ok(copyOk.draftId);
-
   // Fill visitor up to 100 active workspace records and verify copy-soul throws cleanly instead of silently failing
   for (let i = 0; i < 99; i++) {
     sql
@@ -532,11 +495,9 @@ test("X5.5 P1: single-row post authorization works beyond 80 posts, profile hide
     /100 active workspace record limit/i,
   );
 });
-
 // ── 4. All 50 Classic Presets compile & evaluate deterministically ──────────
 test("X5.5 P1: all 50 Classic Soul presets compile cleanly and evaluate deterministically", () => {
   assert.equal(classicPresets.CLASSIC_50_PRESETS.length, 50);
-
   // Deterministic 260-bar synthetic OHLCV series covering uptrend, pullback, and breakout regimes
   const observations = Array.from({ length: 260 }, (_, i) => {
     const base = 100 + i * 0.25 + Math.sin(i * 0.18) * 6 + Math.cos(i * 0.05) * 3;
@@ -556,7 +517,6 @@ test("X5.5 P1: all 50 Classic Soul presets compile cleanly and evaluate determin
       volume,
     };
   });
-
   const dataset = [
     {
       instrumentId: "TEST:SYNTHETIC",
@@ -566,7 +526,6 @@ test("X5.5 P1: all 50 Classic Soul presets compile cleanly and evaluate determin
       observations,
     },
   ];
-
   for (const preset of classicPresets.CLASSIC_50_PRESETS) {
     const rule = scanEngine.compileFormula(preset.formula);
     assert.ok(rule && rule.ast, `Preset ${preset.id} failed to compile`);
@@ -583,7 +542,6 @@ test("X5.5 P1: all 50 Classic Soul presets compile cleanly and evaluate determin
     assert.equal(repeat.results[0].status, res.status);
   }
 });
-
 // ── 5. Source invariants for Phase 1 concurrency, focus trap, clipboard & signout ──
 test("X5.5 P1: frontend source invariants hold for concurrency guards, modal focus trap, clipboard honesty, and signout cleanup", () => {
   const socialWs = readFileSync(
@@ -596,20 +554,17 @@ test("X5.5 P1: frontend source invariants hold for concurrency guards, modal foc
   assert.match(socialWs, /visibilitychange/);
   assert.match(socialWs, /copyTextSafe/);
   assert.match(socialWs, /ss-unread-synced/);
-
   const convView = readFileSync(
     "frontend/features/community/messenger/conversation-view.tsx",
     "utf8",
   );
   assert.match(convView, /confirmedReadRef\.current = key/);
   assert.match(convView, /prevScrollHeightRef\.current = null/);
-
   const inbox = readFileSync(
     "frontend/features/community/messenger/chat-inbox.tsx",
     "utf8",
   );
   assert.match(inbox, /if \(result\?\.ok\)/);
-
   const profileSheet = readFileSync(
     "frontend/features/community/public-profile-sheet.tsx",
     "utf8",
@@ -619,13 +574,11 @@ test("X5.5 P1: frontend source invariants hold for concurrency guards, modal foc
   assert.match(profileSheet, /e\.key === "Tab"/);
   assert.match(profileSheet, /copyTextSafe/);
   assert.match(profileSheet, /confirmDeleteId/);
-
   const dashboard = readFileSync(
     "frontend/features/community/dashboard.tsx",
     "utf8",
   );
   assert.match(dashboard, /view="Discover"[\s\S]{0,600}onOpenProfile=/);
-
   const workspace = readFileSync(
     "frontend/components/workspace/workspace.tsx",
     "utf8",

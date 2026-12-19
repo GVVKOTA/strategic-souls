@@ -30,14 +30,12 @@ import {
   type InboxThread,
   type SharedSoulRef,
 } from "./messenger/types";
-
 export type SocialView =
   | "Discover"
   | "Messages"
   | "Saved"
   | "Notifications"
   | "Privacy";
-
 type Group = {
   id: string;
   name: string;
@@ -45,21 +43,18 @@ type Group = {
   handle: string;
   joined: number;
 };
-
 type SearchResult = {
   bodies: ChatBody[];
   groups: Group[];
   souls: SharedSoulRef[];
   nextBody: string | null;
 };
-
 type Preferences = {
   discoverable: boolean;
   messages: string;
   receipts: boolean;
   notifications: boolean;
 };
-
 type Home = {
   body: ChatBody | null;
   preferences: Preferences;
@@ -87,10 +82,8 @@ type Home = {
   }[];
   blocked: ChatBody[];
 };
-
 const endpoint = "/api/x2/social";
 const newId = () => crypto.randomUUID();
-
 async function read<T>(
   params: Record<string, string>,
   signal?: AbortSignal,
@@ -118,7 +111,6 @@ async function read<T>(
     clearTimeout(timer);
   }
 }
-
 function Identity({ body }: { body: ChatBody }) {
   return (
     <span className="x2-social-identity">
@@ -130,7 +122,6 @@ function Identity({ body }: { body: ChatBody }) {
     </span>
   );
 }
-
 export function SocialWorkspace({
   view,
   onView,
@@ -195,7 +186,6 @@ export function SocialWorkspace({
   const threadAbortRef = useRef<AbortController | null>(null);
   const olderAbortRef = useRef<AbortController | null>(null);
   const inFlightMarkReadRef = useRef<Set<string>>(new Set());
-
   const selectThread = useCallback((nextId: string) => {
     const prevId = activeThreadIdRef.current;
     activeThreadIdRef.current = nextId;
@@ -213,7 +203,6 @@ export function SocialWorkspace({
     }
     setThreadId(nextId);
   }, []);
-
   const refresh = useCallback(async () => {
     const seq = ++inboxFetchSeqRef.current;
     const next = await read<Home>({ view: "home" });
@@ -233,7 +222,6 @@ export function SocialWorkspace({
       new CustomEvent("ss-chat-unread-synced", { detail: unreadChats }),
     );
   }, []);
-
   const refreshThread = useCallback(async (targetId?: string) => {
     const activeId = targetId ?? activeThreadIdRef.current;
     if (!activeId) return;
@@ -286,7 +274,6 @@ export function SocialWorkspace({
       throw e;
     }
   }, []);
-
   useEffect(() => {
     mounted.current = true;
     refresh().catch((e) => {
@@ -301,7 +288,6 @@ export function SocialWorkspace({
       olderAbortRef.current?.abort();
     };
   }, [refresh]);
-
   useEffect(() => {
     if (!initialThreadId) return;
     let alive = true;
@@ -314,7 +300,6 @@ export function SocialWorkspace({
       alive = false;
     };
   }, [initialThreadId, onClearInitialThread, selectThread]);
-
   useEffect(() => {
     let alive = true;
     queueMicrotask(() => {
@@ -324,7 +309,6 @@ export function SocialWorkspace({
       alive = false;
     };
   }, [query]);
-
   // Load selected thread with abort + sequence + activeThreadId verification
   useEffect(() => {
     activeThreadIdRef.current = threadId;
@@ -393,7 +377,6 @@ export function SocialWorkspace({
       });
     return () => controller.abort();
   }, [threadId]);
-
   // Mobile single-pane full-screen active chat state + browser Back handling + bottom nav hide
   useEffect(() => {
     const active = view === "Messages" && !!threadId;
@@ -408,7 +391,6 @@ export function SocialWorkspace({
       );
     };
   }, [onMobileChatActive, threadId, view]);
-
   useEffect(() => {
     if (view !== "Messages" || !threadId) return;
     const isMobile =
@@ -439,7 +421,6 @@ export function SocialWorkspace({
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, [selectThread, threadId, view]);
-
   // Background refresh while tab is visible + immediate sync on foreground return
   useEffect(() => {
     if (view !== "Messages" && view !== "Notifications") return;
@@ -456,7 +437,6 @@ export function SocialWorkspace({
       document.removeEventListener("visibilitychange", syncNow);
     };
   }, [view, refresh, refreshThread]);
-
   // Discover search
   useEffect(() => {
     if (view !== "Discover") return;
@@ -477,7 +457,6 @@ export function SocialWorkspace({
       controller.abort();
     };
   }, [search, kind, view]);
-
   async function mutate(
     input: Record<string, unknown>,
     success?: string,
@@ -551,7 +530,6 @@ export function SocialWorkspace({
       if (mounted.current) setBusy(false);
     }
   }
-
   const autoMarkRead = useCallback(
     async (activeThreadId: string, lastMessageId: string): Promise<boolean> => {
       const key = `${activeThreadId}:${lastMessageId}`;
@@ -605,7 +583,6 @@ export function SocialWorkspace({
     },
     [],
   );
-
   async function startChatByHandle(
     handle: string,
   ): Promise<{ ok: boolean; error?: string }> {
@@ -641,7 +618,6 @@ export function SocialWorkspace({
       if (mounted.current) setBusy(false);
     }
   }
-
   function closeThreadToInbox() {
     selectThread("");
     if (pushedMobileHistoryRef.current) {
@@ -653,7 +629,6 @@ export function SocialWorkspace({
       }
     }
   }
-
   async function handleSend() {
     const targetId = activeThreadIdRef.current;
     if (!targetId || lock.current) return;
@@ -681,7 +656,6 @@ export function SocialWorkspace({
       onClearShare?.();
     }
   }
-
   async function handleSaveEdit() {
     if (!editing || lock.current) return;
     const trimmed = editText.trim();
@@ -700,23 +674,19 @@ export function SocialWorkspace({
       setEditText("");
     }
   }
-
   function openCanonicalProfile(handle: string) {
     if (onOpenProfile) {
       onOpenProfile(handle);
     }
   }
-
   function bookmark(kindName: "BODY" | "SOUL", targetId: string, active = true) {
     return mutate(
       { action: "bookmark", kind: kindName, targetId, active },
       active ? "Saved." : "Removed from Saved.",
     );
   }
-
   const unread =
     home?.notifications.filter((n) => !n.readAt).length ?? 0;
-
   return (
     <section
       className="x2-social"
@@ -734,7 +704,6 @@ export function SocialWorkspace({
           </button>
         </div>
       )}
-
       {loading && !home ? (
         <Panel title="Loading chats…">
           <div className="x55-feed-skeleton" aria-busy="true">
@@ -769,7 +738,6 @@ export function SocialWorkspace({
                 onStartByHandle={startChatByHandle}
                 busy={busy}
               />
-
               <ConversationView
                 thread={thread}
                 initialMessageId={threadId === initialThreadId ? initialMessageId : ""}
@@ -943,7 +911,6 @@ export function SocialWorkspace({
               />
             </div>
           )}
-
           {view === "Discover" && (
             <Panel title="Directory">
               <div className="x2-social-search">
@@ -1062,7 +1029,6 @@ export function SocialWorkspace({
               )}
             </Panel>
           )}
-
           {view === "Saved" && (
             <Panel title="Saved">
               <div className="x2-social-results">
@@ -1132,7 +1098,6 @@ export function SocialWorkspace({
               </div>
             </Panel>
           )}
-
           {view === "Notifications" && (
             <Panel
               title="Notifications"
@@ -1224,7 +1189,6 @@ export function SocialWorkspace({
               )}
             </Panel>
           )}
-
           {view === "Privacy" && (
             <Panel title="Messaging Privacy & Blocks">
               <form
@@ -1303,7 +1267,6 @@ export function SocialWorkspace({
           )}
         </>
       )}
-
       {report && (
         <Modal title="Report research conduct" onClose={() => setReport(null)}>
           <form
@@ -1341,7 +1304,6 @@ export function SocialWorkspace({
     </section>
   );
 }
-
 type Discussion = {
   id: string;
   text: string;
@@ -1354,7 +1316,6 @@ type Discussion = {
   authorAvatar?: string | null;
   isMine: number;
 };
-
 type GroupNetwork = {
   group: { id: string; name: string; role: string };
   settings: {
@@ -1366,7 +1327,6 @@ type GroupNetwork = {
   requests: { handle: string; displayName: string; createdAt: string }[];
   nextBefore: string | null;
 };
-
 export function GroupNetworkPanel({
   groupId,
   initialDiscussionId,
@@ -1385,12 +1345,10 @@ export function GroupNetworkPanel({
   const [text, setText] = useState("");
   const lock = useRef(false);
   const retry = useRef<{ signature: string; key: string } | null>(null);
-
   const refresh = useCallback(
     async () => setData(await read<GroupNetwork>({ view: "group", groupId })),
     [groupId],
   );
-
   useEffect(() => {
     const controller = new AbortController();
     read<GroupNetwork>({ view: "group", groupId }, controller.signal)
@@ -1400,12 +1358,10 @@ export function GroupNetworkPanel({
       });
     return () => controller.abort();
   }, [groupId]);
-
   useEffect(() => {
     if (initialDiscussionId && data?.group.id === groupId)
       document.getElementById("ss-discussion-" + initialDiscussionId)?.scrollIntoView({ block: "nearest" });
   }, [initialDiscussionId, data, groupId]);
-
   async function mutate(input: Record<string, unknown>, success: string) {
     if (lock.current) return false;
     lock.current = true;
@@ -1424,9 +1380,7 @@ export function GroupNetworkPanel({
       setBusy(false);
     }
   }
-
   const admin = data && ["OWNER", "ADMIN"].includes(data.group.role);
-
   return (
     <Panel title="Room discussion" className="x2-social-group">
       <div aria-busy={busy}>

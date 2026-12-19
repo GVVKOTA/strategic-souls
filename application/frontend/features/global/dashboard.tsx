@@ -73,7 +73,6 @@ import type {
 } from "../../../backend/services/intelligence/news-and-disasters";
 import type { GeopoliticalExposurePathway } from "../../../backend/services/market-data/sectors-and-ecosystem";
 import type { WatchRegionsState } from "../../../backend/services/user/preferences-store";
-
 type IntelligenceApiPayload = {
   asOfUTC: string;
   news: {
@@ -103,7 +102,6 @@ const AssetTerminal = lazy(() => import("./asset-terminal"));
 const PriceAlerts = lazy(() => import("./price-alerts"));
 const NiftyMarketTable = lazy(() => import("./nifty-market-table"));
 const PrivateMarketPanel = lazy(() => import("./private-market-panel"));
-
 type Props = {
   data: MarketSnapshot | null;
   workspace: WorkspaceState | null;
@@ -184,7 +182,6 @@ export function AssetDialog({
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const [alertPanel, setAlertPanel] = useState(initialAlerts);
   const showAlertControl = authenticated && id.startsWith("NSE:");
-
   useEffect(() => {
     previousFocusRef.current = document.activeElement as HTMLElement | null;
     const prevOverflow = document.body.style.overflow;
@@ -200,7 +197,6 @@ export function AssetDialog({
       previousFocusRef.current?.focus?.();
     };
   }, [onClose]);
-
   return (
     <div
       className="ss-v31-asset-backdrop"
@@ -249,7 +245,6 @@ export function AssetDialog({
     </div>
   );
 }
-
 export default function Global({
   data,
   workspace,
@@ -290,15 +285,12 @@ export default function Global({
       },
     ),
     [uploadMessage, setUploadMessage] = useState("");
-
   useEffect(() => {
     if (!portfolioBackdrop) return;
     queueMicrotask(() => setBackdropDraft(portfolioBackdrop));
   }, [portfolioBackdrop]);
-
   const [intel, setIntel] = useState<IntelligenceApiPayload | null>(null);
   const [intelLoading, setIntelLoading] = useState(true);
-
   useEffect(() => {
     let alive = true;
     queueMicrotask(() => {
@@ -318,7 +310,6 @@ export default function Global({
       alive = false;
     };
   }, [authenticated]);
-
   async function saveBackdropSettings() {
     if (!authenticated) {
       onRequireAuth?.();
@@ -346,7 +337,6 @@ export default function Global({
       setBusy(false);
     }
   }
-
   async function handleBackdropFileUpload(file: File | null) {
     if (!file) return;
     if (!authenticated) {
@@ -377,7 +367,6 @@ export default function Global({
       );
     }
   }
-
   const lists = workspace?.records.filter((r) => r.kind === "watchlist") || [],
     activeList = lists.find((l) => l.id === listId) || lists[0],
     portfolios = workspace?.portfolios || [],
@@ -439,7 +428,6 @@ export default function Global({
   }
   const { instruments: catalog } = useAssetCatalog(!!authenticated &&
     (globalView === "WATCHLISTS" || globalView === "PORTFOLIO" || !!edit));
-
   const registry = useMemo(
     () => [
       ...(authenticated ? catalog : []).map((i) => ({
@@ -545,7 +533,6 @@ export default function Global({
       version: activeList.version,
       items,
     });
-
   const focusedHeaderTitle: Record<Exclude<GlobalView, "DASHBOARD">, string> = {
     INTELLIGENCE: intelligenceSubView === "CALENDAR" ? "Economic Calendar" :
       intelligenceSubView === "MARKET_VOX" ? "Market Vox" : "Market Intelligence",
@@ -558,7 +545,6 @@ export default function Global({
     MOVERS: "Market Movers & Breadth",
     PRICE_ALERTS: "Price Alerts",
   };
-
   return (
     <>
       {globalView !== "DASHBOARD" && (
@@ -600,14 +586,11 @@ export default function Global({
           </div>
         </header>
       )}
-
-      {/* =====================================================================
-          MAIN GLOBAL OVERVIEW — STRICTLY 4 CONTENT BLOCKS (X5.3 Section 02):
+      {/* MAIN GLOBAL OVERVIEW — STRICTLY 4 CONTENT BLOCKS (X5.3 Section 02):
           A. Centered "Strategic Dashboard" + 8 Market Cards
           B. My Portfolio & Watchlist (compact overview; details on click)
           C. Strategic Globe
-          D. Redesigned Economic Calendar (at very bottom)
-         ===================================================================== */}
+          D. Redesigned Economic Calendar (at very bottom) */}
       {globalView === "DASHBOARD" && (
         <div className="x53-dashboard-stack" data-global-layout="x53-4-blocks">
           {/* BLOCK A: Centered "Strategic Dashboard" + 8 Market Tiles */}
@@ -621,7 +604,6 @@ export default function Global({
             }
             notify={notify}
           />
-
           <section className="x53-pw-section" aria-labelledby="x53-portfolio-heading">
           {/* Optional first-use checklist within the personal workspace block */}
           {authenticated &&
@@ -703,7 +685,6 @@ export default function Global({
                 </div>
               </details>
             )}
-
           {/* BLOCK B: Highlighted My Portfolio + Watchlist Compact Overview */}
             <div className="x53-pw-grid">
               <article className="x53-pw-card ss-v3-pw-card-featured">
@@ -733,7 +714,6 @@ export default function Global({
                     <ArrowRight size={14} aria-hidden="true" />
                   </button>
                 </div>
-
                 {authenticated && portfolio ? (
                   <div className="x53-pw-metrics">
                     <div>
@@ -789,7 +769,6 @@ export default function Global({
                   </div>
                 )}
               </article>
-
               <article className="x53-pw-card ss-v3-pw-card-watchlist">
                 <div className="x53-pw-card-head">
                   <div className="ss-v3-pw-title-row">
@@ -817,7 +796,6 @@ export default function Global({
                     <ArrowRight size={14} aria-hidden="true" />
                   </button>
                 </div>
-
                 {authenticated ? (
                   <div className="x53-pw-metrics">
                     <div>
@@ -843,7 +821,6 @@ export default function Global({
               </article>
             </div>
           </section>
-
           {/* BLOCK C: Strategic Globe */}
           <StrategicGlobe
             data={data}
@@ -863,7 +840,6 @@ export default function Global({
             earthQuality={earthQuality}
             notify={notify}
           />
-
           {/* BLOCK D: Redesigned Economic Calendar — ALWAYS LAST BLOCK */}
           <EconomicCalendar
             authenticated={authenticated}
@@ -874,11 +850,8 @@ export default function Global({
           />
         </div>
       )}
-
-      {/* =====================================================================
-          FOCUSED VIEW 2: Market Intelligence / Economic Calendar
-          Compact internal tabs: [ Headlines | Calendar | Market Vox ]
-         ===================================================================== */}
+      {/* FOCUSED VIEW 2: Market Intelligence / Economic Calendar
+          Compact internal tabs: [ Headlines | Calendar | Market Vox ] */}
       {globalView === "INTELLIGENCE" && (
         <div className="x53-focused-stack">
           <div
@@ -907,7 +880,6 @@ export default function Global({
               </button>
             ))}
           </div>
-
           {intelligenceSubView === "HEADLINES" && (
             <MarketIntelligenceNews
               news={intel?.news ?? null}
@@ -936,10 +908,7 @@ export default function Global({
           )}
         </div>
       )}
-
-      {/* =====================================================================
-          FOCUSED VIEW 3: Heatmap (NSE Sector Explorer & Asset Comparison)
-         ===================================================================== */}
+      {/* FOCUSED VIEW 3: Heatmap (NSE Sector Explorer & Asset Comparison) */}
       {(globalView === "HEATMAP" || globalView === "COMPARE") && (
         <div className="x53-focused-stack">
           <SectorExplorer key={(authenticated ? "member" : "guest") + globalView} data={data} onOpenAsset={openAsset}
@@ -952,10 +921,7 @@ export default function Global({
       {globalView === "PRICE_ALERTS" && (authenticated ?
         <Suspense fallback={<p role="status">Loading price alerts…</p>}><PriceAlerts openAsset={openAsset} selected={selectedAlert} /></Suspense> :
         <Empty title="Sign in to manage price alerts"><button className="x1-primary" onClick={onRequireAuth}>Sign in</button></Empty>)}
-
-      {/* =====================================================================
-          FOCUSED VIEW 4: Strategic Globe (Immersive Focus on Same ONE 3D Earth)
-         ===================================================================== */}
+      {/* FOCUSED VIEW 4: Strategic Globe (Immersive Focus on Same ONE 3D Earth) */}
       {globalView === "GLOBE_FOCUS" && (
         <div className="x53-focused-stack">
           <StrategicGlobe
@@ -979,7 +945,6 @@ export default function Global({
           />
         </div>
       )}
-
       {globalView === "WATCHLISTS" && (
         <div className="x1-work-grid">
           <Panel
@@ -1244,7 +1209,6 @@ export default function Global({
                       </button>
                     </div>
                   </div>
-
                   <div className="x1-list-tabs">
                     {portfolios.map((p) => (
                       <button
@@ -1260,7 +1224,6 @@ export default function Global({
               </div>
             );
           })()}
-
           {backdropEditorOpen && (
             <Modal
               title="Change Portfolio Banner"
@@ -1270,7 +1233,6 @@ export default function Global({
                 <p className="x1-caption" style={{ margin: 0 }}>
                   Curated Portfolio backdrops — saved independently from your public Profile banner.
                 </p>
-
                 {/* Live Preview Strip */}
                 {(() => {
                   const previewPreset = resolvePortfolioBackdropPreset(
@@ -1311,7 +1273,6 @@ export default function Global({
                     </div>
                   );
                 })()}
-
                 <div className="ss-v3-banner-modal-grid">
                   {PORTFOLIO_BACKDROP_PRESETS.map((preset) => (
                     <button
@@ -1335,7 +1296,6 @@ export default function Global({
                     </button>
                   ))}
                 </div>
-
                 <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                   <span className="x1-caption">Upload custom portfolio image</span>
                   <input
@@ -1351,7 +1311,6 @@ export default function Global({
                     {uploadMessage}
                   </p>
                 )}
-
                 <details className="x54-compact-details">
                   <summary style={{ cursor: "pointer", fontSize: "0.84rem", color: "var(--x1-title-blue)" }}>
                     Fine-tune framing &amp; contrast
@@ -1407,7 +1366,6 @@ export default function Global({
                     </label>
                   </div>
                 </details>
-
                 <div className="x1-actions" style={{ justifyContent: "flex-end", gap: 8 }}>
                   <button
                     type="button"
@@ -1468,7 +1426,6 @@ export default function Global({
                   <span className="x1-caption">Closed positions only</span>
                 </div>
               </div>
-
               {portfolio.summary.cash < 0 && (
                 <div className="ss-v3-portfolio-funding-bar" role="note">
                   <div className="ss-v3-portfolio-funding-copy">
@@ -1490,7 +1447,6 @@ export default function Global({
                   </button>
                 </div>
               )}
-
               <PortfolioAllocation
                 currency={portfolio.payload.currency || "INR"}
                 cash={portfolio.summary.cash}

@@ -9,15 +9,12 @@ import { database } from "../../../database/queries/repository";
 import { digest } from "../../engines/engine";
 import type { Interval } from "../market-data/data-types";
 import { historyWindowForInterval } from "../market-data/timeframes";
-
 export const REPRODUCIBLE_ENGINE_VERSION = "ss-x3-scan-engine-3.0";
-
 export type RerunMode = "ORIGINAL" | "RERUN_LATEST" | "REPRODUCE_ORIGINAL";
 export type ReproducibilityStatus =
   | "FULL_SNAPSHOT"
   | "DERIVED_CHECKSUM_ONLY"
   | "LIMITED_BY_DATA_RIGHTS";
-
 export type ReproducibilityRecord = {
   scanId: string;
   rerunOfScanId: string | null;
@@ -38,7 +35,6 @@ export type ReproducibilityRecord = {
   canonicalDigest: string;
   createdAt: string;
 };
-
 /**
  * Canonical deterministic hash of unordered universe members (sorted lexicographically)
  * so universe drift is always detectable between original runs and reruns.
@@ -47,7 +43,6 @@ export async function computeUniverseHash(memberIds: readonly string[]): Promise
   const sorted = [...new Set(memberIds.map((m) => m.trim().toUpperCase()))].sort();
   return digest({ count: sorted.length, members: sorted });
 }
-
 export async function buildReproducibilityRecord(input: {
   scanId: string;
   rerunOfScanId?: string | null;
@@ -69,7 +64,6 @@ export async function buildReproducibilityRecord(input: {
   const win = historyWindowForInterval(input.timeframe, cutoffMs);
   const universeHash = await computeUniverseHash(input.memberIds);
   const rerunMode: RerunMode = input.rerunMode ?? "ORIGINAL";
-
   let reproducibilityStatus: ReproducibilityStatus;
   let reproducibilityNote: string;
   if (input.rawCandlesRetained && input.rightsMode !== "DERIVED_ONLY") {
@@ -85,7 +79,6 @@ export async function buildReproducibilityRecord(input: {
     reproducibilityNote =
       "Original source candles cannot be redistributed or permanently retained under current provider terms; rerun uses current eligible universe/data and records any version drift.";
   }
-
   const canonicalDigest = await digest({
     formulaVersion: input.formulaVersion,
     engineVersion: REPRODUCIBLE_ENGINE_VERSION,
@@ -97,7 +90,6 @@ export async function buildReproducibilityRecord(input: {
     historyCutoffIso: win.cutoffIso,
     rightsMode: input.rightsMode,
   });
-
   return {
     scanId: input.scanId,
     rerunOfScanId: input.rerunOfScanId ?? null,
@@ -119,7 +111,6 @@ export async function buildReproducibilityRecord(input: {
     createdAt: input.createdAt ?? new Date().toISOString(),
   };
 }
-
 export async function persistScanLineage(
   subject: string,
   record: ReproducibilityRecord,
@@ -160,7 +151,6 @@ export async function persistScanLineage(
     // Graceful no-op if migration 0021 is not applied in an isolated legacy test fixture.
   }
 }
-
 export async function getScanLineage(
   subject: string,
   scanId: string,
@@ -220,7 +210,6 @@ export async function getScanLineage(
     return { record: null, reruns: [] };
   }
 }
-
 export function diffReproducibility(
   original: Pick<
     ReproducibilityRecord,

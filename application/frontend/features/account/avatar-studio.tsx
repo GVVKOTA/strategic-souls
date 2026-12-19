@@ -1,5 +1,4 @@
 "use client";
-
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, X } from "lucide-react";
 import {
@@ -11,7 +10,6 @@ import {
 import type { UserProfileSnapshot } from "../../../backend/services/profile/profile";
 import { api } from "../../components/workspace/shared";
 import AvatarBadge from "./avatar-badge";
-
 type Props = {
   open: boolean;
   currentAvatarId: string;
@@ -20,7 +18,6 @@ type Props = {
   onClose: () => void;
   onSaved: (profile: UserProfileSnapshot) => void;
 };
-
 /**
  * First-class 50-avatar gallery modal / mobile bottom sheet.
  * Single tap previews; explicit "Save avatar" persists strictly for the authenticated user.
@@ -41,7 +38,6 @@ export default function AvatarStudio({
   const [error, setError] = useState("");
   const dialogRef = useRef<HTMLDialogElement>(null);
   const saveLock = useRef(false);
-
   useEffect(() => {
     if (!open) return;
     queueMicrotask(() => {
@@ -54,7 +50,6 @@ export default function AvatarStudio({
       if (el?.open) el.close();
     };
   }, [open, currentAvatarId]);
-
   const filtered = useMemo(
     () =>
       collection === "all"
@@ -62,11 +57,9 @@ export default function AvatarStudio({
         : AVATAR_CATALOG.filter((item) => item.collection === collection),
     [collection],
   );
-
   const selectedPreset = resolveAvatarPreset(selectedId);
   const savedPreset = resolveAvatarPreset(currentAvatarId);
   const changed = selectedPreset.id !== savedPreset.id;
-
   async function handleSave() {
     if (saveLock.current) return;
     saveLock.current = true;
@@ -93,7 +86,6 @@ export default function AvatarStudio({
       setSaving(false);
     }
   }
-
   function handleGridKeyDown(
     event: React.KeyboardEvent<HTMLButtonElement>,
     index: number,
@@ -112,9 +104,7 @@ export default function AvatarStudio({
       buttons?.[nextIndex]?.focus();
     }
   }
-
   if (!open) return null;
-
   return (
     <dialog
       ref={dialogRef}
@@ -145,7 +135,6 @@ export default function AvatarStudio({
           <X size={20} />
         </button>
       </header>
-
       <div className="x6-avatar-preview-stage">
         <div className="x6-avatar-preview-hero">
           <AvatarBadge
@@ -162,7 +151,6 @@ export default function AvatarStudio({
             <p className="x1-caption">{selectedPreset.description}</p>
           </div>
         </div>
-
         <div className="x6-avatar-context-preview" aria-label="Local preview of how your avatar appears">
           <span className="x6-preview-label">Local preview</span>
           <div className="x6-preview-row">
@@ -174,7 +162,6 @@ export default function AvatarStudio({
           </div>
         </div>
       </div>
-
       <div
         className="x6-avatar-collections"
         role="tablist"
@@ -199,7 +186,6 @@ export default function AvatarStudio({
           );
         })}
       </div>
-
       <div
         className="x6-avatar-grid"
         role="grid"
@@ -229,13 +215,11 @@ export default function AvatarStudio({
           );
         })}
       </div>
-
       {error && (
         <div role="alert" className="x1-callout">
           <span>{error}</span>
         </div>
       )}
-
       <footer className="x6-avatar-dialog-foot">
         <button
           type="button"

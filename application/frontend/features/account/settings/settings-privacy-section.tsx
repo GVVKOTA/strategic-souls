@@ -1,10 +1,8 @@
 "use client";
-
 import { useState } from "react";
 import { ArrowUpRight, Download, Trash2 } from "lucide-react";
 import type { UserProfileSnapshot } from "../../../../backend/services/profile/profile";
 import { APP_RELEASE } from "../../../../backend/services/release-meta";
-
 type Props = {
   profile: UserProfileSnapshot;
   busy: boolean;
@@ -19,7 +17,6 @@ type Props = {
     confirmSharedConversationDeletion: boolean;
   }) => Promise<void>;
 };
-
 export default function SettingsPrivacySection({
   profile,
   busy,
@@ -31,7 +28,6 @@ export default function SettingsPrivacySection({
   const [eraseText, setEraseText] = useState("");
   const [confirmGroups, setConfirmGroups] = useState(false);
   const [confirmConvos, setConfirmConvos] = useState(false);
-
   return (
     <div className="x1-panel ss-x3-settings-pane">
       <div className="x1-panel-head">
@@ -43,12 +39,10 @@ export default function SettingsPrivacySection({
           </p>
         </div>
       </div>
-
       <div className="x6-setting-row">
         <span>Privacy contact</span>
         <a href={`mailto:${APP_RELEASE.supportEmail}`}>{APP_RELEASE.supportEmail}</a>
       </div>
-
       {profile.hasCommunityProfile ? (
         <>
           {profile.legacyPrivateProfile ? (
@@ -86,7 +80,6 @@ export default function SettingsPrivacySection({
               </div>
             </div>
           )}
-
           <div className="x6-setting-row">
             <div>
               <strong>Who can message you</strong>
@@ -112,7 +105,6 @@ export default function SettingsPrivacySection({
               <option value="NONE">No new messages</option>
             </select>
           </div>
-
           <div className="x6-setting-row">
             <div>
               <strong>Share read receipts</strong>
@@ -145,7 +137,6 @@ export default function SettingsPrivacySection({
           participate in Community discovery.
         </p>
       )}
-
       {profile.blocked.length > 0 && (
         <div className="x6-blocked-list">
           <h3>Blocked profiles ({profile.blocked.length})</h3>
@@ -166,7 +157,6 @@ export default function SettingsPrivacySection({
           ))}
         </div>
       )}
-
       {/* Relocated from removed Account & Data category (X3-065) */}
       <div
         className="x6-setting-row"
@@ -190,7 +180,6 @@ export default function SettingsPrivacySection({
           <ArrowUpRight size={14} />
         </a>
       </div>
-
       <div className="x6-danger-zone">
         <h3>Delete account &amp; personal data</h3>
         <p className="x1-caption">

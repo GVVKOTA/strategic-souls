@@ -6,20 +6,17 @@ import type {
   PollChoice,
 } from "../../../backend/services/market-data/daily-pulse";
 import { api, type Notice } from "../../components/workspace/shared";
-
 type PollsResponse = {
   asOfUTC: string;
   polls: MarketPulsePollSnapshot[];
   disclosure: string;
 };
-
 type Props = {
   authenticated: boolean;
   compactHeader?: boolean;
   onRequireAuth?: () => void;
   notify: Notice;
 };
-
 function formatWindowTime(iso: string, underlying: "NIFTY50" | "GOLD"): string {
   try {
     return (
@@ -35,7 +32,6 @@ function formatWindowTime(iso: string, underlying: "NIFTY50" | "GOLD"): string {
     return iso;
   }
 }
-
 /**
  * Strategic Souls X5.3 — MARKET VOX (NIFTY & Gold community vote).
  * Relocated under Market Intelligence / Economic Calendar -> Market Vox.
@@ -54,7 +50,6 @@ export default function DailyMarketPulse({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [busyPollId, setBusyPollId] = useState<string | null>(null);
-
   const loadPolls = useCallback(async () => {
     setLoading(true);
     setLoadError("");
@@ -68,7 +63,6 @@ export default function DailyMarketPulse({
       setLoading(false);
     }
   }, []);
-
   useEffect(() => {
     let alive = true;
     queueMicrotask(() => {
@@ -78,7 +72,6 @@ export default function DailyMarketPulse({
       alive = false;
     };
   }, [loadPolls, authenticated]);
-
   async function vote(pollId: string, choice: PollChoice) {
     if (!authenticated) {
       onRequireAuth?.();
@@ -104,7 +97,6 @@ export default function DailyMarketPulse({
       setBusyPollId(null);
     }
   }
-
   return (
     <section
       aria-label={compactHeader ? "Market Vox" : undefined}
@@ -120,7 +112,6 @@ export default function DailyMarketPulse({
           NIFTY &amp; Gold community vote
         </p>
       )}
-
       {loading && polls.length === 0 ? (
         <p className="x1-caption" style={{ textAlign: "center" }}>
           Loading active Market Vox sessions…
@@ -171,7 +162,6 @@ export default function DailyMarketPulse({
                     {poll.totalVotes === 1 ? "vote" : "votes"}
                   </span>
                 </div>
-
                 {isUpcoming && (
                   <div className="x1-caption" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                     <Clock size={13} aria-hidden="true" />
@@ -181,7 +171,6 @@ export default function DailyMarketPulse({
                     </span>
                   </div>
                 )}
-
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                   {poll.tallies.map((t) => {
                     const picked = poll.myVote === t.choice;
@@ -224,7 +213,6 @@ export default function DailyMarketPulse({
                     );
                   })}
                 </div>
-
                 <p className="x1-caption" style={{ margin: 0 }}>
                   {poll.cutoffNote}
                 </p>
@@ -233,7 +221,6 @@ export default function DailyMarketPulse({
           })}
         </div>
       )}
-
       {disclosure && (
         <p className="x1-caption" style={{ textAlign: "center", marginTop: 10 }}>
           {disclosure}

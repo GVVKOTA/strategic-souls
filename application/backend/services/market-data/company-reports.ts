@@ -3,11 +3,9 @@ import { database } from "../../../database/queries/repository";
 import { indianReportPeriods, ProviderFailure, secretFrom, type IndianReportPeriod } from "./providers";
 import { recordProviderBackoff, reserveProviderCall } from "./provider-budget";
 import { sharedHistoryGrants } from "./shared-history";
-
 const HOUR = 3_600_000;
 const unavailable = (state: "REQUIRES_RIGHTS" | "PENDING" | "UNAVAILABLE") =>
   ({ state, reports: [] as IndianReportPeriod[], retrievedAt: null, attribution: null });
-
 export async function companyReports(id: string, now = Date.now()) {
   const grant = (await sharedHistoryGrants(now)).find(({ provider, datasets }) => provider === "INDIANAPI" && datasets.includes("fundamentals"));
   const instrument = grant?.instruments.find((entry) => entry.id === id);
@@ -56,7 +54,6 @@ export async function companyReports(id: string, now = Date.now()) {
     return unavailable("UNAVAILABLE");
   }
 }
-
 export async function clearExpiredReports(now = Date.now()) {
   await database().prepare(`DELETE FROM x1_company_reports WHERE instrument_id IN (
     SELECT r.instrument_id FROM x1_company_reports r WHERE r.lease_until<=? AND

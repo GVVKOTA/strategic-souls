@@ -9,9 +9,7 @@ import {
   mutatePrivateProfile,
 } from "../../../backend/services/profile/profile";
 import { rate } from "../../../database/queries/repository";
-
 export const dynamic = "force-dynamic";
-
 function json(data: unknown, status = 200): Response {
   return Response.json(data, {
     status,
@@ -21,7 +19,6 @@ function json(data: unknown, status = 200): Response {
     },
   });
 }
-
 async function handle(request: Request): Promise<Response> {
   try {
     const user = await getAuthenticatedUser(request);
@@ -52,6 +49,5 @@ async function handle(request: Request): Promise<Response> {
     );
   }
 }
-
 export const GET = handle;
 export const POST = handle;

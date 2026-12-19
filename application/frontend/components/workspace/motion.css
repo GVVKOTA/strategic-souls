@@ -15,12 +15,10 @@
   color: var(--x1-text-primary);
   contain: layout paint;
 }
-
 /* SSR leaves the workspace visible until the first-visit policy has been checked. */
 .x1-eclipse-intro:not([data-eligible]) {
   display: none;
 }
-
 /* Without CSS animation support the optional screen stays hidden. If React fails,
    this one-shot lifetime still removes the black screen within 1.1 seconds. */
 @supports (animation-name: x1-intro-lifetime) {
@@ -32,7 +30,6 @@
     animation: x1-intro-exit 90ms ease-out both;
   }
 }
-
 .x1-eclipse-skip {
   position: absolute;
   top: max(16px, env(safe-area-inset-top));
@@ -127,7 +124,6 @@ h1.x1-eclipse-title {
 .x1-eclipse-title span {
   white-space: nowrap;
 }
-
 /* Opt-in, mount-time presentation classes; never assign them to updating prices. */
 .x1-dashboard {
   animation: x1-dashboard-enter 220ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
@@ -178,7 +174,6 @@ h1.x1-eclipse-title {
   display: inline-flex;
   animation: x1-super-clear 220ms ease-out both;
 }
-
 @keyframes x1-intro-lifetime {
   0%,
   90% {
@@ -293,7 +288,6 @@ h1.x1-eclipse-title {
     transform: scale(1);
   }
 }
-
 @media (max-width: 360px) {
   .x1-eclipse-scene {
     gap: 24px;

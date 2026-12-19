@@ -4,7 +4,6 @@
  * official 2026–2027 schedules, verified special sessions (including NSE/BSE Union Budget
  * Sunday 1 Feb 2026), and fail-closed SCHEDULE_UNKNOWN outside verified calendar years.
  */
-
 export type ExchangeCode = "NSE" | "BSE" | "MCX";
 export type ExchangeSessionState =
   | "OPEN"
@@ -12,12 +11,10 @@ export type ExchangeSessionState =
   | "CLOSED"
   | "HOLIDAY"
   | "SCHEDULE_UNKNOWN";
-
 export type ExchangeCalendarStatus =
   | "VERIFIED_2026"
   | "VERIFIED_2027"
   | "UNVERIFIED_YEAR";
-
 export type ExchangeSessionInfo = {
   exchange: ExchangeCode;
   mic: "XNSE" | "XBOM" | "XMCX";
@@ -36,7 +33,6 @@ export type ExchangeSessionInfo = {
   calendarVersion?: string;
   calendarSource?: string;
 };
-
 export const EXCHANGE_CALENDAR_METADATA = Object.freeze({
   version: "ss-x3-calendar-2026-2027.1",
   verifiedThrough: "2027-12-31",
@@ -45,9 +41,7 @@ export const EXCHANGE_CALENDAR_METADATA = Object.freeze({
     "Official NSE/BSE/MCX holiday & special session circulars (incl. NSE/CMTR/72349) and CME Globex holiday schedule",
   updatedAt: "2026-11-28",
 });
-
 const IST_TZ = "Asia/Kolkata" as const;
-
 type SpecialSessionSpec = {
   exchanges: readonly ExchangeCode[];
   preOpenMinutes?: number;
@@ -57,7 +51,6 @@ type SpecialSessionSpec = {
   note: string;
   circular: string;
 };
-
 /**
  * 2026 Indian Equity (NSE/BSE) scheduled full trading holidays (YYYY-MM-DD in IST).
  */
@@ -78,7 +71,6 @@ const NSE_BSE_HOLIDAYS_2026: Readonly<Record<string, string>> = {
   "2026-11-24": "Prakash Gurpurb Sri Guru Nanak Dev",
   "2026-12-25": "Christmas",
 };
-
 /**
  * 2027 Indian Equity (NSE/BSE) weekday scheduled trading holidays (YYYY-MM-DD in IST).
  * Weekend holidays (e.g. Mahashivratri Sat, Independence Day Sun, Ganesh Chaturthi Sat,
@@ -96,12 +88,10 @@ const NSE_BSE_HOLIDAYS_2027: Readonly<Record<string, string>> = {
   "2027-10-28": "Diwali Laxmi Pujan (Muhurat session only)",
   "2027-10-29": "Diwali Balipratipada",
 };
-
 const NSE_BSE_HOLIDAYS_BY_YEAR: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "2026": NSE_BSE_HOLIDAYS_2026,
   "2027": NSE_BSE_HOLIDAYS_2027,
 };
-
 /** 2026–2027 MCX full-day holidays (morning + evening both closed). */
 const MCX_FULL_HOLIDAYS_BY_YEAR: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "2026": {
@@ -115,7 +105,6 @@ const MCX_FULL_HOLIDAYS_BY_YEAR: Readonly<Record<string, Readonly<Record<string,
     "2027-03-26": "Good Friday",
   },
 };
-
 const MCX_PARTIAL_HOLIDAYS_BY_YEAR: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "2026": {
     "2026-01-01": "New Year's Day (MCX evening closed; morning open 09:00-17:00)",
@@ -142,7 +131,6 @@ const MCX_PARTIAL_HOLIDAYS_BY_YEAR: Readonly<Record<string, Readonly<Record<stri
     "2027-10-29": "Diwali Balipratipada (MCX morning closed; evening 17:00-23:30 IST)",
   },
 };
-
 /**
  * Verified special live trading sessions that override weekend closure (evaluated BEFORE Sat/Sun check).
  */
@@ -157,22 +145,18 @@ const SPECIAL_TRADING_SESSIONS: Readonly<Record<string, SpecialSessionSpec>> = {
     circular: "NSE/CMTR/72349",
   },
 };
-
 const SPECIAL_SESSION_NOTES: Readonly<Record<string, string>> = {
   "2026-02-01": "Union Budget 2026 Special Trading Session (Sunday 09:15–15:30 IST; NSE/CMTR/72349)",
   "2026-11-08": "Diwali Laxmi Pujan (Sunday special Muhurat trading session only)",
 };
-
 export function isVerifiedCalendarYear(year: string): year is "2026" | "2027" {
   return year === "2026" || year === "2027";
 }
-
 function calendarStatusForYear(year: string): ExchangeCalendarStatus {
   if (year === "2026") return "VERIFIED_2026";
   if (year === "2027") return "VERIFIED_2027";
   return "UNVERIFIED_YEAR";
 }
-
 function istParts(nowMs: number) {
   const d = new Date(nowMs);
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -203,7 +187,6 @@ function istParts(nowMs: number) {
     monthNum: Number(month),
   };
 }
-
 export function formatIstTimestamp(utcIsoOrMs: string | number | null): string | null {
   if (utcIsoOrMs === null) return null;
   const ms = typeof utcIsoOrMs === "number" ? utcIsoOrMs : Date.parse(utcIsoOrMs);
@@ -220,7 +203,6 @@ export function formatIstTimestamp(utcIsoOrMs: string | number | null): string |
   }).format(new Date(ms));
   return `${formatted} IST`;
 }
-
 function isUsWinterDstForMcx(dateIST: string): boolean {
   // US Standard Time runs from 1st Sunday in November through 2nd Sunday in March (MCX closes 23:55 IST vs 23:30 IST).
   const [year, month, day] = dateIST.split("-").map(Number);
@@ -229,7 +211,6 @@ function isUsWinterDstForMcx(dateIST: string): boolean {
   const firstSunday = 1 + ((7 - new Date(Date.UTC(year, month - 1, 1)).getUTCDay()) % 7);
   return month === 11 ? day >= firstSunday : day < firstSunday + 7;
 }
-
 /**
  * Returns IST session open/close windows (minutes since 00:00 IST) for a given exchange and IST calendar date.
  * Evaluates verified special weekend sessions BEFORE regular weekend exclusion.
@@ -264,7 +245,6 @@ export function getExchangeSessionWindowMinutes(
   }
   return { openMinutes: 9 * 60, closeMinutes };
 }
-
 export function previousExchangeSession(exchange: ExchangeCode, date: string) {
   const day = Date.parse(date + "T00:00:00Z");
   if (!Number.isFinite(day)) return null;
@@ -274,7 +254,6 @@ export function previousExchangeSession(exchange: ExchangeCode, date: string) {
   }
   return null;
 }
-
 export function getIstDateAndMinutes(utcMs: number): {
   dateIST: string;
   minutesIST: number;
@@ -282,7 +261,6 @@ export function getIstDateAndMinutes(utcMs: number): {
   const p = istParts(utcMs);
   return { dateIST: p.dateIST, minutesIST: p.minutes };
 }
-
 export function getIndianExchangeSession(
   exchange: ExchangeCode,
   nowMs = Date.now(),
@@ -303,7 +281,6 @@ export function getIndianExchangeSession(
     calendarVersion: EXCHANGE_CALENDAR_METADATA.version,
     calendarSource: EXCHANGE_CALENDAR_METADATA.source,
   };
-
   if (!isVerifiedCalendarYear(p.year)) {
     return {
       exchange,
@@ -321,9 +298,7 @@ export function getIndianExchangeSession(
       ...meta,
     };
   }
-
   const specialNote = SPECIAL_SESSION_NOTES[p.dateIST] ?? null;
-
   // Evaluate verified special trading sessions BEFORE weekend exclusion (e.g. NSE/BSE 1 Feb 2026 Union Budget Sunday).
   const specialSession = SPECIAL_TRADING_SESSIONS[p.dateIST];
   if (specialSession && specialSession.exchanges.includes(exchange)) {
@@ -368,7 +343,6 @@ export function getIndianExchangeSession(
       ...meta,
     };
   }
-
   if (p.weekday === "Sat" || p.weekday === "Sun") {
     return {
       exchange,
@@ -388,7 +362,6 @@ export function getIndianExchangeSession(
       ...meta,
     };
   }
-
   if (exchange === "NSE" || exchange === "BSE") {
     const holiday = NSE_BSE_HOLIDAYS_BY_YEAR[p.year]?.[p.dateIST];
     if (holiday) {
@@ -408,7 +381,6 @@ export function getIndianExchangeSession(
         ...meta,
       };
     }
-
     if (p.minutes >= 9 * 60 && p.minutes < 9 * 60 + 15) {
       return {
         exchange,
@@ -426,7 +398,6 @@ export function getIndianExchangeSession(
         ...meta,
       };
     }
-
     const open = p.minutes >= 9 * 60 + 15 && p.minutes < 15 * 60 + 30;
     return {
       exchange,
@@ -446,7 +417,6 @@ export function getIndianExchangeSession(
       ...meta,
     };
   }
-
   // MCX commodity futures calendar
   const mcxFullHoliday = MCX_FULL_HOLIDAYS_BY_YEAR[p.year]?.[p.dateIST];
   if (mcxFullHoliday) {
@@ -466,7 +436,6 @@ export function getIndianExchangeSession(
       ...meta,
     };
   }
-
   const mcxPartial = MCX_PARTIAL_HOLIDAYS_BY_YEAR[p.year]?.[p.dateIST];
   if (mcxPartial) {
     if (p.dateIST.endsWith("-01-01")) {
@@ -504,7 +473,6 @@ export function getIndianExchangeSession(
       ...meta,
     };
   }
-
   const mcxOpen = p.minutes >= 9 * 60 && p.minutes < mcxCloseMinutes;
   return {
     exchange: "MCX",
@@ -524,7 +492,6 @@ export function getIndianExchangeSession(
     ...meta,
   };
 }
-
 export function getAllIndianExchangeSessions(
   nowMs = Date.now(),
 ): Record<ExchangeCode, ExchangeSessionInfo> {
@@ -534,7 +501,6 @@ export function getAllIndianExchangeSessions(
     MCX: getIndianExchangeSession("MCX", nowMs),
   };
 }
-
 /** 2026–2027 CME Globex NYMEX Energy full-day holidays (YYYY-MM-DD in America/New_York). */
 const NYMEX_FULL_HOLIDAYS_BY_YEAR: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "2026": {
@@ -548,7 +514,6 @@ const NYMEX_FULL_HOLIDAYS_BY_YEAR: Readonly<Record<string, Readonly<Record<strin
     "2027-12-24": "Christmas Day (Observed)",
   },
 };
-
 export function getNymexGlobexSession(nowMs = Date.now()): {
   state: ExchangeSessionState;
   label: string;
@@ -571,7 +536,6 @@ export function getNymexGlobexSession(nowMs = Date.now()): {
   const dateEt = `${year}-${get("month")}-${get("day")}`;
   const weekday = get("weekday");
   const minutes = Number(get("hour")) * 60 + Number(get("minute"));
-
   if (!isVerifiedCalendarYear(year)) {
     return {
       state: "SCHEDULE_UNKNOWN",

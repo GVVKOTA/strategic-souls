@@ -3,9 +3,7 @@
  * Every preset includes multi-layered SVG vector artwork encoded as zero-latency
  * inline SVG data URLs so banners render crisply at any aspect ratio without external fetches.
  */
-
 export type BannerThemeTone = "dark" | "light";
-
 export type BannerPreset = {
   readonly id: string;
   readonly name: string;
@@ -25,14 +23,11 @@ export type BannerPreset = {
   readonly badgeBg: string;
   readonly badgeText: string;
 };
-
 export const DEFAULT_BANNER_ID = "b01";
-
 function svgDataUrl(svg: string): string {
   const compact = svg.replace(/\s+/g, " ").trim();
   return `data:image/svg+xml;utf8,${encodeURIComponent(compact)}`;
 }
-
 const B01_SVG = svgDataUrl(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" preserveAspectRatio="xMidYMid slice">
   <defs>
@@ -59,7 +54,6 @@ const B01_SVG = svgDataUrl(`
   <circle cx="820" cy="72" r="1.6" fill="#CAD3DC" fill-opacity="0.7"/>
   <circle cx="885" cy="135" r="2.2" fill="#94D0FF" fill-opacity="0.75"/>
 </svg>`);
-
 const B02_SVG = svgDataUrl(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" preserveAspectRatio="xMidYMid slice">
   <defs>
@@ -86,7 +80,6 @@ const B02_SVG = svgDataUrl(`
   <path d="M-20,175 C200,75 410,225 650,105 C790,35 890,135 980,85" fill="none" stroke="#6ee7b7" stroke-opacity="0.55" stroke-width="1.8"/>
   <path d="M-20,220 C220,130 430,260 690,145 C820,88 900,165 980,125" fill="none" stroke="#99f6e4" stroke-opacity="0.3" stroke-width="1.1"/>
 </svg>`);
-
 const B03_SVG = svgDataUrl(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" preserveAspectRatio="xMidYMid slice">
   <defs>
@@ -110,7 +103,6 @@ const B03_SVG = svgDataUrl(`
   <circle cx="345" cy="192" r="1.4" fill="#94D0FF" fill-opacity="0.65"/>
   <circle cx="460" cy="68" r="2" fill="#E8EDF2" fill-opacity="0.8"/>
 </svg>`);
-
 const B04_SVG = svgDataUrl(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" preserveAspectRatio="xMidYMid slice">
   <defs>
@@ -132,7 +124,6 @@ const B04_SVG = svgDataUrl(`
   <line x1="80" y1="74" x2="420" y2="74" stroke="#3B5D7D" stroke-opacity="0.25" stroke-width="1"/>
   <line x1="80" y1="92" x2="290" y2="92" stroke="#3B5D7D" stroke-opacity="0.2" stroke-width="1"/>
 </svg>`);
-
 const B05_SVG = svgDataUrl(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" preserveAspectRatio="xMidYMid slice">
   <defs>
@@ -151,7 +142,6 @@ const B05_SVG = svgDataUrl(`
   <circle cx="600" cy="145" r="4" fill="#94D0FF" fill-opacity="0.85"/>
   <circle cx="315" cy="118" r="3" fill="#38bdf8" fill-opacity="0.75"/>
 </svg>`);
-
 const B06_SVG = svgDataUrl(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" preserveAspectRatio="xMidYMid slice">
   <defs>
@@ -176,7 +166,6 @@ const B06_SVG = svgDataUrl(`
   <polygon points="260,64 430,256 125,256" fill="#FFFFFF" fill-opacity="0.42" stroke="#7E6E94" stroke-opacity="0.26" stroke-width="1.1"/>
   <line x1="0" y1="185" x2="960" y2="115" stroke="#5B4D73" stroke-opacity="0.24" stroke-width="1.2"/>
 </svg>`);
-
 const B07_SVG = svgDataUrl(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" preserveAspectRatio="xMidYMid slice">
   <defs>
@@ -201,7 +190,6 @@ const B07_SVG = svgDataUrl(`
   <polygon points="480,38 630,145 480,252 330,145" fill="#1e2530" fill-opacity="0.65" stroke="#94D0FF" stroke-opacity="0.48" stroke-width="1.5"/>
   <polygon points="690,62 820,152 690,242 560,152" fill="#181e27" fill-opacity="0.55" stroke="#E8EDF2" stroke-opacity="0.32" stroke-width="1.2"/>
 </svg>`);
-
 const B08_SVG = svgDataUrl(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" preserveAspectRatio="xMidYMid slice">
   <defs>
@@ -229,7 +217,6 @@ const B08_SVG = svgDataUrl(`
   <circle cx="710" cy="132" r="3.2" fill="#94D0FF"/>
   <circle cx="835" cy="68" r="3.5" fill="#E8EDF2"/>
 </svg>`);
-
 export const BANNER_PRESETS: readonly BannerPreset[] = Object.freeze([
   {
     id: "b01",
@@ -361,7 +348,6 @@ export const BANNER_PRESETS: readonly BannerPreset[] = Object.freeze([
   },
   ...buildExpandedBanners(),
 ]);
-
 type ExpandedBannerSeed = {
   id: string;
   name: string;
@@ -375,7 +361,6 @@ type ExpandedBannerSeed = {
   accentRgba: string;
   motif: string;
 };
-
 function buildExpandedBanners(): BannerPreset[] {
   const seeds: ExpandedBannerSeed[] = [
     {
@@ -665,7 +650,6 @@ function buildExpandedBanners(): BannerPreset[] {
       motif: `<path d="M0,195 Q240,120 490,185 T960,155 L960,300 L0,300 Z" fill="#2A221C" fill-opacity="0.72"/><path d="M0,235 Q280,175 560,228 T960,205 L960,300 L0,300 Z" fill="#15110E" fill-opacity="0.9"/><path d="M0,195 Q240,120 490,185 T960,155" fill="none" stroke="#E5DAC8" stroke-opacity="0.36" stroke-width="1.4"/><circle cx="780" cy="68" r="16" fill="#E5DAC8" fill-opacity="0.75"/>`,
     },
   ];
-
   return seeds.map((s) => {
     const svg = svgDataUrl(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" preserveAspectRatio="xMidYMid slice">
@@ -698,28 +682,20 @@ function buildExpandedBanners(): BannerPreset[] {
     };
   });
 }
-
 export const BANNER_IDS = new Set(BANNER_PRESETS.map((b) => b.id));
-
 export function isValidBannerPresetId(value: unknown): value is string {
   return (
     typeof value === "string" && BANNER_IDS.has(value.trim().toLowerCase())
   );
 }
-
 export function resolveBannerPreset(id?: string | null): BannerPreset {
   const key =
     typeof id === "string" ? id.trim().toLowerCase() : DEFAULT_BANNER_ID;
   return BANNER_PRESETS.find((b) => b.id === key) ?? BANNER_PRESETS[0];
 }
-
-// ============================================================================
 // DISTINCT CURATED PORTFOLIO BACKDROP LIBRARY (p01–p08)
 // Visually separate from Profile cover banners (b01–b08) and persisted independently.
-// ============================================================================
-
 export const DEFAULT_PORTFOLIO_BACKDROP_ID = "p01";
-
 const P01_SVG = svgDataUrl(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" preserveAspectRatio="xMidYMid slice">
   <defs>
@@ -740,7 +716,6 @@ const P01_SVG = svgDataUrl(`
   <circle cx="520" cy="175" r="3.5" fill="#94D0FF" fill-opacity="0.8"/>
   <circle cx="770" cy="132" r="2.4" fill="#E8EDF2" fill-opacity="0.7"/>
 </svg>`);
-
 const P02_SVG = svgDataUrl(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" preserveAspectRatio="xMidYMid slice">
   <defs>
@@ -755,7 +730,6 @@ const P02_SVG = svgDataUrl(`
   <path d="M0,248 L260,202 L510,235 L780,176 L960,212 L960,300 L0,300 Z" fill="#0F141D" fill-opacity="0.9"/>
   <path d="M0,215 L220,155 L460,192 L720,120 L960,162" fill="none" stroke="#76C0FF" stroke-opacity="0.42" stroke-width="1.5"/>
 </svg>`);
-
 const P03_SVG = svgDataUrl(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" preserveAspectRatio="xMidYMid slice">
   <rect width="960" height="300" fill="#090C11"/>
@@ -767,7 +741,6 @@ const P03_SVG = svgDataUrl(`
   <circle cx="720" cy="85" r="4" fill="#94D0FF"/>
   <circle cx="840" cy="60" r="4" fill="#6EE7B7"/>
 </svg>`);
-
 const P04_SVG = svgDataUrl(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" preserveAspectRatio="xMidYMid slice">
   <defs>
@@ -782,7 +755,6 @@ const P04_SVG = svgDataUrl(`
   <circle cx="760" cy="196" r="92" fill="none" stroke="#94D0FF" stroke-opacity="0.28" stroke-width="1.3"/>
   <circle cx="760" cy="196" r="142" fill="none" stroke="#76C0FF" stroke-opacity="0.14" stroke-width="1"/>
 </svg>`);
-
 const P05_SVG = svgDataUrl(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" preserveAspectRatio="xMidYMid slice">
   <defs>
@@ -797,7 +769,6 @@ const P05_SVG = svgDataUrl(`
   <path d="M-20,155 C240,210 460,95 720,175 C830,208 910,168 980,142" fill="none" stroke="#34D399" stroke-opacity="0.26" stroke-width="1.3"/>
   <path d="M-20,220 C260,265 490,165 760,232 C855,255 925,222 980,200" fill="none" stroke="#6EE7B7" stroke-opacity="0.18" stroke-width="1.1"/>
 </svg>`);
-
 const P06_SVG = svgDataUrl(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" preserveAspectRatio="xMidYMid slice">
   <rect width="960" height="300" fill="#0B0D11"/>
@@ -809,7 +780,6 @@ const P06_SVG = svgDataUrl(`
     <ellipse cx="730" cy="125" rx="135" ry="42" stroke="#76C0FF" stroke-opacity="0.32"/>
   </g>
 </svg>`);
-
 const P07_SVG = svgDataUrl(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" preserveAspectRatio="xMidYMid slice">
   <defs>
@@ -824,7 +794,6 @@ const P07_SVG = svgDataUrl(`
   <circle cx="290" cy="150" r="144" fill="none" stroke="#94D0FF" stroke-opacity="0.2" stroke-width="1.1" stroke-dasharray="5 7"/>
   <line x1="435" y1="150" x2="900" y2="150" stroke="#76C0FF" stroke-opacity="0.22" stroke-width="1"/>
 </svg>`);
-
 const P08_SVG = svgDataUrl(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" preserveAspectRatio="xMidYMid slice">
   <defs>
@@ -840,7 +809,6 @@ const P08_SVG = svgDataUrl(`
   <line x1="320" y1="0" x2="0" y2="300" stroke="#CAD3DC" stroke-opacity="0.22" stroke-width="1"/>
   <line x1="780" y1="0" x2="480" y2="300" stroke="#76C0FF" stroke-opacity="0.32" stroke-width="1.2"/>
 </svg>`);
-
 export const PORTFOLIO_BACKDROP_PRESETS: readonly BannerPreset[] = Object.freeze([
   {
     id: "p01",
@@ -955,17 +923,14 @@ export const PORTFOLIO_BACKDROP_PRESETS: readonly BannerPreset[] = Object.freeze
     badgeText: "#E8EDF2",
   },
 ]);
-
 export const PORTFOLIO_BACKDROP_IDS = new Set(
   PORTFOLIO_BACKDROP_PRESETS.map((b) => b.id),
 );
-
 export function isValidPortfolioBackdropId(value: unknown): value is string {
   if (typeof value !== "string") return false;
   const key = value.trim().toLowerCase();
   return PORTFOLIO_BACKDROP_IDS.has(key) || BANNER_IDS.has(key);
 }
-
 export function resolvePortfolioBackdropPreset(
   id?: string | null,
 ): BannerPreset {

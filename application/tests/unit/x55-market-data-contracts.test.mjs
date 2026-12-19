@@ -8,7 +8,6 @@ import vm from "node:vm";
 import { readFileSync, existsSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import ts from "typescript";
-
 const context = vm.createContext({
   console,
   URL,
@@ -27,7 +26,6 @@ const context = vm.createContext({
   Error,
   RegExp,
 });
-
 const cache = new Map();
 function resolveFile(spec, from) {
   const base = resolve(dirname(from), spec);
@@ -51,13 +49,10 @@ async function load(path) {
   await mod.evaluate();
   return mod;
 }
-
 const providers = (
   await load(resolve("backend/services/market-data/providers.ts"))
 ).namespace;
-
 const NOW = Date.parse("2026-11-22T12:00:00.000Z");
-
 const baseEquityInstrument = {
   id: "NSE:HDFCBANK",
   name: "HDFC Bank Ltd",
@@ -70,7 +65,6 @@ const baseEquityInstrument = {
   unit: "INR/share",
   timezone: "Asia/Kolkata",
 };
-
 const baseRights = {
   display: true,
   derivedDisplay: true,
@@ -82,7 +76,6 @@ const baseRights = {
   contractReference: "SYNTHETIC-LICENSE-2026",
   expiresAt: "2027-11-22T00:00:00.000Z",
 };
-
 test("X5.5 P3.4: valid NSE equity & MCX futures batches pass contract validation with explicit entitlements", () => {
   const batch = {
     providerId: "TRUEDATA",
@@ -122,7 +115,6 @@ test("X5.5 P3.4: valid NSE equity & MCX futures batches pass contract validation
       },
     ],
   };
-
   const res = providers.validateFeedBatchContract(batch, NOW);
   assert.equal(res.valid, true, res.errors.join("; "));
   assert.equal(res.stale, false);
@@ -133,7 +125,6 @@ test("X5.5 P3.4: valid NSE equity & MCX futures batches pass contract validation
   assert.equal(res.entitlements.storage.allowed, true);
   assert.equal(res.entitlements.publicRedistribution.allowed, false);
   assert.equal(res.entitlements.display.cacheSeconds, 300);
-
   // MCX Future with valid expiry, lotSize, tickSize, and openInterest
   const futureBatch = {
     ...batch,
@@ -168,7 +159,6 @@ test("X5.5 P3.4: valid NSE equity & MCX futures batches pass contract validation
   const futRes = providers.validateFeedBatchContract(futureBatch, NOW);
   assert.equal(futRes.valid, true, futRes.errors.join("; "));
 });
-
 test("X5.5 P3.4: rejects malformed OHLCV, duplicate bars, expired futures, bad timezone/MIC, and quota breach", () => {
   const badBatch = {
     providerId: "EODHD",
@@ -217,7 +207,6 @@ test("X5.5 P3.4: rejects malformed OHLCV, duplicate bars, expired futures, bad t
       },
     ],
   };
-
   const res = providers.validateFeedBatchContract(badBatch, NOW);
   assert.equal(res.valid, false);
   assert.equal(res.stale, true);
@@ -233,7 +222,6 @@ test("X5.5 P3.4: rejects malformed OHLCV, duplicate bars, expired futures, bad t
   assert.ok(res.errors.some((e) => /invalid volume/i.test(e)));
   assert.ok(res.errors.some((e) => /future knownAt/i.test(e)));
 });
-
 test("X5.5 P3.4: license entitlements fail closed on unverified/expired rights and ALWAYS deny Angel One public redistribution", () => {
   // Unverified license -> fail closed across ALL 5 actions even if booleans are true
   const unverified = { ...baseRights, verified: false, redistribution: true };
@@ -248,14 +236,12 @@ test("X5.5 P3.4: license entitlements fail closed on unverified/expired rights a
     assert.equal(d.allowed, false, `${action} must fail closed when unverified`);
     assert.equal(d.cacheSeconds, 0);
   }
-
   // Expired license -> fail closed
   const expired = { ...baseRights, expiresAt: "2026-11-21T00:00:00.000Z" };
   assert.equal(
     providers.evaluateFeedEntitlement("TRUEDATA", expired, "display", NOW).allowed,
     false,
   );
-
   // Angel One retail broker -> ALWAYS blocked from publicRedistribution even if redistribution=true!
   const retail = { ...baseRights, redistribution: true };
   const d = providers.evaluateFeedEntitlement(

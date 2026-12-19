@@ -372,11 +372,9 @@
     transform: none;
   }
 }
-
 .x2-volume-bar {
   fill: var(--x1-text-secondary);
 }
-
 /* X3.1 Private Broker Market-Data UI (strictly neutral matte-black/silver canonical tokens) */
 .x31-session-strip {
   display: grid;

@@ -8,7 +8,6 @@
 !/.yarn/plugins/
 !/.yarn/releases/
 !/.yarn/versions/
-
 # Generated builds and framework state
 /dist/
 /.next/
@@ -16,16 +15,13 @@
 /out/
 next-env.d.ts
 *.tsbuildinfo
-
 # Test output
 /coverage/
-
 # Package-manager logs
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
-
 # Local environment and keys
 .env*
 .dev.vars*
@@ -37,27 +33,22 @@ yarn-error.log*
 *.key
 *.p12
 *.pfx
-
 # Checkout-local tool state
 /.wrangler/
 /.sites-runtime/
-
 # Workspace scaffolding and publication archives
 /.agents/
 /.codex/
 /outputs/
 /work/
-
 # OS metadata
 .DS_Store
-
 # Private Python quant environment and caches
 /backend/quant/.venv/
 /backend/quant/.data/
 /backend/quant/**/__pycache__/
 /backend/quant/.pytest_cache/
 *.pyc
-
 # Private local database/log/archive artifacts
 *.log
 *.sqlite

@@ -7,13 +7,11 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 import { d1MigrationsDir } from "../helpers/paths.mjs";
-
 const sql = new DatabaseSync(":memory:");
 sql.exec("PRAGMA foreign_keys = ON;");
 for (const file of readdirSync(d1MigrationsDir).filter((f) => f.endsWith(".sql")).sort()) {
   sql.exec(readFileSync(resolve(d1MigrationsDir, file), "utf8"));
 }
-
 class Statement {
   constructor(query, args = []) {
     this.query = query;
@@ -36,7 +34,6 @@ class Statement {
     return this.execute();
   }
 }
-
 const DB = {
   prepare: (q) => new Statement(q),
   async batch(statements) {
@@ -51,14 +48,12 @@ const DB = {
     }
   },
 };
-
 const env = {
   DB,
   X2_OWNER_SUBJECT: "owner-sub",
   MARKET_DATA_PROVIDER: "BHARATSTOCK",
   MARKET_DATA_API_KEY: "TEST_CANONICAL_SECRET_123456",
 };
-
 const context = vm.createContext({
   console,
   Response,
@@ -97,7 +92,6 @@ const context = vm.createContext({
     throw new Error("Unexpected external network fetch in offline Wave 3 test.");
   },
 });
-
 const cache = new Map();
 function resolveFile(spec, from) {
   if (spec === "cloudflare:workers") return "virtual:cloudflare";
@@ -109,7 +103,6 @@ function resolveFile(spec, from) {
   }
   throw new Error("Cannot resolve " + spec + " from " + from);
 }
-
 function getModule(path) {
   if (cache.has(path)) return cache.get(path);
   let mod;
@@ -145,7 +138,6 @@ function getModule(path) {
   cache.set(path, mod);
   return mod;
 }
-
 async function load(path) {
   const mod = getModule(path);
   if (mod.status === "unlinked") {
@@ -156,12 +148,10 @@ async function load(path) {
   }
   return mod;
 }
-
 const soulMemory = (await load(resolve("backend/services/research/soul-memory.ts"))).namespace;
 const repro = (await load(resolve("backend/services/research/reproducible-research.ts"))).namespace;
 const scanJobs = (await load(resolve("backend/services/research/market-scan-jobs.ts"))).namespace;
 const { istCalendarDay } = (await load(resolve("backend/services/research/scan-quota.ts"))).namespace;
-
 function seedAccount(subject, alias) {
   const now = new Date().toISOString();
   sql
@@ -171,7 +161,6 @@ function seedAccount(subject, alias) {
     )
     .run(subject, alias, now, now);
 }
-
 function seedScanRow(id, subject, name, createdAt) {
   sql
     .prepare(
@@ -180,11 +169,9 @@ function seedScanRow(id, subject, name, createdAt) {
     )
     .run(id, subject, `req_${id}`, name, createdAt);
 }
-
 test("X3-130 Contract D (D7 Mandatory Evidence): SOUL MEMORY isolation, no look-ahead, dedup, adaptive ranking, and IST midnight reset", async () => {
   seedAccount("user-sm-a", "Researcher A");
   seedAccount("user-sm-b", "Researcher B");
-
   // Use today's IST date at 10:00 IST (04:30 UTC) and 13:00 IST (07:30 UTC)
   const todayIst = istCalendarDay(Date.now());
   const t1Iso = `${todayIst}T04:30:00.000Z`; // 10:00 IST
@@ -192,7 +179,6 @@ test("X3-130 Contract D (D7 Mandatory Evidence): SOUL MEMORY isolation, no look-
   const futureIso = `${todayIst}T09:30:00.000Z`; // 15:00 IST (AFTER t2)
   const t1Ms = Date.parse(t1Iso);
   const t2Ms = Date.parse(t2Iso);
-
   const matches = [
     {
       instrumentId: "NSE:INFY",
@@ -223,12 +209,10 @@ test("X3-130 Contract D (D7 Mandatory Evidence): SOUL MEMORY isolation, no look-
   const direction = soulMemory.inferSignalDirection(formula);
   assert.equal(direction, "LONG");
   const sig = await soulMemory.computeRuleSignature(formula, "CLASSIC", "1h", direction);
-
   // 1. Baseline frozen state for User A at T1
   const frozenT1 = await soulMemory.captureFrozenSoulMemory("user-sm-a", t1Ms);
   assert.equal(frozenT1.status, "BASELINE");
   assert.equal(frozenT1.scansAnalyzed, 0);
-
   const baselineRank = soulMemory.rankMatchesWithSoulMemory({
     matches,
     frozen: frozenT1,
@@ -244,7 +228,6 @@ test("X3-130 Contract D (D7 Mandatory Evidence): SOUL MEMORY isolation, no look-
   // Missing volume for INFY must omit volume component cleanly (not zero-fill)
   const infyBase = baselineRank.rankings.find((r) => r.instrumentId === "NSE:INFY");
   assert.equal(infyBase?.components.volumeConfirmation, null);
-
   // 2. Record completed scan observations + verify duplicate request deduplication
   seedScanRow("scan-a-1", "user-sm-a", "Morning RSI", t1Iso);
   const sectorMap = new Map([
@@ -266,7 +249,6 @@ test("X3-130 Contract D (D7 Mandatory Evidence): SOUL MEMORY isolation, no look-
   });
   assert.equal(rec1.recorded, 3);
   assert.equal(rec1.skippedDuplicates, 0);
-
   // Submitting identical scan request digest a second time MUST deduplicate (0 new observations!)
   seedScanRow("scan-a-dup", "user-sm-a", "Morning RSI Dup", t1Iso);
   const recDup = await soulMemory.recordCompletedScanObservations({
@@ -283,13 +265,11 @@ test("X3-130 Contract D (D7 Mandatory Evidence): SOUL MEMORY isolation, no look-
   });
   assert.equal(recDup.recorded, 0);
   assert.equal(recDup.skippedDuplicates, 3);
-
   // 3. Cross-user isolation: User B MUST NOT see any of User A's SOUL MEMORY
   const frozenB = await soulMemory.captureFrozenSoulMemory("user-sm-b", t2Ms);
   assert.equal(frozenB.scansAnalyzed, 0);
   assert.equal(frozenB.distinctSignals, 0);
   assert.equal(frozenB.status, "BASELINE");
-
   // 4. Future-bar rejection (anti-lookahead): bars completing AFTER T2 MUST remain PENDING
   const evalFutureRejected = await soulMemory.evaluatePendingSoulMemoryOutcomes({
     subject: "user-sm-a",
@@ -301,7 +281,6 @@ test("X3-130 Contract D (D7 Mandatory Evidence): SOUL MEMORY isolation, no look-
   });
   assert.equal(evalFutureRejected.evaluated, 0);
   assert.equal(evalFutureRejected.pendingRemaining, 3);
-
   // 5. Valid completed forward bars (t1 < closeAt <= t2) confirm outcomes & activate SOUL MEMORY
   const evalValid = await soulMemory.evaluatePendingSoulMemoryOutcomes({
     subject: "user-sm-a",
@@ -317,12 +296,10 @@ test("X3-130 Contract D (D7 Mandatory Evidence): SOUL MEMORY isolation, no look-
   });
   assert.equal(evalValid.evaluated, 3);
   assert.equal(evalValid.confirmed, 2);
-
   // Subsequent scan at T2 captures ACTIVE daily state and shifts optional ranking cleanly without altering matches
   const frozenT2 = await soulMemory.captureFrozenSoulMemory("user-sm-a", t2Ms);
   assert.equal(frozenT2.status, "ACTIVE");
   assert.equal(frozenT2.evaluatedOutcomes, 3);
-
   const activeRank = soulMemory.rankMatchesWithSoulMemory({
     matches,
     frozen: frozenT2,
@@ -343,14 +320,12 @@ test("X3-130 Contract D (D7 Mandatory Evidence): SOUL MEMORY isolation, no look-
   // Point-in-time check: querying back at T1 must NOT leak state updated at T2
   const backAtT1 = await soulMemory.captureFrozenSoulMemory("user-sm-a", t1Ms - 60_000);
   assert.equal(backAtT1.status, "BASELINE");
-
   // 6. IST midnight rollover reset: next IST day immediately starts empty BASELINE & prunes prior active state
   // WITHOUT deleting GRAVEYARD archive (`x1_scans`)!
   const nextDayMs = Date.parse(`${todayIst}T18:30:01.000Z`); // 00:00:01 IST next day
   const frozenNextDay = await soulMemory.captureFrozenSoulMemory("user-sm-a", nextDayMs);
   assert.equal(frozenNextDay.status, "BASELINE");
   assert.equal(frozenNextDay.scansAnalyzed, 0);
-
   const resetRes = await soulMemory.resetExpiredSoulMemoryDailyState(nextDayMs);
   assert.ok(resetRes.prunedStates >= 1);
   assert.ok(resetRes.prunedObservations >= 3);
@@ -360,14 +335,12 @@ test("X3-130 Contract D (D7 Mandatory Evidence): SOUL MEMORY isolation, no look-
     .get();
   assert.equal(archiveCount.n, 2);
 });
-
 test("X3-127 Contract B: Reproducible research lineage, rerun linkage, and drift detection", async () => {
   seedAccount("user-repro", "Repro Quant");
   const t1 = "2026-11-27T10:00:00.000Z";
   const t2 = "2026-11-28T10:00:00.000Z";
   seedScanRow("scan-orig-1", "user-repro", "Original Scan", t1);
   seedScanRow("scan-rerun-2", "user-repro", "Rerun Scan", t2);
-
   const recOrig = await repro.buildReproducibilityRecord({
     scanId: "scan-orig-1",
     formulaVersion: "x1-scan-1",
@@ -385,7 +358,6 @@ test("X3-127 Contract B: Reproducible research lineage, rerun linkage, and drift
   assert.equal(recOrig.universeHash, hashReversed);
   assert.equal(recOrig.reproducibilityStatus, "DERIVED_CHECKSUM_ONLY");
   await repro.persistScanLineage("user-repro", recOrig);
-
   const recRerun = await repro.buildReproducibilityRecord({
     scanId: "scan-rerun-2",
     rerunOfScanId: "scan-orig-1",
@@ -402,7 +374,6 @@ test("X3-127 Contract B: Reproducible research lineage, rerun linkage, and drift
   });
   assert.equal(recRerun.reproducibilityStatus, "FULL_SNAPSHOT");
   await repro.persistScanLineage("user-repro", recRerun);
-
   const loaded = await repro.getScanLineage("user-repro", "scan-orig-1");
   assert.equal(loaded.record?.scanId, "scan-orig-1");
   assert.equal(loaded.reruns.length, 1);
@@ -410,13 +381,11 @@ test("X3-127 Contract B: Reproducible research lineage, rerun linkage, and drift
   const diffs = repro.diffReproducibility(recOrig, recRerun);
   assert.equal(diffs.length, 2); // Universe changed + Cutoff advanced
 });
-
 test("X3-126 Contract A: Scan job retry clears lease_until (no 60s queue stall) and reaps expired jobs", async () => {
   seedAccount("user-job-a", "Job User A");
   seedAccount("user-job-b", "Job User B");
   const nowIso = new Date().toISOString();
   const futureDeadline = new Date(Date.now() + 3600_000).toISOString();
-
   // Insert a reservation + queued job for User A
   sql
     .prepare(
@@ -453,13 +422,11 @@ test("X3-126 Contract A: Scan job retry clears lease_until (no 60s queue stall) 
       futureDeadline,
       JSON.stringify(["NSE:TCS"]),
     );
-
   // Trigger a transient upstream error during batch processing
   const ran = await scanJobs.processMarketScanBatch(async () => {
     throw new Error("Simulated transient upstream 503");
   });
   assert.equal(ran, true);
-
   // CRITICAL ASSERTION: lease AND lease_until MUST BOTH be NULL after transient retry so other users are NOT stalled!
   const afterRetry = sql
     .prepare("SELECT state, lease, lease_until, attempts FROM x78_market_scan_jobs WHERE id='job-retry-a'")
@@ -468,7 +435,6 @@ test("X3-126 Contract A: Scan job retry clears lease_until (no 60s queue stall) 
   assert.equal(afterRetry.lease, null);
   assert.equal(afterRetry.lease_until, null);
   assert.equal(afterRetry.attempts, 1);
-
   // Verify expired job reaper cleans up past-deadline jobs and releases reservation
   const pastDeadline = new Date(Date.now() - 60_000).toISOString();
   sql

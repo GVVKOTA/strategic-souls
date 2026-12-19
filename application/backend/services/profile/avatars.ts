@@ -5,7 +5,6 @@ export type AvatarCollectionId =
   | "geometry"
   | "personas"
   | "minimal";
-
 export type AvatarPreset = {
   readonly id: string;
   readonly code: string;
@@ -15,7 +14,6 @@ export type AvatarPreset = {
   readonly assetPath: string;
   readonly description: string;
 };
-
 export const AVATAR_COLLECTIONS: readonly {
   readonly id: "all" | AvatarCollectionId;
   readonly label: string;
@@ -28,7 +26,6 @@ export const AVATAR_COLLECTIONS: readonly {
   { id: "personas", label: "Personas" },
   { id: "minimal", label: "Minimalist" },
 ]);
-
 export const AVATAR_CATALOG: readonly AvatarPreset[] = Object.freeze([
   // Collection A: Orbit & Space (10)
   { id: "a01", code: "A01", name: "Silver Eclipse", collection: "orbit", collectionLabel: "Orbit & Space", assetPath: "/avatars/a01.svg", description: "Luminous silver crescent eclipse framed by a hairline orbital ring." },
@@ -41,7 +38,6 @@ export const AVATAR_CATALOG: readonly AvatarPreset[] = Object.freeze([
   { id: "a08", code: "A08", name: "Constellation", collection: "orbit", collectionLabel: "Orbit & Space", assetPath: "/avatars/a08.svg", description: "Seven connected celestial star nodes mapped by hairline vectors." },
   { id: "a09", code: "A09", name: "Midnight Planet", collection: "orbit", collectionLabel: "Orbit & Space", assetPath: "/avatars/a09.svg", description: "Midnight-blue planet in half-shadow accompanied by twin moons." },
   { id: "a10", code: "A10", name: "Comet Trail", collection: "orbit", collectionLabel: "Orbit & Space", assetPath: "/avatars/a10.svg", description: "Bright parabolic comet head with a tapered luminous ion tail." },
-
   // Collection B: Markets & Strategy (10)
   { id: "b01", code: "B01", name: "Candlestick Signal", collection: "markets", collectionLabel: "Markets & Strategy", assetPath: "/avatars/b01.svg", description: "Ascending candlestick sequence tracing an upward breakout arc." },
   { id: "b02", code: "B02", name: "Trend Compass", collection: "markets", collectionLabel: "Markets & Strategy", assetPath: "/avatars/b02.svg", description: "Technical dial compass with a sharp north-east directional needle." },
@@ -53,7 +49,6 @@ export const AVATAR_CATALOG: readonly AvatarPreset[] = Object.freeze([
   { id: "b08", code: "B08", name: "Vector Peak", collection: "markets", collectionLabel: "Markets & Strategy", assetPath: "/avatars/b08.svg", description: "Twin sharp analytical summit peaks marked with a vertical drop line." },
   { id: "b09", code: "B09", name: "Vault Shield", collection: "markets", collectionLabel: "Markets & Strategy", assetPath: "/avatars/b09.svg", description: "Faceted institutional shield framing a centered diamond core." },
   { id: "b10", code: "B10", name: "Price Pulse", collection: "markets", collectionLabel: "Markets & Strategy", assetPath: "/avatars/b10.svg", description: "Calibrated signal waveform peaking sharply above a zero axis." },
-
   // Collection C: Earth & Nature (10)
   { id: "c01", code: "C01", name: "Mountain Ridge", collection: "nature", collectionLabel: "Earth & Nature", assetPath: "/avatars/c01.svg", description: "Snow-capped alpine peaks standing beneath a quiet dusk moon." },
   { id: "c02", code: "C02", name: "Ocean Current", collection: "nature", collectionLabel: "Earth & Nature", assetPath: "/avatars/c02.svg", description: "Layered sinusoidal ocean currents flowing across marine slate." },
@@ -65,7 +60,6 @@ export const AVATAR_CATALOG: readonly AvatarPreset[] = Object.freeze([
   { id: "c08", code: "C08", name: "Storm Front", collection: "nature", collectionLabel: "Earth & Nature", assetPath: "/avatars/c08.svg", description: "Sculpted dark thunderhead cloud releasing a crisp silver bolt." },
   { id: "c09", code: "C09", name: "First Light", collection: "nature", collectionLabel: "Earth & Nature", assetPath: "/avatars/c09.svg", description: "Warm dawn disc breaking across a dark horizon with water reflections." },
   { id: "c10", code: "C10", name: "Monsoon Drop", collection: "nature", collectionLabel: "Earth & Nature", assetPath: "/avatars/c10.svg", description: "Luminous raindrop hovering above three concentric surface ripples." },
-
   // Collection D: Pure Geometry (10)
   { id: "d01", code: "D01", name: "Glass Prism", collection: "geometry", collectionLabel: "Pure Geometry", assetPath: "/avatars/d01.svg", description: "Triangular optical prism refracting a beam into three clean rays." },
   { id: "d02", code: "D02", name: "Isometric Cube", collection: "geometry", collectionLabel: "Pure Geometry", assetPath: "/avatars/d02.svg", description: "Precision three-face isometric cube with nested wireframe interior." },
@@ -77,7 +71,6 @@ export const AVATAR_CATALOG: readonly AvatarPreset[] = Object.freeze([
   { id: "d08", code: "D08", name: "Stacked Arcs", collection: "geometry", collectionLabel: "Pure Geometry", assetPath: "/avatars/d08.svg", description: "Five concentric semi-circular arches stepped in calibrated luminance." },
   { id: "d09", code: "D09", name: "Linear Labyrinth", collection: "geometry", collectionLabel: "Pure Geometry", assetPath: "/avatars/d09.svg", description: "Concentric circular labyrinth pathways converging on a bright core." },
   { id: "d10", code: "D10", name: "Diamond Lattice", collection: "geometry", collectionLabel: "Pure Geometry", assetPath: "/avatars/d10.svg", description: "Multi-faceted octahedral diamond silhouette with luminous crown facets." },
-
   // Collection E: Human Archetypes (10)
   { id: "e01", code: "E01", name: "Navigator", collection: "personas", collectionLabel: "Human Archetypes", assetPath: "/avatars/e01.svg", description: "Stylized hooded navigator silhouette with a luminous horizon visor." },
   { id: "e02", code: "E02", name: "Analyst", collection: "personas", collectionLabel: "Human Archetypes", assetPath: "/avatars/e02.svg", description: "Minimal geometric researcher portrait with precision optical frames." },
@@ -89,7 +82,6 @@ export const AVATAR_CATALOG: readonly AvatarPreset[] = Object.freeze([
   { id: "e08", code: "E08", name: "Guardian", collection: "personas", collectionLabel: "Human Archetypes", assetPath: "/avatars/e08.svg", description: "Sculpted sentinel helm with vertical crest and brushed metallic shoulders." },
   { id: "e09", code: "E09", name: "Pioneer", collection: "personas", collectionLabel: "Human Archetypes", assetPath: "/avatars/e09.svg", description: "Forward-looking pioneer figure framed by an amber rising-horizon arc." },
   { id: "e10", code: "E10", name: "Creator", collection: "personas", collectionLabel: "Human Archetypes", assetPath: "/avatars/e10.svg", description: "Sculptural artisan bust haloed by a violet-silver orbital arc." },
-
   // Collection F: Minimalist & Atelier (10)
   { id: "f01", code: "F01", name: "Horizon Line", collection: "minimal", collectionLabel: "Minimalist & Atelier", assetPath: "/avatars/f01.svg", description: "Single luminous horizon bisected by a crisp vertical meridian." },
   { id: "f02", code: "F02", name: "Zenith Dot", collection: "minimal", collectionLabel: "Minimalist & Atelier", assetPath: "/avatars/f02.svg", description: "Restrained silver focal point balanced within an asymmetric hairline ring." },
@@ -102,17 +94,13 @@ export const AVATAR_CATALOG: readonly AvatarPreset[] = Object.freeze([
   { id: "f09", code: "F09", name: "Signal Node", collection: "minimal", collectionLabel: "Minimalist & Atelier", assetPath: "/avatars/f09.svg", description: "Three minimal connected research nodes along an ascending diagonal." },
   { id: "f10", code: "F10", name: "Silver Crest", collection: "minimal", collectionLabel: "Minimalist & Atelier", assetPath: "/avatars/f10.svg", description: "Fine minimalist concentric shield mark with a calm luminous apex." },
 ]);
-
 export const DEFAULT_AVATAR_ID = "a01";
-
 export const AVATAR_IDS: ReadonlySet<string> = new Set(
   AVATAR_CATALOG.map((item) => item.id),
 );
-
 export const AVATAR_BY_ID: ReadonlyMap<string, AvatarPreset> = new Map(
   AVATAR_CATALOG.map((item) => [item.id, item]),
 );
-
 /** Deterministic mapping so legacy X1 color names render valid high-craft presets without losing records. */
 export const LEGACY_AVATAR_MAP: Readonly<Record<string, string>> = Object.freeze({
   mint: "a01",
@@ -121,11 +109,9 @@ export const LEGACY_AVATAR_MAP: Readonly<Record<string, string>> = Object.freeze
   sky: "a02",
   lavender: "a05",
 });
-
 export function isValidAvatarPresetId(value: unknown): value is string {
   return typeof value === "string" && AVATAR_IDS.has(value);
 }
-
 export function normalizeAvatarId(value: unknown): string {
   if (typeof value !== "string") return DEFAULT_AVATAR_ID;
   const trimmed = value.trim().toLowerCase();
@@ -133,12 +119,10 @@ export function normalizeAvatarId(value: unknown): string {
   if (trimmed in LEGACY_AVATAR_MAP) return LEGACY_AVATAR_MAP[trimmed];
   return DEFAULT_AVATAR_ID;
 }
-
 export function resolveAvatarPreset(value: unknown): AvatarPreset {
   const id = normalizeAvatarId(value);
   return AVATAR_BY_ID.get(id) ?? AVATAR_CATALOG[0];
 }
-
 /**
  * Cryptographically secure random selection across all 60 active avatar IDs (a01–f10).
  * Uses unbiased 32-bit rejection sampling over crypto.getRandomValues(Uint8Array(4)).
@@ -155,7 +139,6 @@ export function pickRandomAvatarId(
   const candidates = filtered.length > 0 ? filtered : AVATAR_CATALOG;
   const count = candidates.length;
   const maxUnbiased = Math.floor(0x1_0000_0000 / count) * count;
-
   if (
     typeof globalThis.crypto !== "undefined" &&
     typeof globalThis.crypto.getRandomValues === "function"

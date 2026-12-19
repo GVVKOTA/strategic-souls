@@ -1,13 +1,10 @@
 "use client";
-
 import { useEffect, useState } from "react";
 import type { IndianReportPeriod } from "../../../backend/services/market-data/providers";
 import { api } from "../../components/workspace/shared";
-
 type Response = { state: "AVAILABLE" | "PENDING" | "UNAVAILABLE" | "REQUIRES_RIGHTS";
   reports: IndianReportPeriod[]; attribution?: { label: string; url: string } };
 const SECTIONS = { BALANCE_SHEET: "Balance sheet", INCOME: "Income", CASH_FLOW: "Cash flow" };
-
 export default function CompanyReportPeriods({ instrument }: { instrument: string }) {
   const [response, setResponse] = useState<Response | null>(null);
   const [error, setError] = useState("");

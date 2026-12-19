@@ -9,14 +9,11 @@
  *   5. Loopback Private Adapter Gateway end-to-end HTTP verification
  *   6. Optional live deployed Cloudflare Worker health check (if --deployed-url provided)
  */
-
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { appRoot } from "./repo-paths.mjs";
-
 await import(pathToFileURL(resolve(appRoot, "tooling/ts-node-hooks.mjs")).href);
-
 const { loadEnvFile, startMarketAdapterServer } = await import(
   pathToFileURL(
     resolve(appRoot, "backend/services/market-data/angelone/adapter-server.ts"),
@@ -27,10 +24,8 @@ const { redactText } = await import(
     resolve(appRoot, "backend/services/market-data/angelone/redact.ts"),
   ).href
 );
-
 const root = appRoot;
 process.chdir(root);
-
 const secretsPath = resolve(root, ".secrets/angelone.env");
 if (!existsSync(secretsPath)) {
   console.error(
@@ -41,7 +36,6 @@ if (!existsSync(secretsPath)) {
   );
   process.exit(1);
 }
-
 const localEnv = loadEnvFile(secretsPath);
 const knownSecrets = [
   localEnv.ANGELONE_API_KEY,
@@ -50,7 +44,6 @@ const knownSecrets = [
   localEnv.ANGELONE_TOTP_SECRET,
   localEnv.MARKET_ADAPTER_AUTH_TOKEN,
 ].filter(Boolean);
-
 const portArg = Number(process.env.VERIFY_ADAPTER_PORT || "18791");
 const handle = await startMarketAdapterServer({
   secretsFilePath: secretsPath,
@@ -59,10 +52,8 @@ const handle = await startMarketAdapterServer({
     MARKET_ADAPTER_PORT: String(portArg),
   },
 });
-
 const baseUrl = `http://${handle.host}:${handle.port}`;
 const token = localEnv.MARKET_ADAPTER_AUTH_TOKEN || process.env.MARKET_ADAPTER_AUTH_TOKEN;
-
 async function adapterGet(path) {
   const res = await fetch(`${baseUrl}${path}`, {
     headers: {
@@ -73,26 +64,21 @@ async function adapterGet(path) {
   const body = await res.json().catch(() => null);
   return { status: res.status, body };
 }
-
 try {
   // Wait briefly for local ScripMaster cache ingestion if present
   await new Promise((r) => setTimeout(r, 400));
-
   const nseQuote = await adapterGet("/internal/quote?ids=NSE:SBIN,NSE:NIFTY");
   await new Promise((r) => setTimeout(r, 1100));
   const bseQuote = await adapterGet("/internal/quote?ids=BSE:SBIN,BSE:SENSEX");
   await new Promise((r) => setTimeout(r, 1100));
   const mcxQuote = await adapterGet("/internal/quote?ids=MCX:GOLD04DEC26FUT,MCX:CRUDEOIL18DEC26FUT");
-
   await new Promise((r) => setTimeout(r, 1100));
   const nseCandles = await adapterGet("/internal/candles?id=NSE:SBIN&interval=1d&days=45");
   await new Promise((r) => setTimeout(r, 1100));
   const bseCandles = await adapterGet("/internal/candles?id=BSE:SBIN&interval=1d&days=45");
   await new Promise((r) => setTimeout(r, 1100));
   const mcxCandles = await adapterGet("/internal/candles?id=MCX:GOLD04DEC26FUT&interval=1d&days=45");
-
   const health = await adapterGet("/internal/health");
-
   const summarizeQuote = (res) => ({
     httpStatus: res.status,
     verdict:
@@ -117,7 +103,6 @@ try {
     })),
     unfetched: res.body?.unfetched ?? [],
   });
-
   const summarizeCandles = (res) => ({
     httpStatus: res.status,
     verdict:
@@ -130,7 +115,6 @@ try {
     lastClose: res.body?.candles?.at(-1)?.close ?? null,
     quality: res.body?.quality ?? null,
   });
-
   const report = {
     checkedAtUTC: new Date().toISOString(),
     readOnlyVerified: true,
@@ -147,7 +131,6 @@ try {
       MCX: { quote: summarizeQuote(mcxQuote), candles: summarizeCandles(mcxCandles) },
     },
   };
-
   console.log(redactText(JSON.stringify(report, null, 2), knownSecrets));
 } finally {
   await handle.close();

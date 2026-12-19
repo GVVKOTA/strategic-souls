@@ -498,7 +498,6 @@ test("private withdrawal is explicit, atomic, scoped, and never deletes a team o
   assert.equal(body.display_name, "Deleted researcher");
   assert.equal(body.bio, "");
 });
-
 test("restricted worker queue binds manifests, rejects ordinary users and rechecks rights", async () => {
   const ast = {
     schema: "scan-v3.1",
@@ -617,7 +616,6 @@ test("restricted worker queue binds manifests, rejects ordinary users and rechec
     "Stored results are hidden after the dataset entitlement expires",
   );
 });
-
 test("manual holdings import is atomic, private, deduplicated and history-preserving", async () => {
   const h = {
     symbol: "TEST_ONLY",
@@ -662,7 +660,6 @@ test("manual holdings import is atomic, private, deduplicated and history-preser
   assert.equal(exported.holdings.length, 1);
 });
 test.after(async () => db.close());
-
 test("dataset catalog and execution rights are audience-scoped and deny by omission", async () => {
   const id = (
     await db.query(

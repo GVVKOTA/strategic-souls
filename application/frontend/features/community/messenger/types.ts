@@ -4,7 +4,6 @@ export type ChatBody = {
   avatar: string;
   bio: string;
 };
-
 export type SharedSoulRef = {
   id: string;
   title: string;
@@ -15,7 +14,6 @@ export type SharedSoulRef = {
   authorHandle?: string;
   unavailable?: boolean;
 };
-
 export type InboxThread = {
   id: string;
   handle: string;
@@ -32,7 +30,6 @@ export type InboxThread = {
   lastMessageHasReference?: number | null;
   lastMessageIsMine?: number | null;
 };
-
 export type ChatMessage = {
   id: string;
   text: string;
@@ -45,7 +42,6 @@ export type ChatMessage = {
   status: string;
   reference: SharedSoulRef | null;
 };
-
 export type ChatThread = {
   id: string;
   state: string;
@@ -55,7 +51,6 @@ export type ChatThread = {
   messages: ChatMessage[];
   nextBefore: string | null;
 };
-
 const STATUS_RANK: Record<string, number> = {
   SENT: 1,
   SENT_TO_SERVER: 1,
@@ -64,13 +59,11 @@ const STATUS_RANK: Record<string, number> = {
   READ: 3,
   RETRACTED: 4,
 };
-
 function mergeMessagePair(existing: ChatMessage, incoming: ChatMessage): ChatMessage {
   const existingRank = STATUS_RANK[existing.status] ?? 0;
   const incomingRank = STATUS_RANK[incoming.status] ?? 0;
   const bestStatus =
     incomingRank >= existingRank ? incoming.status : existing.status;
-
   // Monotonic retraction: once retracted, stale snapshots must never revive old text
   if (existing.retractedAt && !incoming.retractedAt) {
     return { ...existing, status: bestStatus };
@@ -93,7 +86,6 @@ function mergeMessagePair(existing: ChatMessage, incoming: ChatMessage): ChatMes
   }
   return { ...incoming, status: bestStatus };
 }
-
 /** Deduplicate and chronologically sort merged older + current messages by id so retractions/edits/receipts NEVER duplicate or downgrade. */
 export function mergeUniqueMessages(
   older: ChatMessage[],
@@ -112,13 +104,11 @@ export function mergeUniqueMessages(
     (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
   );
 }
-
 export function shortClockTime(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
-
 export function inboxTimeLabel(
   iso: string | null | undefined,
   referenceNow?: Date,
@@ -137,13 +127,11 @@ export function inboxTimeLabel(
   }
   return d.toLocaleDateString([], { day: "numeric", month: "short" });
 }
-
 export function dateDayKey(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
-
 export function dateDividerLabel(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
@@ -157,7 +145,6 @@ export function dateDividerLabel(iso: string): string {
     ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
   });
 }
-
 export function inboxPreviewText(item: InboxThread): string {
   if (item.lastMessageRetracted) return "Message retracted";
   const prefix = item.lastMessageIsMine ? "You: " : "";

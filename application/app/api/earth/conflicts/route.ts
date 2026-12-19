@@ -2,16 +2,12 @@ import {
   getConflictIntelligence,
   type ConflictPeriod,
 } from "../../../../backend/services/earth/conflicts";
-
 export const dynamic = "force-dynamic";
-
 const HEADERS = {
   "Cache-Control": "public, max-age=120, stale-while-revalidate=300",
   "X-Content-Type-Options": "nosniff",
 };
-
 const VALID_PERIODS = new Set<ConflictPeriod>(["7d", "30d", "90d", "365d"]);
-
 export async function GET(request: Request): Promise<Response> {
   try {
     const params = new URL(request.url).searchParams;
@@ -25,7 +21,6 @@ export async function GET(request: Request): Promise<Response> {
     const country = (params.get("country") ?? "").trim().slice(0, 60);
     const category = (params.get("category") ?? "ALL").trim().slice(0, 40);
     const search = (params.get("q") ?? "").trim().slice(0, 80);
-
     const payload = await getConflictIntelligence({
       period: rawPeriod,
       country,

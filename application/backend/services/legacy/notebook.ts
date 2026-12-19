@@ -1,6 +1,5 @@
 import {HttpError} from '../../middleware/security';
 import {parseFormula, type Ast} from './research';
-
 export const NOTEBOOK_VERSION = 'notebook-v1';
 export type Evidence = {title:string;url:string;claim:string;stance:'SUPPORTS'|'OPPOSES'|'CONTEXT';publishedAt:string;knownAt:string;verification:'USER_SUPPLIED';rights:'REFERENCE_ONLY'};
 export type Notebook = {name:string;topic:string;thesis:string;counterThesis:string;falsification:string;reviewBy:string;evidence:Evidence[];formula:string|null;formulaAst:Ast|null;parentId:string|null;version:typeof NOTEBOOK_VERSION;mode:'RESEARCH_NOTEBOOK';visibility:'PRIVATE';assessment:'ABSTAIN';gaps:string[]};
@@ -8,7 +7,6 @@ export type Review = {type:'REVIEW';conclusion:'SUPPORTS'|'CONTRADICTS'|'INCONCL
 export type NotebookEvent = Review|{type:'ARCHIVE'|'RESTORE';note:string};
 export type StoredNotebook={id:string;created_at:string;digest:string;payload:Notebook};
 export type StoredEvent={id:string;soul_id:string;recorded_at:string;digest:string;payload:NotebookEvent};
-
 function object(value:unknown):Record<string,unknown>{if(!value||typeof value!=='object'||Array.isArray(value))throw new HttpError(400,'Expected a structured research record.');return value as Record<string,unknown>;}
 function text(value:unknown,name:string,max:number,min=1):string{if(typeof value!=='string'||value.trim().length<min||value.length>max)throw new HttpError(400,`${name} must contain ${min}–${max} characters.`);return value.trim();}
 /** UTC normalization accepts explicit offsets only. O(1) time and space. */

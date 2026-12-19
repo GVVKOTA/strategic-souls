@@ -2,7 +2,6 @@ import { database } from "../../../database/queries/repository";
 import { triggeredPriceAlert, type AlertRule } from "../../engines/price-alert";
 import { HttpError } from "../../middleware/security";
 import { readSharedDailyQuotes, sharedHistoryGrants } from "./shared-history";
-
 const ALERT_LIMIT = 30;
 const CHECK_LIMIT = 48;
 const ALERT_INTERVAL = 15 * 60_000;
@@ -12,11 +11,9 @@ type AlertRow = {
   trigger_session: string | null; trigger_value: number | null; trigger_grant: number | null;
   trigger_expires_at: number | null;
 };
-
 async function alertGrant(now = Date.now()) {
   return (await sharedHistoryGrants(now)).find(({ provider }) => provider === "INDIANAPI");
 }
-
 export async function listPriceAlerts(subject: string) {
   const now = Date.now();
   const [grant, rows] = await Promise.all([
@@ -35,7 +32,6 @@ export async function listPriceAlerts(subject: string) {
     }),
   };
 }
-
 export async function mutatePriceAlert(subject: string, input: Record<string, unknown>) {
   const { action, id, version, instrumentId, rule, threshold, recurring } = input;
   const db = database();
@@ -83,7 +79,6 @@ export async function mutatePriceAlert(subject: string, input: Record<string, un
   }
   return listPriceAlerts(subject);
 }
-
 export async function checkPriceAlerts(now = Date.now()) {
   const db = database();
   const grant = await alertGrant(now);

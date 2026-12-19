@@ -2,7 +2,6 @@ import { account, database, rate } from "../../../database/queries/repository";
 import { HttpError } from "../../middleware/security";
 import { bodyHandle, field, id } from "./community-model";
 import { mutateCommunity } from "./community";
-
 type Profile = {
   subject: string;
   handle: string;
@@ -216,7 +215,6 @@ async function notification(
     .run();
 }
 const searchFilter = `NOT EXISTS (SELECT 1 FROM x2_blocks z WHERE (z.subject=? AND z.target=b.subject) OR (z.subject=b.subject AND z.target=?))`;
-
 export async function searchSocial(
   subject: string,
   search: string,
@@ -431,7 +429,6 @@ async function groupView(subject: string, params: URLSearchParams) {
       rows.length > 40 ? String(rows[39].createdAt) + "|" + rows[39].id : null,
   };
 }
-
 export async function getSocial(
   subject: string,
   params: URLSearchParams,
@@ -526,7 +523,6 @@ export async function getSocial(
     blocked: blocks,
   };
 }
-
 export async function mutateSocial(
   subject: string,
   input: Record<string, unknown>,
@@ -1296,7 +1292,6 @@ export async function mutateSocial(
   }
   throw new HttpError(400, "Unknown social action.");
 }
-
 /** Authenticated portability export. Private recipient copies are included only for that participant. */
 export async function exportSocial(subject: string) {
   const names = [

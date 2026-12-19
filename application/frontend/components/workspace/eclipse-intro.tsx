@@ -1,19 +1,15 @@
 "use client";
-
 import { useCallback, useEffect, useRef, useState } from "react";
-
 export const INTRO_SESSION_KEY = "ss-x1-intro-seen";
 const VISIT_KEY = "ss.intro.v3";
 export const INTRO_MAX_MS = 1050;
 export const INTRO_EXIT_MS = 90;
-
 export type IntroPolicy = {
   ready: boolean;
   seen: boolean;
   reducedMotion: boolean;
   preview?: boolean;
 };
-
 /** Preview is an explicit presentation opt-in. It never overrides readiness or reduced motion. */
 export function shouldShowIntro({
   ready,
@@ -23,13 +19,11 @@ export function shouldShowIntro({
 }: IntroPolicy): boolean {
   return !ready && !reducedMotion && (preview || !seen);
 }
-
 export type EclipseIntroProps = {
   ready: boolean;
   preview?: boolean;
   onDismiss?: () => void;
 };
-
 /** An optional first-entry flourish. App content is never inert, delayed, or pointer-blocked. */
 export default function EclipseIntro({
   ready,
@@ -46,7 +40,6 @@ export default function EclipseIntro({
   const exitTimer = useRef<number | null>(null);
   const dismissCallback = useRef(onDismiss);
   useEffect(() => { dismissCallback.current = onDismiss; }, [onDismiss]);
-
   const dismiss = useCallback((focusMain = false) => {
     if (dismissed.current) return;
     dismissed.current = true;
@@ -59,7 +52,6 @@ export default function EclipseIntro({
       dismissCallback.current?.();
     }, INTRO_EXIT_MS);
   }, []);
-
   useEffect(() => {
     if (phase !== "enter") return;
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -114,7 +106,6 @@ export default function EclipseIntro({
       media.removeEventListener("change", motionChanged);
     };
   }, [dismiss, phase, preview, ready]);
-
   useEffect(() => {
     const host = scene.current;
     if (!eligible || phase !== "enter" || !host) return;
@@ -131,11 +122,9 @@ export default function EclipseIntro({
     }).catch(() => { if (alive) dismiss(); });
     return () => { alive = false; stop?.(); host.replaceChildren(); };
   }, [dismiss, eligible, phase, preview]);
-
   useEffect(() => () => {
     if (exitTimer.current !== null) window.clearTimeout(exitTimer.current);
   }, []);
-
   if (phase === "done") return null;
   return (
     <section

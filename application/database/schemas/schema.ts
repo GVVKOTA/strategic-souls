@@ -74,7 +74,6 @@ export const workspaceRecords = sqliteTable(
     uniqueIndex("workspace_owner_dedupe").on(t.subject, t.kind, t.dedupeKey),
   ],
 );
-
 export const notebookSouls = sqliteTable(
   "notebook_souls",
   {
@@ -109,7 +108,6 @@ export const notebookEvents = sqliteTable(
     index("notebook_event_created").on(t.soulId, t.recordedAt, t.id),
   ],
 );
-
 export * from "./auth";
 export * from "./x2-social";
 export * from "./x2-data";

@@ -6,7 +6,6 @@
  * - Actual is NEVER invented prior to verified official agency release.
  * - Importance is editorial macro relevance, NOT a directional forecast.
  */
-
 export type EconomicCountry = "IN" | "US" | "EU" | "GLOBAL";
 export type EconomicCategory =
   | "CENTRAL_BANK"
@@ -22,7 +21,6 @@ export type EconomicEventStatus =
   | "RESCHEDULED"
   | "CANCELLED"
   | "TIME_NOT_ANNOUNCED";
-
 export type EconomicEvent = {
   eventId: string;
   canonicalSourceId: "RBI" | "MOSPI" | "FOMC" | "BLS" | "BEA" | "EIA" | "ECB";
@@ -48,7 +46,6 @@ export type EconomicEvent = {
   lastVerifiedAtUTC: string;
   licenseScope: "PUBLIC_OFFICIAL_SCHEDULE";
 };
-
 export type CalendarSourceMeta = {
   id: EconomicEvent["canonicalSourceId"];
   agency: string;
@@ -57,7 +54,6 @@ export type CalendarSourceMeta = {
   timezone: string;
   notes: string;
 };
-
 export const OFFICIAL_CALENDAR_SOURCES: readonly CalendarSourceMeta[] =
   Object.freeze([
     {
@@ -117,9 +113,7 @@ export const OFFICIAL_CALENDAR_SOURCES: readonly CalendarSourceMeta[] =
       notes: "Governing Council monetary policy press statements (14:15 CET/CEST).",
     },
   ]);
-
 const LAST_VERIFIED_UTC = "2026-11-21T19:00:00.000Z";
-
 /**
  * Converts a wall-clock local date + HH:MM in an explicit IANA timezone into exact UTC ISO string.
  * Accurately handles US Daylight Saving Time (EDT UTC-4 vs EST UTC-5) and EU CET/CEST transitions.
@@ -162,7 +156,6 @@ export function wallClockToUtcIso(
   }
   return new Date(utcMs).toISOString();
 }
-
 type RawScheduleEntry = {
   id: string;
   source: EconomicEvent["canonicalSourceId"];
@@ -177,7 +170,6 @@ type RawScheduleEntry = {
   previous?: string | null;
   revisionNote?: string | null;
 };
-
 /**
  * Official statutory macroeconomic release schedule covering Q4 2026 – Q1 2027.
  * Consensus & future Actuals remain strictly null until connected to a verified official release feed.
@@ -411,14 +403,12 @@ const OFFICIAL_SCHEDULE_ENTRIES: readonly RawScheduleEntry[] = [
     importance: "HIGH",
   },
 ];
-
 const COUNTRY_LABELS: Record<EconomicCountry, string> = {
   IN: "India",
   US: "United States",
   EU: "Euro Area",
   GLOBAL: "Global",
 };
-
 export function getEconomicCalendarEvents(options: {
   range?: "today" | "week" | "upcoming" | "all";
   country?: string;
@@ -436,21 +426,18 @@ export function getEconomicCalendarEvents(options: {
   const nowMs = options.nowMs ?? Date.now();
   const asOfUTC = new Date(nowMs).toISOString();
   const sourceMap = new Map(OFFICIAL_CALENDAR_SOURCES.map((s) => [s.id, s]));
-
   const allEvents: EconomicEvent[] = OFFICIAL_SCHEDULE_ENTRIES.map((raw) => {
     const src = sourceMap.get(raw.source)!;
     const scheduledAtUTC = raw.localTime
       ? wallClockToUtcIso(raw.date, raw.localTime, src.timezone)
       : null;
     const announcedDateOnly = raw.localTime === null;
-
     let status: EconomicEventStatus = raw.statusOverride ?? "SCHEDULED";
     if (!raw.statusOverride && scheduledAtUTC) {
       if (Date.parse(scheduledAtUTC) < nowMs) {
         status = "RELEASED";
       }
     }
-
     return {
       eventId: raw.id,
       canonicalSourceId: raw.source,
@@ -481,7 +468,6 @@ export function getEconomicCalendarEvents(options: {
     const tb = b.scheduledAtUTC ?? `${b.scheduledDate}T23:59:59.000Z`;
     return ta.localeCompare(tb) || a.eventId.localeCompare(b.eventId);
   });
-
   const istToday = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",
     year: "numeric",
@@ -489,12 +475,10 @@ export function getEconomicCalendarEvents(options: {
     day: "2-digit",
   }).format(new Date(nowMs));
   const weekEndMs = nowMs + 7 * 86_400_000;
-
   const countryFilter = (options.country ?? "ALL").toUpperCase();
   const impFilter = (options.importance ?? "ALL").toUpperCase();
   const catFilter = (options.category ?? "ALL").toUpperCase();
   const range = options.range ?? "upcoming";
-
   const filtered = allEvents.filter((ev) => {
     if (countryFilter !== "ALL") {
       if (countryFilter === "GLOBAL") {
@@ -505,11 +489,9 @@ export function getEconomicCalendarEvents(options: {
     }
     if (impFilter !== "ALL" && ev.importance !== impFilter) return false;
     if (catFilter !== "ALL" && ev.category !== catFilter) return false;
-
     const evMs = ev.scheduledAtUTC
       ? Date.parse(ev.scheduledAtUTC)
       : Date.parse(`${ev.scheduledDate}T18:29:59.000Z`);
-
     if (range === "today") {
       const evIstDay = ev.scheduledAtUTC
         ? new Intl.DateTimeFormat("en-CA", {
@@ -532,7 +514,6 @@ export function getEconomicCalendarEvents(options: {
     }
     return true;
   });
-
   return {
     asOfUTC,
     lastVerifiedAtUTC: LAST_VERIFIED_UTC,
@@ -543,7 +524,6 @@ export function getEconomicCalendarEvents(options: {
       "Official statutory release dates from RBI, MoSPI, Federal Reserve FOMC, BLS, BEA, EIA, and ECB. Importance reflects editorial relevance, not market direction. Consensus estimates and live actuals remain em-dash (unavailable) unless backed by a licensed feed — click the official agency link for published values.",
   };
 }
-
 /** Generates a standards-compliant RFC-5545 .ics calendar payload for one EconomicEvent. */
 export function buildEventIcs(event: EconomicEvent): string {
   const esc = (s: string) =>
@@ -575,7 +555,6 @@ export function buildEventIcs(event: EconomicEvent): string {
   );
   return lines.join("\r\n") + "\r\n";
 }
-
 export function isOfficialEconomicEventId(eventId: string): boolean {
   return OFFICIAL_SCHEDULE_ENTRIES.some((e) => e.id === eventId);
 }

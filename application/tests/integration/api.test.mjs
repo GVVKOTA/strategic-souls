@@ -141,7 +141,6 @@ async function call(path, input, subject = "alpha", extra = {}) {
   return { status: res.status, data: await res.json(), headers: res.headers };
 }
 const consent = { adult: true, privacy: true, terms: true };
-
 test("authentication, origin, consent and input size gates", async () => {
   assert.equal((await call("session", undefined, null)).status, 401);
   assert.equal((await call("workspace")).status, 403);
@@ -347,7 +346,6 @@ test("explicit erasure removes only the requesting account data", async () => {
     1,
   );
 });
-
 test("notebook lifecycle: save, idempotency, ownership, review and revision", async () => {
   await call("consent", consent, "notebook-owner");
   await call("consent", consent, "outsider");
@@ -535,7 +533,6 @@ test("notebook lifecycle: save, idempotency, ownership, review and revision", as
     0,
   );
 });
-
 test("notebook schema rejects future, malformed, SSRF and unsafe formula input", async () => {
   const payload = {
     name: "Validation",
@@ -585,7 +582,6 @@ test("notebook schema rejects future, malformed, SSRF and unsafe formula input",
       400,
     );
 });
-
 test("rate limiting survives concurrent requests without exceeding the cap", async () => {
   await call("consent", consent, "quota-test");
   const runs = await Promise.all(
@@ -600,7 +596,6 @@ test("rate limiting survives concurrent requests without exceeding the cap", asy
   assert.equal(runs.filter((r) => r.status === 201).length, 5);
   assert.equal(runs.filter((r) => r.status === 429).length, 3);
 });
-
 test("revised terms never gate existing-data export or confirmed privacy withdrawal", async () => {
   const subject = "prior-consent-only";
   sql
@@ -646,7 +641,6 @@ test("revised terms never gate existing-data export or confirmed privacy withdra
   );
   assert.equal((await call("session", undefined, null)).status, 401);
 });
-
 test("shared conversation erasure requires separate acknowledgement and portability remains participant scoped", async () => {
   const stamp = new Date().toISOString();
   for (const user of ["erase-dm-a", "erase-dm-b"]) {

@@ -1,5 +1,4 @@
 "use client";
-
 import { useState } from "react";
 import { KeyRound, Mail } from "lucide-react";
 import type { ActiveSessionItem } from "../../../../backend/auth/session";
@@ -7,14 +6,12 @@ import type { UserProfileSnapshot } from "../../../../backend/services/profile/p
 import { APP_RELEASE } from "../../../../backend/services/release-meta";
 import { api, moment, type Notice } from "../../../components/workspace/shared";
 import { useAuthLinkToken } from "../../../lib/use-auth-link-token";
-
 export type EmailStatus = {
   verified: boolean;
   verifiedAt: string | null;
   pendingEmail: string | null;
   emailDeliveryConfigured: boolean;
 };
-
 export function SettingsSecuritySection({
   profile,
   emailStatus,
@@ -38,7 +35,6 @@ export function SettingsSecuritySection({
   const [newEmailInput, setNewEmailInput] = useState("");
   const [emailVerifyToken, setEmailVerifyToken] = useState("");
   useAuthLinkToken("verify_email", setEmailVerifyToken);
-
   async function handleChangePassword(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
@@ -70,7 +66,6 @@ export function SettingsSecuritySection({
       setBusy(false);
     }
   }
-
   async function handleRequestEmailChange(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
@@ -98,7 +93,6 @@ export function SettingsSecuritySection({
       setBusy(false);
     }
   }
-
   async function handleConfirmEmailChange(e: React.FormEvent) {
     e.preventDefault();
     if (busy || !emailVerifyToken.trim()) return;
@@ -123,7 +117,6 @@ export function SettingsSecuritySection({
       setBusy(false);
     }
   }
-
   async function handleSendPasswordReset() {
     if (busy || !profile.email) return;
     setBusy(true);
@@ -144,7 +137,6 @@ export function SettingsSecuritySection({
       setBusy(false);
     }
   }
-
   return (
     <div className="x1-panel ss-x3-settings-pane">
       <div className="x1-panel-head">
@@ -155,18 +147,15 @@ export function SettingsSecuritySection({
           </p>
         </div>
       </div>
-
       <div className="x6-setting-row">
         <span>Security and recovery support</span>
         <a href={`mailto:${APP_RELEASE.supportEmail}`}>{APP_RELEASE.supportEmail}</a>
       </div>
-
       {securityNotice && (
         <p role="status" className="x1-callout">
           {securityNotice}
         </p>
       )}
-
       <dl className="x1-details">
         <div>
           <dt>Account email (private)</dt>
@@ -183,7 +172,6 @@ export function SettingsSecuritySection({
           </dd>
         </div>
       </dl>
-
       {profile.authProvider === "email" && (
         <>
           <form
@@ -252,7 +240,6 @@ export function SettingsSecuritySection({
               </button>
             </div>
           </form>
-
           <form
             className="x1-form"
             onSubmit={(e) => void handleRequestEmailChange(e)}
@@ -298,7 +285,6 @@ export function SettingsSecuritySection({
               </button>
             </div>
           </form>
-
           <form
             className="x1-form"
             onSubmit={(e) => void handleConfirmEmailChange(e)}
@@ -328,7 +314,6 @@ export function SettingsSecuritySection({
     </div>
   );
 }
-
 export function SettingsSessionsSection({
   sessions,
   sessionsLoading,
@@ -365,7 +350,6 @@ export function SettingsSessionsSection({
           </button>
         )}
       </div>
-
       {sessionsLoading ? (
         <p role="status" className="x1-caption">
           Loading active sessions…

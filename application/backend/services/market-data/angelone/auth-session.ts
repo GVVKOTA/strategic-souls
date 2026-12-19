@@ -6,16 +6,13 @@
  * - Never retries invalid TOTP/MPIN/401/403 in a loop.
  * - Strictly read-only: NO order, GTT, position, or funds endpoints exist here.
  */
-
 import { redactText } from "./redact";
 import { generateTotpCode, isValidSixDigitTotp } from "./totp";
 import type { BrokerAuthState, ExchangeCode, MarketErrorCode } from "./types";
-
 export const ANGEL_ONE_BASE_URL = "https://apiconnect.angelone.in";
 const LOGIN_PATH = "/rest/auth/angelbroking/user/v1/loginByPassword";
 const REFRESH_PATH = "/rest/auth/angelbroking/jwt/v1/generateTokens";
 const PROFILE_PATH = "/rest/secure/angelbroking/user/v1/getProfile";
-
 export type AuthSessionCredentials = {
   apiKey: string;
   clientId: string;
@@ -25,7 +22,6 @@ export type AuthSessionCredentials = {
   publicIp: string;
   macAddress: string;
 };
-
 export type ActiveBrokerSession = {
   jwtToken: string;
   refreshToken: string | null;
@@ -34,13 +30,11 @@ export type ActiveBrokerSession = {
   expiresAtMs: number;
   enabledExchanges: ExchangeCode[];
 };
-
 export class BrokerAuthError extends Error {
   readonly code: MarketErrorCode;
   readonly authState: BrokerAuthState;
   readonly httpStatus: number;
   readonly brokerErrorCode: string;
-
   constructor(
     code: MarketErrorCode,
     authState: BrokerAuthState,
@@ -55,7 +49,6 @@ export class BrokerAuthError extends Error {
     this.brokerErrorCode = brokerErrorCode;
   }
 }
-
 function mapExchangesFromProfile(rawExchanges: unknown): ExchangeCode[] {
   if (!Array.isArray(rawExchanges)) return [];
   const lower = new Set(
@@ -69,7 +62,6 @@ function mapExchangesFromProfile(rawExchanges: unknown): ExchangeCode[] {
   if (lower.has("mcx_fo") || lower.has("mcx")) out.push("MCX");
   return out;
 }
-
 /**
  * Computes conservative IST midnight expiry (Angel One sessions expire daily around midnight IST).
  * Caps session lifetime to <= 12 hours or next 00:00 IST, whichever is earlier.
@@ -81,7 +73,6 @@ function nextIstMidnightMs(nowMs: number): number {
   const midnightUtcMs = nextMidnightIst - istOffsetMs;
   return Math.min(midnightUtcMs - 60_000, nowMs + 12 * 3600 * 1000);
 }
-
 export class BrokerAuthSession {
   private session: ActiveBrokerSession | null = null;
   private state: BrokerAuthState = "TOTP_REQUIRED";
@@ -89,10 +80,8 @@ export class BrokerAuthSession {
   private loginBlockedUntilMs = 0;
   private consecutiveAuthFailures = 0;
   private inflightLogin: Promise<ActiveBrokerSession> | null = null;
-
   private readonly creds: AuthSessionCredentials;
   private readonly fetcher: typeof fetch;
-
   constructor(
     creds: AuthSessionCredentials,
     fetcher: typeof fetch = fetch,
@@ -101,7 +90,6 @@ export class BrokerAuthSession {
     this.fetcher = fetcher;
     this.state = creds.totpSecret ? "EXPIRED" : "TOTP_REQUIRED";
   }
-
   private knownSecrets(): string[] {
     return [
       this.creds.apiKey,
@@ -113,7 +101,6 @@ export class BrokerAuthSession {
       this.session?.feedToken ?? "",
     ].filter(Boolean);
   }
-
   baseHeaders(includeAuth = false): Record<string, string> {
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
@@ -130,7 +117,6 @@ export class BrokerAuthSession {
     }
     return headers;
   }
-
   getStatus(nowMs = Date.now()): {
     state: BrokerAuthState;
     authenticated: boolean;
@@ -149,13 +135,11 @@ export class BrokerAuthSession {
       lastError: this.lastError,
     };
   }
-
   invalidate(reason?: string): void {
     this.session = null;
     this.state = this.creds.totpSecret ? "EXPIRED" : "TOTP_REQUIRED";
     if (reason) this.lastError = redactText(reason, this.knownSecrets());
   }
-
   private async postJson(
     path: string,
     payload: Record<string, unknown>,
@@ -204,12 +188,10 @@ export class BrokerAuthSession {
       clearTimeout(timer);
     }
   }
-
   private classifyAuthFailure(httpStatus: number, json: Record<string, unknown> | null): BrokerAuthError {
     const errorcode = String(json?.errorcode ?? "").trim().toUpperCase();
     const rawMsg = redactText(String(json?.message ?? ""), this.knownSecrets());
     const lower = `${errorcode} ${rawMsg}`.toLowerCase();
-
     if (httpStatus === 429 || lower.includes("rate") || lower.includes("exceeding access rate")) {
       return new BrokerAuthError(
         "RATE_LIMITED",
@@ -219,7 +201,6 @@ export class BrokerAuthSession {
         errorcode,
       );
     }
-
     if (
       httpStatus === 403 &&
       (lower.includes("ip") || lower.includes("whitelist") || lower.includes("static"))
@@ -232,7 +213,6 @@ export class BrokerAuthSession {
         errorcode,
       );
     }
-
     if (errorcode === "AB1050" || lower.includes("totp")) {
       return new BrokerAuthError(
         "BROKER_TOTP_REQUIRED",
@@ -242,7 +222,6 @@ export class BrokerAuthSession {
         errorcode,
       );
     }
-
     if (
       httpStatus === 401 ||
       httpStatus === 403 ||
@@ -259,7 +238,6 @@ export class BrokerAuthSession {
         errorcode,
       );
     }
-
     return new BrokerAuthError(
       "UPSTREAM_ERROR",
       "AUTH_FAILED",
@@ -268,14 +246,12 @@ export class BrokerAuthSession {
       errorcode,
     );
   }
-
   /**
    * Creates a fresh session using either an explicit manual 6-digit TOTP (preferred default)
    * or the user-opted-in local TOTP seed if configured. Never loops on invalid MFA.
    */
   async login(manualTotp?: string, nowMs = Date.now()): Promise<ActiveBrokerSession> {
     if (this.inflightLogin) return this.inflightLogin;
-
     if (nowMs < this.loginBlockedUntilMs && !manualTotp) {
       throw new BrokerAuthError(
         "BROKER_AUTH_FAILED",
@@ -284,7 +260,6 @@ export class BrokerAuthSession {
         429,
       );
     }
-
     let totpCode: string;
     if (manualTotp !== undefined) {
       if (!isValidSixDigitTotp(manualTotp)) {
@@ -308,7 +283,6 @@ export class BrokerAuthSession {
         401,
       );
     }
-
     const task = (async () => {
       try {
         const { httpStatus, json } = await this.postJson(LOGIN_PATH, {
@@ -316,12 +290,10 @@ export class BrokerAuthSession {
           password: this.creds.mpin,
           totp: totpCode,
         });
-
         const data = (json?.data ?? null) as Record<string, unknown> | null;
         const jwtToken = typeof data?.jwtToken === "string" ? data.jwtToken : "";
         const refreshToken = typeof data?.refreshToken === "string" ? data.refreshToken : null;
         const feedToken = typeof data?.feedToken === "string" ? data.feedToken : null;
-
         if (httpStatus !== 200 || json?.status !== true || !jwtToken) {
           this.consecutiveAuthFailures += 1;
           const err = this.classifyAuthFailure(httpStatus, json);
@@ -334,7 +306,6 @@ export class BrokerAuthSession {
           }
           throw err;
         }
-
         this.session = {
           jwtToken,
           refreshToken,
@@ -347,7 +318,6 @@ export class BrokerAuthSession {
         this.lastError = null;
         this.consecutiveAuthFailures = 0;
         this.loginBlockedUntilMs = 0;
-
         // Probe read-only profile exchanges (stores ONLY exchange codes, zero PII!)
         this.session.enabledExchanges = await this.fetchEnabledExchanges().catch(() => []);
         return this.session;
@@ -355,11 +325,9 @@ export class BrokerAuthSession {
         this.inflightLogin = null;
       }
     })();
-
     this.inflightLogin = task;
     return task;
   }
-
   /**
    * Uses Angel One's official generateTokens endpoint to refresh JWT without re-sending TOTP.
    * Refresh inherits daily session validity; it does NOT replace daily TOTP MFA once expired.
@@ -399,7 +367,6 @@ export class BrokerAuthSession {
       return null;
     }
   }
-
   private async fetchEnabledExchanges(): Promise<ExchangeCode[]> {
     if (!this.session) return [];
     const controller = new AbortController();
@@ -420,7 +387,6 @@ export class BrokerAuthSession {
       clearTimeout(timer);
     }
   }
-
   async ensureSession(nowMs = Date.now()): Promise<ActiveBrokerSession> {
     if (this.session && nowMs < this.session.expiresAtMs) {
       return this.session;

@@ -13,20 +13,16 @@ import {
   readSharedHistory,
   sharedHistoryGrants,
 } from "../../../../backend/services/market-data/shared-history";
-
 export const dynamic = "force-dynamic";
-
 const PUBLIC_HEADERS = {
   "Cache-Control": "public, max-age=60, stale-while-revalidate=120",
   "X-Content-Type-Options": "nosniff",
 };
-
 // Licensed data must check current rights on every request, including after revocation.
 const LICENSED_HEADERS = {
   "Cache-Control": "private, no-store",
   "X-Content-Type-Options": "nosniff",
 };
-
 function isPublicOfficialId(id: string): boolean {
   return (
     id.startsWith("ECB:") ||
@@ -34,7 +30,6 @@ function isPublicOfficialId(id: string): boolean {
     id.startsWith("TREASURY:")
   );
 }
-
 /** Read-only official reference data and rights-checked shared snapshots.
  * This route does not read private user layouts or workspace records.
  */
@@ -42,18 +37,15 @@ export async function GET(request: Request): Promise<Response> {
   try {
     const params = new URL(request.url).searchParams;
     const id = params.get("id");
-
     if (!id) {
       return Response.json(await loadOfficialReferences(), { headers: PUBLIC_HEADERS });
     }
-
     if (id.length > 80) {
       return Response.json(
         { error: "Invalid instrument identifier." },
         { status: 400, headers: PUBLIC_HEADERS },
       );
     }
-
     const rawInterval = params.get("interval") ?? "1d";
     if (!["1d", "1wk", "1mo"].includes(rawInterval)) {
       return Response.json(
@@ -62,7 +54,6 @@ export async function GET(request: Request): Promise<Response> {
       );
     }
     const interval = rawInterval as Interval;
-
     if (!isPublicOfficialId(id)) {
       if (!/^[A-Z0-9^._:&-]{3,80}$/i.test(id)) {
         return Response.json(
@@ -151,7 +142,6 @@ export async function GET(request: Request): Promise<Response> {
           { headers: LICENSED_HEADERS },
         );
       }
-
       const info = registryInstrument(id);
       const asset: AssetResearch = {
         schemaVersion: "x2-data-1",
@@ -201,7 +191,6 @@ export async function GET(request: Request): Promise<Response> {
         { headers: LICENSED_HEADERS },
       );
     }
-
     const m = await loadOfficialReferences();
     const q = [...m.quotes, ...m.yields].find((p) => p.id === id);
     const h = m.fxHistory.find((p) => p.id === id);
@@ -211,7 +200,6 @@ export async function GET(request: Request): Promise<Response> {
         { status: 404, headers: PUBLIC_HEADERS },
       );
     }
-
     const asset: AssetResearch = {
       schemaVersion: "x2-data-1",
       id,
@@ -257,7 +245,6 @@ export async function GET(request: Request): Promise<Response> {
         "Sign in to save private chart layouts and run stored Soul Scans.",
       ],
     };
-
     return Response.json(
       {
         asset,

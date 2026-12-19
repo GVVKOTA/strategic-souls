@@ -9,9 +9,7 @@
 import type { ScanDataset } from "./scan";
 import { boundedDtwDistance, pearsonCorrelation, zNormalize } from "./pattern-draw";
 import { wilson } from "../services/research/research";
-
 export const MIN_GENOME_SAMPLE = 15;
-
 export type HistoricalTwin = {
   instrumentId: string;
   windowStartAt: string;
@@ -21,7 +19,6 @@ export type HistoricalTwin = {
   subsequentReturnPct: number;
   maxAdverseExcursionPct: number;
 };
-
 export type FuturePathsSummary = {
   status: "CALIBRATED_EMPIRICAL" | "INSUFFICIENT EVIDENCE";
   horizonBars: number;
@@ -39,14 +36,12 @@ export type FuturePathsSummary = {
   medianMaxAdverseExcursionPct: number | null;
   disclosure: string;
 };
-
 export type AntiScanCheck = {
   id: string;
   title: string;
   status: "PASS" | "CAUTION" | "INSUFFICIENT_DATA";
   detail: string;
 };
-
 export type SoulGenomeReport = {
   engineVersion: "x51-soul-genome-1";
   historicalTwins: HistoricalTwin[];
@@ -58,7 +53,6 @@ export type SoulGenomeReport = {
     reason: string;
   }[];
 };
-
 function quantile(sorted: readonly number[], q: number): number {
   if (!sorted.length) return 0;
   const pos = (sorted.length - 1) * q;
@@ -67,7 +61,6 @@ function quantile(sorted: readonly number[], q: number): number {
   const frac = pos - lo;
   return Math.round((sorted[lo] * (1 - frac) + sorted[hi] * frac) * 100) / 100;
 }
-
 /**
  * Evaluates causal non-overlapping Historical Twins, Future Paths distribution, and Anti-Scan
  * skepticism checks across genuinely supplied datasets. Never fabricates odds when n < 15.
@@ -86,9 +79,7 @@ export function runSoulGenomeEvidence(
   const horizonBars = Math.max(1, Math.min(60, Math.round(options.horizonBars ?? 10)));
   const minTwinFit = Math.max(50, Math.min(95, options.minTwinFit ?? 68));
   const cutoffMs = options.asOf ? Date.parse(options.asOf) : Date.now();
-
   const twins: HistoricalTwin[] = [];
-
   for (const ds of datasets) {
     if (ds.permitted !== true) continue;
     const obs = ds.observations.filter((o) => {
@@ -104,17 +95,14 @@ export function runSoulGenomeEvidence(
         o.close > 0
       );
     });
-
     // Need at least current window + horizon + one earlier disjoint window
     if (obs.length < windowBars * 2 + horizonBars) continue;
-
     const currentSlice = obs.slice(-windowBars).map((o) => o.close as number);
     const targetZ = zNormalize(
       options.querySeries && options.querySeries.length === windowBars
         ? options.querySeries
         : currentSlice,
     );
-
     // Scan strictly earlier non-overlapping windows whose entire outcome horizon finished BEFORE current window start
     const lastEligibleEnd = obs.length - windowBars - horizonBars - 1;
     let i = 0;
@@ -129,7 +117,6 @@ export function runSoulGenomeEvidence(
           (0.55 * Math.max(0, (corr + 1) / 2) + 0.45 * Math.exp(-0.65 * dtw)) *
             1000,
         ) / 10;
-
       if (fit >= minTwinFit) {
         const entryClose = win[win.length - 1].close as number;
         const futureBars = obs.slice(i + windowBars, i + windowBars + horizonBars);
@@ -158,17 +145,13 @@ export function runSoulGenomeEvidence(
       }
     }
   }
-
   twins.sort((a, b) => b.patternFit - a.patternFit || b.windowEndAt.localeCompare(a.windowEndAt));
-
   const n = twins.length;
   const returnsSorted = twins.map((t) => t.subsequentReturnPct).sort((a, b) => a - b);
   const maeSorted = twins.map((t) => t.maxAdverseExcursionPct).sort((a, b) => a - b);
   const positives = twins.filter((t) => t.subsequentReturnPct > 0).length;
-
   const sufficient = n >= MIN_GENOME_SAMPLE;
   const ci = sufficient ? wilson(positives, n) : null;
-
   const futurePaths: FuturePathsSummary = sufficient
     ? {
         status: "CALIBRATED_EMPIRICAL",
@@ -200,10 +183,8 @@ export function runSoulGenomeEvidence(
         medianMaxAdverseExcursionPct: null,
         disclosure: `Found ${n} non-overlapping historical twin(s); at least ${MIN_GENOME_SAMPLE} disjoint historical cases are required before displaying outcome percentages or path quantiles.`,
       };
-
   // Anti-Scan Skepticism Battery
   const antiScan: AntiScanCheck[] = [];
-
   // 1. Sample size check
   antiScan.push({
     id: "sample-size",
@@ -213,7 +194,6 @@ export function runSoulGenomeEvidence(
       ? `${n} purged non-overlapping historical cases evaluated (minimum ${MIN_GENOME_SAMPLE}).`
       : `Only ${n} purged historical cases found (need >= ${MIN_GENOME_SAMPLE}). Outcome odds suppressed.`,
   });
-
   // 2. Transaction cost & slippage stress (+25 bps and +50 bps round-trip)
   if (sufficient) {
     const net25Pos = twins.filter((t) => t.subsequentReturnPct - 0.25 > 0).length;
@@ -227,7 +207,6 @@ export function runSoulGenomeEvidence(
       status: drop > 12 ? "CAUTION" : "PASS",
       detail: `Positive rate shifts from ${rawRate.toFixed(1)}% (gross) to ${((net25Pos / n) * 100).toFixed(1)}% (-25 bps) and ${rate50.toFixed(1)}% (-50 bps).`,
     });
-
     // 3. Chronological split-half stability (early half vs late half)
     const chrono = [...twins].sort((a, b) => a.windowEndAt.localeCompare(b.windowEndAt));
     const mid = Math.floor(chrono.length / 2);
@@ -262,7 +241,6 @@ export function runSoulGenomeEvidence(
         "Subperiod regime stability requires >=15 non-overlapping cases across multiple market periods.",
     });
   }
-
   // 4. Survivorship & Multiple-Testing Caveat (always disclosed honestly)
   antiScan.push({
     id: "survivorship-multiple-testing",
@@ -271,7 +249,6 @@ export function runSoulGenomeEvidence(
     detail:
       "Current datasets do not include delisted historical exchange constituents. Testing many rules on the same dataset increases false-discovery risk; treat results as hypotheses for out-of-sample auditing.",
   });
-
   return {
     engineVersion: "x51-soul-genome-1",
     historicalTwins: twins.slice(0, 25),

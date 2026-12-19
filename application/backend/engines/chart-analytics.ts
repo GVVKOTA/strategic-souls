@@ -216,7 +216,6 @@ export function calendarPeriodKey(
   monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
   return monday.toISOString().slice(0, 10);
 }
-
 export function aggregateReferences(
   rows: Reference[],
   interval: Interval,

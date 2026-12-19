@@ -3,16 +3,13 @@ import { execFileSync } from "node:child_process";
 import { defineConfig } from "vite";
 import { readExecutionProfile } from "./tooling/execution-profile.mjs";
 import { configureToolEnvironment } from "./tooling/tool-environment.mjs";
-
 const CLOUDFLARE_WORKER_NAME = "strategic-souls";
 const CLOUDFLARE_D1_BINDING = "DB";
 const CLOUDFLARE_D1_DATABASE_NAME = "ss";
 const CLOUDFLARE_D1_DATABASE_ID = "1cda2b05-6b99-4d04-896f-b3542ad2ce7f";
-
 // macOS Seatbelt blocks FSEvents, so sandboxed previews need polling for HMR.
 const isCodexSeatbeltSandbox = process.env.CODEX_SANDBOX === "seatbelt";
 const managedLinux = readExecutionProfile() === "managed-linux";
-
 function cleanBuildCommit(): string | null {
   const git = (...args: string[]) => execFileSync("git", args, {
     encoding: "utf8", stdio: ["ignore", "pipe", "ignore"],
@@ -25,7 +22,6 @@ function cleanBuildCommit(): string | null {
     return null;
   }
 }
-
 const cloudflareWorkerConfig = {
   name: CLOUDFLARE_WORKER_NAME,
   main: "./backend/middleware/index.ts",
@@ -62,13 +58,10 @@ const cloudflareWorkerConfig = {
     },
   ],
 };
-
 export default defineConfig(async () => {
   configureToolEnvironment(process.cwd());
-
   // Wrangler snapshots its log path while the Cloudflare plugin is imported.
   const { cloudflare } = await import("@cloudflare/vite-plugin");
-
   return {
     define: {
       "process.env.STRATEGIC_SOULS_BUILD_SHA": JSON.stringify(cleanBuildCommit()),

@@ -3,9 +3,7 @@
  * Works identically in Node.js 22+ and Cloudflare Workers without third-party dependencies.
  * Default workflow prefers manual 6-digit TOTP entry; seed generation is opt-in only.
  */
-
 const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-
 export function decodeBase32(input: string): Uint8Array {
   const clean = input.toUpperCase().replace(/[^A-Z2-7]/g, "");
   if (clean.length === 0) {
@@ -26,7 +24,6 @@ export function decodeBase32(input: string): Uint8Array {
   }
   return new Uint8Array(bytes);
 }
-
 export async function generateTotpCode(
   base32Secret: string,
   nowMs = Date.now(),
@@ -37,12 +34,10 @@ export async function generateTotpCode(
   const epochSeconds = Math.floor(nowMs / 1000);
   const counter = Math.floor(epochSeconds / stepSeconds);
   const secondsRemaining = stepSeconds - (epochSeconds % stepSeconds);
-
   const counterBytes = new Uint8Array(8);
   const view = new DataView(counterBytes.buffer);
   view.setUint32(0, Math.floor(counter / 0x100000000), false);
   view.setUint32(4, counter >>> 0, false);
-
   const key = await crypto.subtle.importKey(
     "raw",
     keyBytes as BufferSource,
@@ -59,12 +54,10 @@ export async function generateTotpCode(
     ((sig[offset + 1] & 0xff) << 16) |
     ((sig[offset + 2] & 0xff) << 8) |
     (sig[offset + 3] & 0xff);
-
   const mod = 10 ** digits;
   const code = String(binary % mod).padStart(digits, "0");
   return { code, secondsRemaining };
 }
-
 export function isValidSixDigitTotp(value: unknown): value is string {
   return typeof value === "string" && /^\d{6}$/.test(value.trim());
 }

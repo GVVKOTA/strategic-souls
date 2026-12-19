@@ -3,7 +3,6 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-
 const appRoot = fileURLToPath(new URL('../', import.meta.url));
 const output = resolve(process.argv[2] || join(appRoot, '.sites-runtime/x2-checks'));
 process.chdir(appRoot);

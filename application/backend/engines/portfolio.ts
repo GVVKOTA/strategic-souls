@@ -13,7 +13,6 @@ export type Transaction = {
   currency: string;
   date: string;
 };
-
 export const CURRENCIES = [
   "INR",
   "USD",
@@ -26,7 +25,6 @@ export const CURRENCIES = [
   "SGD",
   "HKD",
 ];
-
 /** Fixed-point decimal scale: 12 fractional digits (1e12) for exact fractional closure and 1e-10+ average cost precision. */
 export const PORTFOLIO_DECIMAL_PLACES = 12;
 const ZERO = BigInt(0);
@@ -34,20 +32,17 @@ const TWO = BigInt(2);
 const TEN = BigInt(10);
 const SCALE_BIGINT = BigInt("1000000000000");
 const SCALE_NUMBER = 1e12;
-
 function pow10BigInt(exp: number): bigint {
   let out = BigInt(1);
   for (let i = 0; i < exp; i++) out *= TEN;
   return out;
 }
-
 const IST_DATE_FMT = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Kolkata",
   year: "numeric",
   month: "2-digit",
   day: "2-digit",
 });
-
 /**
  * Returns the YYYY-MM-DD business date in Asia/Kolkata (IST) for any instant.
  * If passed a plain date string (YYYY-MM-DD), preserves that date as-is.
@@ -67,7 +62,6 @@ export function istCalendarDate(now: string | number | Date = Date.now()): strin
   }
   return IST_DATE_FMT.format(new Date(ms));
 }
-
 /**
  * Parses a finite JS number into an exact scaled BigInt (scale 10^12) without
  * binary floating-point multiplication drift (e.g. 0.3 -> 300000000000).
@@ -110,7 +104,6 @@ export function toScaledDecimal(value: number): bigint {
   }
   return negative ? -scaled : scaled;
 }
-
 /** Multiplies two scaled BigInt values (each at scale 10^12) returning a scaled BigInt (half-away-from-zero). */
 function mulScaled(a: bigint, b: bigint): bigint {
   const prod = a * b;
@@ -119,7 +112,6 @@ function mulScaled(a: bigint, b: bigint): bigint {
   const rounded = (abs + SCALE_BIGINT / TWO) / SCALE_BIGINT;
   return neg ? -rounded : rounded;
 }
-
 /** Divides `num` by `den` with half-away-from-zero rounding for exact proportional basis. */
 function divRoundBigInt(num: bigint, den: bigint): bigint {
   if (den === ZERO) return ZERO;
@@ -129,7 +121,6 @@ function divRoundBigInt(num: bigint, den: bigint): bigint {
   const q = (absNum + absDen / TWO) / absDen;
   return neg ? -q : q;
 }
-
 /** Converts a scaled BigInt back to a clean JS number with up to 12 fractional digits. */
 export function fromScaledDecimal(scaled: bigint): number {
   if (scaled === ZERO) return 0;
@@ -145,7 +136,6 @@ export function fromScaledDecimal(scaled: bigint): number {
   const out = Number(text);
   return Number.isFinite(out) ? out : Number(scaled) / SCALE_NUMBER;
 }
-
 export function validateTransaction(
   value: unknown,
   now = new Date().toISOString(),
@@ -202,7 +192,6 @@ export function validateTransaction(
     throw new Error("Fees exceed transaction proceeds.");
   return { ...t, symbol: t.symbol.trim().toUpperCase() };
 }
-
 export function summarizePortfolio(
   transactions: Transaction[],
   currency: string,
@@ -244,7 +233,6 @@ export function summarizePortfolio(
     const qty = toScaledDecimal(t.quantity);
     const price = toScaledDecimal(t.price);
     const fees = toScaledDecimal(t.fees);
-
     if (t.kind === "BUY") {
       const gross = mulScaled(qty, price);
       const totalCost = gross + fees;

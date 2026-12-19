@@ -4,11 +4,8 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 import json
 from datetime import datetime,timezone
-
 from .core import Bar, GateError, VERSION, adjust, digest, utc, validate_bars, sma, rsi, walk_forward, stats, source_hash
 from .pipeline import validate_scan, constituents
-
-
 def signal_mask(bars: Sequence[Bar], scan: Mapping[str,Any]) -> np.ndarray:
     validate_scan(scan)
     close=np.array([b.close for b in bars])
@@ -29,8 +26,6 @@ def signal_mask(bars: Sequence[Bar], scan: Mapping[str,Any]) -> np.ndarray:
         operation={"gt":np.greater,"gte":np.greater_equal,"lt":np.less,"lte":np.less_equal}[c["op"]]
         match &= np.isfinite(measure)&operation(measure,c["value"])
     return match
-
-
 def simulate(bars: Sequence[Bar], scan: Mapping[str,Any], indices: Sequence[int], memberships: Sequence[Mapping[str,Any]], actions:Sequence[Any]=()) -> list[dict[str,Any]]:
     """Long-only, one sequential position per series; close signal -> next tradable open.
     No synthetic/stale fallback fills. End-of-window censoring is explicit.
@@ -74,8 +69,6 @@ def simulate(bars: Sequence[Bar], scan: Mapping[str,Any], indices: Sequence[int]
                         "feesAndTaxFraction":fee_tax,"turnover":2,"simulated":True,"exitShareUnits":units,"dividendPolicy":"EXCLUDED_PRICE_ONLY"})
         available=exit_index+1
     return results
-
-
 def evaluate_walk_forward(bars: Sequence[Bar], candidates: Sequence[Mapping[str,Any]], memberships: Sequence[Mapping[str,Any]],
                           *, dataset_hash:str, as_of:str, train:int, validation:int, test:int, embargo:int,
                           adjustment_version:str, actions:Sequence[Any]=()) -> dict[str,Any]:

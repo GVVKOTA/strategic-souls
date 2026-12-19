@@ -67,7 +67,6 @@ const GREEK_UNITS = {
   theta: "Price change per calendar day (365-day convention)",
   rho: "Price change per 1 percentage point annual rate",
 };
-
 export function bsm(input: OptionInput): OptionResult;
 export function bsm(
   spot: number,
@@ -187,7 +186,6 @@ export function bsm(
     greekUnits: GREEK_UNITS,
   };
 }
-
 /** A finite bounded bisection solver; impossible quotes and unidentifiable expiry are errors. */
 export function impliedVolatility(
   input: Omit<OptionInput, "volatility">,
@@ -234,7 +232,6 @@ export function impliedVolatility(
     "Implied volatility did not converge within the numerical budget.",
   );
 }
-
 /** Decimal annual growth, e.g. 0.1 means 10%. A zero beginning value has no CAGR. */
 export function cagr(begin: number, end: number, years: number): number {
   if (
@@ -269,7 +266,6 @@ function calendarDate(value: string): number {
     throw new Error("Invalid calendar date.");
   return ms;
 }
-
 /** ACT/365 XIRR. Multiple sign-changing roots are rejected instead of selecting an attractive answer. */
 export function xirr(flows: CashFlow[], _guess = 0.1): XirrResult {
   if (
@@ -380,7 +376,6 @@ export function xirr(flows: CashFlow[], _guess = 0.1): XirrResult {
         : null,
   };
 }
-
 export type AdjustedPrice = {
   date: string;
   adjustedClose: number;
@@ -492,7 +487,6 @@ export function historicalInvestment(input: HistoricalInvestmentInput): {
     ],
   };
 }
-
 export type ManualHistoricalInvestmentInput = {
   amount: number;
   buyPrice: number;
@@ -501,7 +495,6 @@ export type ManualHistoricalInvestmentInput = {
   sellDate: string;
   fees?: number;
 };
-
 export type ManualHistoricalInvestmentResult = {
   units: number;
   grossValue: number;
@@ -514,7 +507,6 @@ export type ManualHistoricalInvestmentResult = {
   fees: number;
   limitations: string[];
 };
-
 /**
  * Deterministic manual historical-investment calculator from user-entered buy/sell prices & fees.
  * Explicitly does NOT assume stock splits, bonus issues, dividends, or taxes.
@@ -554,7 +546,6 @@ export function manualHistoricalInvestment(
     netValue > 0 && holdingYears > 0 && holdingYears <= 1000
       ? cagr(input.amount, netValue, holdingYears) * 100
       : null;
-
   return {
     units,
     grossValue,

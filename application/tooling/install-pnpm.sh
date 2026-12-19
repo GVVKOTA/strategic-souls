@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
-
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [[ "${SITES_ENV_READY:-}" != "1" ]]; then
   exec "${script_dir}/sites-env.sh" -- "$0" "$@"
 fi
-
 require_shared=0
 prepare_only=0
 for argument in "$@"; do
@@ -15,7 +13,6 @@ for argument in "$@"; do
     *) echo "Unknown pnpm installation option: ${argument}" >&2; exit 64 ;;
   esac
 done
-
 for tool in flock timeout node; do
   command -v "${tool}" >/dev/null || { echo "pnpm setup requires Linux flock, GNU timeout, and Node.js." >&2; exit 69; }
 done
@@ -27,7 +24,6 @@ report_store() {
 }
 # Publish preparation failures too; the optional report never decides success.
 trap 'report_store || true' EXIT
-
 if [[ -n "${SITES_PNPM_BIN:-}" && -f "${SITES_PNPM_BIN}" && -r "${SITES_PNPM_BIN}" ]]; then
   pnpm_command=(node "${SITES_PNPM_BIN}")
 elif [[ "${require_shared}" == 1 ]]; then
@@ -43,7 +39,6 @@ else
   echo "This pnpm project requires pnpm 11.25.0 or Corepack." >&2
   exit 69
 fi
-
 runtime_root="${SITES_RUNTIME_ROOT:-${SITES_PROJECT_ROOT}/.sites-runtime}"
 private_store="${runtime_root}/pnpm-store"
 if [[ "${HOME}" != "${runtime_root}/home" || -L "${private_store}" ]]; then
@@ -81,14 +76,12 @@ if [[ "${pnpm_version}" != "11.25.0" ]]; then
   echo "This project requires pnpm 11.25.0 and its v11 store format." >&2
   exit 69
 fi
-
 can_write_directory() {
   local probe
   # access()/test -w can succeed even when a kernel sandbox denies a write.
   probe="$(mktemp "${1}/.sites-store-probe.XXXXXX" 2>/dev/null)" || return 1
   rm -f -- "${probe}" 2>/dev/null
 }
-
 release_shared_lock() {
   if [[ "${shared_lock_held:-}" == 1 ]]; then
     printf '%s\n' release-shared >&"${install_lock_input}"
@@ -97,7 +90,6 @@ release_shared_lock() {
     shared_lock_held=0
   fi
 }
-
 acquire_shared_lock() {
   # The Node holder opens this workspace-controlled entry with no-follow and
   # nonblocking flags, then verifies a regular file before bounded flock.
@@ -109,7 +101,6 @@ acquire_shared_lock() {
   fi
   return 1
 }
-
 writable_store="${private_store}"
 shared_store="${SITES_PNPM_SHARED_STORE:-}"
 if [[ "${shared_store}" == "/workspace/.sites-runtime/pnpm-store" &&
@@ -139,7 +130,6 @@ if [[ "${store_scope}" != workspace ]]; then
   fi
   store_scope=project
 fi
-
 seed="${SITES_PNPM_CACHE_SEED:-}"
 cache_seed=seed_unavailable
 if [[ -d "${writable_store}" ]]; then
@@ -196,7 +186,6 @@ release_shared_lock
 report_store
 trap - EXIT
 if [[ "${prepare_only}" == 1 ]]; then exit 0; fi
-
 # Configuration travels with source without embedding an absolute machine path.
 # A later restricted session selects a private store before its frozen repair.
 configured_store=.sites-runtime/pnpm-store
@@ -208,7 +197,6 @@ fi
 "${pnpm_command[@]}" config set package-import-method auto --location project
 "${pnpm_command[@]}" config set store-dir "${configured_store}" --location project
 "${pnpm_command[@]}" config set cache-dir "${configured_store}/policy-cache" --location project
-
 # CI=true lets native pnpm install rebuild modules whose store moved, without a
 # prompt, --force, changing the lockfile, or translating the project into npm.
 CI=true timeout --signal=TERM --kill-after="${SITES_INSTALL_KILL_AFTER:-15s}" \

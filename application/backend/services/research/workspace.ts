@@ -61,9 +61,7 @@ import {
   type DrawPoint,
 } from "../../engines/pattern-draw";
 import { runSoulGenomeEvidence } from "../../engines/soul-genome";
-
 const VALID_CLASSIC_FORMULA_IDS = new Set(CLASSIC_50_PRESETS.map((p) => p.id));
-
 async function listPinnedFormulaIds(
   db: ReturnType<typeof database>,
   subject: string,
@@ -1158,7 +1156,6 @@ export async function mutateWorkspace(
     if (!interval) {
       throw new HttpError(400, "Choose a supported timeframe.");
     }
-
     const definition: ResearchDefinition = {
       name,
       description,

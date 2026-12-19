@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Eye, EyeOff, Lock } from "lucide-react";
 import { api } from "../../components/workspace/shared";
 import { useAuthLinkToken } from "../../lib/use-auth-link-token";
-
 export type AuthSessionResponse = {
   authenticated: boolean;
   accepted: boolean;
@@ -44,13 +43,11 @@ export type AuthSessionResponse = {
     };
   } | null;
 };
-
 type Props = {
   initialMode?: "signin" | "register";
   returnTo?: string;
   onAuthenticated?: (session: AuthSessionResponse) => void;
 };
-
 function sanitizeReturnTo(value?: string): string {
   if (!value || !value.startsWith("/") || value.startsWith("//")) return "/";
   if (/[\r\n\t\\]/.test(value)) return "/";
@@ -69,7 +66,6 @@ function sanitizeReturnTo(value?: string): string {
     return "/";
   }
 }
-
 export default function AuthPanel({
   initialMode = "signin",
   returnTo = "/",
@@ -90,13 +86,11 @@ export default function AuthPanel({
   const [error, setError] = useState("");
   const [infoMessage, setInfoMessage] = useState("");
   const submitLock = useRef(false);
-
   const openReset = useCallback((token: string) => {
     setResetToken(token);
     setMode("reset");
   }, []);
   useAuthLinkToken("reset_token", openReset);
-
   useEffect(() => {
     if (!onAuthenticated) return;
     let alive = true;
@@ -110,9 +104,7 @@ export default function AuthPanel({
       alive = false;
     };
   }, [onAuthenticated]);
-
   const safeTarget = sanitizeReturnTo(returnTo);
-
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitLock.current) return;
@@ -167,7 +159,6 @@ export default function AuthPanel({
       setBusy(false);
     }
   }
-
   return (
     <div className="x2-auth-panel">
       <div className="x1-segment" role="tablist" aria-label="Account access">
@@ -196,7 +187,6 @@ export default function AuthPanel({
           Create account
         </button>
       </div>
-
       <form className="x1-form" onSubmit={handleSubmit}>
         {mode === "register" && (
           <label>
@@ -213,7 +203,6 @@ export default function AuthPanel({
             />
           </label>
         )}
-
         {mode !== "reset" && (
           <label>
             Email address
@@ -230,7 +219,6 @@ export default function AuthPanel({
             />
           </label>
         )}
-
         {mode === "reset" && (
           <label>
             Reset code
@@ -247,7 +235,6 @@ export default function AuthPanel({
             />
           </label>
         )}
-
         {mode !== "forgot" && (
           <label>
             {mode === "reset" ? "New password" : "Password"}
@@ -283,7 +270,6 @@ export default function AuthPanel({
             </div>
           </label>
         )}
-
         {mode === "signin" && (
           <div style={{ display: "flex", justifyContent: "flex-end" }}>
             <button
@@ -299,7 +285,6 @@ export default function AuthPanel({
             </button>
           </div>
         )}
-
         {mode === "forgot" && (
           <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
             <button
@@ -324,7 +309,6 @@ export default function AuthPanel({
             </button>
           </div>
         )}
-
         {mode === "reset" && (
           <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
             <button
@@ -342,7 +326,6 @@ export default function AuthPanel({
             </span>
           </div>
         )}
-
         {mode === "register" && (
           <>
             <p className="x1-caption">
@@ -386,19 +369,16 @@ export default function AuthPanel({
             </label>
           </>
         )}
-
         {infoMessage && (
           <p role="status" className="x1-callout" style={{ margin: 0 }}>
             {infoMessage}
           </p>
         )}
-
         {error && (
           <p role="alert" className="x1-form-error">
             {error}
           </p>
         )}
-
         <button
           className="x1-primary x1-motion-button"
           type="submit"

@@ -23,14 +23,12 @@ import {
   number,
   type Notice,
 } from "../../components/workspace/shared";
-
 type CompareApiPayload = {
   correlation: QuantitativeEnvelope<CorrelationLabResult>;
   requestedStart: string;
   frequency: string;
   instruments: { id: string; label: string; basis: string; source: string; dataState: string; latestDate: string | null }[];
 };
-
 const FORMULA_LAB_TOOLS = [
   "Correlation Lab",
   "Options & Greeks",
@@ -39,7 +37,6 @@ const FORMULA_LAB_TOOLS = [
   "XIRR",
   "Historical investment",
 ] as const;
-
 export default function FormulaLab({ notify }: { notify: Notice }) {
   const [calculator, setCalculator] = useState<string>("Correlation Lab"),
     [option, setOption] = useState<OptionInput>({
@@ -61,7 +58,6 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
     [corrWindow, setCorrWindow] = useState<20 | 60 | 120>(20),
     [corrData, setCorrData] = useState<CompareApiPayload | null>(null),
     [corrBusy, setCorrBusy] = useState(false);
-
   const [period, setPeriod] = useState("3M");
   const [frequency, setFrequency] = useState("1d");
   const [corrError, setCorrError] = useState("");
@@ -76,15 +72,12 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
     from: string; to: string; returnPct: number;
   } | null>(null);
   const historyRequest = useRef<AbortController | null>(null);
-
   useEffect(() => () => { request.current?.abort(); historyRequest.current?.abort(); }, []);
-
   function clearHistorical() {
     historyRequest.current?.abort();
     setHistoricalStatus("");
     setHistoricalResult(null);
   }
-
   async function loadHistorical() {
     clearHistorical();
     if (!historicalAsset || !historicalFrom || historicalFrom >= historicalTo) {
@@ -104,14 +97,12 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
       if (!controller.signal.aborted) setHistoricalStatus((error as Error).message);
     }
   }
-
   function clearCorrelation() {
     request.current?.abort();
     setCorrBusy(false);
     setCorrData(null);
     setCorrError("");
   }
-
   async function runCorrelation() {
     if (!corrA || !corrB || corrA === corrB) return;
     clearCorrelation();
@@ -130,7 +121,6 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
       if (!controller.signal.aborted) setCorrBusy(false);
     }
   }
-
   const calculate = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     try {
@@ -651,7 +641,6 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
     </div>
   );
 }
-
 function OptionPayoff({
   input,
   result,
@@ -745,7 +734,6 @@ function OptionPayoff({
     </div>
   );
 }
-
 function RollingCorrelationChart({
   points,
   windowDays,
@@ -763,7 +751,6 @@ function RollingCorrelationChart({
     .map((p, i) => p.rho === null ? "" :
       `${i > 0 && points[i - 1].rho !== null ? "L" : "M"}${x(i).toFixed(1)},${y(p.rho).toFixed(1)}`)
     .join(" ");
-
   return (
     <div>
       <strong style={{ fontSize: "0.86rem" }}>

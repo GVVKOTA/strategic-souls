@@ -7,7 +7,6 @@ import json
 import sys
 from .core import Bar,Rights,GateError,VERSION,adjust
 from .pipeline import ingest,load_dataset,publish_cache,screen
-
 def main() -> int:
     parser=argparse.ArgumentParser(description="Provenance-gated local EOD research. Never executes trades.")
     sub=parser.add_subparsers(dest="command",required=True)
@@ -54,6 +53,5 @@ def main() -> int:
     except (GateError,KeyError,ValueError,OSError) as exc:
         print(json.dumps({"status":"BLOCKED","error":str(exc),"resultCreated":False}),file=sys.stderr)
         return 2
-
 if __name__=="__main__":
     raise SystemExit(main())

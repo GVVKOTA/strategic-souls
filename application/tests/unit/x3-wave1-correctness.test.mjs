@@ -1,7 +1,6 @@
 import "../../tooling/ts-node-hooks.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
-
 const {
   istCalendarDate,
   summarizePortfolio,
@@ -29,7 +28,6 @@ const { buildSectorHeatmaps } = await import(
 const { safeCsvCell } = await import(
   "../../frontend/features/strategy/scan-helpers.ts"
 );
-
 test("X3-023: exact decimal portfolio closes fractional holdings cleanly and rejects genuine oversell", () => {
   const summary = summarizePortfolio(
     [
@@ -48,7 +46,6 @@ test("X3-023: exact decimal portfolio closes fractional holdings cleanly and rej
   // Gross buy = 1200 + 3 = 1203; net sells = (410 - 1) + (840 - 2) = 1247 => realized = +44
   assert.equal(summary.realized, 44);
   assert.equal(summary.cash, 44);
-
   // Genuine oversell by 0.0000000005 must still fail
   assert.throws(
     () =>
@@ -63,7 +60,6 @@ test("X3-023: exact decimal portfolio closes fractional holdings cleanly and rej
       ),
     /exceeds recorded holdings/i,
   );
-
   // Non-finite values rejected
   assert.throws(() =>
     validateTransaction(
@@ -72,7 +68,6 @@ test("X3-023: exact decimal portfolio closes fractional holdings cleanly and rej
     ),
   );
 });
-
 test("X3-024: portfolio date validation uses Asia/Kolkata business date at midnight, 01:00 IST, and 05:30 IST", () => {
   // 2026-11-28 00:00:01 IST = 2026-11-27T18:30:01Z
   assert.equal(istCalendarDate("2026-11-27T18:30:01Z"), "2026-11-28");
@@ -94,12 +89,10 @@ test("X3-024: portfolio date validation uses Asia/Kolkata business date at midni
   // 05:30 IST = 00:00 UTC same date
   assert.equal(istCalendarDate("2026-11-28T00:00:00.000Z"), "2026-11-28");
 });
-
 test("X3-020 & X3-021: unified calendar agrees across exchange-calendar, broker gateway, and daily-pulse for 1 Feb 2026 & 2027", () => {
   const budgetTs = Date.parse("2026-02-01T11:30:00+05:30");
   const nseCore = getIndianExchangeSession("NSE", budgetTs);
   const nseBroker = getBrokerIndianSession("NSE", budgetTs);
-
   assert.equal(nseCore.state, "OPEN");
   assert.equal(nseBroker.state, "OPEN");
   assert.equal(nseCore.label, nseBroker.label);
@@ -112,12 +105,10 @@ test("X3-020 & X3-021: unified calendar agrees across exchange-calendar, broker 
     "utf8",
   );
   assert.match(dailyPulseSrc, /getExchangeSessionWindowMinutes\("NSE",\s*ymd\)/);
-
   // Regular Sunday stays CLOSED
   const normalSun = Date.parse("2026-02-08T11:30:00+05:30");
   assert.equal(getIndianExchangeSession("NSE", normalSun).state, "CLOSED");
   assert.equal(getExchangeSessionWindowMinutes("NSE", "2026-02-08"), null);
-
   // 2027 coverage & metadata
   assert.equal(EXCHANGE_CALENDAR_METADATA.verifiedThrough, "2027-12-31");
   assert.equal(getIndianExchangeSession("NSE", Date.parse("2027-01-26T11:00:00+05:30")).state, "HOLIDAY");
@@ -127,7 +118,6 @@ test("X3-020 & X3-021: unified calendar agrees across exchange-calendar, broker 
   assert.equal(getIndianExchangeSession("NSE", Date.parse("2028-02-02T11:00:00+05:30")).state, "SCHEDULE_UNKNOWN");
   assert.equal(getNymexGlobexSession(Date.parse("2028-02-02T12:00:00-05:00")).state, "SCHEDULE_UNKNOWN");
 });
-
 test("X3-022: generic GLOBAL:CL replaces hardcoded GLOBAL:CLF27 while migrating legacy layouts", () => {
   assert.ok(DEFAULT_EIGHT_CARD_IDS.includes("GLOBAL:CL"));
   assert.ok(!DEFAULT_EIGHT_CARD_IDS.includes("GLOBAL:CLF27"));
@@ -137,7 +127,6 @@ test("X3-022: generic GLOBAL:CL replaces hardcoded GLOBAL:CLF27 while migrating 
   assert.equal(reconciled[0], "GLOBAL:CL");
   assert.equal(reconciled.length, 8);
 });
-
 test("X3-018 & X3-019: heatmap handles case-insensitive lookups, stale prices, and aligned breadth", () => {
   const quoteMap = new Map([
     ["nse:hdfcbank", { value: 1650, pctChange: 0.03, unit: "INR", provider: "TestFeed", quality: "PUBLISHED_EOD" }],
@@ -160,7 +149,6 @@ test("X3-018 & X3-019: heatmap handles case-insensitive lookups, stale prices, a
   assert.equal(bank.decliners, 0);
   assert.equal(bank.unchanged, 1);
 });
-
 test("X3-038: CSV preserves negative numbers and escapes spreadsheet injection formulas", () => {
   assert.equal(safeCsvCell(-2.5), "-2.5");
   assert.equal(safeCsvCell("-2.5"), "-2.5");

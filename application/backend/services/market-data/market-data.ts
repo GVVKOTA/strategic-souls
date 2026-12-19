@@ -18,7 +18,6 @@ const MAX_AGE_MS = 5 * DAY_MS;
 const CACHE_MS = 15 * 60_000;
 const FAILURE_BACKOFF_MS = 60_000;
 const MAX_BYTES = 500_000;
-
 export type DataState =
   "PUBLISHED_EOD" | "HISTORICAL" | "STALE" | "UNAVAILABLE" | "ERROR";
 export type DataPoint = {
@@ -98,7 +97,6 @@ export type OfficialReferenceCache = {
 };
 const cache = new Map<string, Cached>();
 const inFlight = new Map<string, Promise<Cached>>();
-
 function validDate(date: string, now: number): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
   const stamp = Date.parse(date + "T00:00:00Z");
@@ -212,18 +210,15 @@ export function parseTreasury(text: string, now: number): TreasuryDay[] {
     throw new Error("Missing, duplicate or excessive Treasury observations.");
   return rows.sort((a, b) => a.date.localeCompare(b.date));
 }
-
 function isWorkersRuntime(): boolean {
   return typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers";
 }
-
 function previousMonthKey(isoUtc: string): string {
   const year = Number(isoUtc.slice(0, 4));
   const month = Number(isoUtc.slice(5, 7));
   if (month <= 1) return `${year - 1}12`;
   return `${year}${String(month - 1).padStart(2, "0")}`;
 }
-
 async function fetchText(
   url: string,
   fetcher: Fetcher,
@@ -638,9 +633,7 @@ export async function marketSnapshot(
     nextRefreshAfter: new Date(now + CACHE_MS).toISOString(),
   };
 }
-
 export const loadMarketData = marketSnapshot;
-
 /** Used by isolated contract tests; never exposed by the HTTP API. */
 export function clearMarketCacheForTests(): void {
   cache.clear();

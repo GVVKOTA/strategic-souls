@@ -17,11 +17,9 @@ import { DatabaseSync } from "node:sqlite";
 import { webcrypto, randomUUID } from "node:crypto";
 import ts from "typescript";
 import { d1MigrationsDir } from "../helpers/paths.mjs";
-
 const CONSENT_VERSION = "2026-11-14-v4";
 const nowIso = "2026-11-22T06:00:00.000Z";
 let currentUser = null;
-
 const sql = new DatabaseSync(":memory:");
 sql.exec("PRAGMA foreign_keys=ON");
 for (const file of readdirSync(d1MigrationsDir)
@@ -29,7 +27,6 @@ for (const file of readdirSync(d1MigrationsDir)
   .sort()) {
   sql.exec(readFileSync(resolve(d1MigrationsDir, file), "utf8"));
 }
-
 class Statement {
   constructor(query, args = []) {
     this.query = query;
@@ -52,7 +49,6 @@ class Statement {
     return this.execute();
   }
 }
-
 const DB = {
   prepare: (q) => new Statement(q),
   async batch(statements) {
@@ -67,13 +63,11 @@ const DB = {
     }
   },
 };
-
 const fxPoints = Array.from({ length: 45 }, (_, i) => ({
   date: new Date(Date.UTC(2026, 8, 1 + i)).toISOString().slice(0, 10),
   knownAt: "2026-11-21T18:00:00.000Z",
   close: 84 + i * 0.08 + Math.sin(i * 0.4) * 0.3,
 }));
-
 const context = vm.createContext({
   console,
   Response,
@@ -98,12 +92,10 @@ const context = vm.createContext({
   setTimeout,
   clearTimeout,
 });
-
 const modulePromises = new Map();
 function load(path) {
   const file = resolve(path);
   if (modulePromises.has(file)) return modulePromises.get(file);
-
   const task = (async () => {
     const normalized = file.replaceAll("\\", "/");
     if (normalized.endsWith("/backend/auth/session.ts")) {
@@ -163,7 +155,6 @@ function load(path) {
         { context },
       );
     }
-
     const code = ts.transpileModule(readFileSync(file, "utf8"), {
       compilerOptions: {
         target: ts.ScriptTarget.ES2022,
@@ -195,24 +186,20 @@ function load(path) {
     });
     return m;
   })();
-
   modulePromises.set(file, task);
   return task;
 }
-
 async function importMod(path) {
   const m = await load(path);
   if (m.status === "linked") await m.evaluate();
   return m.namespace;
 }
-
 const profileRoute = await importMod("app/api/profile/route.ts");
 const networkRoute = await importMod("app/api/community/network/route.ts");
 const socialRoute = await importMod("app/api/x2/social/route.ts");
 const strategyScanRoute = await importMod("app/api/strategy/scan/route.ts");
 const workspaceRoute = await importMod("app/api/x1/workspace/route.ts");
 const messengerTypes = await importMod("frontend/features/community/messenger/types.ts");
-
 function seedAccount(userId, email, displayName) {
   sql
     .prepare(
@@ -225,14 +212,12 @@ function seedAccount(userId, email, displayName) {
     )
     .run(userId, displayName, nowIso, CONSENT_VERSION, nowIso);
 }
-
 // Seed synthetic test users A (Tarun), B (Maya), C (Legacy private opt-out), D (Legacy no prefs), E (Outsider)
 seedAccount("u_tarun", "tarun@example.invalid", "Tarun Research");
 seedAccount("u_maya", "maya@example.invalid", "Maya Desk");
 seedAccount("u_legacy_priv", "legacy_priv@example.invalid", "Legacy Private");
 seedAccount("u_legacy_nopref", "legacy_nopref@example.invalid", "Legacy NoPref");
 seedAccount("u_outsider", "outsider@example.invalid", "Outsider User");
-
 // Seed legacy private accounts directly as pre-X5.4 users (NO bulk public flip!)
 sql
   .prepare(
@@ -249,7 +234,6 @@ sql
     "INSERT INTO x1_bodies (subject, handle, display_name, bio, avatar, created_at, updated_at) VALUES ('u_legacy_nopref', 'legacy_nopref', 'Legacy NoPref', 'No social pref row', 'a03', ?, ?)",
   )
   .run(nowIso, nowIso);
-
 function req(path, method = "GET", jsonBody = undefined) {
   const headers = new Headers();
   if (method !== "GET") {
@@ -262,9 +246,7 @@ function req(path, method = "GET", jsonBody = undefined) {
     body: jsonBody !== undefined ? JSON.stringify(jsonBody) : undefined,
   });
 }
-
 test.beforeEach(() => sql.prepare("DELETE FROM rate_limits").run());
-
 test("X5.4 Phase 2: Blank or whitespace Soul names are rejected on run-scan, save-scan-draft, run-draw-scan, and publish-soul", async () => {
   currentUser = {
     userId: "u_tarun",
@@ -272,7 +254,6 @@ test("X5.4 Phase 2: Blank or whitespace Soul names are rejected on run-scan, sav
     displayName: "Tarun Research",
     authProvider: "email",
   };
-
   for (const blankName of ["", "   ", "\t\n"]) {
     const runRes = await strategyScanRoute.POST(
       req("/api/strategy/scan", "POST", {
@@ -291,7 +272,6 @@ test("X5.4 Phase 2: Blank or whitespace Soul names are rejected on run-scan, sav
     );
     assert.equal(runRes.status, 400);
     assert.match((await runRes.json()).error, /Enter a Soul name/i);
-
     const draftRes = await workspaceRoute.POST(
       req("/api/x1/workspace", "POST", {
         action: "save-scan-draft",
@@ -310,7 +290,6 @@ test("X5.4 Phase 2: Blank or whitespace Soul names are rejected on run-scan, sav
     );
     assert.equal(draftRes.status, 400);
     assert.match((await draftRes.json()).error, /Enter a Soul name/i);
-
     const drawRes = await strategyScanRoute.POST(
       req("/api/strategy/scan", "POST", {
         action: "run-draw-scan",
@@ -328,7 +307,6 @@ test("X5.4 Phase 2: Blank or whitespace Soul names are rejected on run-scan, sav
     assert.equal(drawRes.status, 400);
     assert.match((await drawRes.json()).error, /Enter a Soul name/i);
   }
-
   // Valid custom Soul name saves draft & runs scan without altering the chosen name
   const validDraft = await workspaceRoute.POST(
     req("/api/x1/workspace", "POST", {
@@ -347,7 +325,6 @@ test("X5.4 Phase 2: Blank or whitespace Soul names are rejected on run-scan, sav
     }),
   );
   assert.equal(validDraft.status, 200);
-
   const validRun = await strategyScanRoute.POST(
     req("/api/strategy/scan", "POST", {
       action: "run-scan",
@@ -367,7 +344,6 @@ test("X5.4 Phase 2: Blank or whitespace Soul names are rejected on run-scan, sav
   const runBody = await validRun.json();
   assert.ok(runBody.id);
 });
-
 test("X5.4 Phase 3 & 4: New @BodyID defaults public, legacy private stays hidden until consent, search/profile/follow/lists/blocks & handle sync work", async () => {
   // 1. New user Tarun creates @tarun_qa via /api/profile -> automatically public (discoverable=true)
   currentUser = { userId: "u_tarun", email: "tarun@example.invalid", displayName: "Tarun Research", authProvider: "email" };
@@ -387,7 +363,6 @@ test("X5.4 Phase 3 & 4: New @BodyID defaults public, legacy private stays hidden
   const tData = await tProf.json();
   assert.equal(tData.profile.social.discoverable, true);
   assert.equal(tData.profile.legacyPrivateProfile, false);
-
   // 2. New user Maya creates @maya_qa via /api/profile -> automatically public
   currentUser = { userId: "u_maya", email: "maya@example.invalid", displayName: "Maya Desk", authProvider: "email" };
   const mProf = await profileRoute.POST(
@@ -400,17 +375,14 @@ test("X5.4 Phase 3 & 4: New @BodyID defaults public, legacy private stays hidden
   );
   assert.equal(mProf.status, 200);
   assert.equal((await mProf.json()).profile.social.discoverable, true);
-
   // 3. Search for "tarun" returns Tarun cleanly; legacy private users NEVER appear!
   const searchTarun = await (await networkRoute.GET(req("/api/community/network?view=search&q=tarun"))).json();
   assert.equal(searchTarun.researchers.length, 1);
   assert.equal(searchTarun.researchers[0].handle, "tarun_qa");
   assert.ok(!JSON.stringify(searchTarun).includes("tarun@example.invalid"));
   assert.ok(!JSON.stringify(searchTarun).includes("u_tarun"));
-
   const searchLegacy = await (await networkRoute.GET(req("/api/community/network?view=search&q=legacy"))).json();
   assert.equal(searchLegacy.researchers.length, 0, "Legacy private profiles must never leak into search");
-
   // 4. Direct profile lookup for legacy private users returns 404 (for both Maya and logged-out guests!)
   assert.equal(
     (await networkRoute.GET(req("/api/community/network?view=profile&handle=legacy_priv"))).status,
@@ -435,7 +407,6 @@ test("X5.4 Phase 3 & 4: New @BodyID defaults public, legacy private stays hidden
   assert.equal(guestTarun.profile.age, null, "Hidden age must not leak");
   assert.equal("email" in guestTarun.profile, false);
   assert.equal(guestTarun.profile.portfolioValueVisibility, "PRIVATE_HIDDEN");
-
   // 5. Maya immediately follows public Tarun (ACTIVE, no pending request!) with authoritative counts & idempotency
   currentUser = { userId: "u_maya", email: "maya@example.invalid", displayName: "Maya Desk", authProvider: "email" };
   const f1 = await (
@@ -445,7 +416,6 @@ test("X5.4 Phase 3 & 4: New @BodyID defaults public, legacy private stays hidden
   ).json();
   assert.equal(f1.state, "ACTIVE");
   assert.equal(f1.counts.followers, 1);
-
   const f2 = await (
     await networkRoute.POST(
       req("/api/community/network", "POST", { action: "follow", handle: "tarun_qa", active: true }),
@@ -453,7 +423,6 @@ test("X5.4 Phase 3 & 4: New @BodyID defaults public, legacy private stays hidden
   ).json();
   assert.equal(f2.state, "ACTIVE");
   assert.equal(f2.counts.followers, 1);
-
   // Followers list returns Maya safely
   const followersRes = await networkRoute.GET(
     req("/api/community/network?view=followers&handle=tarun_qa"),
@@ -462,7 +431,6 @@ test("X5.4 Phase 3 & 4: New @BodyID defaults public, legacy private stays hidden
   const followersData = await followersRes.json();
   assert.equal(followersData.profiles.length, 1);
   assert.equal(followersData.profiles[0].handle, "maya_qa");
-
   // 6. Legacy private user checks own profile -> legacyPrivateProfile=true; opts in explicitly -> becomes discoverable!
   currentUser = { userId: "u_legacy_priv", email: "legacy_priv@example.invalid", displayName: "Legacy Private", authProvider: "email" };
   const legBefore = await (await profileRoute.GET(req("/api/profile"))).json();
@@ -477,11 +445,9 @@ test("X5.4 Phase 3 & 4: New @BodyID defaults public, legacy private stays hidden
   const legAfter = await legOptIn.json();
   assert.equal(legAfter.profile.legacyPrivateProfile, false);
   assert.equal(legAfter.profile.social.discoverable, true);
-
   currentUser = { userId: "u_maya", email: "maya@example.invalid", displayName: "Maya Desk", authProvider: "email" };
   const searchAfterOptIn = await (await networkRoute.GET(req("/api/community/network?view=search&q=legacy_priv"))).json();
   assert.equal(searchAfterOptIn.researchers.length, 1);
-
   // 7. Tarun publishes a PUBLIC Soul, rejects blank override title, then renames handle -> author_handle syncs cleanly!
   currentUser = { userId: "u_tarun", email: "tarun@example.invalid", displayName: "Tarun Research", authProvider: "email" };
   const scanRow = sql.prepare("SELECT id FROM x1_scans WHERE subject='u_tarun' LIMIT 1").get();
@@ -496,7 +462,6 @@ test("X5.4 Phase 3 & 4: New @BodyID defaults public, legacy private stays hidden
     }),
   );
   assert.equal(blankTitlePub.status, 400);
-
   const pubOk = await networkRoute.POST(
     req("/api/community/network", "POST", {
       action: "publish-soul",
@@ -509,7 +474,6 @@ test("X5.4 Phase 3 & 4: New @BodyID defaults public, legacy private stays hidden
   assert.equal(pubOk.status, 200);
   const pubJson = await pubOk.json();
   assert.equal(pubJson.audience, "PUBLIC");
-
   const renameRes = await profileRoute.POST(
     req("/api/profile", "POST", {
       action: "update-profile",
@@ -523,7 +487,6 @@ test("X5.4 Phase 3 & 4: New @BodyID defaults public, legacy private stays hidden
     .prepare("SELECT author_handle FROM x51_web_souls WHERE id=?")
     .get(pubJson.postId);
   assert.equal(syncedPost.author_handle, "tarun_pro");
-
   // 8. Blocking hides profiles from search, profile view, and follower lists in both directions
   currentUser = { userId: "u_maya", email: "maya@example.invalid", displayName: "Maya Desk", authProvider: "email" };
   const blk = await socialRoute.POST(
@@ -536,13 +499,11 @@ test("X5.4 Phase 3 & 4: New @BodyID defaults public, legacy private stays hidden
   );
   const searchBlocked = await (await networkRoute.GET(req("/api/community/network?view=search&q=tarun"))).json();
   assert.equal(searchBlocked.researchers.length, 0);
-
   // Unblock for Phase 5 messaging tests
   await socialRoute.POST(
     req("/api/x2/social", "POST", { action: "block", handle: "tarun_pro", active: false }),
   );
 });
-
 test("X5.4 Phase 5: Messenger inbox previews, unread badge, Hi/Hiw flow, edit/retract tombstone deduplication & outsider 404", async () => {
   // Outsider also gets a Body so /api/x2/social checks thread membership rather than missing-body 403
   currentUser = { userId: "u_outsider", email: "outsider@example.invalid", displayName: "Outsider User", authProvider: "email" };
@@ -554,7 +515,6 @@ test("X5.4 Phase 5: Messenger inbox previews, unread badge, Hi/Hiw flow, edit/re
       bio: "",
     }),
   );
-
   // Tarun starts thread with Maya & sends "Hi"
   currentUser = { userId: "u_tarun", email: "tarun@example.invalid", displayName: "Tarun Research", authProvider: "email" };
   const start = await (
@@ -562,7 +522,6 @@ test("X5.4 Phase 5: Messenger inbox previews, unread badge, Hi/Hiw flow, edit/re
   ).json();
   assert.ok(start.threadId);
   assert.equal(start.state, "REQUESTED");
-
   const sendHi = await (
     await socialRoute.POST(
       req("/api/x2/social", "POST", {
@@ -574,7 +533,6 @@ test("X5.4 Phase 5: Messenger inbox previews, unread badge, Hi/Hiw flow, edit/re
     )
   ).json();
   assert.ok(sendHi.messageId);
-
   // Maya's inbox shows real latest-message preview "Hi" + unread=1
   currentUser = { userId: "u_maya", email: "maya@example.invalid", displayName: "Maya Desk", authProvider: "email" };
   const mayaInbox1 = await (await socialRoute.GET(req("/api/x2/social?view=home"))).json();
@@ -582,7 +540,6 @@ test("X5.4 Phase 5: Messenger inbox previews, unread badge, Hi/Hiw flow, edit/re
   assert.equal(mayaInbox1.inbox[0].lastMessageText, "Hi");
   assert.equal(mayaInbox1.inbox[0].unread, 1);
   assert.equal(mayaInbox1.inbox[0].lastMessageIsMine, 0);
-
   // Maya accepts request, marks read, and replies "Hiw"
   assert.equal(
     (await socialRoute.POST(req("/api/x2/social", "POST", { action: "accept-thread", threadId: start.threadId }))).status,
@@ -603,7 +560,6 @@ test("X5.4 Phase 5: Messenger inbox previews, unread badge, Hi/Hiw flow, edit/re
     )
   ).json();
   assert.ok(sendHiw.messageId);
-
   // Maya edits "Hiw" -> "Hiw!", then retracts -> inbox shows lastMessageRetracted=1 and single tombstone
   assert.equal(
     (await socialRoute.POST(req("/api/x2/social", "POST", { action: "edit-message", messageId: sendHiw.messageId, version: 1, text: "Hiw!" }))).status,
@@ -613,12 +569,10 @@ test("X5.4 Phase 5: Messenger inbox previews, unread badge, Hi/Hiw flow, edit/re
     (await socialRoute.POST(req("/api/x2/social", "POST", { action: "retract-message", messageId: sendHiw.messageId, version: 2 }))).status,
     200,
   );
-
   const mayaInbox2 = await (await socialRoute.GET(req("/api/x2/social?view=home"))).json();
   assert.equal(mayaInbox2.inbox[0].lastMessageRetracted, 1);
   assert.equal(mayaInbox2.inbox[0].lastMessageText, "");
   assert.equal(mayaInbox2.inbox[0].unread, 0);
-
   // Outsider CANNOT fetch thread or send to it -> 404
   currentUser = { userId: "u_outsider", email: "outsider@example.invalid", displayName: "Outsider User", authProvider: "email" };
   assert.equal(
@@ -629,7 +583,6 @@ test("X5.4 Phase 5: Messenger inbox previews, unread badge, Hi/Hiw flow, edit/re
     (await socialRoute.POST(req("/api/x2/social", "POST", { action: "send", threadId: start.threadId, text: "Spy", requestId: "x54_spy_0000000001" }))).status,
     404,
   );
-
   // Deduplication helper guarantees zero duplicate retractions across older + latest pages
   const oldPage = [
     { id: "m1", text: "Hi", authorHandle: "tarun_pro", isMine: true, createdAt: "2026-11-22T06:00:00.000Z", editedAt: null, retractedAt: null, version: 1, status: "SENT_TO_SERVER", reference: null },
@@ -643,33 +596,27 @@ test("X5.4 Phase 5: Messenger inbox previews, unread badge, Hi/Hiw flow, edit/re
   assert.equal(merged[1].id, "m2");
   assert.equal(merged[1].status, "RETRACTED");
 });
-
 test("X5.4 UI source invariants: dashboard copy removed, Soul name blank, no search banner, Telegram chat & clean settings", () => {
   const gridSrc = readFileSync("frontend/features/global/market-grid.tsx", "utf8");
   assert.doesNotMatch(gridSrc, /9 customizable instruments/i);
   assert.doesNotMatch(gridSrc, /Synced · v/);
   assert.match(gridSrc, /Customize/);
-
   const stratSrc = readFileSync("frontend/features/strategy/workspace.tsx", "utf8");
   assert.match(stratSrc, /useState\(""\)/);
   assert.doesNotMatch(stratSrc, /name\.trim\(\)\s*\|\|\s*activeClassicPreset\.label/);
   assert.doesNotMatch(stratSrc, /setName\(preset\.label\)/);
   assert.doesNotMatch(stratSrc, /Custom Strategy Soul/);
   assert.doesNotMatch(stratSrc, /<option value="FOLLOWERS">Followers Only<\/option>/);
-
   const drawSrc = readFileSync("frontend/features/strategy/draw-canvas.tsx", "utf8");
   assert.doesNotMatch(drawSrc, /Double Bottom Shape Search/);
   assert.doesNotMatch(drawSrc, /Interactive Draw Pattern Search/);
-
   const shellSrc = readFileSync("frontend/features/community/research-network-shell.tsx", "utf8");
   assert.doesNotMatch(shellSrc, /Searching Research Network for/);
   assert.match(shellSrc, /x54-my-strip/);
   assert.match(shellSrc, /<PublicProfileSheet/);
-
   const bubbleSrc = readFileSync("frontend/features/community/messenger/message-bubble.tsx", "utf8");
   assert.doesNotMatch(bubbleSrc, /Sent to server/);
   assert.match(bubbleSrc, /Message retracted/);
-
   const settingsSrc = [
     "frontend/features/account/settings-view.tsx",
     "frontend/features/account/settings/settings-profile-section.tsx",

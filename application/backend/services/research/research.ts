@@ -10,7 +10,6 @@ import {
   type ScanDataset,
   type SimpleRule,
 } from "../../engines/scan";
-
 export const RESEARCH_VERSION = "x2-research-1";
 export const SCAN_UNIVERSE_PRESETS = [
   "MARKET",
@@ -24,26 +23,13 @@ export const SCAN_UNIVERSE_PRESETS = [
 export type ScanUniversePreset = (typeof SCAN_UNIVERSE_PRESETS)[number];
 export const SCAN_REQUEST_VERSION = 2;
 export const MAX_SCAN_INSTRUMENTS = 1000;
-export const DEFAULT_SCAN_UNIVERSE_PRESET: ScanUniversePreset = "MARKET";
-export const SCAN_UNIVERSE_LABEL: Record<ScanUniversePreset, string> = {
-  MARKET: "Market",
-  MY_WATCHLIST: "Watchlist",
-  INDIAN_EQUITIES: "NSE / BSE Equities",
-  NIFTY_500: "Nifty 500",
-  MCX_FUTURES: "MCX Futures",
-  ECB_DAILY: "ECB Reference FX",
-  CUSTOM_CSV: "Private Daily CSV",
-};
-
 export function scanUniverseForPreset(preset: ScanUniversePreset | undefined) {
   if (preset === "NIFTY_500") return "NIFTY_500" as const;
   return preset === "ECB_DAILY" ? "ECB_DAILY" as const : "CONNECTED_MARKETS" as const;
 }
-
 export function isScanUniversePreset(value: unknown): value is ScanUniversePreset {
   return SCAN_UNIVERSE_PRESETS.some((preset) => preset === value);
 }
-
 export function validateScanInstrumentIds(value: unknown): string[] {
   const instrumentIds = value ?? [];
   if (!Array.isArray(instrumentIds) || instrumentIds.length > MAX_SCAN_INSTRUMENTS ||
@@ -52,7 +38,6 @@ export function validateScanInstrumentIds(value: unknown): string[] {
   }
   return instrumentIds;
 }
-
 export function validateScanRequestScope(input: Record<string, unknown>) {
   // Legacy clients and previously persisted definitions predate this contract.
   if (input.scanRequestVersion === undefined) return;
@@ -73,7 +58,6 @@ export function validateScanRequestScope(input: Record<string, unknown>) {
     typeof input.watchlistId !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(input.watchlistId)))
     throw new Error("Choose an active watchlist.");
 }
-
 export function matchesScanMarketPreset(
   preset: ScanUniversePreset | undefined,
   exchange: string,
@@ -126,7 +110,6 @@ export type RuleTree =
   | { kind: "condition"; rule: SimpleRule }
   | { kind: "ALL" | "ANY"; children: RuleTree[] }
   | { kind: "NOT"; child: RuleTree };
-
 export type BeginnerScanPreset = {
   id: string;
   label: string;
@@ -137,7 +120,6 @@ export type BeginnerScanPreset = {
   defaultDescription: string;
   requires: string;
 };
-
 /** Guided Beginner presets that compile through the same canonical AST as Intermediate and Advanced. */
 export const BEGINNER_SCAN_PRESETS: readonly BeginnerScanPreset[] = Object.freeze([
   {
@@ -213,7 +195,6 @@ export const BEGINNER_SCAN_PRESETS: readonly BeginnerScanPreset[] = Object.freez
     requires: "15+ daily closes (works keyless on ECB daily FX)",
   },
 ]);
-
 export const RESEARCH_GLOSSARY: readonly { term: string; meaning: string }[] =
   Object.freeze([
     {
@@ -399,20 +380,17 @@ export type ScanUniverseAccounting = {
   errors: number;
   coveragePct: number;
 };
-
 export type ScanSourceExclusion = {
   id: string;
   reason: string;
   kind?: "scope" | "deferred" | "denied" | "unavailable" | "error";
 };
-
 export type ScanBatchPlan = {
   totalCandidates: number;
   batchSize: number;
   estimatedBatches: number;
   executionMode: "INLINE" | "BOUNDED_CHUNKED";
 };
-
 function isValidIsoCalendarDate(dateStr: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
   const [y, m, d] = dateStr.split("-").map(Number);
@@ -423,7 +401,6 @@ function isValidIsoCalendarDate(dateStr: string): boolean {
     dt.getUTCDate() === d
   );
 }
-
 /**
  * Validates and parses a user-supplied private CSV OHLCV dataset for personal research.
  * Never treated as an exchange-licensed public feed and never redistributed.
@@ -441,7 +418,8 @@ export function parsePrivateCsvDataset(
   if (typeof csvText !== "string" || !csvText.trim()) {
     throw new Error("Paste or upload a non-empty CSV with symbol,date,open,high,low,close,volume.");
   }
-  if (csvText.length > 500_000) {
+  const maxCsvBytes = 500_000;
+  if (csvText.length > maxCsvBytes || new TextEncoder().encode(csvText).byteLength > maxCsvBytes) {
     throw new Error("Private CSV import is bounded to 500 KB per scan.");
   }
   const lines = csvText
@@ -453,7 +431,6 @@ export function parsePrivateCsvDataset(
   if (lines.length < 2) {
     throw new Error("CSV must include a header row and at least one observation row.");
   }
-
   const header = lines[0].split(",").map((h) => h.trim().toLowerCase());
   const symIdx = header.findIndex((h) => ["symbol", "id", "instrument", "ticker"].includes(h));
   const dateIdx = header.indexOf("date");
@@ -462,11 +439,9 @@ export function parsePrivateCsvDataset(
   const highIdx = header.indexOf("high");
   const lowIdx = header.indexOf("low");
   const volIdx = header.indexOf("volume");
-
   if (symIdx === -1 || dateIdx === -1 || closeIdx === -1) {
     throw new Error("CSV header must contain at least: symbol,date,close (plus optional open,high,low,volume).");
   }
-
   const knownAt = new Date(nowMs).toISOString();
   const bySymbol = new Map<
     string,
@@ -484,7 +459,6 @@ export function parsePrivateCsvDataset(
       }[];
     }
   >();
-
   for (let i = 1; i < lines.length; i++) {
     const cols = lines[i].split(",").map((c) => c.trim());
     const rawSym = (cols[symIdx] ?? "").toUpperCase();
@@ -497,20 +471,17 @@ export function parsePrivateCsvDataset(
       throw new Error(`Row ${i + 1} (${sym}): date "${dateStr}" must be a valid YYYY-MM-DD calendar date.`);
     }
     const eventMs = Date.parse(`${dateStr}T00:00:00.000Z`);
-    if (eventMs > nowMs + 86_400_000) {
+    if (eventMs > nowMs) {
       throw new Error(`Row ${i + 1} (${sym}): future-dated bar "${dateStr}" is rejected.`);
     }
-
     const close = Number(cols[closeIdx]);
     if (!Number.isFinite(close) || close <= 0) {
       throw new Error(`Row ${i + 1} (${sym}): close must be a positive finite number.`);
     }
-
     let open: number | undefined;
     let high: number | undefined;
     let low: number | undefined;
     let volume: number | undefined;
-
     if (openIdx !== -1 && cols[openIdx] !== "" && cols[openIdx] !== undefined) {
       open = Number(cols[openIdx]);
       if (!Number.isFinite(open) || open <= 0) {
@@ -535,7 +506,6 @@ export function parsePrivateCsvDataset(
         throw new Error(`Row ${i + 1} (${sym}): volume cannot be negative or NaN.`);
       }
     }
-
     if (high !== undefined && low !== undefined && high < low) {
       throw new Error(`Row ${i + 1} (${sym}): impossible OHLC (high ${high} < low ${low}).`);
     }
@@ -545,7 +515,6 @@ export function parsePrivateCsvDataset(
     if (low !== undefined && (low > close || (open !== undefined && low > open))) {
       throw new Error(`Row ${i + 1} (${sym}): impossible OHLC (low above open/close).`);
     }
-
     let bucket = bySymbol.get(sym);
     if (!bucket) {
       bucket = { dates: new Set(), bars: [] };
@@ -566,7 +535,6 @@ export function parsePrivateCsvDataset(
       ...(volume !== undefined ? { volume } : {}),
     });
   }
-
   const datasets: ScanDataset[] = [];
   for (const [instrumentId, bucket] of bySymbol.entries()) {
     bucket.bars.sort((a, b) => a.date.localeCompare(b.date));
@@ -587,7 +555,6 @@ export function parsePrivateCsvDataset(
       })),
     });
   }
-
   return {
     datasets,
     excluded: [],
@@ -595,7 +562,6 @@ export function parsePrivateCsvDataset(
     source: "Private User CSV (Personal Research Only)",
   };
 }
-
 export function preflightResearch(
   definition: ResearchDefinition,
   datasets: ScanDataset[],
@@ -683,7 +649,6 @@ export function preflightResearch(
       "Required lookbacks are enforced by the canonical engine for every instrument.",
   };
 }
-
 export type OutcomeLabel =
   "SUCCESS" | "FAILURE" | "NEUTRAL" | "UNRESOLVED" | "AMBIGUOUS";
 export type ResearchBar = {
@@ -1145,7 +1110,6 @@ export function assessEvidence(cases: EvidenceCase[], query: EvidenceQuery) {
       "Suppress and roll back scoring whenever freshness, calibration, baseline or consent gates fail.",
   };
 }
-
 export function replayResearch(
   definition: ResearchDefinition,
   dataset: ScanDataset,

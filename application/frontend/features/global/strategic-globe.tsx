@@ -45,10 +45,8 @@ import {
 import type { FocusCoords, GlobePointMarker } from "./globe-canvas";
 import { MAP_ENTER_GLOBE_ZOOM, MAP_START_ZOOM, RETURN_GLOBE_ZOOM, type GeographicFocus, type RegionalFocus } from "./globe-projection";
 import type { RegionalEvent } from "./regional-map";
-
 const GlobeCanvas = lazy(() => import("./globe-canvas"));
 const RegionalMap = lazy(() => import("./regional-map"));
-
 type ConflictEventItem = {
   eventId: string;
   title: string;
@@ -62,19 +60,16 @@ type ConflictEventItem = {
   sourceUrl: string;
   fatalitiesEstimate: number | null;
 };
-
 type ConflictApiResponse = {
   status: "OK" | "NOT_CONFIGURED" | "UNAVAILABLE";
   events: ConflictEventItem[];
 };
-
 type SelectedEntity =
   | { kind: "EXCHANGE"; exchange: Exchange }
   | { kind: "HAZARD"; hazard: NaturalHazardEvent }
   | { kind: "COUNTRY"; country: CountryProfile }
   | { kind: "CONFLICT"; conflict: ConflictEventItem }
   | null;
-
 type Props = {
   data: MarketSnapshot | null;
   hazards: NaturalHazardEvent[];
@@ -96,14 +91,12 @@ type Props = {
   focused?: boolean;
   notify: Notice;
 };
-
 function DeferredGlobe({
   onMount,
   ...props
 }: React.ComponentProps<typeof GlobeCanvas> & { onMount?: () => void }) {
   const host = useRef<HTMLDivElement>(null),
     [ready, setReady] = useState(false);
-
   useEffect(() => {
     const el = host.current;
     if (!el) return;
@@ -120,7 +113,6 @@ function DeferredGlobe({
     observer.observe(el);
     return () => observer.disconnect();
   }, [onMount]);
-
   return (
     <div className="x1-deferred-globe" ref={host}>
       {ready ? (
@@ -139,7 +131,6 @@ function DeferredGlobe({
     </div>
   );
 }
-
 export default function StrategicGlobe({
   data,
   hazards,
@@ -175,14 +166,12 @@ export default function StrategicGlobe({
   const [mapCommand, setMapCommand] = useState({ direction: 0, id: 0 });
   const [mapDestination, setMapDestination] = useState<(RegionalFocus & { nonce: number }) | null>(null);
   const [full, setFull] = useState(false);
-
   // Layer toggles
   const [showExchanges, setShowExchanges] = useState(true);
   const [showQuakes, setShowQuakes] = useState(true);
   const [showDisasters, setShowDisasters] = useState(true);
   const [showCountries, setShowCountries] = useState(true);
   const [showArcs, setShowArcs] = useState(false);
-
   // On-demand lightweight overlays (closed by default so 3D Earth is dominant)
   const [activePopover, setActivePopover] = useState<
     "explore" | "briefing" | "layers" | null
@@ -190,10 +179,8 @@ export default function StrategicGlobe({
   const [infoOpen, setInfoOpen] = useState(false);
   const [exploreQuery, setExploreQuery] = useState("");
   const [savingWatch, setSavingWatch] = useState(false);
-
   // Sourced conflicts (ONLY rendered when UCDP/ACLED token is configured on Worker)
   const [conflicts, setConflicts] = useState<ConflictEventItem[]>([]);
-
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
     const syncMotion = () => {
@@ -207,7 +194,6 @@ export default function StrategicGlobe({
     media.addEventListener("change", syncMotion);
     return () => media.removeEventListener("change", syncMotion);
   }, []);
-
   useEffect(() => {
     let alive = true;
     api<ConflictApiResponse>("/api/earth/conflicts?period=30d")
@@ -223,7 +209,6 @@ export default function StrategicGlobe({
       alive = false;
     };
   }, []);
-
   const visibleHazardPoints = useMemo<GlobePointMarker[]>(
     () =>
       hazards
@@ -241,7 +226,6 @@ export default function StrategicGlobe({
         })),
     [hazards, showQuakes, showDisasters],
   );
-
   const visibleCountryPoints = useMemo<GlobePointMarker[]>(
     () =>
       showCountries
@@ -255,7 +239,6 @@ export default function StrategicGlobe({
         : [],
     [countries, showCountries],
   );
-
   const visibleConflictPoints = useMemo<GlobePointMarker[]>(
     () =>
       conflicts.map((c) => ({
@@ -267,7 +250,6 @@ export default function StrategicGlobe({
       })),
     [conflicts],
   );
-
   const selectedMarkerId = useMemo(() => {
     if (!selectedEntity) return null;
     if (selectedEntity.kind === "HAZARD") return selectedEntity.hazard.id;
@@ -277,7 +259,6 @@ export default function StrategicGlobe({
       return `conflict:${selectedEntity.conflict.eventId}`;
     return null;
   }, [selectedEntity]);
-
   const flyTo = (lat: number, lon: number, targetZoom = 2.6) => {
     setAutoRotate(false);
     if (regional) {
@@ -293,13 +274,11 @@ export default function StrategicGlobe({
       nonce: (prev?.nonce ?? 0) + 1,
     }));
   };
-
   const handleSelectExchange = (venue: Exchange) => {
     setAutoRotate(false);
     setSelectedExchange(venue);
     setSelectedEntity({ kind: "EXCHANGE", exchange: venue });
   };
-
   const handleSelectMarker = (marker: GlobePointMarker) => {
     setAutoRotate(false);
     setSelectedExchange(null);
@@ -320,7 +299,6 @@ export default function StrategicGlobe({
       if (found) setSelectedEntity({ kind: "CONFLICT", conflict: found });
     }
   };
-
   const handleReset = () => {
     const minimal =
       window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
@@ -338,7 +316,6 @@ export default function StrategicGlobe({
     setMapCommand({ id: 0, direction: 0 });
     setResetToken((n) => n + 1);
   };
-
   function changeZoom(next: number, focus?: GeographicFocus | null) {
     const size = clampGlobeZoom(next);
     setZoom(size);
@@ -354,14 +331,12 @@ export default function StrategicGlobe({
       setMapMessage("");
     }
   }
-
   function returnToEarth(focus: GeographicFocus) {
     setRegional(null); setMapReady(false); setMapDestination(null);
     setMapCommand({ id: 0, direction: 0 });
     setZoom(RETURN_GLOBE_ZOOM);
     setFocusCoords((previous) => ({ ...focus, zoom: RETURN_GLOBE_ZOOM, nonce: (previous?.nonce ?? 0) + 1 }));
   }
-
   useEffect(() => {
     const onFullscreen = () => setFull(document.fullscreenElement === globeStage.current);
     document.addEventListener("fullscreenchange", onFullscreen);
@@ -380,7 +355,6 @@ export default function StrategicGlobe({
       window.removeEventListener("keydown", closeOnEscape);
     };
   }, [activePopover]);
-
   async function toggleFullscreen() {
     if (document.fullscreenElement === globeStage.current) { await document.exitFullscreen(); return; }
     if (full) { setFull(false); return; }
@@ -389,7 +363,6 @@ export default function StrategicGlobe({
       await globeStage.current.requestFullscreen();
     } catch { setFull(true); }
   }
-
   async function toggleWatchRegion(regionId: string) {
     if (!authenticated) {
       onRequireAuth?.();
@@ -421,7 +394,6 @@ export default function StrategicGlobe({
       setSavingWatch(false);
     }
   }
-
   const exploreResults = useMemo(() => {
     const q = exploreQuery.trim().toLowerCase();
     const matchedCountries = countries
@@ -441,14 +413,11 @@ export default function StrategicGlobe({
       .slice(0, q ? 5 : 3);
     return { matchedCountries, matchedVenues, matchedHazards };
   }, [exploreQuery, countries, hazards]);
-
   const currentSession =
     selectedEntity?.kind === "EXCHANGE" && data
       ? exchangeSession(selectedEntity.exchange, data.asOf)
       : null;
-
   const watchedSet = new Set(watchRegions?.regions ?? []);
-
   const zoomStepIn = () => {
     setAutoRotate(false);
     if (mapReady) setMapCommand(({ id }) => ({ id: id + 1, direction: 1 }));
@@ -462,14 +431,12 @@ export default function StrategicGlobe({
   const stableVenues = useMemo(() => [...EXCHANGES], []);
   const handleGlobeMount = useCallback(() => setGlobeMounted(true), []);
   const handleGlobePause = useCallback(() => setAutoRotate(false), []);
-
   const markers: RegionalEvent[] = regional ? [
     ...(showExchanges ? EXCHANGES.map((venue) => ({ ...venue, label: venue.name, tone: "exchange", onSelect: () => handleSelectExchange(venue) })) : []),
     ...[...visibleHazardPoints, ...visibleCountryPoints, ...visibleConflictPoints].map((marker) => ({
       ...marker, label: marker.label ?? marker.id, tone: marker.kind.toLowerCase(), onSelect: () => handleSelectMarker(marker),
     })),
   ] : [];
-
   return (
     <section
       className={"x53-globe-section" + (focused ? " is-focused" : "")}
@@ -481,7 +448,6 @@ export default function StrategicGlobe({
           {mapReady ? "Regional map · Natural Earth" : "3D Earth · NASA Blue Marble"} · USGS &amp; NASA EONET
         </span>
       </div>
-
       <div
         ref={globeStage}
         className={"x53-globe-stage" + (focused ? " is-focused" : "") + (full ? " is-fullscreen" : "")}
@@ -523,7 +489,6 @@ export default function StrategicGlobe({
         {mapMessage && <p className="x1-map-status" role="status">{mapMessage}</p>}
         {regionView && mapReady && <a className="x1-map-attribution" href="https://www.naturalearthdata.com/about/terms-of-use/"
           target="_blank" rel="noreferrer">Natural Earth · 1:50m</a>}
-
         {/* Top-left lightweight overlay controls */}
         <div className="x53-globe-overlay-tl" role="toolbar" aria-label="Globe tools">
           <button
@@ -566,7 +531,6 @@ export default function StrategicGlobe({
             <span>Layers</span>
           </button>
         </div>
-
         {/* Top-right Info & Accessibility button */}
         <div className="x53-globe-overlay-tr">
           <button type="button" className="x53-globe-icon-btn" aria-label={full ? "Exit fullscreen" : "Fullscreen map"}
@@ -580,7 +544,6 @@ export default function StrategicGlobe({
             <Info size={16} aria-hidden="true" />
           </button>
         </div>
-
         {/* Bottom-left Zoom + Rotation + Reset controls */}
         <div
           className="x53-globe-overlay-bl"
@@ -635,14 +598,12 @@ export default function StrategicGlobe({
             <RotateCcw size={15} />
           </button>
         </div>
-
         {/* Subtle gesture hint */}
         <span className="x53-globe-hint" aria-hidden="true">
           {rendererFallback
             ? "Static natural-color Earth"
             : mapReady ? "Drag to pan · Zoom out to return to 3D" : regional ? "Preparing regional map…" : "Drag · Pinch or double-tap to zoom"}
         </span>
-
         {/* On-demand Popover: Explore / Search */}
         {activePopover === "explore" && (
           <div
@@ -742,7 +703,6 @@ export default function StrategicGlobe({
             </div>
           </div>
         )}
-
         {/* On-demand Popover: Daily World Briefing */}
         {activePopover === "briefing" && (
           <div
@@ -813,7 +773,6 @@ export default function StrategicGlobe({
             </div>
           </div>
         )}
-
         {/* On-demand Popover: Layers & Watch Regions */}
         {activePopover === "layers" && (
           <div
@@ -900,7 +859,6 @@ export default function StrategicGlobe({
           </div>
         )}
       </div>
-
       {/* Compact On-Demand Contextual Marker Drawer */}
       {selectedEntity && (
         <div
@@ -961,7 +919,6 @@ export default function StrategicGlobe({
               <X size={16} />
             </button>
           </div>
-
           {selectedEntity.kind === "EXCHANGE" && (
             <>
               <p className="x1-caption" style={{ margin: 0 }}>
@@ -979,7 +936,6 @@ export default function StrategicGlobe({
               </div>
             </>
           )}
-
           {selectedEntity.kind === "HAZARD" && (
             <>
               <p className="x1-caption" style={{ margin: 0 }}>
@@ -1000,7 +956,6 @@ export default function StrategicGlobe({
               </div>
             </>
           )}
-
           {selectedEntity.kind === "COUNTRY" && (
             <>
               <p className="x1-caption" style={{ margin: 0 }}>
@@ -1072,7 +1027,6 @@ export default function StrategicGlobe({
               )}
             </>
           )}
-
           {selectedEntity.kind === "CONFLICT" && (
             <>
               <p className="x1-caption" style={{ margin: 0 }}>
@@ -1090,7 +1044,6 @@ export default function StrategicGlobe({
           )}
         </div>
       )}
-
       {/* Info, Resolution Disclosure & Accessible Non-Visual Event/Venue Index */}
       {infoOpen && (
         <Modal
@@ -1127,7 +1080,6 @@ export default function StrategicGlobe({
               </dd>
             </div>
           </dl>
-
           <details className="x1-small-details" style={{ marginTop: 12 }}>
             <summary>
               Accessible text index ({EXCHANGES.length} exchanges · {hazards.length} live hazards)

@@ -1,7 +1,6 @@
 import "../../tooling/ts-node-hooks.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-
 const { compileDrawRule, compileFormula, evaluateScan } = await import("../../backend/engines/scan.ts");
 const {
   CLASSIC_50_PRESETS,
@@ -33,7 +32,6 @@ const {
   wallClockToUtcIso,
 } = await import("../../backend/services/market-data/economic-calendar.ts");
 const { BANNER_PRESETS } = await import("../../backend/services/profile/banners.ts");
-
 function buildSyntheticDataset(
   instrumentId,
   count = 260,
@@ -68,11 +66,9 @@ function buildSyntheticDataset(
     observations,
   };
 }
-
 test("Classic Soul Scan catalog has exactly 50 unique presets across 5 categories (14 MA, 8 RSI, 6 MACD, 11 Volatility, 11 Trend & Volume), all compiling and evaluating deterministically", () => {
   assert.equal(CLASSIC_50_PRESETS.length, 50);
   assert.equal(CLASSIC_PRESET_CATEGORIES.length, 5);
-
   const ids = new Set();
   const numbers = new Set();
   const byCat = new Map();
@@ -82,7 +78,6 @@ test("Classic Soul Scan catalog has exactly 50 unique presets across 5 categorie
     buildSyntheticDataset("TEST:RANGE", 260, (i) => 150 + Math.sin(i * 0.35) * 6),
   ];
   const asOf = "2026-11-22T00:00:00.000Z";
-
   for (const preset of CLASSIC_50_PRESETS) {
     assert.ok(!ids.has(preset.id), `Duplicate preset id: ${preset.id}`);
     assert.ok(!numbers.has(preset.number), `Duplicate preset number: ${preset.number}`);
@@ -93,7 +88,6 @@ test("Classic Soul Scan catalog has exactly 50 unique presets across 5 categorie
     ids.add(preset.id);
     numbers.add(preset.number);
     byCat.set(preset.category, (byCat.get(preset.category) ?? 0) + 1);
-
     const compiled = compileFormula(preset.formula);
     assert.ok(compiled.ast, `Preset ${preset.id} failed to produce AST`);
     const report = evaluateScan(compiled, datasets, asOf);
@@ -104,7 +98,6 @@ test("Classic Soul Scan catalog has exactly 50 unique presets across 5 categorie
       `Reconciliation mismatch on preset ${preset.id}`,
     );
   }
-
   const expectedCounts = {
     "Moving Averages": 14,
     RSI: 8,
@@ -123,7 +116,6 @@ test("Classic Soul Scan catalog has exactly 50 unique presets across 5 categorie
   for (let n = 1; n <= 50; n++) {
     assert.ok(numbers.has(n), `Missing preset #${n}`);
   }
-
   // Legacy X5.1 preset aliases resolve cleanly to valid canonical presets
   for (const [legacyId, canonicalId] of Object.entries(
     LEGACY_CLASSIC_PRESET_ALIASES,
@@ -133,14 +125,12 @@ test("Classic Soul Scan catalog has exactly 50 unique presets across 5 categorie
     assert.ok(resolved, `Legacy preset ${legacyId} failed to resolve`);
     assert.equal(resolved.id, canonicalId);
   }
-
   // Search by synonym ("golden cross", "supertrend", "oversold") and category filter
   const golden = searchClassicPresets("golden cross", "ALL");
   assert.ok(golden.some((p) => p.number === 18));
   const stMatches = searchClassicPresets("supertrend", "Volatility & Breakouts");
   assert.equal(stMatches.length, 2);
 });
-
 test("Zero-volume protection: volume ratio preset yields UNKNOWN (never division by zero or Infinity) when average volume is 0", () => {
   const zeroVol = buildSyntheticDataset("TEST:ZEROVOL", 40);
   for (const p of zeroVol.observations) p.volume = 0;
@@ -150,7 +140,6 @@ test("Zero-volume protection: volume ratio preset yields UNKNOWN (never division
   const report = evaluateScan(compiled, [zeroVol], "2026-11-22T00:00:00.000Z");
   assert.equal(report.matches, 0);
 });
-
 test("Advanced Discover deterministic parser compiles multi-clause English intent and rejects unsupported concepts honestly", () => {
   for (const ex of DISCOVER_EXAMPLES) {
     const bp = parseDiscoverQuery(ex.query);
@@ -158,7 +147,6 @@ test("Advanced Discover deterministic parser compiles multi-clause English inten
     assert.ok(bp.formula && bp.canonicalRule, `Missing canonical AST for ${ex.title}`);
     assert.ok(bp.clauses.length >= 1);
   }
-
   const breakout = parseDiscoverQuery(
     "Find stocks trading sideways for 15 closed candles, breaking resistance on more than 1.5x volume while the daily trend is rising",
   );
@@ -166,7 +154,6 @@ test("Advanced Discover deterministic parser compiles multi-clause English inten
   assert.ok(breakout.clauses.length >= 3);
   assert.ok(breakout.formula.includes("volume"));
   assert.ok(breakout.assumptions.length >= 1);
-
   const rejected = parseDiscoverQuery(
     "Predict guaranteed tomorrow price using insider news and level 2 order book depth",
   );
@@ -174,17 +161,14 @@ test("Advanced Discover deterministic parser compiles multi-clause English inten
   assert.equal(rejected.formula, null);
   assert.ok(rejected.unsupportedPhrases.length >= 2);
 });
-
 test("Interactive Draw engine matches W-shape cleanly with Pattern Fit >= 90, penalizes inverted shape, and excludes short history", () => {
   assert.equal(PATTERN_TEMPLATES.length, 8);
   const doubleBottom = PATTERN_TEMPLATES.find((t) => t.id === "double_bottom");
   assert.ok(doubleBottom);
-
   const targetSeries = resampleStroke(doubleBottom.points, 20);
   const exactDs = buildSyntheticDataset("TEST:EXACT_W", 20, (i) => 100 + targetSeries[i] * 25);
   const invertedDs = buildSyntheticDataset("TEST:INVERTED_M", 20, (i) => 100 + (1 - targetSeries[i]) * 25);
   const shortDs = buildSyntheticDataset("TEST:TOO_SHORT", 8);
-
   const datasets = [exactDs, invertedDs, shortDs];
   const asOf = "2026-11-22T00:00:00.000Z";
   const recipe = { points: doubleBottom.points, windowBars: 20, minPatternFit: 65 };
@@ -195,7 +179,6 @@ test("Interactive Draw engine matches W-shape cleanly with Pattern Fit >= 90, pe
   assert.throws(() => compileFormula("drawPattern(20, 65)"), /Unknown function/);
   const report = evaluateScan(rule, datasets, asOf);
   assert.deepEqual(report, matchDrawnPattern(recipe.points, datasets, { ...recipe, asOf }));
-
   assert.equal(report.evaluated, 2);
   assert.equal(report.insufficientBarsCount, 1);
   assert.equal(report.excluded[0].instrumentId, "TEST:TOO_SHORT");
@@ -211,7 +194,6 @@ test("Interactive Draw engine matches W-shape cleanly with Pattern Fit >= 90, pe
   );
   assert.equal(zNormalize([5, 5, 5]).every((v) => v === 0), true);
 });
-
 test("Soul Genome Evidence enforces INSUFFICIENT EVIDENCE for n < 15 and computes calibrated quantiles + Anti-Scan checks when n >= 15", () => {
   const shortDs = buildSyntheticDataset("TEST:SMALL", 35);
   const smallReport = runSoulGenomeEvidence([shortDs], {
@@ -224,7 +206,6 @@ test("Soul Genome Evidence enforces INSUFFICIENT EVIDENCE for n < 15 and compute
   assert.equal(smallReport.futurePaths.quantilesPct, null);
   assert.ok(smallReport.gatedModules.length >= 2);
   assert.ok(smallReport.gatedModules.every((g) => g.status === "GATED"));
-
   // Build repeating periodic cycles across 3 datasets so >= 15 purged non-overlapping twins emerge
   const bigDatasets = [1, 2, 3].map((k) =>
     buildSyntheticDataset(`TEST:CYCLE_${k}`, 260, (i) => {
@@ -248,7 +229,6 @@ test("Soul Genome Evidence enforces INSUFFICIENT EVIDENCE for n < 15 and compute
   assert.ok(bigReport.futurePaths.wilson95IntervalPct !== null);
   assert.ok(bigReport.antiScan.some((a) => a.id === "cost-stress"));
 });
-
 test("Formula Lab manualHistoricalInvestment computes exact arithmetic and rejects invalid inputs", () => {
   const res = manualHistoricalInvestment({
     amount: 10000,
@@ -265,7 +245,6 @@ test("Formula Lab manualHistoricalInvestment computes exact arithmetic and rejec
   assert.ok(Math.abs(res.netReturnPct - 49) < 1e-6);
   assert.ok(res.annualizedCagrPct !== null && res.annualizedCagrPct > 20 && res.annualizedCagrPct < 23);
   assert.ok(res.limitations.some((l) => /splits/i.test(l)));
-
   assert.throws(() =>
     manualHistoricalInvestment({
       amount: 1000,
@@ -285,7 +264,6 @@ test("Formula Lab manualHistoricalInvestment computes exact arithmetic and rejec
     }),
   );
 });
-
 test("Economic Calendar handles IANA DST shifts accurately, never fabricates actuals/consensus, and emits valid .ics", () => {
   // US Eastern Standard Time (January: UTC-5 -> 08:30 ET = 13:30 UTC)
   assert.equal(
@@ -302,7 +280,6 @@ test("Economic Calendar handles IANA DST shifts accurately, never fabricates act
     wallClockToUtcIso("2026-12-04", "10:00", "Asia/Kolkata"),
     "2026-12-04T04:30:00.000Z",
   );
-
   const cal = getEconomicCalendarEvents({
     range: "all",
     nowMs: Date.parse("2026-11-21T12:00:00.000Z"),
@@ -317,13 +294,11 @@ test("Economic Calendar handles IANA DST shifts accurately, never fabricates act
   const dateOnly = cal.events.find((e) => e.announcedDateOnly);
   assert.ok(dateOnly, "Calendar should honestly cover a date-only TIME_NOT_ANNOUNCED release");
   assert.equal(dateOnly.scheduledAtUTC, null);
-
   const ics = buildEventIcs(cal.events[0]);
   assert.ok(ics.includes("BEGIN:VCALENDAR"));
   assert.ok(ics.includes("BEGIN:VEVENT"));
   assert.ok(ics.includes("END:VCALENDAR"));
 });
-
 test("Economic Calendar upcoming filter excludes released events", () => {
   const cal = getEconomicCalendarEvents({
     range: "upcoming",
@@ -334,7 +309,6 @@ test("Economic Calendar upcoming filter excludes released events", () => {
     assert.notEqual(ev.status, "RELEASED", `Released event leaked into upcoming: ${ev.eventId}`);
   }
 });
-
 test("Obsidian Banner catalog provides 30 unique curated presets", () => {
   assert.equal(BANNER_PRESETS.length, 30);
   assert.equal(new Set(BANNER_PRESETS.map((b) => b.id)).size, 30);

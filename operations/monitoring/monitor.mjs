@@ -1,5 +1,4 @@
 import { DEFAULT_THRESHOLDS, validateProductionUrl } from "./config.mjs";
-
 export function formatTimestampUtcAndIst(dateInput = new Date()) {
   const date = dateInput instanceof Date ? dateInput : new Date(dateInput);
   const utc = date.toISOString();
@@ -16,7 +15,6 @@ export function formatTimestampUtcAndIst(dateInput = new Date()) {
     }).format(date) + " IST";
   return { utc, ist };
 }
-
 function classifyTransportError(error) {
   const message = error instanceof Error ? `${error.name} ${error.message}` : String(error);
   const lower = message.toLowerCase();
@@ -28,7 +26,6 @@ function classifyTransportError(error) {
   }
   return { category: "DNS_OR_NETWORK", summary: "Network or DNS connection error." };
 }
-
 async function readBoundedText(response, maxBodyBytes) {
   const contentLengthHeader = response.headers?.get("content-length");
   if (contentLengthHeader) {
@@ -60,11 +57,9 @@ async function readBoundedText(response, maxBodyBytes) {
   }
   return { ok: true, text: Buffer.concat(chunks).toString("utf8") };
 }
-
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
-
 async function probeEndpoint({
   url,
   fetchImpl,
@@ -74,7 +69,6 @@ async function probeEndpoint({
 }) {
   const maxAttempts = 1 + (config.retries ?? 2);
   let lastResult = null;
-
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const started = performance.now();
     try {
@@ -149,7 +143,6 @@ async function probeEndpoint({
   }
   return lastResult;
 }
-
 function makeCheckResult(base) {
   return {
     id: base.id,
@@ -167,7 +160,6 @@ function makeCheckResult(base) {
     troubleshooting: base.troubleshooting,
   };
 }
-
 function extractSafeHomepageAssets(html) {
   const matches = [...html.matchAll(/(?:href|src)="(\/(?:_next\/static\/[^"\s]+\.(?:js|css)|gvv-approved\.jpg))"/gi)].map(
     (m) => m[1],
@@ -178,7 +170,6 @@ function extractSafeHomepageAssets(html) {
   const staticJs = unique.filter((p) => p.startsWith("/_next/static/") && p.endsWith(".js")).slice(0, 1);
   return [...new Set([...logo, ...staticCss, ...staticJs])];
 }
-
 function checkLatencyOutcome(check, config, warnings) {
   if (!check.ok || typeof check.durationMs !== "number") return check;
   if (check.durationMs > config.failLatencyMs) {
@@ -200,7 +191,6 @@ function checkLatencyOutcome(check, config, warnings) {
   }
   return check;
 }
-
 /**
  * Runs all read-only production probes against the validated HTTPS origin.
  * Returns sanitized diagnostic results only — never response bodies, headers, cookies, or tokens.
@@ -221,7 +211,6 @@ export async function runProductionMonitor({
   const warnings = [];
   const checks = [];
   let releaseMetadata = null;
-
   // 1. Homepage HTML + static asset delivery
   {
     const probe = await probeEndpoint({ url: `${origin}/`, fetchImpl, config, delayFn });
@@ -333,7 +322,6 @@ export async function runProductionMonitor({
     }
     checks.push(checkLatencyOutcome(result, config, warnings));
   }
-
   // 2. Release & Build Identity
   {
     const probe = await probeEndpoint({ url: `${origin}/api/release`, fetchImpl, config, delayFn });
@@ -414,7 +402,6 @@ export async function runProductionMonitor({
     }
     checks.push(checkLatencyOutcome(result, config, warnings));
   }
-
   // 3. Health & D1 Readiness Endpoint
   {
     const probe = await probeEndpoint({ url: `${origin}/api/health`, fetchImpl, config, delayFn });
@@ -482,7 +469,6 @@ export async function runProductionMonitor({
           });
     }
     checks.push(checkLatencyOutcome(result, config, warnings));
-
     // 3b. Scheduled Cron Heartbeats (when exposed by X 3.0 /api/health)
     if (probe.ok && probe.status === 200) {
       let hbJson = null;
@@ -521,7 +507,6 @@ export async function runProductionMonitor({
       }
     }
   }
-
   // 4. Official Public Market References
   {
     const probe = await probeEndpoint({ url: `${origin}/api/markets/public`, fetchImpl, config, delayFn });
@@ -606,7 +591,6 @@ export async function runProductionMonitor({
     }
     checks.push(checkLatencyOutcome(result, config, warnings));
   }
-
   // 5. Public Market Overview & Rights Gate
   {
     const probe = await probeEndpoint({
@@ -694,7 +678,6 @@ export async function runProductionMonitor({
     }
     checks.push(checkLatencyOutcome(result, config, warnings));
   }
-
   // 6. Auth Session & Private Fail-Closed Isolation
   {
     const [sessionProbe, workspaceProbe, providersProbe] = await Promise.all([
@@ -714,7 +697,6 @@ export async function runProductionMonitor({
         delayFn,
       }),
     ]);
-
     const maxDurationMs = Math.max(
       sessionProbe.durationMs ?? 0,
       workspaceProbe.durationMs ?? 0,
@@ -728,21 +710,18 @@ export async function runProductionMonitor({
     } catch {
       sessionJson = null;
     }
-
     const sessionValid =
       sessionProbe.ok &&
       sessionProbe.status === 200 &&
       sessionJson &&
       sessionJson.authenticated === false &&
       sessionJson.isOwner === false;
-
     const failOpen = workspaceProbe.status === 200 || providersProbe.status === 200;
     const privServerErr = (workspaceProbe.status ?? 0) >= 500 || (providersProbe.status ?? 0) >= 500;
     const privTransportErr = !workspaceProbe.ok || !providersProbe.ok;
     const privClosed =
       (workspaceProbe.status === 401 || workspaceProbe.status === 403) &&
       (providersProbe.status === 401 || providersProbe.status === 403);
-
     if (failOpen) {
       result = makeCheckResult({
         id: "auth-session-and-isolation",
@@ -801,7 +780,6 @@ export async function runProductionMonitor({
     }
     checks.push(checkLatencyOutcome(result, config, warnings));
   }
-
   const failedChecks = checks.filter((c) => !c.ok);
   return {
     ok: failedChecks.length === 0,

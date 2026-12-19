@@ -10,14 +10,12 @@
  * - [14] Economic Event -> Chart Window Return (observed non-causal before/after window)
  * - [27] Correlation Lab (two-pass stable Pearson rho, rolling 20/60/120, minPairs=30 guard)
  */
-
 export type QuantitativeStatus =
   | "OK"
   | "INSUFFICIENT_COVERAGE"
   | "UNDEFINED_CONSTANT_SERIES"
   | "UNAVAILABLE"
   | "INVALID_INPUT";
-
 export type QuantitativeEnvelope<T> = Readonly<{
   status: QuantitativeStatus;
   value: T | null;
@@ -28,16 +26,11 @@ export type QuantitativeEnvelope<T> = Readonly<{
   warnings: readonly string[];
   sampleSize: number;
 }>;
-
 export type PriceObservation = {
   date: string; // YYYY-MM-DD
   close: number;
 };
-
-// ──────────────────────────────────────────────────────────────────────────────
 // [12] PORTFOLIO ALLOCATION ENGINE — Time O(H), Space O(H)
-// ──────────────────────────────────────────────────────────────────────────────
-
 export type AllocationHoldingInput = {
   symbol: string;
   quantity: number;
@@ -45,7 +38,6 @@ export type AllocationHoldingInput = {
   assetClass?: string;
   sector?: string;
 };
-
 export type AllocationSlice = {
   key: string;
   label: string;
@@ -53,7 +45,6 @@ export type AllocationSlice = {
   weightPct: number | null;
   holdingCount: number;
 };
-
 export type PortfolioAllocationResult = {
   valuationMethod: "COST_BASIS_ONLY";
   currency: string;
@@ -67,7 +58,6 @@ export type PortfolioAllocationResult = {
   bySector: AllocationSlice[];
   byPosition: AllocationSlice[];
 };
-
 const KNOWN_SYMBOL_CLASS: Record<string, { assetClass: string; sector: string }> = {
   "NSE:HDFCBANK": { assetClass: "Indian Equity", sector: "Banking & Finance" },
   "NSE:ICICIBANK": { assetClass: "Indian Equity", sector: "Banking & Finance" },
@@ -111,7 +101,6 @@ const KNOWN_SYMBOL_CLASS: Record<string, { assetClass: string; sector: string }>
   "MCX:SILVER": { assetClass: "Commodities", sector: "Precious Metals" },
   "MCX:CRUDEOIL": { assetClass: "Commodities", sector: "Energy & Materials" },
 };
-
 export function inferHoldingTaxonomy(symbol: string): {
   assetClass: string;
   sector: string;
@@ -126,7 +115,6 @@ export function inferHoldingTaxonomy(symbol: string): {
   if (key.startsWith("GLOBAL:")) return { assetClass: "Global Benchmark", sector: "Global Macro" };
   return { assetClass: "Other Holding", sector: "Unclassified" };
 }
-
 function finalizeSlices(
   buckets: Map<string, { amount: number; count: number }>,
   denominator: number,
@@ -134,7 +122,6 @@ function finalizeSlices(
   const entries = [...buckets.entries()]
     .filter(([, v]) => v.amount > 0)
     .sort((a, b) => b[1].amount - a[1].amount || a[0].localeCompare(b[0]));
-
   return entries.map(([label, v]) => ({
     key: label.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
     label,
@@ -146,7 +133,6 @@ function finalizeSlices(
     holdingCount: v.count,
   }));
 }
-
 /**
  * Computes exact cost-basis allocation across Asset Class, Sector, and Individual Positions.
  * Handles zero-denominator cleanly (returns UNAVAILABLE / null weightPct, never NaN)
@@ -165,28 +151,22 @@ export function computePortfolioAllocation(input: {
   const cashBalance = Number.isFinite(input.cash) ? Math.round(input.cash * 100) / 100 : 0;
   const cashIsNegative = cashBalance < 0;
   const positiveCashIncluded = cashBalance > 0 ? cashBalance : 0;
-
   let investedCostTotal = 0;
   const classBuckets = new Map<string, { amount: number; count: number }>();
   const sectorBuckets = new Map<string, { amount: number; count: number }>();
   const positionBuckets = new Map<string, { amount: number; count: number }>();
-
   for (const h of validHoldings) {
     investedCostTotal += h.basis;
     const tax = inferHoldingTaxonomy(h.symbol);
     const assetClass = h.assetClass?.trim() || tax.assetClass;
     const sector = h.sector?.trim() || tax.sector;
-
     const cPrev = classBuckets.get(assetClass) ?? { amount: 0, count: 0 };
     classBuckets.set(assetClass, { amount: cPrev.amount + h.basis, count: cPrev.count + 1 });
-
     const sPrev = sectorBuckets.get(sector) ?? { amount: 0, count: 0 };
     sectorBuckets.set(sector, { amount: sPrev.amount + h.basis, count: sPrev.count + 1 });
-
     const pPrev = positionBuckets.get(h.symbol) ?? { amount: 0, count: 0 };
     positionBuckets.set(h.symbol, { amount: pPrev.amount + h.basis, count: pPrev.count + 1 });
   }
-
   let cashNote: string | null = null;
   if (positiveCashIncluded > 0) {
     classBuckets.set("Cash", { amount: positiveCashIncluded, count: 1 });
@@ -197,11 +177,9 @@ export function computePortfolioAllocation(input: {
       "Manual cash is negative because buy transactions were recorded without a matching cash deposit. Allocation percentages below represent gross invested cost basis (100% across holdings); record a funding deposit if you want net cash tracked.";
     warnings.push(cashNote);
   }
-
   investedCostTotal = Math.round(investedCostTotal * 100) / 100;
   const allocationDenominator =
     Math.round((investedCostTotal + positiveCashIncluded) * 100) / 100;
-
   if (allocationDenominator <= 0) {
     return Object.freeze({
       status: "UNAVAILABLE",
@@ -228,7 +206,6 @@ export function computePortfolioAllocation(input: {
       sampleSize: 0,
     });
   }
-
   return Object.freeze({
     status: "OK",
     value: {
@@ -259,17 +236,12 @@ export function computePortfolioAllocation(input: {
     sampleSize: validHoldings.length,
   });
 }
-
-// ──────────────────────────────────────────────────────────────────────────────
 // SHARED DATE ALIGNMENT HELPER — Time O(N + M), Space O(min(N, M))
-// ──────────────────────────────────────────────────────────────────────────────
-
 export type AlignedObservation = {
   date: string;
   a: number;
   b: number;
 };
-
 export function alignPriceSeriesByDate(
   seriesA: readonly PriceObservation[],
   seriesB: readonly PriceObservation[],
@@ -306,11 +278,7 @@ export function alignPriceSeriesByDate(
   aligned.sort((x, y) => x.date.localeCompare(y.date));
   return aligned;
 }
-
-// ──────────────────────────────────────────────────────────────────────────────
 // [13] ASSET COMPARISON ENGINE — Time O(N + M), Space O(K)
-// ──────────────────────────────────────────────────────────────────────────────
-
 export type AssetComparisonPoint = {
   date: string;
   rawA: number;
@@ -321,7 +289,6 @@ export type AssetComparisonPoint = {
   pctReturnB: number; // 100 * (P_t / P_0 - 1)
   spreadPct: number; // pctReturnA - pctReturnB
 };
-
 export type AssetComparisonResult = {
   assetA: { id: string; label: string; currency: string; source: string };
   assetB: { id: string; label: string; currency: string; source: string };
@@ -335,7 +302,6 @@ export type AssetComparisonResult = {
   currencyMismatch: boolean;
   points: AssetComparisonPoint[];
 };
-
 function computeMaxDrawdownPct(closes: readonly number[]): number {
   let peak = -Infinity;
   let maxDd = 0;
@@ -348,7 +314,6 @@ function computeMaxDrawdownPct(closes: readonly number[]): number {
   }
   return Math.round(maxDd * 100) / 100;
 }
-
 /**
  * Compares 2 assets on exact shared observation dates, normalized to 100 at P_0.
  * Exact return formula: 100 * (P_t / P_0 - 1).
@@ -363,13 +328,11 @@ export function computeAssetComparison(input: {
   const currencyMismatch =
     Boolean(input.assetA.currency && input.assetB.currency) &&
     input.assetA.currency.toUpperCase() !== input.assetB.currency.toUpperCase();
-
   if (currencyMismatch) {
     warnings.push(
       `Currency difference: ${input.assetA.label} is denominated in ${input.assetA.currency} while ${input.assetB.label} is in ${input.assetB.currency}. Normalized % returns are in local units without FX hedging.`,
     );
   }
-
   if (aligned.length < 2) {
     return Object.freeze({
       status: "INSUFFICIENT_COVERAGE",
@@ -390,7 +353,6 @@ export function computeAssetComparison(input: {
       sampleSize: aligned.length,
     });
   }
-
   const baseA = aligned[0].a;
   const baseB = aligned[0].b;
   const points: AssetComparisonPoint[] = aligned.map((pt) => {
@@ -407,7 +369,6 @@ export function computeAssetComparison(input: {
       spreadPct: Math.round((pctA - pctB) * 10000) / 10000,
     };
   });
-
   const last = points[points.length - 1];
   return Object.freeze({
     status: "OK",
@@ -450,19 +411,13 @@ export function computeAssetComparison(input: {
     sampleSize: aligned.length,
   });
 }
-
-// ──────────────────────────────────────────────────────────────────────────────
 // [27] CORRELATION LAB ENGINE — Two-Pass Numerically Stable Pearson + Rolling
 // Time: O(N * W) for rolling window W <= 120, Space: O(N)
-// ──────────────────────────────────────────────────────────────────────────────
-
 export type ReturnMethod = "simple" | "log";
-
 export type RollingCorrelationPoint = {
   date: string;
   rho: number | null;
 };
-
 export type CorrelationLabResult = {
   assetA: { id: string; label: string; source: string };
   assetB: { id: string; label: string; source: string };
@@ -480,7 +435,6 @@ export type CorrelationLabResult = {
   rollingWindow: number;
   rollingSeries: RollingCorrelationPoint[];
 };
-
 /**
  * Exact two-pass numerically stable Pearson correlation on paired numeric arrays.
  * Returns null if fewer than 2 points or either series has zero variance (constant).
@@ -491,7 +445,6 @@ export function pearsonTwoPass(
 ): number | null {
   const n = Math.min(xs.length, ys.length);
   if (n < 2) return null;
-
   let sumX = 0;
   let sumY = 0;
   for (let i = 0; i < n; i++) {
@@ -503,7 +456,6 @@ export function pearsonTwoPass(
   }
   const meanX = sumX / n;
   const meanY = sumY / n;
-
   let cov = 0;
   let varX = 0;
   let varY = 0;
@@ -514,16 +466,13 @@ export function pearsonTwoPass(
     varX += dx * dx;
     varY += dy * dy;
   }
-
   // Zero-variance guard (epsilon relative to machine precision)
   if (varX <= 1e-18 || varY <= 1e-18) return null;
-
   const denom = Math.sqrt(varX * varY);
   if (!Number.isFinite(denom) || denom <= 0) return null;
   const raw = cov / denom;
   return Math.max(-1, Math.min(1, raw));
 }
-
 function sampleStd(values: readonly number[]): number {
   const n = values.length;
   if (n < 2) return 0;
@@ -535,7 +484,6 @@ function sampleStd(values: readonly number[]): number {
   }
   return Math.sqrt(ss / (n - 1));
 }
-
 /**
  * Computes aligned paired returns, exact two-pass Pearson rho, rolling correlation
  * for supported windows (20 / 60 / 120), zero-variance guard, minPairs=30 guard,
@@ -554,12 +502,10 @@ export function computeCorrelationLab(input: {
       ? input.rollingWindow
       : 20;
   const minPairs = Math.max(2, input.minPairs ?? 30);
-
   const aligned = alignPriceSeriesByDate(input.assetA.series, input.assetB.series);
   const dates: string[] = [];
   const retA: number[] = [];
   const retB: number[] = [];
-
   for (let i = 1; i < aligned.length; i++) {
     const prev = aligned[i - 1];
     const curr = aligned[i];
@@ -573,7 +519,6 @@ export function computeCorrelationLab(input: {
       retB.push(rB);
     }
   }
-
   if (retA.length < minPairs) {
     return Object.freeze({
       status: "INSUFFICIENT_COVERAGE",
@@ -597,7 +542,6 @@ export function computeCorrelationLab(input: {
       sampleSize: retA.length,
     });
   }
-
   const rho = pearsonTwoPass(retA, retB);
   if (rho === null) {
     return Object.freeze({
@@ -621,7 +565,6 @@ export function computeCorrelationLab(input: {
       sampleSize: retA.length,
     });
   }
-
   const warnings: string[] = [];
   // Check for > 5 sigma outlier return leverage
   const stdA = sampleStd(retA);
@@ -647,7 +590,6 @@ export function computeCorrelationLab(input: {
       `Rolling ${rollingWindow}-period series requires at least ${rollingWindow} return pairs; sample has ${retA.length}.`,
     );
   }
-
   const rollingSeries: RollingCorrelationPoint[] = [];
   if (retA.length >= rollingWindow) {
     for (let end = rollingWindow; end <= retA.length; end++) {
@@ -660,7 +602,6 @@ export function computeCorrelationLab(input: {
       });
     }
   }
-
   const roundedRho = Math.round(rho * 10000) / 10000;
   return Object.freeze({
     status: "OK",
@@ -708,11 +649,7 @@ export function computeCorrelationLab(input: {
     sampleSize: retA.length,
   });
 }
-
-// ──────────────────────────────────────────────────────────────────────────────
 // [14] ECONOMIC EVENT -> CHART WINDOW RETURN (OBSERVED, NON-CAUSAL)
-// ──────────────────────────────────────────────────────────────────────────────
-
 export type EventWindowResult = {
   eventDate: string;
   announcedDateOnly: boolean;
@@ -724,7 +661,6 @@ export type EventWindowResult = {
   framingLabel: "Observed after event (not causal)";
   statusNote: string;
 };
-
 export function computeEventWindowReturn(input: {
   eventDate: string; // YYYY-MM-DD
   announcedDateOnly: boolean;
@@ -735,7 +671,6 @@ export function computeEventWindowReturn(input: {
     .filter((p) => /^\d{4}-\d{2}-\d{2}$/.test(p.date) && Number.isFinite(p.close) && p.close > 0)
     .sort((a, b) => a.date.localeCompare(b.date));
   const afterSteps = Math.max(1, input.windowDaysAfter ?? 1);
-
   if (sorted.length < 2) {
     return Object.freeze({
       status: "UNAVAILABLE",
@@ -758,7 +693,6 @@ export function computeEventWindowReturn(input: {
       sampleSize: sorted.length,
     });
   }
-
   // Find latest observation strictly on or before eventDate, and observation after eventDate
   let beforeIdx = -1;
   let afterIdx = -1;
@@ -769,7 +703,6 @@ export function computeEventWindowReturn(input: {
       afterIdx = Math.min(sorted.length - 1, i + (afterSteps - 1));
     }
   }
-
   if (beforeIdx < 0 || afterIdx < 0) {
     const isFuture = input.eventDate > sorted[sorted.length - 1].date;
     return Object.freeze({
@@ -795,11 +728,9 @@ export function computeEventWindowReturn(input: {
       sampleSize: sorted.length,
     });
   }
-
   const b = sorted[beforeIdx];
   const a = sorted[afterIdx];
   const pct = Math.round(100 * (a.close / b.close - 1) * 100) / 100;
-
   return Object.freeze({
     status: "OK",
     value: {

@@ -1,11 +1,9 @@
 export type GeoPoint = { lat: number; lon: number };
-
 export const GLOBE_ZOOM_MIN = 1.0;
 export const GLOBE_ZOOM_MAX = 5.0;
 export const GLOBE_BASE_FILL = 0.86;
 export const GLOBE_CAMERA_NEAR = 0.25;
 export const GLOBE_CAMERA_FAR = 8.0;
-
 export function xyz(
   { lat, lon }: GeoPoint,
   radius = 1,
@@ -18,7 +16,6 @@ export function xyz(
     Math.cos(a) * Math.cos(b) * radius,
   ];
 }
-
 /** Approximate unit subsolar vector in Earth-fixed xyz coordinates for a UTC timestamp.
  * Used purely for illustrative day/night solar shading; not an astronomical ephemeris.
  */
@@ -39,7 +36,6 @@ export function solarDirection(at: Date | number = Date.now()): [number, number,
   const subsolarLon = (12 - utcHours) * 15;
   return xyz({ lat: declinationDeg, lon: subsolarLon }, 1);
 }
-
 export function rotateToView(
   [x, y, z]: readonly [number, number, number],
   yaw: number,
@@ -53,7 +49,6 @@ export function rotateToView(
   const az = -s * x + c * z;
   return [ax, p * y - q * az, q * y + p * az];
 }
-
 export function inverseRotateFromView(
   [vx, vy, vz]: readonly [number, number, number],
   yaw: number,
@@ -69,7 +64,6 @@ export function inverseRotateFromView(
   const z = s * vx + c * az;
   return [x, y, z];
 }
-
 /** Legacy orthographic projection preserved for backward compatibility with X1 tests. */
 export function project(
   point: GeoPoint,
@@ -94,12 +88,10 @@ export function project(
     z: d,
   };
 }
-
 export function clampGlobeZoom(zoom: number): number {
   if (!Number.isFinite(zoom)) return GLOBE_ZOOM_MIN;
   return Math.min(GLOBE_ZOOM_MAX, Math.max(GLOBE_ZOOM_MIN, zoom));
 }
-
 export function globeCameraParams(
   zoomInput: number,
   width: number,
@@ -132,7 +124,6 @@ export function globeCameraParams(
     silhouetteRadiusPx,
   };
 }
-
 /**
  * True 3D perspective camera projection matching the X5.3 WebGL vertex shader.
  * Produces identical pixel scale on X and Y under any aspect ratio (always circular),
@@ -166,7 +157,6 @@ export function projectPerspective(
     inViewport,
   };
 }
-
 /**
  * Inverse ray-sphere intersection: maps a CSS pixel click/tap on the 3D Globe
  * back to its geographic latitude/longitude (or null if outside the planet silhouette).
@@ -209,7 +199,6 @@ export function unprojectScreenToLatLon(
     lon: Math.round(lon * 10000) / 10000,
   };
 }
-
 export function clusterVenues<T extends GeoPoint & { id: string }>(
   venues: readonly T[],
 ) {
@@ -223,7 +212,6 @@ export function clusterVenues<T extends GeoPoint & { id: string }>(
   }
   return clusters;
 }
-
 export function greatCircle(a: GeoPoint, b: GeoPoint, steps = 48) {
   const u = xyz(a),
     v = xyz(b),
