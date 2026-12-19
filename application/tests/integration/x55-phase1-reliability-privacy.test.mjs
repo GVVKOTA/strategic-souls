@@ -270,7 +270,12 @@ test("X5.5 P1: inboxTimeLabel handles midnight yesterday boundary cleanly", () =
   assert.ok(label.length > 0);
 });
 // ── 2. Messaging mutations, mark-read accuracy, read-notifications, report ──
-test("X5.5 P1: messaging mutations return snapshots, mark-read reconciles unread accurately, read-notifications & report work", async () => {
+test("X5.5 P1: messaging mutations return snapshots, mark-read reconciles unread accurately, read-notifications & report work", async (t) => {
+  // Both sends reach the service in the same millisecond, even on a slow runner.
+  const realDate = context.Date;
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(baseNow) });
+  context.Date = Date;
+  t.after(() => { context.Date = realDate; });
   seedAccount("u-alpha", "alpha@test.local", "alpha_p1", "Alpha One", 1);
   seedAccount("u-beta", "beta@test.local", "beta_p1", "Beta Two", 1);
   // Start thread & accept
@@ -301,7 +306,6 @@ test("X5.5 P1: messaging mutations return snapshots, mark-read reconciles unread
   assert.equal(edit1.saved, true);
   assert.equal(edit1.message.version, 2);
   assert.equal(edit1.message.text, "Hello Beta edited");
-  // Alpha sends a second message 2 seconds later via real service so Beta has 2 unread messages
   const send2 = await socialSvc.mutateSocial("u-alpha", {
     action: "send",
     threadId,
@@ -309,16 +313,12 @@ test("X5.5 P1: messaging mutations return snapshots, mark-read reconciles unread
     requestId: "req_send_alpha_0002",
   });
   const m2Id = send2.messageId;
-  const laterIso = new Date(Date.now() + 2000).toISOString();
-  sql
-    .prepare("UPDATE x2_messages SET created_at=? WHERE id=?")
-    .run(laterIso, m2Id);
-  sql
-    .prepare(
-      "UPDATE x2_notifications SET created_at=? WHERE subject='u-beta' AND event_key=?",
-    )
-    .run(laterIso, "msg:" + m2Id);
-  // Beta marks ONLY first message read -> unread must be 1 (not blindly 0!), and newer notification stays unread
+  assert.ok(send2.message.createdAt > send1.message.createdAt, "Messages need distinct read cursors");
+  const secondNotice = sql.prepare(
+    "SELECT created_at, read_at FROM x2_notifications WHERE subject='u-beta' AND event_key=?",
+  );
+  const eventKey = "message:" + m2Id;
+  assert.equal(secondNotice.get(eventKey).created_at, send2.message.createdAt);
   const mark1 = await socialSvc.mutateSocial("u-beta", {
     action: "mark-read",
     threadId,
@@ -326,7 +326,13 @@ test("X5.5 P1: messaging mutations return snapshots, mark-read reconciles unread
   });
   assert.equal(mark1.saved, true);
   assert.equal(mark1.unread, 1);
-  assert.ok(mark1.unreadNotifications >= 1);
+  assert.equal(mark1.unreadNotifications, 1);
+  assert.equal(secondNotice.get(eventKey).read_at, null);
+  const inbox = await socialSvc.getSocial("u-beta", new URLSearchParams({ view: "inbox" }));
+  assert.equal(inbox.inbox.find(item => item.id === threadId).unread, 1);
+  const thread = await socialSvc.getSocial("u-alpha", new URLSearchParams({ view: "thread", threadId }));
+  assert.equal(thread.messages.find(item => item.id === send1.messageId).status, "READ");
+  assert.equal(thread.messages.find(item => item.id === m2Id).status, "SENT_TO_SERVER");
   // Beta marks second message read -> unread drops to 0
   const mark2 = await socialSvc.mutateSocial("u-beta", {
     action: "mark-read",
@@ -334,13 +340,22 @@ test("X5.5 P1: messaging mutations return snapshots, mark-read reconciles unread
     lastMessageId: m2Id,
   });
   assert.equal(mark2.unread, 0);
+  assert.equal(mark2.unreadNotifications, 0);
+  assert.ok(secondNotice.get(eventKey).read_at);
+  const staleRead = await socialSvc.mutateSocial("u-beta", {
+    action: "mark-read",
+    threadId,
+    lastMessageId: send1.messageId,
+  });
+  assert.equal(staleRead.unread, 0);
+  assert.equal(staleRead.unreadNotifications, 0);
   // Add an extra unread notification and verify bulk read-notifications works
   sql
     .prepare(
       `INSERT INTO x2_notifications (id, subject, kind, target_id, event_key, created_at)
        VALUES (?, 'u-beta', 'NEW_FOLLOWER', 'alpha_p1', 'evt-follow-beta', ?)`,
     )
-    .run(randomUUID(), laterIso);
+    .run(randomUUID(), send2.message.createdAt);
   const bulkRead = await socialSvc.mutateSocial("u-beta", {
     action: "read-notifications",
   });

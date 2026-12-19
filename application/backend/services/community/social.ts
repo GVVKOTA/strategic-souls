@@ -197,7 +197,6 @@ async function notification(
   kind: string,
   targetId: string,
   eventKey: string,
-  createdAt = now(),
 ) {
   await database()
     .prepare(
@@ -209,7 +208,7 @@ async function notification(
       kind,
       targetId,
       eventKey,
-      createdAt,
+      now(),
       subject,
     )
     .run();
@@ -734,10 +733,17 @@ export async function mutateSocial(
     }
     await rate(subject + ":x2-message-send", 30, 60000);
     const mid = crypto.randomUUID();
-    const results = await db.batch([
+    // The same thread can receive two writes in one millisecond. Allocate the next
+    // timestamp in the INSERT so concurrent sends cannot share a read cursor.
+    await db.batch([
       db
         .prepare(
-          `INSERT OR IGNORE INTO x2_messages (id,conversation_id,sender,content,request_key,reference_soul,reference_revision,created_at,version) SELECT ?,?,?,?,?,?,?,?,1 WHERE EXISTS(SELECT 1 FROM x2_conversations c WHERE c.id=? AND (c.state='ACTIVE' OR (c.state='REQUESTED' AND c.requested_by=? AND NOT EXISTS(SELECT 1 FROM x2_messages m WHERE m.conversation_id=c.id)))) AND NOT EXISTS(SELECT 1 FROM x2_blocks z WHERE (z.subject=? AND z.target=?) OR (z.subject=? AND z.target=?)) AND COALESCE((SELECT messages FROM x2_social_preferences WHERE subject=?),'REQUESTS')<>'NONE'`,
+          `INSERT OR IGNORE INTO x2_messages (id,conversation_id,sender,content,request_key,reference_soul,reference_revision,created_at,version)
+           SELECT ?,?,?,?,?,?,?,MAX(?,COALESCE((
+             SELECT strftime('%Y-%m-%dT%H:%M:%fZ',created_at,'+0.001 seconds')
+             FROM x2_messages WHERE conversation_id=? ORDER BY created_at DESC,id DESC LIMIT 1
+           ),'')),1
+           WHERE EXISTS(SELECT 1 FROM x2_conversations c WHERE c.id=? AND (c.state='ACTIVE' OR (c.state='REQUESTED' AND c.requested_by=? AND NOT EXISTS(SELECT 1 FROM x2_messages m WHERE m.conversation_id=c.id)))) AND NOT EXISTS(SELECT 1 FROM x2_blocks z WHERE (z.subject=? AND z.target=?) OR (z.subject=? AND z.target=?)) AND COALESCE((SELECT messages FROM x2_social_preferences WHERE subject=?),'REQUESTS')<>'NONE'`,
         )
         .bind(
           mid,
@@ -749,6 +755,7 @@ export async function mutateSocial(
           referenceRevision,
           time,
           c.id,
+          c.id,
           subject,
           subject,
           other,
@@ -758,9 +765,19 @@ export async function mutateSocial(
         ),
       db
         .prepare(
-          "UPDATE x2_conversations SET updated_at=? WHERE id=? AND EXISTS(SELECT 1 FROM x2_messages WHERE id=?)",
+          `UPDATE x2_conversations SET updated_at=MAX(updated_at,(SELECT created_at FROM x2_messages WHERE id=?))
+           WHERE id=? AND EXISTS(SELECT 1 FROM x2_messages WHERE id=?)`,
         )
-        .bind(time, c.id, mid),
+        .bind(mid, c.id, mid),
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO x2_notifications (id,subject,kind,target_id,event_key,created_at)
+           SELECT ?,?,'MESSAGE',m.conversation_id,'message:'||m.id,m.created_at FROM x2_messages m
+           WHERE m.id=? AND m.conversation_id=?
+             AND NOT EXISTS(SELECT 1 FROM x2_conversation_views WHERE conversation_id=m.conversation_id AND subject=? AND muted=1)
+             AND COALESCE((SELECT notifications FROM x2_social_preferences WHERE subject=?),1)=1`,
+        )
+        .bind(crypto.randomUUID(), other, mid, c.id, other, other),
     ]);
     const saved = await db
       .prepare(
@@ -779,16 +796,6 @@ export async function mutateSocial(
       saved.reference_revision !== referenceRevision
     )
       throw new HttpError(409, "Retry ID belongs to a different message.");
-    if (results[0].meta.changes) {
-      const muted = await db
-        .prepare(
-          "SELECT muted FROM x2_conversation_views WHERE conversation_id=? AND subject=?",
-        )
-        .bind(c.id, other)
-        .first<{ muted: number }>();
-      if (!muted?.muted)
-        await notification(other, "MESSAGE", c.id, "message:" + saved.id, saved.created_at);
-    }
     return {
       messageId: saved.id,
       status: "SENT_TO_SERVER",
@@ -830,14 +837,15 @@ export async function mutateSocial(
       );
     const retract = input.action === "retract-message",
       content = retract ? "" : field(input.text, "Message", 4000);
+    const changedAt = time < message.created_at ? message.created_at : time;
     const result = await db
       .prepare(
         "UPDATE x2_messages SET content=?,edited_at=?,retracted_at=?,reference_soul=CASE WHEN ?=1 THEN NULL ELSE reference_soul END,reference_revision=CASE WHEN ?=1 THEN NULL ELSE reference_revision END,version=version+1 WHERE id=? AND sender=? AND version=? AND retracted_at IS NULL",
       )
       .bind(
         content,
-        time,
-        retract ? time : null,
+        changedAt,
+        retract ? changedAt : null,
         +retract,
         +retract,
         mid,
@@ -855,8 +863,8 @@ export async function mutateSocial(
         authorHandle: p.handle,
         isMine: true,
         createdAt: message.created_at,
-        editedAt: time,
-        retractedAt: retract ? time : null,
+        editedAt: changedAt,
+        retractedAt: retract ? changedAt : null,
         version: message.version + 1,
         status: retract ? "RETRACTED" : "SENT_TO_SERVER",
         reference: null,
@@ -886,18 +894,14 @@ export async function mutateSocial(
       .bind(latestId, c.id)
       .first<{ created_at: string }>();
     if (!seen) throw missing();
-    await db
-      .prepare(
+    await db.batch([
+      db.prepare(
         "INSERT INTO x2_conversation_views (conversation_id,subject,muted,hidden,read_at) VALUES (?,?,0,0,?) ON CONFLICT(conversation_id,subject) DO UPDATE SET read_at=MAX(COALESCE(read_at,''),excluded.read_at)",
-      )
-      .bind(c.id, subject, seen.created_at)
-      .run();
-    await db
-      .prepare(
-        "UPDATE x2_notifications SET read_at=? WHERE subject=? AND kind='MESSAGE' AND target_id=? AND (created_at<=? OR event_key=?) AND read_at IS NULL",
-      )
-      .bind(time, subject, c.id, seen.created_at, "message:" + latestId)
-      .run();
+      ).bind(c.id, subject, seen.created_at),
+      db.prepare(
+        "UPDATE x2_notifications SET read_at=MAX(?,created_at) WHERE subject=? AND kind='MESSAGE' AND target_id=? AND (created_at<=? OR event_key=?) AND read_at IS NULL",
+      ).bind(time, subject, c.id, seen.created_at, "message:" + latestId),
+    ]);
     const [remainingThread, remainingNotifs] = await Promise.all([
       db
         .prepare(
