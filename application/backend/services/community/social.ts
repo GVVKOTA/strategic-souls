@@ -1,4 +1,4 @@
-import { account, database, rate } from "../../../database/queries/repository";
+import { account, database, rate, visibleNotices } from "../../../database/queries/repository";
 import { HttpError } from "../../middleware/security";
 import { bodyHandle, field, id } from "./community-model";
 import { mutateCommunity } from "./community";
@@ -478,10 +478,7 @@ export async function getSocial(
       souls,
     };
   }
-  const notices = await query(
-    "SELECT id,kind,target_id AS targetId,created_at AS createdAt,read_at AS readAt FROM x1_visible_notices WHERE subject=? ORDER BY created_at DESC,id DESC LIMIT 50",
-    subject,
-  );
+  const notices = await visibleNotices(subject, 50);
   const blocks = await query(
     "SELECT b.handle,b.display_name AS displayName,b.avatar,b.bio FROM x2_blocks z JOIN x1_bodies b ON b.subject=z.target WHERE z.subject=? ORDER BY b.handle LIMIT 100",
     subject,
@@ -517,7 +514,7 @@ export async function getSocial(
       subject,
     ),
     invitations: await invitationInbox(subject, p.handle),
-    notifications: notices,
+    ...notices,
     bookmarks,
     blocked: blocks,
   };

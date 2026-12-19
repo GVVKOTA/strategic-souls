@@ -57,6 +57,7 @@ type Preferences = {
 };
 type Home = {
   body: ChatBody | null;
+  unreadNotifications?: number;
   preferences: Preferences;
   inbox: InboxThread[];
   groups?: { id: string; name: string; role: string }[];
@@ -210,14 +211,14 @@ export function SocialWorkspace({
     setHome(next);
     setError("");
     setLoading(false);
-    const unreadNotifications = next.notifications.filter((n) => !n.readAt).length;
     const unreadChats = next.inbox.reduce(
       (sum, t) => sum + Math.max(0, Number(t.unread || 0)),
       0,
     );
-    window.dispatchEvent(
-      new CustomEvent("ss-unread-synced", { detail: unreadNotifications }),
-    );
+    if (typeof next.unreadNotifications === "number")
+      window.dispatchEvent(
+        new CustomEvent("ss-unread-synced", { detail: next.unreadNotifications }),
+      );
     window.dispatchEvent(
       new CustomEvent("ss-chat-unread-synced", { detail: unreadChats }),
     );
@@ -565,6 +566,7 @@ export function SocialWorkspace({
           return {
             ...prev,
             inbox: nextInbox,
+            unreadNotifications: res.unreadNotifications ?? prev.unreadNotifications,
           };
         });
         if (typeof res.unreadNotifications === "number") {
@@ -685,8 +687,7 @@ export function SocialWorkspace({
       active ? "Saved." : "Removed from Saved.",
     );
   }
-  const unread =
-    home?.notifications.filter((n) => !n.readAt).length ?? 0;
+  const unread = home?.unreadNotifications ?? 0;
   return (
     <section
       className="x2-social"

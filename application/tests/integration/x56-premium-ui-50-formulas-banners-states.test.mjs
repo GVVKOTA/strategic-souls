@@ -221,7 +221,7 @@ const messengerTypes = (
   await load(resolve("frontend/features/community/messenger/types.ts"))
 ).namespace;
 const dayIso = (n) => new Date(Date.UTC(2026, 0, 1 + n)).toISOString();
-// ── 1. OBV, MFI(14), Supertrend(10,3) & All 50 Canonical Classic Rules ──────
+// 1. OBV, MFI(14), Supertrend(10,3) & All 50 Canonical Classic Rules
 test("X5.6 Phase 1: OBV, MFI(14), Supertrend(10,3), and non-leaking breakout windows evaluate accurately and fail closed on insufficient or zero-volume data", () => {
   // 1a. OBV rising (#44) and falling (#45)
   const risingObvBars = [100, 102, 104, 107, 110].map((close, i) => ({
@@ -463,7 +463,7 @@ test("X5.6 Phase 1: OBV, MFI(14), Supertrend(10,3), and non-leaking breakout win
     );
   }
 });
-// ── 2. Cryptographically Random First Avatar Assignment & One-Time Backfill ──
+// 2. Cryptographically Random First Avatar Assignment & One-Time Backfill
 test("X5.6 Phase 2: new accounts receive cryptographically random avatars across all 50 presets and persist idempotently", async () => {
   // Statistical distribution check across 60 draws from pickRandomAvatarId()
   const drawn = new Set();
@@ -505,7 +505,7 @@ test("X5.6 Phase 2: new accounts receive cryptographically random avatars across
     `Expected diverse initial avatars across 12 new accounts, got ${accountAvatars.size}`,
   );
 });
-// ── 3. 30 Visual Artwork Banners (24 Dark + 6 Light) & 36 Indian States/UTs ────
+// 3. 30 Visual Artwork Banners (24 Dark + 6 Light) & 36 Indian States/UTs
 test("X5.6/X3.0 Phase 3 & 4: 30 visual banner presets (24 dark + 6 light) and 36 Indian States/UTs validate, persist, and render on public profiles", async () => {
   assert.equal(bannersMod.BANNER_PRESETS.length, 30);
   const lightBanners = bannersMod.BANNER_PRESETS.filter(
@@ -608,7 +608,7 @@ test("X5.6/X3.0 Phase 3 & 4: 30 visual banner presets (24 dark + 6 light) and 36
     /36 canonical Indian States/i,
   );
 });
-// ── 4. Community Chats Readability & Preview Logic ('You: .' vs Attachment vs Empty) ──
+// 4. Community Chats Readability & Preview Logic ('You: .' vs Attachment vs Empty)
 test("X5.6 Phase 5: inboxPreviewText distinguishes empty threads, Soul reference attachments, whitespace, retracted messages, and genuine literal '.' messages", async () => {
   // Empty active conversation
   assert.equal(

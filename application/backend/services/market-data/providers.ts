@@ -1028,7 +1028,7 @@ export async function providerNews(
     }
   });
 }
-// ── X5.5 Unified Market-Data-Ready Validation & Entitlement Contract ─────────
+// X5.5 Unified Market-Data-Ready Validation & Entitlement Contract
 // Extends existing EODHD / TrueData / Angel One adapters without adding keys or
 // duplicating provider clients. Ready for plug-and-play licensed market feeds.
 export type FeedGranularity = "30m" | "1h" | "1d" | "1wk" | "1mo";

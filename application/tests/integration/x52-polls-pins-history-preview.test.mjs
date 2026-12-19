@@ -176,7 +176,7 @@ function seedUser(subject, handle, displayName, discoverable = 1) {
 }
 seedUser("user-a", "alice_quant", "Alice Quant", 1);
 seedUser("user-b", "bob_macro", "Bob Macro", 1);
-// ── [19] Daily Market Pulse ───────────────────────────────────────────────────
+// [19] Daily Market Pulse
 test("[19] Daily Market Pulse: zero-vote 0% (no NaN), concurrent double-vote race -> 1 vote, cutoff enforcement", async () => {
   const initial = await pulseMod.getDailyPulsePolls(null, nowMs);
   assert.equal(initial.polls.length, 2);
@@ -231,7 +231,7 @@ test("[19] Daily Market Pulse: zero-vote 0% (no NaN), concurrent double-vote rac
   assert.equal(niftyNext.sessionDate, "2026-11-25");
   assert.equal(niftyNext.status, "OPEN");
 });
-// ── [29] Pinned Group Research ────────────────────────────────────────────────
+// [29] Pinned Group Research
 test("[29] Pinned Group Research: role check (403 for non-moderator), atomic max-3 limit (400), unpin/repin", async () => {
   const { groupId } = await communityMod.mutateCommunity("user-a", {
     action: "create-group",
@@ -316,7 +316,7 @@ test("[29] Pinned Group Research: role check (403 for non-moderator), atomic max
   assert.equal(view.pinnedItems.length, 3);
   assert.equal(view.capabilities.canPin, true);
 });
-// ── [30] Server-Validated Post Preview ────────────────────────────────────────
+// [30] Server-Validated Post Preview
 test("[30] Post Preview: mirrors exact source-rights blocks (Angel One & Test CSV) and zero DB side effects", async () => {
   const now = new Date(nowMs).toISOString();
   const insertScan = (id, name, payload) => {
@@ -369,7 +369,7 @@ test("[30] Post Preview: mirrors exact source-rights blocks (Angel One & Test CS
   const count = sql.prepare("SELECT count(*) AS n FROM x51_web_souls").get().n;
   assert.equal(count, 0);
 });
-// ── [11] Smart Search History & [24] My Watch Regions Isolation ───────────────
+// [11] Smart Search History & [24] My Watch Regions Isolation
 test("[11][24] Search History & Watch Regions: per-user isolation, favorites, and opt-out", async () => {
   await prefsMod.mutateSearchHistory("user-a", {
     action: "record",
@@ -407,7 +407,7 @@ test("[11][24] Search History & Watch Regions: per-user isolation, favorites, an
   assert.deepEqual([...aWatch.regions], ["india"]);
   assert.deepEqual([...bWatch.regions], []);
 });
-// ── Profile Opt-In Age Privacy (Never DOB) ────────────────────────────────────
+// Profile Opt-In Age Privacy (Never DOB)
 test("Profile Privacy: age stays hidden publicly unless showAge=true and rejects <18", async () => {
   const userObj = {
     userId: "user-a",

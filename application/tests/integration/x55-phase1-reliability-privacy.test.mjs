@@ -218,7 +218,7 @@ const scanEngine = (await load(resolve("backend/engines/scan.ts"))).namespace;
 const classicPresets = (
   await load(resolve("backend/services/research/classic-presets.ts"))
 ).namespace;
-// ── 1. Monotonic message merging & inbox calendar-day boundary ──────────────
+// 1. Monotonic message merging & inbox calendar-day boundary
 test("X5.5 P1: mergeUniqueMessages never downgrades newer edits, retractions, or read receipts", () => {
   const newer = {
     id: "m1",
@@ -269,7 +269,7 @@ test("X5.5 P1: inboxTimeLabel handles midnight yesterday boundary cleanly", () =
   assert.notEqual(label, "Yesterday");
   assert.ok(label.length > 0);
 });
-// ── 2. Messaging mutations, mark-read accuracy, read-notifications, report ──
+// 2. Messaging mutations, mark-read accuracy, read-notifications, report
 test("X5.5 P1: messaging mutations return snapshots, mark-read reconciles unread accurately, read-notifications & report work", async (t) => {
   // Both sends reach the service in the same millisecond, even on a slow runner.
   const realDate = context.Date;
@@ -401,7 +401,7 @@ test("X5.5 P1: messaging mutations return snapshots, mark-read reconciles unread
   assert.equal(betaHome.blocked[0].avatar, "a02");
   assert.equal(betaHome.blocked[0].bio, "Research analyst");
 });
-// ── 3. Research network: >80 posts single-row lookup, hidden count isolation, 100-record cap ──
+// 3. Research network: >80 posts single-row lookup, hidden count isolation, 100-record cap
 test("X5.5 P1: single-row post authorization works beyond 80 posts, profile hides non-public counts, copy-soul enforces limit", async () => {
   seedAccount("u-author", "author@test.local", "author_p1", "Author P1", 1);
   seedAccount("u-visitor", "visitor@test.local", "visitor_p1", "Visitor P1", 1);
@@ -510,7 +510,7 @@ test("X5.5 P1: single-row post authorization works beyond 80 posts, profile hide
     /100 active workspace record limit/i,
   );
 });
-// ── 4. All 50 Classic Presets compile & evaluate deterministically ──────────
+// 4. All 50 Classic Presets compile & evaluate deterministically
 test("X5.5 P1: all 50 Classic Soul presets compile cleanly and evaluate deterministically", () => {
   assert.equal(classicPresets.CLASSIC_50_PRESETS.length, 50);
   // Deterministic 260-bar synthetic OHLCV series covering uptrend, pullback, and breakout regimes
@@ -557,7 +557,7 @@ test("X5.5 P1: all 50 Classic Soul presets compile cleanly and evaluate determin
     assert.equal(repeat.results[0].status, res.status);
   }
 });
-// ── 5. Source invariants for Phase 1 concurrency, focus trap, clipboard & signout ──
+// 5. Source invariants for Phase 1 concurrency, focus trap, clipboard & signout
 test("X5.5 P1: frontend source invariants hold for concurrency guards, modal focus trap, clipboard honesty, and signout cleanup", () => {
   const socialWs = readFileSync(
     "frontend/features/community/social-workspace.tsx",

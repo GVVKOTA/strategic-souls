@@ -328,9 +328,7 @@ async function registerUser(email, password, displayName, ua = "Mozilla/5.0 (Win
   const row = sql.prepare("SELECT id FROM auth_users WHERE email = ?").get(email);
   return { userId: row.id, cookie, email, password };
 }
-// ---------------------------------------------------------------------------
 // 1. V3 S01–S09: Ordinary Users, Unified Market + Watchlist, Genuine 1h Candles
-// ---------------------------------------------------------------------------
 test("V3 S01/S05/S07: Unentitled ordinary user Market scan fails closed honestly without leaking owner data or charging quota", async () => {
   const alice = await registerUser("alice_v3@example.test", "StrongPass123!", "Alice V3");
   const bob = await registerUser("bob_v3@example.test", "StrongPass456!", "Bob V3");
@@ -575,9 +573,7 @@ test("V3 S04/S08: Genuine 1h completed-session boundaries (NSE 15:15–15:30 ter
     [...rAdv.results.map((r) => [r.instrumentId, r.status])],
   );
 });
-// ---------------------------------------------------------------------------
 // 2. V2 P01–P05: Strict 8-Tile Allowlist, Legacy 9-Card Reconciliation, Pins, Banners
-// ---------------------------------------------------------------------------
 test("V2 P01/P03/P05: Strict 8-tile Global allowlist reconciles legacy 9-card layouts; zero Angel One in /api/release; D1 pins & dual banners isolated", async () => {
   const userA = await registerUser("pin_a@example.test", "StrongPass123!", "Pin User A");
   const userB = await registerUser("pin_b@example.test", "StrongPass456!", "Pin User B");
@@ -663,9 +659,7 @@ test("V2 P01/P03/P05: Strict 8-tile Global allowlist reconciles legacy 9-card la
   assert.equal(profA2.bannerPresetId, "b07");
   assert.equal(profA2.portfolioBackdrop.presetId, "p06");
 });
-// ---------------------------------------------------------------------------
 // 3. V2 P17: Truthful Soul Post Metrics (Likes, Views, Shares) & Author-Only Insights
-// ---------------------------------------------------------------------------
 test("V2 P17: Soul Post Likes, Daily-Dedup Views (self-view excluded), Shares & strictly author-only Insights", async () => {
   const author = await registerUser("author_v3@example.test", "StrongPass123!", "Author V3");
   const reader = await registerUser("reader_v3@example.test", "StrongPass456!", "Reader V3");
@@ -739,9 +733,7 @@ test("V2 P17: Soul Post Likes, Daily-Dedup Views (self-view excluded), Shares & 
   assert.equal(insights.shares, 1);
   assert.equal(insights.engagementRatePct, 200); // (1 like + 1 share) / 1 view * 100
 });
-// ---------------------------------------------------------------------------
 // 4. V2 P09: Password Change, Non-Enumerating Reset, Email Verification, Active Sessions
-// ---------------------------------------------------------------------------
 test("V2 P09: Password change, non-enumerating single-use reset, email change verification, and Active Sessions revocation", async () => {
   const sentEmails = [];
   emailTransport.setTestSecurityEmailTransport(async (msg) => {
@@ -873,9 +865,7 @@ test("V2 P09: Password change, non-enumerating single-use reset, email change ve
     emailTransport.setTestSecurityEmailTransport(null);
   }
 });
-// ---------------------------------------------------------------------------
 // 5. GVV Logo Integrity & Zero User-Visible "optional" / Vendor Leak Static Gate
-// ---------------------------------------------------------------------------
 test("V2/V3 Asset & Copy Invariants: GVV logo SHA-256 unchanged, zero user-visible 'optional' or 'Angel One' in active UI", () => {
   const logoBytes = readFileSync(resolve(root, "public/gvv-approved.jpg"));
   const sha = createHash("sha256").update(logoBytes).digest("hex").toUpperCase();

@@ -4,6 +4,22 @@ import type {Soul,Outcome} from "../../backend/engines/engine";
 export function database():D1Database{if(!env.DB)throw new HttpError(503,"Persistent storage is unavailable. No record was saved.");return env.DB;}
 export type Account={subject:string;alias:string;consent_at:string;consent_version:string;adult_confirmed:number;last_active:string};
 export async function account(subject:string):Promise<Account|null>{return database().prepare("SELECT * FROM accounts WHERE subject = ?").bind(subject).first<Account>();}
+/** Count the whole authorized inbox before limiting the preview, in one snapshot. */
+export async function visibleNotices(subject: string, limit: 40 | 50) {
+  const { results } = await database().prepare(
+    `SELECT id,kind,target_id AS targetId,created_at AS createdAt,read_at AS readAt,
+            count(*) FILTER (WHERE read_at IS NULL) OVER () AS unread
+     FROM x1_visible_notices WHERE subject=? ORDER BY created_at DESC,id DESC LIMIT ?`,
+  ).bind(subject, limit).all<{
+    id: string; kind: string; targetId: string; createdAt: string; readAt: string | null; unread: number;
+  }>();
+  return {
+    unreadNotifications: results[0]?.unread ?? 0,
+    notifications: results.map(({ id, kind, targetId, createdAt, readAt }) => ({
+      id, kind, targetId, createdAt, readAt,
+    })),
+  };
+}
 /** Atomic conditional UPSERT prevents concurrent callers exceeding the limit. */
 export async function rate(key:string,max:number,ttl:number):Promise<void>{
   const db=database(),now=Date.now();

@@ -1,4 +1,4 @@
-/** X6 unit tests: 50-avatar preset integrity & SS Earth conflict normalization/filtering. */
+/** X6 unit tests: 60-avatar preset integrity & SS Earth conflict normalization/filtering. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';

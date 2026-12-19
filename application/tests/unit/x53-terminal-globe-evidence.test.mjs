@@ -86,7 +86,7 @@ test("X1 Global menu groups twelve destinations and preserves existing deep link
   assert.equal(parseIntelligenceSubViewParam("calendar"), "CALENDAR");
   assert.equal(parseIntelligenceSubViewParam("unknown"), "HEADLINES");
 });
-// ── 2. Four-block main overview and regional map handoff ──────────────────
+// 2. Four-block main overview and regional map handoff
 test("X1 overview retains four blocks and lazy-loads the regional map at the zoom threshold", () => {
   const dashSrc = readFileSync("frontend/features/global/dashboard.tsx", "utf8");
   const globeSrc = readFileSync("frontend/features/global/strategic-globe.tsx", "utf8");
@@ -127,7 +127,7 @@ test("X1 overview retains four blocks and lazy-loads the regional map at the zoo
   assert.match(gridSrc, /Strategic Dashboard/);
   assert.doesNotMatch(gridSrc, /3×3 workspace/);
 });
-// ── 3. Perspective 3D Globe Zoom, Circularity, Occlusion & Ray Picking ────────
+// 3. Perspective 3D Globe Zoom, Circularity, Occlusion & Ray Picking
 test("X5.3 Perspective 3D Globe math: 1.0x-5.0x zoom bounds, circularity, occlusion, poles/dateline & unproject", () => {
   assert.equal(GLOBE_ZOOM_MIN, 1.0);
   assert.equal(GLOBE_ZOOM_MAX, 5.0);
@@ -203,7 +203,7 @@ test("X5.3 Perspective 3D Globe math: 1.0x-5.0x zoom bounds, circularity, occlus
   // Corner sky pixel at 1.0x must return null
   assert.equal(unprojectScreenToLatLon(2, 2, 0, 0, 800, 600, 1.0), null);
 });
-// ── 4. Evidence & Probability Statistics Math & Zero-Division Guards ──────────
+// 4. Evidence & Probability Statistics Math & Zero-Division Guards
 test("X5.3 Evidence & Probability stats: Coverage%, Match%, Wilson 95% CI, Brier & zero-division N/A guards", () => {
   assert.equal(computeCoveragePct(8, 10), 80);
   assert.equal(computeCoveragePct(0, 0), null);
@@ -237,7 +237,7 @@ test("X5.3 Evidence & Probability stats: Coverage%, Match%, Wilson 95% CI, Brier
   assert.equal(computeBrierScore([]), null);
   assert.equal(computeBrierScore([{ predicted: 1.5, outcome: 1 }]), null);
 });
-// ── 5. Date-Only Timestamp Precision & Marketaux Related Assets ───────────────
+// 5. Date-Only Timestamp Precision & Marketaux Related Assets
 test("X5.3 Data fidelity: no synthetic T16:00:00Z on date-only quotes; Marketaux entity mapping without hallucination", () => {
   const nineCardSrc = readFileSync("backend/services/market-data/nine-card-markets.ts", "utf8");
   assert.doesNotMatch(
@@ -254,7 +254,7 @@ test("X5.3 Data fidelity: no synthetic T16:00:00Z on date-only quotes; Marketaux
   assert.deepEqual([...mapped], ["NSE:HDFCBANK", "ECB:USDINR"]);
   assert.deepEqual([...newsMod.extractRelatedAssetsFromEntities(null)], []);
 });
-// ── 6. Strategy Compact Results, Bold GRAVEYARD & Redesigned Calendar Contracts
+// 6. Strategy Compact Results, Bold GRAVEYARD & Redesigned Calendar Contracts
 test("X5.3 UI contracts: Strategy matches collapsed by default, bold GRAVEYARD, Evidence charts, Calendar clean", () => {
   const stratSrc =
     readFileSync("frontend/features/strategy/workspace.tsx", "utf8") +

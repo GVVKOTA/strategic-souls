@@ -1,4 +1,4 @@
-import { account, database, rate } from "../../../database/queries/repository";
+import { account, database, rate, visibleNotices } from "../../../database/queries/repository";
 import { HttpError } from "../../middleware/security";
 import { bodyHandle, field } from "../community/community-model";
 import {
@@ -537,19 +537,7 @@ export async function getPrivateProfile(user: {
           notifications: number;
         }>()
         .catch(() => null),
-      db
-        .prepare(
-          "SELECT id, kind, target_id AS targetId, created_at AS createdAt, read_at AS readAt FROM x1_visible_notices WHERE subject = ? ORDER BY created_at DESC, id DESC LIMIT 40",
-        )
-        .bind(subject)
-        .all<{
-          id: string;
-          kind: string;
-          targetId: string;
-          createdAt: string;
-          readAt: string | null;
-        }>()
-        .catch(() => ({ results: [] })),
+      visibleNotices(subject, 40),
       db
         .prepare(
           "SELECT b.handle, b.display_name AS displayName FROM x2_blocks z JOIN x1_bodies b ON b.subject = z.target WHERE z.subject = ? ORDER BY b.handle LIMIT 100",
@@ -559,8 +547,6 @@ export async function getPrivateProfile(user: {
         .catch(() => ({ results: [] })),
       getSocialCounts(subject),
     ]);
-  const notifications = notificationsRes.results ?? [];
-  const unreadNotifications = notifications.filter((n) => !n.readAt).length;
   const avatarId = await resolveOrBackfillAvatarId(
     subject,
     stored?.avatarPresetId,
@@ -605,8 +591,7 @@ export async function getPrivateProfile(user: {
     legacyPrivateProfile: !!bodyRow && !social.discoverable,
     preferences: stored?.preferences ?? { ...DEFAULT_UI_PREFERENCES },
     social,
-    unreadNotifications,
-    notifications,
+    ...notificationsRes,
     blocked: blockedRes.results ?? [],
     updatedAt: stored?.updatedAt ?? bodyRow?.updated_at ?? null,
   };

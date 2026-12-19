@@ -11,7 +11,7 @@ export type IndianStateEntry = {
   readonly kind: "STATE" | "UNION_TERRITORY";
 };
 export const INDIAN_STATES_AND_UTS: readonly IndianStateEntry[] = Object.freeze([
-  // ── 28 States ─────────────────────────────────────────────────────────────
+  // 28 States
   { code: "AP", name: "Andhra Pradesh", kind: "STATE" },
   { code: "AR", name: "Arunachal Pradesh", kind: "STATE" },
   { code: "AS", name: "Assam", kind: "STATE" },
@@ -40,7 +40,7 @@ export const INDIAN_STATES_AND_UTS: readonly IndianStateEntry[] = Object.freeze(
   { code: "UP", name: "Uttar Pradesh", kind: "STATE" },
   { code: "UK", name: "Uttarakhand", kind: "STATE" },
   { code: "WB", name: "West Bengal", kind: "STATE" },
-  // ── 8 Union Territories ───────────────────────────────────────────────────
+  // 8 Union Territories
   { code: "AN", name: "Andaman and Nicobar Islands", kind: "UNION_TERRITORY" },
   { code: "CH", name: "Chandigarh", kind: "UNION_TERRITORY" },
   {

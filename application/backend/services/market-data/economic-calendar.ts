@@ -175,7 +175,7 @@ type RawScheduleEntry = {
  * Consensus & future Actuals remain strictly null until connected to a verified official release feed.
  */
 const OFFICIAL_SCHEDULE_ENTRIES: readonly RawScheduleEntry[] = [
-  // ── Late November 2026 ────────────────────────────────────────────────────
+  // Late November 2026
   {
     id: "bea-pce-2026-11-25",
     source: "BEA",
@@ -222,7 +222,7 @@ const OFFICIAL_SCHEDULE_ENTRIES: readonly RawScheduleEntry[] = [
     localTime: "16:00",
     importance: "HIGH",
   },
-  // ── December 2026 ─────────────────────────────────────────────────────────
+  // December 2026
   {
     id: "eia-petro-2026-12-02",
     source: "EIA",
@@ -334,7 +334,7 @@ const OFFICIAL_SCHEDULE_ENTRIES: readonly RawScheduleEntry[] = [
     localTime: "08:30",
     importance: "MEDIUM",
   },
-  // ── January – February 2027 ───────────────────────────────────────────────
+  // January – February 2027
   {
     id: "bls-nfp-2027-01-08",
     source: "BLS",

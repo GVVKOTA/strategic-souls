@@ -50,7 +50,7 @@ function makeSeries(closes) {
     close,
   }));
 }
-// ── [27] Correlation Lab Exact Quantitative Tests ─────────────────────────────
+// [27] Correlation Lab Exact Quantitative Tests
 test("[27] Correlation Lab: identical series => +1.0, opposite returns => -1.0, rolling windows work", () => {
   const baseReturns = Array.from({ length: 65 }, (_, i) =>
     ((i % 7) - 3) * 0.008 + Math.sin(i * 0.6) * 0.004,
@@ -127,7 +127,7 @@ test("[27] Correlation Lab: detects extreme >5 sigma outlier leverage", () => {
   assert.equal(out.value.outlierLeverageDetected, true);
   assert.ok(out.warnings.some((w) => /outlier|5σ/i.test(w)));
 });
-// ── [12] Portfolio Allocation Engine ──────────────────────────────────────────
+// [12] Portfolio Allocation Engine
 test("[12] Portfolio Allocation: exact cost-basis %, truthful negative-cash note, and zero-denominator guard", () => {
   const pos = computePortfolioAllocation({
     currency: "INR",
@@ -166,7 +166,7 @@ test("[12] Portfolio Allocation: exact cost-basis %, truthful negative-cash note
   assert.equal(empty.status, "UNAVAILABLE");
   assert.equal(empty.value.byAssetClass.length, 0);
 });
-// ── [13] Asset Comparison & [14] Event Window Return ──────────────────────────
+// [13] Asset Comparison & [14] Event Window Return
 test("[13] Asset Comparison: exact 100*(P_t/P_0 - 1), currency mismatch warning, and missing-series guard", () => {
   const sA = [
     { date: "2026-10-01", close: 100 },
@@ -216,7 +216,7 @@ test("[14] Event Window Return: observed non-causal framing and future event gua
   assert.equal(future.status, "INSUFFICIENT_COVERAGE");
   assert.equal(future.value.observedWindowReturnPct, null);
 });
-// ── [16] NSE Sectors, [17] Heatmaps, [18] Ecosystem, [22] Geopolitics ─────────
+// [16] NSE Sectors, [17] Heatmaps, [18] Ecosystem, [22] Geopolitics
 test("[16][17][18][22] Sectors, zero-fake-color Heatmaps, Company Ecosystem & Geopolitics pathways", () => {
   assert.equal(NSE_SECTOR_INDICES.length, 8);
   const emptyHms = buildSectorHeatmaps(new Map());
@@ -240,7 +240,7 @@ test("[16][17][18][22] Sectors, zero-fake-color Heatmaps, Company Ecosystem & Ge
   assert.ok(GEOPOLITICS_MARKET_PATHWAYS.length >= 4);
   assert.ok(GEOPOLITICS_MARKET_PATHWAYS.every((p) => p.evidenceClass === "DOCUMENTED" || p.evidenceClass === "HYPOTHESIS"));
 });
-// ── [23] USGS / EONET Parsers + [20] Daily Briefing ───────────────────────────
+// [23] USGS / EONET Parsers + [20] Daily Briefing
 test("[23][20] USGS & EONET parsers reject invalid coordinates and build factual Daily Briefing", () => {
   const usgs = parseUsgsGeoJson(
     {
@@ -280,7 +280,7 @@ test("[23][20] USGS & EONET parsers reject invalid coordinates and build factual
   const brief = buildDailyWorldBriefing([...usgs, ...eonet], Date.parse("2026-11-22T00:00:00Z"));
   assert.ok(brief.items.length >= 2 && brief.items.length <= 5);
 });
-// ── [28] Pure SVG QR Encoder ──────────────────────────────────────────────────
+// [28] Pure SVG QR Encoder
 test("[28] QR encoder generates deterministic self-contained SVG matrix without external CDNs", () => {
   const url = "https://strategic-souls.vishnukota20071005.workers.dev/?view=community&profile=alpha_quant";
   const m = generateQrMatrix(url);
@@ -295,7 +295,7 @@ test("[28] QR encoder generates deterministic self-contained SVG matrix without 
   assert.doesNotMatch(svg, /https?:\/\/(?!www\.w3\.org)/);
   assert.throws(() => generateQrMatrix("x".repeat(200)), /exceeds/i);
 });
-// ── UI Integrity Contracts ([04], [07], Index Units) ──────────────────────────
+// UI Integrity Contracts ([04], [07], Index Units)
 test("[04][07] UI source contracts: zero Impact select/badges in Economic Calendar, zero X2 in EclipseIntro, index pts units", () => {
   const calSrc = readFileSync("frontend/features/global/economic-calendar.tsx", "utf8");
   assert.doesNotMatch(calSrc, /Impact:\s*All/i);

@@ -7,7 +7,7 @@ import {
   type NoticeTarget,
 } from "../../../backend/services/community/notification-target";
 import { listWebSouls } from "../../../backend/services/community/research-network";
-import { account, database, rate } from "../../../database/queries/repository";
+import { account, database, rate, visibleNotices } from "../../../database/queries/repository";
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
 async function handle(request: Request) {
@@ -19,14 +19,11 @@ async function handle(request: Request) {
     await rate(user.userId + ":notice-center", 55, 60_000);
     const db = database();
     if (request.method === "GET") {
-      const rows = await db.prepare(`SELECT id,kind,created_at createdAt,read_at readAt
-        FROM x1_visible_notices WHERE subject=? ORDER BY created_at DESC,id DESC LIMIT 40`)
-        .bind(user.userId).all<{ id: string; kind: string; createdAt: string; readAt: string | null }>();
-      const notifications = (rows.results ?? []).map((row) => ({
-        ...row,
-        label: notificationLabel(row.kind),
+      const preview = await visibleNotices(user.userId, 40);
+      const notifications = preview.notifications.map(({ id, kind, createdAt, readAt }) => ({
+        id, kind, createdAt, readAt, label: notificationLabel(kind),
       }));
-      return Response.json({ notifications }, { headers });
+      return Response.json({ notifications, unread: preview.unreadNotifications }, { headers });
     }
     protectMutation(request, 2048);
     const { id } = await body(request, 2048);

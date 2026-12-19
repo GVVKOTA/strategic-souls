@@ -65,7 +65,6 @@ const DB = {
     }
   },
 };
-let currentUser = null;
 const env = { DB, APP_ORIGIN: "https://ss.example" };
 const context = vm.createContext({
   console,
@@ -177,7 +176,6 @@ async function load(path) {
   return mod;
 }
 function setCurrentUser(u) {
-  currentUser = u;
   context.__x3TestUser = u;
 }
 const networkRoute = (await load(resolve("app/api/community/network/route.ts"))).namespace;
@@ -367,6 +365,34 @@ test("X3-042–051: Two-user Soul Feed publish, idempotency, SQL filtering, curs
   assert.equal(afterDel.posts.length, 0);
   const scanStillThere = sql.prepare("SELECT id FROM x1_scans WHERE id='scan_w4_01'").get();
   assert.equal(scanStillThere?.id, "scan_w4_01");
+});
+test("Unread totals include older visible notices beyond the profile and community previews", async () => {
+  const user = seedResearcher("u_paged_notices", "paged_notices", "Paged Notices");
+  const social = (await load(resolve("backend/services/community/social.ts"))).namespace;
+  const insert = sql.prepare(
+    `INSERT INTO x2_notifications (id,subject,kind,target_id,event_key,created_at,read_at)
+     VALUES (?,?,'NEW_FOLLOWER','example',?,?,?)`,
+  );
+  for (let i = 0; i < 55; i++) {
+    const time = new Date(Date.parse("2026-11-01T00:00:00Z") + i * 1000).toISOString();
+    insert.run("notice_paged_" + i, user.userId, "follow:" + i, time, i === 54 ? time : null);
+  }
+  const other = seedResearcher("u_other_notices", "other_notices", "Other Notices");
+  insert.run("other_notice_01", other.userId, "other", new Date().toISOString(), null);
+  setCurrentUser(user);
+  const profile = await profileSvc.getPrivateProfile(user);
+  const home = await social.getSocial(user.userId, new URLSearchParams({ view: "home" }));
+  const bell = await (await notificationsRoute.GET(new Request("https://ss.example/api/notifications"))).json();
+  assert.equal(profile.notifications.length, 40);
+  assert.equal(home.notifications.length, 50);
+  assert.equal(bell.notifications.length, 40);
+  assert.equal(profile.unreadNotifications, 54);
+  assert.equal(home.unreadNotifications, 54);
+  assert.equal(bell.unread, 54);
+  assert.ok(bell.notifications.every(n => !("targetId" in n) && !("subject" in n)));
+  await social.mutateSocial(user.userId, { action: "read-notifications" });
+  assert.equal((await profileSvc.getPrivateProfile(user)).unreadNotifications, 0);
+  assert.equal(sql.prepare("SELECT read_at FROM x2_notifications WHERE id='other_notice_01'").get().read_at, null);
 });
 test("X3-052–056: Notifications unify x1_visible_notices, resolve clean anchors/routes, and 60 avatars / 30 banners persist", async () => {
   const userA = seedResearcher("u_notif_a001", "notif_alpha", "Notif Alpha");

@@ -547,11 +547,12 @@ export default function X1Workspace() {
     setNoticeStatus("Loading notifications…");
     try {
       const [response, requests] = await Promise.all([
-        api<{ notifications: typeof notices }>("/api/notifications"),
+        api<{ notifications: typeof notices; unread: number }>("/api/notifications"),
         api<{ requests: typeof followRequests }>("/api/community/network?view=follow-requests"),
       ]);
       if (authRef.current !== viewer) return;
       setNotices(response.notifications);
+      window.dispatchEvent(new CustomEvent("ss-unread-synced", { detail: response.unread }));
       setFollowRequests(requests.requests);
       setNoticeStatus("");
     } catch (err) { if (authRef.current === viewer) setNoticeStatus((err as Error).message); }

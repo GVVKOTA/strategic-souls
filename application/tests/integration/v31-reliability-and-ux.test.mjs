@@ -172,7 +172,7 @@ function createTestQuotaDb() {
     },
   };
 }
-// ── 1. R03 / R04 / R05: Canonical 8-card tokens & true exchange sessions ─────
+// 1. R03 / R04 / R05: Canonical 8-card tokens & true exchange sessions
 test("V3.1 R03/R04: NSE:NIFTYMIDCAP100 (99926011) and MCX Gold/Silver exact contracts resolve without mini/guinea mismatch", () => {
   const master = new InstrumentMaster();
   const midcap = master.resolve("NSE:NIFTYMIDCAP100");
@@ -227,7 +227,7 @@ test("V3.1 R05: MCX partial-holiday schedule and NYMEX Globex CL schedule are ti
   const clSundayReopen = getNymexGlobexSession(Date.parse("2026-11-22T23:30:00.000Z")); // Sun 18:30 EST
   assert.equal(clSundayReopen.state, "OPEN");
 });
-// ── 2. R09 & R19: Atomic 20/day Classic quota, concurrency & parity ──────────
+// 2. R09 & R19: Atomic 20/day Classic quota, concurrency & parity
 test("V3.1 R09/R19: Classic quota enforces exact 20/day limit, blocks concurrent 20th-slot race, enforces owner/member parity, and recovers expired leases", async () => {
   assert.equal(CLASSIC_DAILY_LIMIT, 20);
   assert.equal(ADVANCED_ROLLING_LIMIT, 1);
@@ -271,7 +271,7 @@ test("V3.1 R09/R19: Classic quota enforces exact 20/day limit, blocks concurrent
   assert.equal(ownerQuota.classic.limit, 20);
   assert.equal(ownerQuota.classic.remaining, 20);
 });
-// ── 3. R13 & R14: Genuine 30m & 1h intraday session-boundary enforcement ─────
+// 3. R13 & R14: Genuine 30m & 1h intraday session-boundary enforcement
 test("V3.1 R13/R14: 30m and 1h intraday filters enforce exact NSE/MCX session closes and never fabricate bars from daily closes", async () => {
   // NSE regular day (2026-11-23 Monday): 09:15–15:30 IST
   // 09:15 IST = 03:45 UTC -> 30m closes at 09:45 IST (04:15 UTC); 1h closes at 10:15 IST (04:45 UTC)
@@ -365,7 +365,7 @@ test("V3.1 R13/R14: 30m and 1h intraday filters enforce exact NSE/MCX session cl
     /30-minute/i,
   );
 });
-// ── 4. R10 & R16: Independent Differential Math + All 50 Classic Presets ─────
+// 4. R10 & R16: Independent Differential Math + All 50 Classic Presets
 function refSma(arr, n) {
   return arr.slice(-n).reduce((s, v) => s + v, 0) / n;
 }
@@ -474,7 +474,7 @@ test("V3.1 R10/R16: Independent differential indicator verification, editable Cl
     assert.equal(run1.matches + run1.failed + run1.unknown, 3, `Disjoint partition conserved for ${preset.id}`);
   }
 });
-// ── 5. R17 & R18: Pattern Scan validation, flat-line rejection & no look-ahead ──
+// 5. R17 & R18: Pattern Scan validation, flat-line rejection & no look-ahead
 test("V3.1 R17/R18: Pattern Scan rejects flat/invalid shapes, ignores future bars, clamps fit in [0,100], and ranks deterministically", () => {
   // Reject flat horizontal line
   assert.throws(
@@ -528,7 +528,7 @@ test("V3.1 R17/R18: Pattern Scan rejects flat/invalid shapes, ignores future bar
   assert.ok(rep1.matches[0].patternFit >= 75 && rep1.matches[0].patternFit <= 100);
   assert.ok(Date.parse(rep1.matches[0].windowEndAt) <= Date.parse("2026-11-01T00:00:00.000Z"));
 });
-// ── 6. R01, R05, R07, R08, R10, R17, R23: V3.1 UI & Security Contracts ──────
+// 6. R01, R05, R07, R08, R10, R17, R23: V3.1 UI & Security Contracts
 test("V3.1 UI & Release Contracts: zero 'Last available', clean chart-first Asset Research, editable Classic 20/day, simplified Pattern Scan, teal tokens, clean release meta", () => {
   assert.equal(APP_RELEASE.releaseTrack, "X 3.0");
   assert.equal(APP_RELEASE.revisionMarker, "x3-release-2026-11-28");
@@ -563,7 +563,7 @@ test("V3.1 UI & Release Contracts: zero 'Last available', clean chart-first Asse
   assert.match(cssSrc, /--ss-loss:\s*#ef666a/i);
   assert.match(cssSrc, /100dvh/);
 });
-// ── 7. Soul Scan Liquid Universe, Deterministic Metrics & Rich Output Contracts ──
+// 7. Soul Scan Liquid Universe, Deterministic Metrics & Rich Output Contracts
 test("Soul Scan liquid seed catalog covers 30 NSE leaders + 5 core MCX commodities with clean canonical IDs", () => {
   const nseEq = VERIFIED_SEED_INSTRUMENTS.filter(
     (i) => i.exchange === "NSE" && i.segment === "EQUITY",
