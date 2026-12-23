@@ -13,6 +13,17 @@ import type {
   ResearchEvent,
 } from "./data-types";
 const INDIAN_API_HOSTS = ["stock.indianapi.in", "dev.indianapi.in", "analyst.indianapi.in", "pro.indianapi.in"];
+export function isValidIndianApiHost(host: unknown): host is string {
+  return typeof host === "string" && INDIAN_API_HOSTS.includes(host.trim());
+}
+/** Verified 5 liquid NSE equity mappings for owner-only Indian API Free-plan daily close prototype. */
+export const OWNER_PRIVATE_INDIANAPI_PROTOTYPE_INSTRUMENTS: readonly Instrument[] = Object.freeze([
+  { id: "NSE:TCS", name: "Tata Consultancy Services", symbol: "TCS", providerSymbol: "TCS", market: "NSE", mic: "XNSE", type: "EQUITY", currency: "INR", unit: "INR per share", timezone: "Asia/Kolkata" },
+  { id: "NSE:INFY", name: "Infosys", symbol: "INFY", providerSymbol: "INFY", market: "NSE", mic: "XNSE", type: "EQUITY", currency: "INR", unit: "INR per share", timezone: "Asia/Kolkata" },
+  { id: "NSE:RELIANCE", name: "Reliance Industries", symbol: "RELIANCE", providerSymbol: "RELIANCE", market: "NSE", mic: "XNSE", type: "EQUITY", currency: "INR", unit: "INR per share", timezone: "Asia/Kolkata" },
+  { id: "NSE:HDFCBANK", name: "HDFC Bank", symbol: "HDFCBANK", providerSymbol: "HDFCBANK", market: "NSE", mic: "XNSE", type: "EQUITY", currency: "INR", unit: "INR per share", timezone: "Asia/Kolkata" },
+  { id: "NSE:SBIN", name: "State Bank of India", symbol: "SBIN", providerSymbol: "SBIN", market: "NSE", mic: "XNSE", type: "EQUITY", currency: "INR", unit: "INR per share", timezone: "Asia/Kolkata" },
+]);
 export const BHARATSTOCK_ORIGIN = "https://bharatstockapi.com";
 export const BHARATSTOCK_INDEX_SYMBOLS: ReadonlyMap<string, {symbol: string; name: string}> = new Map([
   ["NSE:NIFTY", { symbol: "NIFTY", name: "NIFTY 50" }],
@@ -242,8 +253,18 @@ export function validateConfig(value: unknown): ProviderConfig {
   )
     throw new Error("Use a 1–30000 daily call cap and priority 1–10.");
   const sharedHistory = validateSharedHistory(v.sharedHistory, p);
-  if ((p === "BHARATSTOCK" || p === "INDIANAPI") && v.enabled && !sharedHistory)
+  if (p === "BHARATSTOCK" && v.enabled && !sharedHistory)
     throw new Error("Record the licensed shared history settings before enabling this provider.");
+  if (p === "INDIANAPI" && v.enabled && !sharedHistory) {
+    if (r.redistribution || r.display)
+      throw new Error("Private Indian API mode forbids public display and redistribution; keep display and redistribution unchecked or record verified shared history rights.");
+    if (!r.verified || !r.analysis)
+      throw new Error("Private Indian API mode requires owner-reviewed analysis permission.");
+    if (!v.datasets.includes("prices"))
+      throw new Error("Private Indian API mode requires the daily prices dataset.");
+    if (v.dailyCallLimit > 500 || instruments.length > 20)
+      throw new Error("Private Indian API mode is capped at 20 symbols and 500 daily calls to protect plan credits.");
+  }
   const datasetRequired = p === "INDIANAPI" ? "prices" : "candles";
   const hasDerivedSharedGrant =
     r.verified && r.analysis && r.storage && r.derivedDisplay === true;
@@ -318,6 +339,22 @@ export function inspectProviderSecretStatus(provider: ProviderId, environment: R
     configured: value !== null,
     source: !value ? "MISSING" : name === CANONICAL_SECRET ? CANONICAL_SECRET : "PROVIDER_SECRET",
     envVar: name,
+  } as const;
+}
+export function ownerPrivateIndianApiStatus(environment: Record<string, unknown>) {
+  const canonical = canonicalCredentialStatus(environment);
+  const credential = inspectProviderSecretStatus("INDIANAPI", environment);
+  const rawHost = typeof environment.INDIA_API_HOST === "string" ? environment.INDIA_API_HOST.trim() : "";
+  const hostValid = isValidIndianApiHost(rawHost);
+  const selected = canonical.providerTarget === "INDIANAPI";
+  return {
+    active: selected && credential.configured && hostValid,
+    selected,
+    hostValid,
+    host: hostValid ? rawHost : null,
+    secretConfigured: credential.configured,
+    secretSource: credential.source,
+    envVar: credential.envVar,
   } as const;
 }
 export class ProviderFailure extends Error {

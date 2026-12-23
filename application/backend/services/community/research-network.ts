@@ -333,11 +333,11 @@ export function buildShareSafeSoulSummary(
   const lineage = Array.isArray(payload.sourceLineage)
     ? (payload.sourceLineage as Record<string, unknown>[])
     : [];
-  // Hard gate: owner-only retail broker prices cannot be redistributed publicly on Community
+  // Hard gate: owner-only private feeds cannot be redistributed publicly on Community
   const usesPrivateBroker =
-    /angel\s*one|angelone|smartapi|configured exchange feed \(private\)/i.test(sourceStr) ||
+    /angel\s*one|angelone|smartapi|configured exchange feed \(private\)|owner private daily|indianapi_owner_private/i.test(sourceStr) ||
     lineage.some((l) =>
-      /angel\s*one|angelone|smartapi|configured exchange feed \(private\)/i.test(
+      /angel\s*one|angelone|smartapi|configured exchange feed \(private\)|owner private daily|indianapi_owner_private/i.test(
         String(l.provider ?? ""),
       ),
     );

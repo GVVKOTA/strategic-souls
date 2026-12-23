@@ -6,6 +6,7 @@
  *   - POST           : run-scan, run-draw-scan, run-watchlist-scan, run-watchlist-draw, cancel, preflight-scan, parse-discover
  * Enforces auth, adult consent, CSRF/origin checks, granular error codes, and zero phantom quota charges.
  */
+import { env } from "cloudflare:workers";
 import { getAuthenticatedUser } from "../../../../backend/auth/session";
 import { account, rate } from "../../../../database/queries/repository";
 import {
@@ -15,6 +16,7 @@ import {
   protectMutation,
 } from "../../../../backend/middleware/security";
 import { resolveGatewayConfig } from "../../../../backend/services/market-data/angelone/gateway";
+import { ownerPrivateIndianApiStatus } from "../../../../backend/services/market-data/providers";
 import {
   hasLegacySharedCommercialConfig,
   isOwnerSubject,
@@ -49,8 +51,9 @@ async function shouldUseDurableJob(userId: string, input: Record<string, unknown
     const gw = resolveGatewayConfig();
     const readiness = await sharedUniverseReadiness().catch(() => null);
     if (readiness?.status === "READY") return true;
-    // Preserve owner's synchronous private Angel One broker scan when no shared Nifty 500 is ready.
-    if (owner && gw.flags.enablePrivateBrokerData) return false;
+    // Preserve owner's synchronous private broker or Indian API scan when no shared Nifty 500 is ready.
+    const privateIndianApi = ownerPrivateIndianApiStatus(env as unknown as Record<string, unknown>).active;
+    if (owner && (gw.flags.enablePrivateBrokerData || privateIndianApi)) return false;
     // Preserve legacy non-shared redistribution-enabled commercial configs (e.g. TrueData/EODHD).
     if (await hasLegacySharedCommercialConfig()) return false;
     // Otherwise route through durable preflight so ordinary users receive exact granular error codes.
@@ -152,6 +155,23 @@ async function handle(request: Request): Promise<Response> {
       return Response.json({ ok: true, ...await preflightNiftyScan(user.userId, input) }, { headers });
     }
     if (action === "run-watchlist-scan" || action === "run-watchlist-draw") {
+      const owner = isOwnerSubject(user.userId);
+      const readiness = owner ? await sharedUniverseReadiness().catch(() => null) : null;
+      const privateIndianApi = owner && ownerPrivateIndianApiStatus(env as unknown as Record<string, unknown>).active;
+      if (owner && readiness?.status !== "READY" && privateIndianApi) {
+        const result = await mutateWorkspace(
+          user.userId,
+          {
+            ...input,
+            action: action === "run-watchlist-scan" ? "run-scan" : "run-draw-scan",
+            universe: "CONNECTED_MARKETS",
+            universePreset: "MY_WATCHLIST",
+          },
+          traceId,
+        );
+        console.info({ event: "soul_scan_request", traceId, action, status: 200, durationMs: Date.now() - started });
+        return Response.json({ ok: true, ...result }, { headers });
+      }
       const submitted = await submitMarketScan(user.userId, {
         ...input,
         action: action === "run-watchlist-scan" ? "run-scan" : "run-draw-scan",

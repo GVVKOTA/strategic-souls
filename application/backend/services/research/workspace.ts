@@ -1,4 +1,4 @@
-import { archivalScanRows, isSharedExchangeDataset } from "./scan-retention";
+import { archivalScanRows, isOwnerPrivateIndianApiSource, isSharedExchangeDataset } from "./scan-retention";
 import { ScanActionError } from "./scan-error";
 import { database, rate } from "../../../database/queries/repository";
 import { HttpError } from "../../middleware/security";
@@ -465,6 +465,7 @@ async function scanSource(
   customCsv?: unknown,
   minimumBars?: number,
   traceId?: string,
+  formulaDependencies?: readonly string[],
 ) {
   const preset = definition.universePreset;
   const hasCsv = typeof customCsv === "string" && customCsv.trim().length > 0 &&
@@ -528,7 +529,7 @@ async function scanSource(
       })),
     };
   }
-  const options = { interval: definition.interval, minimumBars, universePreset: preset, traceId };
+  const options = { interval: definition.interval, minimumBars, formulaDependencies, universePreset: preset, traceId };
   if (preset === "MY_WATCHLIST") {
     const watchlist = await database()
       .prepare("SELECT payload FROM x1_records WHERE subject=? AND kind='watchlist' AND archived=0 AND (? IS NULL OR id=?) ORDER BY created_at,id LIMIT 1")
@@ -750,13 +751,15 @@ export async function mutateWorkspace(
   }
   if (action === "preflight-scan") {
     const definition = researchDefinition(input);
-    const minimumBars = requiredScanBars(compileFormula(definition.formula).ast);
+    const compiledRule = compileFormula(definition.formula);
+    const minimumBars = requiredScanBars(compiledRule.ast);
     const source = await scanSource(
       subject,
       definition,
       input.customCsv,
       minimumBars,
       traceId,
+      compiledRule.dependencies,
     );
     const preflight = preflightResearch(
       definition,
@@ -1344,6 +1347,7 @@ export async function mutateWorkspace(
         input.customCsv,
         minimumBars,
         traceId,
+        rule.dependencies,
       );
       const datasets = data.datasets;
       if (!datasets.length) {
@@ -1452,9 +1456,11 @@ export async function mutateWorkspace(
             ? "CUSTOM_CSV"
             : definition.universe === "ECB_DAILY"
               ? "OFFICIAL_REFERENCE"
-              : retainedDatasets.length > 0
-                ? "DISPLAY_AND_DERIVED"
-                : "DERIVED_ONLY",
+              : isOwnerPrivateIndianApiSource(data.source)
+                ? "PRIVATE_OWNER_FEED"
+                : retainedDatasets.length > 0
+                  ? "DISPLAY_AND_DERIVED"
+                  : "DERIVED_ONLY",
         rawCandlesRetained: retainedDatasets.length > 0,
         soulMemoryDay: frozenMemory.istDay,
         soulMemoryVersion: frozenMemory.stateVersion,

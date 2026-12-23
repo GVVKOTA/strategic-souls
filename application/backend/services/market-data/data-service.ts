@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { database, rate } from "../../../database/queries/repository";
 import { HttpError } from "../../middleware/security";
+import { ScanActionError } from "../research/scan-error";
 import { OFFICIAL_FX_PAIRS, type DataPoint } from "./market-data";
 import { loadOfficialReferences as loadMarketData } from "./official-references";
 import type { ScanDataset } from "../../engines/scan";
@@ -9,6 +10,7 @@ import type {
   AssetResearch,
   ChartLayout,
   Drawing,
+  Instrument,
   Interval,
   ProviderConfig,
   ProviderHealth,
@@ -18,11 +20,13 @@ import { aggregateCandles, aggregateReferences, calendarPeriodKey } from "../../
 import {
   BHARATSTOCK_INDEX_SYMBOLS,
   EMPTY_HEALTH,
+  OWNER_PRIVATE_INDIANAPI_PROTOTYPE_INSTRUMENTS,
   PROVIDERS,
   ProviderFailure,
   canonicalCredentialStatus,
   inspectProviderSecretStatus,
   indianDailyPrices,
+  ownerPrivateIndianApiStatus,
   providerCandles,
   providerIntradayCandles,
   providerFundamentals,
@@ -32,8 +36,15 @@ import {
   secretFrom,
   statementMetrics,
   validateConfig,
+  type IndianDailyPrice,
 } from "./providers";
-import { recordProviderBackoff, reserveProviderCall } from "./provider-budget";
+import {
+  OWNER_PRIVATE_INDIANAPI_DEFAULT_DAILY_CAP,
+  readOwnerPrivateIndianApiUsage,
+  recordProviderBackoff,
+  reserveOwnerPrivateIndianApiCall,
+  reserveProviderCall,
+} from "./provider-budget";
 import { niftyUniverse } from "./nifty-500";
 import {
   SHARED_HISTORY_LABEL,
@@ -58,7 +69,8 @@ import {
   isIntradayInterval,
   resolveNativeInterval,
 } from "./timeframes";
-import { getIndianExchangeSession } from "./exchange-calendar";
+import { getExchangeSessionWindowMinutes, getIndianExchangeSession } from "./exchange-calendar";
+import { OWNER_PRIVATE_INDIANAPI_SOURCE_PREFIX } from "../research/scan-retention";
 import { X2_INSTRUMENTS, registryInstrument } from "./instrument-registry";
 import {
   gatewayCandles,
@@ -80,6 +92,91 @@ import type {
 } from "./angelone/types";
 export const PRIVATE_EXCHANGE_FEED_LABEL = "Configured Exchange Feed (Private)";
 export const SHARED_EXCHANGE_FEED_LABEL = "Licensed Exchange Feed";
+export const OWNER_PRIVATE_INDIANAPI_PROVIDER = "INDIANAPI_OWNER_PRIVATE";
+const OWNER_PRIVATE_INDIANAPI_MAX_PER_SCAN = 5;
+const OWNER_PRIVATE_INDIANAPI_CACHE_TTL_MS = 15 * 60_000;
+const ownerIndianApiPriceCache = new Map<
+  string,
+  { until: number; receivedAt: string; prices: IndianDailyPrice[] }
+>();
+export function clearOwnerIndianApiCache(): void {
+  ownerIndianApiPriceCache.clear();
+}
+function ownerPrivateIndianApiLabel(count: number): string {
+  return `${OWNER_PRIVATE_INDIANAPI_SOURCE_PREFIX} (${count} NSE ${count === 1 ? "equity" : "equities"} · close + volume)`;
+}
+function nseSessionCloseMs(day: string): number | null {
+  const stamp = Date.parse(day + "T00:00:00Z");
+  if (!Number.isFinite(stamp) || new Date(stamp).toISOString().slice(0, 10) !== day) return null;
+  const window = getExchangeSessionWindowMinutes("NSE", day);
+  return window ? stamp + (window.closeMinutes - 330) * 60_000 : null;
+}
+export type ResolvedOwnerPrivateIndianApi = {
+  host: string;
+  instruments: readonly Instrument[];
+  dailyCallLimit: number;
+  maxPerScan: number;
+  configuredInDb: boolean;
+  configVersion?: number;
+};
+export async function resolveOwnerPrivateIndianApi(
+  runtimeEnv: Record<string, unknown> = environment(),
+): Promise<ResolvedOwnerPrivateIndianApi | null> {
+  const status = ownerPrivateIndianApiStatus(runtimeEnv);
+  if (!status.active || !status.host) return null;
+  const configs = await providerConfigs();
+  const saved = configs.find((c) => c.provider === "INDIANAPI") ?? null;
+  if (saved) {
+    // Shared-history IndianAPI grants stay strictly on the shared ingestion path.
+    if (saved.sharedHistory) return null;
+    if (!saved.enabled || !rightsActive(saved, "analysis") || saved.rights.redistribution || saved.rights.display) {
+      return null;
+    }
+    const equities = saved.instruments.filter(
+      (i) => i.market === "NSE" && i.type === "EQUITY" && i.id === "NSE:" + i.providerSymbol,
+    );
+    if (!equities.length) return null;
+    return {
+      host: status.host,
+      instruments: equities.slice(0, 10),
+      dailyCallLimit: Math.max(1, Math.min(50, saved.dailyCallLimit)),
+      maxPerScan: Math.min(10, equities.length),
+      configuredInDb: true,
+      configVersion: saved.version,
+    };
+  }
+  return {
+    host: status.host,
+    instruments: OWNER_PRIVATE_INDIANAPI_PROTOTYPE_INSTRUMENTS,
+    dailyCallLimit: OWNER_PRIVATE_INDIANAPI_DEFAULT_DAILY_CAP,
+    maxPerScan: OWNER_PRIVATE_INDIANAPI_MAX_PER_SCAN,
+    configuredInDb: false,
+  };
+}
+export async function ownerPrivateIndianApiSummary(subject: string, now = Date.now()) {
+  if (!isDataOwner(subject)) return null;
+  const resolved = await resolveOwnerPrivateIndianApi();
+  if (!resolved) return null;
+  const usage = await readOwnerPrivateIndianApiUsage(now);
+  return {
+    active: true as const,
+    mode: "OWNER_PRIVATE_DAILY_CLOSE" as const,
+    label: ownerPrivateIndianApiLabel(resolved.instruments.length),
+    instruments: resolved.instruments.map((i) => i.id),
+    symbols: resolved.instruments.map((i) => i.symbol),
+    count: resolved.instruments.length,
+    dailyOnly: true as const,
+    closeOnly: true as const,
+    ephemeral: true as const,
+    host: resolved.host,
+    dailyCallLimit: resolved.dailyCallLimit,
+    callsToday: usage.callsToday,
+    calls30d: usage.calls30d,
+    remainingToday: Math.max(0, resolved.dailyCallLimit - usage.callsToday),
+    backoffUntil: usage.backoffUntil,
+    configuredInDataConnections: resolved.configuredInDb,
+  };
+}
 const CORE_MCX_SCAN_ROOTS = [
   "GOLD",
   "SILVER",
@@ -267,7 +364,7 @@ export async function providerConfigs(): Promise<ProviderConfig[]> {
 }
 export async function exchangeScanAvailable(subject: string): Promise<boolean> {
   const { flags } = resolveGatewayConfig(environment());
-  if (isDataOwner(subject) && flags.enablePrivateBrokerData) return true;
+  if (isDataOwner(subject) && (flags.enablePrivateBrokerData || (await resolveOwnerPrivateIndianApi()) !== null)) return true;
   if (flags.mode === "public_licensed" && flags.enablePublicExchangeQuotes) return true;
   const grants = await sharedHistoryGrants(Date.now(), "research");
   const marketIds = grants.flatMap(({ instruments }) =>
@@ -329,6 +426,22 @@ export async function instrumentRegistry(subject?: string) {
   const ids = new Set<string>();
   const gw = resolveGatewayConfig(environment());
   const owner = !!subject && isDataOwner(subject);
+  const ownerIndianApi = owner ? await resolveOwnerPrivateIndianApi() : null;
+  const ownerIndianSeeds = ownerIndianApi
+    ? ownerIndianApi.instruments.map((i) => ({
+        id: i.id,
+        label: i.symbol,
+        name: i.name,
+        market: i.market,
+        assetClass: i.type,
+        currency: i.currency,
+        sourceUrl: PROVIDERS.INDIANAPI.docs,
+        mappingStatus: ownerIndianApi.configuredInDb
+          ? "OWNER_VERIFIED_SOURCE_MAPPING"
+          : "OWNER_PRIVATE_PROTOTYPE_MAPPING",
+        availabilityState: "DATA_CONNECTED" as const,
+      }))
+    : [];
   const ownerBrokerReady = owner && gw.flags.enablePrivateBrokerData;
   const ownerSeeds = ownerBrokerReady
     ? VERIFIED_SEED_INSTRUMENTS.map((i) => ({
@@ -370,6 +483,7 @@ export async function instrumentRegistry(subject?: string) {
           availabilityState: "DATA_CONNECTED" as const,
         })),
       ),
+    ...ownerIndianSeeds,
     ...ownerSeeds,
     ...(membership?.constituents.map((entry) => ({
       id: entry.id,
@@ -651,11 +765,18 @@ export async function testProvider(
         ? "NOT_CONFIGURED"
         : "ENTITLEMENT_NOT_VERIFIED",
   };
+  const privateIndianApiTestAllowed =
+    c.provider === "INDIANAPI" &&
+    !c.sharedHistory &&
+    rightsActive(c, "analysis") &&
+    !c.rights.redistribution &&
+    !c.rights.display;
   if (
     c.enabled &&
     secret &&
     (rightsActive(c, "display") ||
-      (rightsActive(c, "analysis") && rightsActive(c, "storage")))
+      (rightsActive(c, "analysis") && rightsActive(c, "storage")) ||
+      privateIndianApiTestAllowed)
   ) {
     const samples = [
       ...new Map(c.instruments.map((i) => [`${i.market}:${i.type}`, i])).values(),
@@ -1277,6 +1398,14 @@ export async function currentDisplayRights(
       derivedDisplayAllowed: true,
       rightsExpiresAt: null,
     };
+  if (provider === OWNER_PRIVATE_INDIANAPI_PROVIDER) {
+    const active = ownerPrivateIndianApiStatus(environment()).active;
+    return {
+      displayAllowed: active,
+      derivedDisplayAllowed: active,
+      rightsExpiresAt: null,
+    };
+  }
   if (
     provider === PRIVATE_EXCHANGE_FEED_LABEL ||
     provider === "Angel One SmartAPI (Private Owner)"
@@ -1397,6 +1526,7 @@ export async function researchUniverse(
     interval?: Interval;
     limit?: number;
     minimumBars?: number;
+    formulaDependencies?: readonly string[];
     universePreset?: ScanUniversePreset;
     traceId?: string;
     eventCutoff?: string;
@@ -1782,6 +1912,253 @@ export async function researchUniverse(
           : "DAILY_SOURCE_OBSERVATIONS",
     });
   }
+  // Owner-only private ephemeral Indian API daily close prototype (never exposed to guests or non-owners,
+  // never persists raw history in D1, strictly bounded by atomic per-minute/daily/30-day credit guards).
+  const ownerIndianApi =
+    owner &&
+    loadedIds.size === 0 &&
+    (options.provider === "CONNECTED_MARKETS" || options.provider === "INDIANAPI")
+      ? await resolveOwnerPrivateIndianApi()
+      : null;
+  let ownerIndianHandled = false;
+  if (ownerIndianApi) {
+    ownerIndianHandled = true;
+    const ownerSourceLabel = ownerPrivateIndianApiLabel(ownerIndianApi.instruments.length);
+    out.source = ownerSourceLabel;
+    if (isIntraday) {
+      throw new ScanActionError(
+        422,
+        `Intraday ${interval} candles are not supported by Indian API (daily NSE close and volume only). Select 24H (Daily). Zero API credits and zero scan quota were used.`,
+        "INTRADAY_NOT_SUPPORTED",
+        false,
+      );
+    }
+    const missingOhlcFields = (options.formulaDependencies ?? []).filter(
+      (field) => field === "open" || field === "high" || field === "low",
+    );
+    if (missingOhlcFields.length > 0) {
+      throw new ScanActionError(
+        422,
+        `This formula requires OHLC (${missingOhlcFields.join("/")}) bars. Indian API supplies daily NSE close and volume only — choose a close- or volume-based formula (e.g. Close > SMA(20), EMA(20), RSI(14), MACD, or Volume surge). Zero API credits and zero scan quota were used.`,
+        "OHLC_UNSUPPORTED_FOR_SOURCE",
+        false,
+      );
+    }
+    if (preset === "MCX_FUTURES") {
+      out.excluded.push({
+        id: "MCX_FUTURES",
+        kind: "scope",
+        reason: "Indian API free-plan prototype covers NSE equities only; MCX futures are not supported.",
+      });
+    } else {
+      const byId = new Map(ownerIndianApi.instruments.map((i) => [i.id.toUpperCase(), i]));
+      let targetInstruments: Instrument[] = [];
+      if (options.instrumentIds?.length) {
+        for (const rawId of options.instrumentIds) {
+          const upper = rawId.trim().toUpperCase();
+          if (upper.startsWith("ECB:")) continue;
+          const known = byId.get(upper);
+          if (known) {
+            targetInstruments.push(known);
+          } else if (/^NSE:[A-Z0-9._&-]{1,40}$/.test(upper) && !BHARATSTOCK_INDEX_SYMBOLS.has(upper)) {
+            const sym = upper.slice(4);
+            targetInstruments.push({
+              id: upper,
+              name: registryInstrument(upper)?.name ?? sym,
+              symbol: sym,
+              providerSymbol: sym,
+              market: "NSE",
+              mic: "XNSE",
+              type: "EQUITY",
+              currency: "INR",
+              unit: "INR per share",
+              timezone: "Asia/Kolkata",
+            });
+          } else {
+            out.excluded.push({
+              id: upper,
+              kind: "scope",
+              reason: "Indian API prototype supports NSE equities only (close + volume).",
+            });
+          }
+        }
+      } else {
+        targetInstruments = [...ownerIndianApi.instruments];
+      }
+      const deduped = [...new Map(targetInstruments.map((i) => [i.id, i])).values()];
+      const capped = deduped.slice(0, ownerIndianApi.maxPerScan);
+      for (const deferred of deduped.slice(ownerIndianApi.maxPerScan)) {
+        out.excluded.push({
+          id: deferred.id,
+          kind: "deferred",
+          reason: `Deferred beyond owner free-plan scan batch cap (${ownerIndianApi.maxPerScan} NSE equities per run).`,
+        });
+      }
+      const secret = secretFrom("INDIANAPI", environment());
+      const maxAgeMs = brokerScanFreshnessMs(interval);
+      const fingerprint = secret
+        ? Array.from(
+            new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret))),
+          )
+            .slice(0, 8)
+            .map((v) => v.toString(16).padStart(2, "0"))
+            .join("")
+        : "none";
+      let stopError: { kind: "error"; reason: string } | null = null;
+      for (const inst of capped) {
+        if (!secret) {
+          out.excluded.push({
+            id: inst.id,
+            kind: "denied",
+            reason: "Indian API server secret is missing or malformed.",
+          });
+          continue;
+        }
+        if (stopError) {
+          out.excluded.push({ id: inst.id, kind: stopError.kind, reason: stopError.reason });
+          continue;
+        }
+        try {
+          const cacheKey = `${subject}|${ownerIndianApi.host}|${fingerprint}|${inst.providerSymbol}`;
+          const nowMs = Date.now();
+          let prices: IndianDailyPrice[];
+          let receivedIso: string;
+          const cached = ownerIndianApiPriceCache.get(cacheKey);
+          if (cached && cached.until > nowMs) {
+            prices = cached.prices;
+            receivedIso = cached.receivedAt;
+          } else {
+            await reserveOwnerPrivateIndianApiCall({ dailyCallLimit: ownerIndianApi.dailyCallLimit }, nowMs);
+            prices = await indianDailyPrices(inst.providerSymbol, secret, ownerIndianApi.host);
+            receivedIso = new Date().toISOString();
+            if (ownerIndianApiPriceCache.size >= 20) {
+              for (const [k, v] of ownerIndianApiPriceCache) {
+                if (v.until <= nowMs) ownerIndianApiPriceCache.delete(k);
+              }
+              if (ownerIndianApiPriceCache.size >= 20) {
+                const oldest = ownerIndianApiPriceCache.keys().next().value;
+                if (oldest) ownerIndianApiPriceCache.delete(oldest);
+              }
+            }
+            ownerIndianApiPriceCache.set(cacheKey, {
+              until: nowMs + OWNER_PRIVATE_INDIANAPI_CACHE_TTL_MS,
+              receivedAt: receivedIso,
+              prices,
+            });
+          }
+          const completed = prices.filter((p) => {
+            const closeMs = nseSessionCloseMs(p.date);
+            return closeMs !== null && closeMs <= cutoffMs;
+          });
+          const retained = eligibleSharedPeriods(completed, inst, interval, cutoffMs);
+          const periods = new Map<string, (typeof retained)[number]>();
+          for (const p of retained) {
+            const key = interval === "1wk" || interval === "1mo" ? calendarPeriodKey(p.date, interval) : p.date;
+            periods.set(key, p);
+          }
+          const ordered = [...periods.values()];
+          const latest = ordered.at(-1);
+          if (!latest) {
+            out.excluded.push({
+              id: inst.id,
+              kind: "unavailable",
+              reason: "No completed NSE daily session close is available for this symbol.",
+            });
+            continue;
+          }
+          const latestEventAt = sharedDailyEventAt(inst, latest.date);
+          if (cutoffMs - Date.parse(latestEventAt) > maxAgeMs) {
+            out.excluded.push({
+              id: inst.id,
+              kind: "unavailable",
+              reason: `Latest completed daily close (${latest.date}) is stale for the selected timeframe.`,
+            });
+            continue;
+          }
+          const observations = ordered.map((p) => ({
+            eventAt: sharedDailyEventAt(inst, p.date),
+            knownAt: receivedIso,
+            close: p.close,
+            ...(interval === "1d" && p.volume !== null ? { volume: p.volume } : {}),
+          }));
+          loadedIds.add(inst.id);
+          out.datasets.push({
+            instrumentId: inst.id,
+            currency: "INR",
+            source: ownerSourceLabel,
+            frequency: "PUBLISHED_EOD",
+            permitted: true,
+            maxAgeMs,
+            observations,
+          });
+          out.lineage.push({
+            instrumentId: inst.id,
+            provider: OWNER_PRIVATE_INDIANAPI_PROVIDER,
+            ...(ownerIndianApi.configVersion !== undefined ? { configVersion: ownerIndianApi.configVersion } : {}),
+            eventAt: latestEventAt,
+            retrievedAt: receivedIso,
+            adjustment: "UNSPECIFIED",
+            displayAllowed: true,
+            derivedDisplayAllowed: true,
+            rightsExpiresAt: null,
+            attribution: {
+              label: "Indian API · Owner Private Daily",
+              url: PROVIDERS.INDIANAPI.docs,
+            },
+            interval,
+            periodPolicy:
+              interval === "1d"
+                ? "OWNER_PRIVATE_DAILY_CLOSE_EPHEMERAL"
+                : "OWNER_PRIVATE_LAST_CLOSE_IN_COMPLETED_PERIOD_EPHEMERAL",
+          });
+        } catch (error) {
+          await recordProviderBackoff({ provider: "INDIANAPI" }, error).catch(() => {});
+          if (error instanceof ProviderFailure) {
+            if (error.code === "AUTH_FAILED") {
+              stopError = {
+                kind: "error",
+                reason: "Indian API rejected authentication (HTTP 401/403). Verify MARKET_DATA_API_KEY and host stock.indianapi.in. Zero scan quota charged.",
+              };
+              out.excluded.push({ id: inst.id, ...stopError });
+              continue;
+            }
+            if (error.code === "RATE_LIMITED") {
+              stopError = {
+                kind: "error",
+                reason: "Indian API rate limit or free-plan credit quota reached (HTTP 429). Wait before retrying. Zero scan quota charged.",
+              };
+              out.excluded.push({ id: inst.id, ...stopError });
+              continue;
+            }
+            if (error.code === "LOCAL_RATE_BUDGET") {
+              stopError = {
+                kind: "error",
+                reason: `${error.message} Zero scan quota charged.`,
+              };
+              out.excluded.push({ id: inst.id, ...stopError });
+              continue;
+            }
+            if (error.code === "INVALID_DATA") {
+              out.excluded.push({
+                id: inst.id,
+                kind: "error",
+                reason: "Indian API returned malformed or incomplete daily price history for this symbol. Never fabricated.",
+              });
+              continue;
+            }
+          }
+          out.excluded.push({
+            id: inst.id,
+            kind: "error",
+            reason: "Indian API historical endpoint could not be reached. Retry shortly.",
+          });
+        }
+      }
+      if (out.datasets.length > 0) {
+        out.source = ownerPrivateIndianApiLabel(out.datasets.length);
+      }
+    }
+  }
   // Prefer an eligible licensed series for the same identifier; add exchange gateway
   // series strictly when either owner-private OR explicitly licensed public redistribution is enabled.
   const gw = resolveGatewayConfig(environment());
@@ -1789,6 +2166,7 @@ export async function researchUniverse(
   const sharedLicensedGatewayAllowed =
     gw.flags.mode === "public_licensed" && gw.flags.enablePublicExchangeQuotes;
   if (
+    !ownerIndianHandled &&
     (ownerFeedAllowed || sharedLicensedGatewayAllowed) &&
     (options.provider === "ANGELONE" || options.provider === "CONNECTED_MARKETS")
   ) {

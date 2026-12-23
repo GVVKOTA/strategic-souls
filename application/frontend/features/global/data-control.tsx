@@ -59,6 +59,17 @@ type Settings = {
     created_at: string;
   }[];
 };
+const indianApiPrototypeTemplate = JSON.stringify(
+  [
+    { id: "NSE:TCS", name: "Tata Consultancy Services", symbol: "TCS", providerSymbol: "TCS", market: "NSE", mic: "XNSE", type: "EQUITY", currency: "INR", unit: "INR per share", timezone: "Asia/Kolkata" },
+    { id: "NSE:INFY", name: "Infosys", symbol: "INFY", providerSymbol: "INFY", market: "NSE", mic: "XNSE", type: "EQUITY", currency: "INR", unit: "INR per share", timezone: "Asia/Kolkata" },
+    { id: "NSE:RELIANCE", name: "Reliance Industries", symbol: "RELIANCE", providerSymbol: "RELIANCE", market: "NSE", mic: "XNSE", type: "EQUITY", currency: "INR", unit: "INR per share", timezone: "Asia/Kolkata" },
+    { id: "NSE:HDFCBANK", name: "HDFC Bank", symbol: "HDFCBANK", providerSymbol: "HDFCBANK", market: "NSE", mic: "XNSE", type: "EQUITY", currency: "INR", unit: "INR per share", timezone: "Asia/Kolkata" },
+    { id: "NSE:SBIN", name: "State Bank of India", symbol: "SBIN", providerSymbol: "SBIN", market: "NSE", mic: "XNSE", type: "EQUITY", currency: "INR", unit: "INR per share", timezone: "Asia/Kolkata" },
+  ],
+  null,
+  2,
+);
 const mappingTemplate = JSON.stringify(
   [
     {
@@ -209,7 +220,12 @@ export default function DataControl({
     let alive = true;
     request<Settings>()
       .then((v) => {
-        if (alive) setState(v);
+        if (alive) {
+          setState(v);
+          if (v.canonicalSecret?.providerTarget) {
+            setSelected(v.canonicalSecret.providerTarget);
+          }
+        }
       })
       .catch((e) => {
         if (alive)
@@ -716,6 +732,28 @@ export default function DataControl({
               lotSize and tickSize. No continuous contract is treated as a
               current execution contract.
             </p>
+            {selected === "INDIANAPI" && (
+              <div style={{ marginBottom: 8 }}>
+                <button
+                  type="button"
+                  className="x1-secondary"
+                  onClick={() => {
+                    edit();
+                    setMapping(indianApiPrototypeTemplate);
+                    setDatasets(["prices"]);
+                    setQuota(25);
+                    setSharedGrant("");
+                  }}
+                >
+                  Insert verified 5-stock NSE prototype (TCS, INFY, RELIANCE, HDFCBANK, SBIN)
+                </button>
+                <p className="x1-caption" style={{ margin: "6px 0 0" }}>
+                  Leaving Shared History blank configures owner-only private ephemeral daily mode (no D1 raw history
+                  storage, no scheduled polling, conservative daily cap). Review and record your own contract reference,
+                  expiry, and analysis permission above before saving.
+                </p>
+              </div>
+            )}
             <label>
               Instrument mappings · JSON
               <textarea

@@ -116,9 +116,11 @@ export async function snapshotDisplayRights(
 function publicHistoryLabel(source: string) {
   return /Angel\s*One|SmartAPI|Configured Exchange Feed \(Private\)/i.test(source)
     ? "Private exchange history"
-    : source === "TRUEDATA" || source === "EODHD" || source === "INDIANAPI" || source === "BHARATSTOCK"
-      ? "Licensed exchange history"
-      : source;
+    : source === "INDIANAPI_OWNER_PRIVATE"
+      ? "Private owner daily history"
+      : source === "TRUEDATA" || source === "EODHD" || source === "INDIANAPI" || source === "BHARATSTOCK"
+        ? "Licensed exchange history"
+        : source;
 }
 function redactLineage(lineage: Lineage[]) {
   return lineage.map((row) => ({ ...row, provider: publicHistoryLabel(row.provider) }));

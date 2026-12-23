@@ -34,6 +34,24 @@ export type UniverseReadinessView = {
     count: number;
   } | null;
   scanReadiness?: { owner: boolean; signedIn: boolean };
+  ownerPrivateFeed?: {
+    active: boolean;
+    mode: "OWNER_PRIVATE_DAILY_CLOSE";
+    label: string;
+    instruments: string[];
+    symbols: string[];
+    count: number;
+    dailyOnly: boolean;
+    closeOnly: boolean;
+    ephemeral: boolean;
+    host: string;
+    dailyCallLimit: number;
+    callsToday: number;
+    calls30d: number;
+    remainingToday: number;
+    backoffUntil: string | null;
+    configuredInDataConnections: boolean;
+  };
   coverage?: {
     expected: number;
     mapped: number;

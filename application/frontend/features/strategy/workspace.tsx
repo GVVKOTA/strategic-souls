@@ -523,8 +523,22 @@ export default function Strategy({
     universeReadiness?.eligibleTimeframes?.includes("30m") ||
       universeReadiness?.eligibleTimeframes?.includes("1h"),
   );
+  const ownerPrivateCloseOnly = Boolean(
+    isOwner &&
+      universeReadiness?.ownerPrivateFeed?.active &&
+      universeReadiness.ownerPrivateFeed.closeOnly &&
+      !niftyReady,
+  );
   const dailyOnlyScope =
-    scanSource === "MARKET" && niftyReady && !isOwner && !sharedSupportsIntraday;
+    (scanSource === "MARKET" && niftyReady && !isOwner && !sharedSupportsIntraday) ||
+    (ownerPrivateCloseOnly && (scanSource === "MARKET" || scanSource === "MY_WATCHLIST"));
+  const missingOhlcFields = useMemo(() => {
+    if (!ownerPrivateCloseOnly || !formulaCompile.ok) return [];
+    return formulaCompile.compiled.dependencies.filter(
+      (field) => field === "open" || field === "high" || field === "low",
+    );
+  }, [ownerPrivateCloseOnly, formulaCompile]);
+  const ohlcUnsupported = !(scanTier === "ADVANCED" && advancedEntry === "DRAW") && missingOhlcFields.length > 0;
   useEffect(() => {
     if (dailyOnlyScope && interval !== "1d") {
       queueMicrotask(() => setInterval("1d"));
@@ -771,6 +785,14 @@ export default function Strategy({
       setScanError(formulaCompile.error);
       return;
     }
+    if (ohlcUnsupported) {
+      setScanPhase("BLOCKED");
+      setScanErrorRetryable(false);
+      setScanError(
+        `This formula requires OHLC (${missingOhlcFields.join("/")}) bars. The active Indian API daily feed supplies daily NSE close and volume only — select a close- or volume-based formula (e.g. Close > SMA(20), EMA(20), RSI(14), MACD, or Volume surge).`,
+      );
+      return;
+    }
     const autoDescription =
       scanTier === "CLASSIC"
         ? `${activePreset.label}${isClassicCustomized ? " (Customized)" : ""}: ${effectiveFormula}`
@@ -869,6 +891,7 @@ export default function Strategy({
         typed?.errorCode === "MISSING_PERMISSION" ||
         typed?.errorCode === "NIFTY_UNIVERSE_UNAVAILABLE" ||
         typed?.errorCode === "INTRADAY_NOT_SUPPORTED" ||
+        typed?.errorCode === "OHLC_UNSUPPORTED_FOR_SOURCE" ||
         typed?.errorCode === "DATA_EXPIRED" ||
         /allowance|not yet active|unavailable|requires|does not publish|not yet imported|expired/i.test(msg);
       setScanPhase(persistent ? "BLOCKED" : "FAILED");
@@ -1511,6 +1534,16 @@ export default function Strategy({
               />
               {nameError && <p id="ss-v3-soul-name-error" className="x54-inline-error" role="alert">{nameError}</p>}
             </div>
+            {ohlcUnsupported && (
+              <div className="x1-callout" role="note" style={{ margin: 0 }}>
+                <strong>Close &amp; volume formulas only on Indian API</strong>
+                <div style={{ marginTop: 4 }}>
+                  This rule requires OHLC ({missingOhlcFields.join("/")}) bars, which the Indian API free-plan feed does
+                  not provide. Choose a close- or volume-based formula (e.g. <code>close &gt; sma(close, 20)</code>,
+                  EMA(20), RSI(14), MACD, or Volume surge) to run on real daily NSE closes.
+                </div>
+              </div>
+            )}
             {scanError && (
               <div className="x1-callout" role="alert" style={{ margin: 0 }}>
                 <div style={{ marginBottom: scanErrorRetryable ? 8 : 0 }}>
@@ -1541,7 +1574,12 @@ export default function Strategy({
                 <button
                   type="button"
                   className={"ss-v3-run-cta" + (busy ? " is-running" : "")}
-                  disabled={sessionPending || busy || (authenticated && exchangeScopeUnavailable)}
+                  disabled={sessionPending || busy || (authenticated && (exchangeScopeUnavailable || ohlcUnsupported))}
+                  title={
+                    ohlcUnsupported
+                      ? `Disabled: rule requires OHLC (${missingOhlcFields.join("/")}) bars; Indian API supplies daily close & volume only`
+                      : undefined
+                  }
                   aria-busy={sessionPending || busy}
                   onClick={() => void executeScan()}
                 >
@@ -1553,7 +1591,9 @@ export default function Strategy({
                         ? "Sign in to run this scan"
                         : busy
                           ? "Scanning completed bars…"
-                          : "Run Scan"}
+                          : ohlcUnsupported
+                            ? "Requires OHLC bars (switch to close/volume rule)"
+                            : "Run Scan"}
                   </span>
                   {!sessionPending && !busy && <ArrowRight size={17} aria-hidden="true" />}
                 </button>

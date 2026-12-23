@@ -1,6 +1,10 @@
 import { getAuthenticatedUser } from "../../../../backend/auth/session";
 import { HttpError, body, protectMutation } from "../../../../backend/middleware/security";
-import { isDataOwner, requireDataOwner } from "../../../../backend/services/market-data/data-service";
+import {
+  isDataOwner,
+  ownerPrivateIndianApiSummary,
+  requireDataOwner,
+} from "../../../../backend/services/market-data/data-service";
 import { importNiftyUniverse } from "../../../../backend/services/market-data/nifty-500";
 import { sharedUniverseReadiness } from "../../../../backend/services/market-data/shared-history";
 import { rate } from "../../../../database/queries/repository";
@@ -10,7 +14,10 @@ export async function GET(request: Request) {
   try {
     const user = await getAuthenticatedUser(request);
     const owner = user ? isDataOwner(user.userId) : false;
-    const readiness = await sharedUniverseReadiness();
+    const [readiness, ownerPrivateFeed] = await Promise.all([
+      sharedUniverseReadiness(),
+      user && owner ? ownerPrivateIndianApiSummary(user.userId).catch(() => null) : Promise.resolve(null),
+    ]);
     const signedInReady = readiness.status === "READY";
     return Response.json(
       {
@@ -32,9 +39,10 @@ export async function GET(request: Request) {
             }
           : null,
         scanReadiness: {
-          owner: signedInReady,
+          owner: signedInReady || Boolean(ownerPrivateFeed?.active),
           signedIn: signedInReady,
         },
+        ...(owner && ownerPrivateFeed ? { ownerPrivateFeed } : {}),
         coverage: readiness.coverage,
         eligibleHistory: readiness.coverage.ready > 0
           ? {

@@ -1,7 +1,11 @@
 import { SHARED_HISTORY_LABEL } from "../market-data/data-types";
 import type { ScanDataset, ScanResult } from "../../engines/scan";
-/** Keep raw time-limited exchange candles in the expiring store, outside immutable personal archives. */
-export const isSharedExchangeDataset = (dataset: ScanDataset) => dataset.source === SHARED_HISTORY_LABEL;
+export const OWNER_PRIVATE_INDIANAPI_SOURCE_PREFIX = "Owner Private Daily";
+export const isOwnerPrivateIndianApiSource = (source: string | undefined) =>
+  typeof source === "string" && source.startsWith(OWNER_PRIVATE_INDIANAPI_SOURCE_PREFIX);
+/** Keep raw time-limited or ephemeral exchange candles outside immutable personal D1 scan archives. */
+export const isSharedExchangeDataset = (dataset: ScanDataset) =>
+  dataset.source === SHARED_HISTORY_LABEL || isOwnerPrivateIndianApiSource(dataset.source);
 export function archivalScanRows<T extends ScanResult>(rows: readonly T[]): T[] {
   return rows.map((row) => {
     if (row.source !== SHARED_HISTORY_LABEL || !row.metrics) return row;

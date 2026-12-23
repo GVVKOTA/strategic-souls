@@ -73,6 +73,7 @@ function formatIstMoment(value: string | null | undefined): string {
   );
 }
 export function sourceBadgeLabel(rawPreset?: string, rawSource?: string): string {
+  if (rawSource && /^Owner Private Daily/i.test(rawSource)) return rawSource;
   if (rawPreset === "MY_WATCHLIST" || rawSource === "Watchlist") return "Watchlist";
   if (rawPreset === "MARKET") return "Market";
   if (rawPreset && rawPreset in UNIVERSE_LABELS) {
