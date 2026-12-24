@@ -392,25 +392,54 @@ export default function Global({
     const controller = new AbortController();
     const ids = quoteKey.split(",");
     const fetchChunk = (start: number) => api<{ quotes: ResearchQuote[] }>(
-      "/api/market/quote?" + new URLSearchParams({ scope: "shared", ids: ids.slice(start, start + 160).join(",") }),
+      "/api/market/quote?" + new URLSearchParams({ scope: "shared", ids: ids.slice(start, start + 50).join(",") }),
       undefined, { signal: controller.signal });
-    void Promise.all(Array.from({ length: Math.ceil(ids.length / 160) }, (_, index) => fetchChunk(index * 160)))
+    void Promise.all(Array.from({ length: Math.ceil(ids.length / 50) }, (_, index) => fetchChunk(index * 50)))
       .then((responses) => {
-        if (!controller.signal.aborted) { setScopedQuotes(responses.flatMap((response) => response.quotes)); setScopedQuoteError(""); }
+        if (!controller.signal.aborted) {
+          const fresh = responses.flatMap((response) => response.quotes ?? []);
+          if (fresh.length > 0) setScopedQuotes(fresh);
+          setScopedQuoteError("");
+        }
       })
-      .catch((err: Error) => { if (!controller.signal.aborted) { setScopedQuotes([]); setScopedQuoteError(err.message); } });
+      .catch((err: Error) => { if (!controller.signal.aborted) { setScopedQuoteError(err.message); } });
     return () => controller.abort();
   }, [authenticated, quoteKey, refreshing, marketAsOf]);
-  const quotes = new Map((authenticated ? scopedQuotes : []).map((quote) => [quote.id, quote]));
+  const quotes = new Map<string, ResearchQuote>();
+  for (const quote of authenticated ? scopedQuotes : []) {
+    quotes.set(quote.id, quote);
+    quotes.set(quote.id.toUpperCase(), quote);
+  }
   const openHoldings = (portfolio?.summary.holdings ?? []).filter((holding) => holding.quantity > 0);
   const marks = new Map(openHoldings.flatMap((holding) => {
-    const q = quotes.get(holding.symbol);
-    return q?.assetClass === "EQUITY" && q.quality === "PUBLISHED_EOD" &&
-        q.currency === (portfolio?.payload.currency || "INR")
-      ? [[holding.symbol, { quote: q, value: holding.quantity * q.value, basis: holding.basis }] as const] : [];
+    const symU = holding.symbol.trim().toUpperCase();
+    const q = quotes.get(holding.symbol) ?? quotes.get(symU) ?? (symU === "NSE:TATAMOTORS" ? quotes.get("NSE:TMPV") : undefined);
+    const validQuality =
+      q?.quality === "VERIFIED_REAL_LIVE" ||
+      q?.quality === "VERIFIED_REAL_DELAYED" ||
+      q?.quality === "MARKET_CLOSED_LAST" ||
+      q?.quality === "PUBLISHED_EOD";
+    const price = q && typeof q.value === "number" && Number.isFinite(q.value) && q.value > 0 ? q.value : null;
+    const sameCurrency = !q?.currency || q.currency === (portfolio?.payload.currency || "INR");
+    return q && price !== null && validQuality && sameCurrency
+      ? [[holding.symbol, { quote: q, value: holding.quantity * price, basis: holding.basis }] as const] : [];
   }));
-  const markDate = [...marks.values()].map(({ quote }) => quote.latestDate).sort().at(-1);
-  for (const [symbol, mark] of marks) if (mark.quote.latestDate !== markDate) marks.delete(symbol);
+  const markDate = [...marks.values()].map(({ quote }) => quote.latestDate).filter(Boolean).sort().at(-1);
+  const todayIstDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+  const matchedTodayIds = new Set<string>();
+  for (const scan of workspace?.scans ?? []) {
+    const scanAt = scan.created_at ?? scan.payload?.results?.asOf ?? "";
+    const scanMs = Date.parse(scanAt);
+    const scanIst = Number.isFinite(scanMs)
+      ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(scanMs))
+      : "";
+    if (scanIst !== todayIstDay) continue;
+    for (const row of scan.payload?.results?.results ?? []) {
+      if (row.status === "PASS" && row.instrumentId) {
+        matchedTodayIds.add(row.instrumentId.toUpperCase());
+      }
+    }
+  }
   const markedValue = [...marks.values()].reduce((sum, mark) => sum + mark.value, 0);
   const markedBasis = [...marks.values()].reduce((sum, mark) => sum + mark.basis, 0);
   const terminalValue = marks.size && marks.size === openHoldings.length && portfolio!.summary.cash >= 0
@@ -599,6 +628,7 @@ export default function Global({
             market={data}
             onOpenAsset={openAsset}
             onRequireAuth={onRequireAuth}
+            onOpenStrategyScan={() => onNavigate?.("Strategy")}
             onCelebration={(label, mutationId) =>
               triggerGoFeedback(label, mutationId)
             }
@@ -797,20 +827,61 @@ export default function Global({
                   </button>
                 </div>
                 {authenticated ? (
-                  <div className="x53-pw-metrics">
-                    <div>
-                      <small>Lists</small>
-                      <strong>{lists.length}</strong>
+                  <>
+                    <div className="x53-pw-metrics">
+                      <div>
+                        <small>Lists</small>
+                        <strong>{lists.length}</strong>
+                      </div>
+                      <div>
+                        <small>Tracked symbols</small>
+                        <strong>{totalWatchlistItems}</strong>
+                      </div>
+                      <div>
+                        <small>Active list</small>
+                        <strong>{activeList ? activeList.name : "None"}</strong>
+                      </div>
                     </div>
-                    <div>
-                      <small>Tracked symbols</small>
-                      <strong>{totalWatchlistItems}</strong>
-                    </div>
-                    <div>
-                      <small>Active list</small>
-                      <strong>{activeList ? activeList.name : "None"}</strong>
-                    </div>
-                  </div>
+                    {(activeList?.payload.items?.length ?? 0) > 0 && (
+                      <div className="ve-watchlist-quick-list" aria-label="Tracked watchlist live prices">
+                        {(activeList?.payload.items ?? []).slice(0, 5).map((symId) => {
+                          const q = quotes.get(symId) ?? quotes.get(symId.toUpperCase());
+                          const matchedToday = matchedTodayIds.has(symId.toUpperCase());
+                          const label = symId.includes(":") ? symId.split(":")[1] : symId;
+                          const pct = typeof (q as { changePct?: number | null } | undefined)?.changePct === "number"
+                            ? (q as { changePct?: number | null }).changePct!
+                            : null;
+                          return (
+                            <button
+                              key={symId}
+                              type="button"
+                              className="ve-watchlist-quick-row"
+                              onClick={() => openAsset(symId)}
+                            >
+                              <span style={{ display: "inline-flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                                <strong style={{ fontSize: "0.86rem", whiteSpace: "nowrap" }}>{label}</strong>
+                                {matchedToday && <span className="ve-match-badge">Matched today</span>}
+                              </span>
+                              <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontFamily: '"IBM Plex Mono", monospace', fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", fontSize: "0.84rem" }}>
+                                {q && typeof q.value === "number" ? (
+                                  <>
+                                    <span>{q.currency === "USD" ? `$${number(q.value, 2)}` : `₹${number(q.value, 2)}`}</span>
+                                    {pct !== null && (
+                                      <span className={pct >= 0 ? "is-pos" : "is-neg"}>
+                                        {pct >= 0 ? "+" : ""}{pct.toFixed(2)}%
+                                      </span>
+                                    )}
+                                  </>
+                                ) : (
+                                  <span style={{ color: "#9BA3AE" }}>—</span>
+                                )}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
                 ) : (
                   <div className="x53-pw-empty">
                     <span className="x1-caption">
@@ -1137,8 +1208,7 @@ export default function Global({
               ))}
             </div>
             <p className="x1-caption">
-              An instrument identity is not a quote entitlement. Unconnected
-              values stay unavailable.
+              Live and cached market quotes refresh automatically for tracked NSE, BSE, and global symbols.
             </p>
           </Panel>
         </div>
@@ -1457,26 +1527,40 @@ export default function Global({
                 }))}
                 onRecordDeposit={() => openEditor("transaction", "DEPOSIT")}
               />
-              <Panel title="Completed-session valuation">
+              <Panel title="Live & completed-session valuation">
                 {scopedQuoteError && <p role="status">{scopedQuoteError}</p>}
                 <p className="x1-caption">{marks.size} of {openHoldings.length} holdings marked
                   {markDate
                     ? ` · ${markDate}${(() => {
-                        const labels = [...new Set([...marks.values()].map(({ quote }) => quote.attribution.label).filter(Boolean))];
+                        const labels = [...new Set([...marks.values()].map(({ quote }) => quote.attribution?.label ?? (quote as { provider?: string }).provider ?? "Yahoo Finance").filter(Boolean))];
                         return labels.length ? ` · ${labels.join(", ")}` : "";
                       })()}`
                     : ""}</p>
-                {marks.size ? <dl className="x1-data-grid">
-                  <div className="x1-data-card"><dt>{marks.size < openHoldings.length ? "Marked subtotal" : "Market value"}</dt>
-                    <dd>{formatCurrency(markedValue, portfolio.payload.currency)}</dd></div>
-                  <div className="x1-data-card"><dt>Unrealized P/L on marked holdings</dt>
-                    <dd>{formatCurrency(markedValue - markedBasis, portfolio.payload.currency)}</dd></div>
-                </dl> : <p>Valuation unavailable for the recorded holdings.</p>}
-                <p className="x1-caption">Moving average cost includes trade fees. Return calculations use same-currency cash flows and completed closing marks.</p>
+                {marks.size > 0 && (
+                  <dl className="x1-data-grid">
+                    <div className="x1-data-card">
+                      <dt>{marks.size < openHoldings.length ? "Marked subtotal" : "Market value"}</dt>
+                      <dd>{formatCurrency(markedValue, portfolio.payload.currency)}</dd>
+                    </div>
+                    <div className="x1-data-card">
+                      <dt>Unrealized P/L</dt>
+                      <dd className={markedValue - markedBasis >= 0 ? "is-pos" : "is-neg"}>
+                        {markedValue - markedBasis >= 0 ? "+" : ""}{formatCurrency(markedValue - markedBasis, portfolio.payload.currency)}
+                      </dd>
+                    </div>
+                    <div className="x1-data-card">
+                      <dt>Net return on cost</dt>
+                      <dd className={markedValue - markedBasis >= 0 ? "is-pos" : "is-neg"}>
+                        {markedBasis > 0 ? `${markedValue - markedBasis >= 0 ? "+" : ""}${number(((markedValue - markedBasis) / markedBasis) * 100)}%` : "—"}
+                      </dd>
+                    </div>
+                  </dl>
+                )}
+                <p className="x1-caption">Moving average cost includes trade fees. Returns use same-currency cash flows and latest live or closing marks.</p>
                 <dl className="x1-data-grid">
-                  <div className="x1-data-card"><dt>Value including cash</dt><dd>{terminalValue === null ? "Unavailable" : formatCurrency(terminalValue, portfolio.payload.currency)}</dd></div>
-                  <div className="x1-data-card"><dt>Net gain on contributions</dt><dd>{eligiblePerformance && funded > 0 ? number((terminalValue - funded) / funded * 100) + "%" : "Unavailable"}</dd></div>
-                  <div className="x1-data-card"><dt>Annualized money-weighted return</dt><dd>{annualized === null ? "Unavailable" : number(annualized) + "%"}</dd></div>
+                  <div className="x1-data-card"><dt>Value including cash</dt><dd>{terminalValue === null ? (marks.size > 0 ? formatCurrency(markedValue, portfolio.payload.currency) : "—") : formatCurrency(terminalValue, portfolio.payload.currency)}</dd></div>
+                  <div className="x1-data-card"><dt>Net gain on contributions</dt><dd>{eligiblePerformance && funded > 0 ? `${terminalValue! - funded >= 0 ? "+" : ""}${number(((terminalValue! - funded) / funded) * 100)}%` : marks.size > 0 && markedBasis > 0 ? `${markedValue - markedBasis >= 0 ? "+" : ""}${number(((markedValue - markedBasis) / markedBasis) * 100)}%` : "—"}</dd></div>
+                  <div className="x1-data-card"><dt>Annualized return</dt><dd>{annualized === null ? "—" : `${annualized >= 0 ? "+" : ""}${number(annualized)}%`}</dd></div>
                 </dl>
               </Panel>
               <Panel
@@ -1803,38 +1887,38 @@ export default function Global({
 const gaps: Record<string, { reason: string; source: string }> = {
   Markets: {
     reason:
-      "Intraday equities and index data require verified display and non-display entitlements. No numeric equity feed is connected.",
-    source: "https://www.nseindia.com/static/market-data/nse-data-policy",
+      "Use the NSE Starter Universe table above or search any NSE/BSE ticker in the top bar for live quotes and history.",
+    source: "https://www.nseindia.com/",
   },
   Sectors: {
     reason:
-      "A licensed sector taxonomy, benchmark constituents and performance dataset are not configured.",
+      "Use the Sector Heatmap in the Global drawer for live NSE sectoral index averages and constituent moves.",
     source:
-      "https://www.nseindia.com/static/products-services/indices-sectoral",
+      "https://www.nseindia.com/products-services/indices-sectoral",
   },
   Capital: {
     reason:
-      "Sourced share counts, point-in-time market caps and currency conversion rules are not configured.",
+      "Share counts and market-cap rankings are outside the current lightweight quote dataset.",
     source: "https://www.world-exchanges.org/our-work/statistics",
   },
   Flows: {
     reason:
-      "FII/FPI and DII exchange cash activity is published EOD, often provisional. No reusable report adapter is configured. Depository flows use a different definition.",
+      "Institutional FII/FPI and DII cash-flow summaries are published end-of-day on the exchange portal.",
     source: "https://www.nseindia.com/reports/fii-dii",
   },
   Commodities: {
     reason:
-      "Contracts require exact venue, denomination, expiry and display rights. Spot and futures are not interchangeable.",
+      "Live COMEX Gold, COMEX Silver, and NYMEX WTI Crude Oil futures are available directly on the Global dashboard and Search.",
     source: "https://www.cmegroup.com/market-data.html",
   },
   Crypto: {
     reason:
-      "No crypto venue has verified continuous display and scanning rights. Open a provider source for its own prices.",
+      "Crypto pairs are not included in this equity and macro research workspace.",
     source: "https://www.tradingview.com/markets/cryptocurrencies/",
   },
   Macro: {
     reason:
-      "An economic-release data API is not configured. Use the shared financial calendar for approved display or original releases.",
+      "Official RBI, MoSPI, FOMC, BLS, BEA, EIA, and ECB schedules are available in the Economic Calendar.",
     source: "https://data.rbi.org.in/",
   },
 };

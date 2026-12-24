@@ -97,6 +97,8 @@ const KNOWN_SYMBOL_CLASS: Record<string, { assetClass: string; sector: string }>
   "GLOBAL:XAUUSD": { assetClass: "Commodities", sector: "Precious Metals" },
   "GLOBAL:XAGUSD": { assetClass: "Commodities", sector: "Precious Metals" },
   "GLOBAL:BRENT": { assetClass: "Commodities", sector: "Energy & Materials" },
+  "COMEX:GOLD": { assetClass: "Commodities", sector: "Precious Metals" },
+  "COMEX:SILVER": { assetClass: "Commodities", sector: "Precious Metals" },
   "MCX:GOLD": { assetClass: "Commodities", sector: "Precious Metals" },
   "MCX:SILVER": { assetClass: "Commodities", sector: "Precious Metals" },
   "MCX:CRUDEOIL": { assetClass: "Commodities", sector: "Energy & Materials" },
@@ -109,7 +111,7 @@ export function inferHoldingTaxonomy(symbol: string): {
   if (KNOWN_SYMBOL_CLASS[key]) return KNOWN_SYMBOL_CLASS[key];
   if (key.startsWith("ECB:")) return { assetClass: "FX Reference", sector: "Foreign Exchange" };
   if (key.startsWith("UST:")) return { assetClass: "Government Yield", sector: "Fixed Income" };
-  if (key.startsWith("MCX:")) return { assetClass: "Commodities", sector: "Commodities Futures" };
+  if (key.startsWith("MCX:") || key.startsWith("COMEX:")) return { assetClass: "Commodities", sector: "Commodities Futures" };
   if (key.startsWith("NSE:") || key.startsWith("BSE:"))
     return { assetClass: "Indian Equity", sector: "Unclassified Equity" };
   if (key.startsWith("GLOBAL:")) return { assetClass: "Global Benchmark", sector: "Global Macro" };

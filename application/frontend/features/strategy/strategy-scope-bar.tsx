@@ -96,13 +96,13 @@ export default function StrategyScopeBar({
           <div className="x1-callout" role="status">
             <span>
               {universeReadiness?.reason ||
-                "Connected Markets data is warming or awaiting an active exchange provider key."}
+                "Markets OHLCV cache is warming. Retry in a moment."}
             </span>
           </div>
         )}
         {!isWatchlist && !exchangeScopeUnavailable && universeReadiness?.membership && (
           <p className="x1-caption" role="status" style={{ margin: "2px 0 0" }}>
-            NSE Markets ({universeReadiness.coverage?.ready ?? universeReadiness.membership.count} liquid NSE stocks · {ohlcvModeLabel})
+            Nifty 50 NSE Markets ({universeReadiness.coverage?.ready ?? universeReadiness.membership.count} liquid NSE stocks · {ohlcvModeLabel})
           </p>
         )}
         {isWatchlist && watchlists.length > 1 && (

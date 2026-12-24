@@ -6,18 +6,71 @@ export type Account={subject:string;alias:string;consent_at:string;consent_versi
 export async function account(subject:string):Promise<Account|null>{return database().prepare("SELECT * FROM accounts WHERE subject = ?").bind(subject).first<Account>();}
 /** Count the whole authorized inbox before limiting the preview, in one snapshot. */
 export async function visibleNotices(subject: string, limit: 40 | 50) {
-  const { results } = await database().prepare(
-    `SELECT id,kind,target_id AS targetId,created_at AS createdAt,read_at AS readAt,
-            count(*) FILTER (WHERE read_at IS NULL) OVER () AS unread
-     FROM x1_visible_notices WHERE subject=? ORDER BY created_at DESC,id DESC LIMIT ?`,
+  const db = database();
+  const { results } = await db.prepare(
+    `SELECT n.id, n.kind, n.target_id AS targetId, n.event_key AS eventKey,
+            n.created_at AS createdAt, n.read_at AS readAt,
+            count(*) FILTER (WHERE n.read_at IS NULL) OVER () AS unread,
+            COALESCE(mb.display_name, cb.display_name, fb.display_name, sb.display_name) AS actorDisplayName,
+            COALESCE(mb.handle, cb.handle, fb.handle, sb.handle) AS actorHandle,
+            COALESCE(
+              CASE
+                WHEN m.id IS NOT NULL AND m.retracted_at IS NOT NULL THEN 'Message removed'
+                WHEN m.id IS NOT NULL AND length(trim(m.content)) > 0 THEN substr(trim(m.content), 1, 96)
+                WHEN m.id IS NOT NULL AND m.reference_soul IS NOT NULL THEN 'Shared a Soul research note'
+                ELSE NULL
+              END,
+              ws.title,
+              g.name,
+              sc.name,
+              pa.instrument_id
+            ) AS preview
+     FROM x1_visible_notices n
+     LEFT JOIN x2_messages m
+       ON n.kind = 'DIRECT_MESSAGE' AND n.event_key = ('message:' || m.id)
+     LEFT JOIN x1_bodies mb ON mb.subject = m.sender
+     LEFT JOIN x2_conversations c
+       ON n.kind IN ('DIRECT_MESSAGE', 'CHAT_REQUEST', 'CHAT_ACCEPTED') AND c.id = n.target_id
+     LEFT JOIN x1_bodies cb
+       ON cb.subject = CASE WHEN c.first_subject = n.subject THEN c.second_subject ELSE c.first_subject END
+     LEFT JOIN x1_bodies fb
+       ON n.kind = 'FOLLOW' AND (lower(fb.handle) = lower(n.target_id) OR fb.subject = n.target_id)
+     LEFT JOIN x51_web_souls ws
+       ON n.kind IN ('SOUL_COMMENT', 'SOUL_LIKE', 'SOUL_FORK') AND ws.id = n.target_id
+     LEFT JOIN x1_bodies sb ON sb.subject = ws.author_subject
+     LEFT JOIN x1_groups g
+       ON n.kind IN ('ROOM_INVITE', 'JOIN_DECISION', 'ROOM_MESSAGE', 'JOIN_REQUEST') AND g.id = n.target_id
+     LEFT JOIN x1_scans sc
+       ON n.kind = 'SCAN_COMPLETE' AND sc.id = n.target_id
+     LEFT JOIN x1_price_alerts pa
+       ON n.kind = 'PRICE_ALERT' AND pa.id = n.target_id
+     WHERE n.subject=? ORDER BY n.created_at DESC, n.id DESC LIMIT ?`,
   ).bind(subject, limit).all<{
-    id: string; kind: string; targetId: string; createdAt: string; readAt: string | null; unread: number;
+    id: string;
+    kind: string;
+    targetId: string;
+    eventKey: string;
+    createdAt: string;
+    readAt: string | null;
+    unread: number;
+    actorDisplayName: string | null;
+    actorHandle: string | null;
+    preview: string | null;
   }>();
   return {
     unreadNotifications: results[0]?.unread ?? 0,
-    notifications: results.map(({ id, kind, targetId, createdAt, readAt }) => ({
-      id, kind, targetId, createdAt, readAt,
-    })),
+    notifications: results.map(
+      ({ id, kind, targetId, createdAt, readAt, actorDisplayName, actorHandle, preview }) => ({
+        id,
+        kind,
+        targetId,
+        createdAt,
+        readAt,
+        actorDisplayName: actorDisplayName ?? null,
+        actorHandle: actorHandle ?? null,
+        preview: preview ?? null,
+      }),
+    ),
   };
 }
 /** Atomic conditional UPSERT prevents concurrent callers exceeding the limit. */

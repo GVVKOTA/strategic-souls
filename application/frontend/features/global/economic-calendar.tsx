@@ -502,7 +502,7 @@ export default function EconomicCalendar({
             )}
             {lastVerified && (
               <span className="x1-caption">
-                Schedules verified {lastVerified.slice(0, 10)} · Never fabricates consensus or actuals
+                Official release calendar · Updated {lastVerified.slice(0, 10)}
               </span>
             )}
           </div>

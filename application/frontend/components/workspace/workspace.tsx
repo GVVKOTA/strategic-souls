@@ -81,7 +81,16 @@ export default function X1Workspace() {
     [contextHelpOpen, setContextHelpOpen] = useState<boolean | "about">(false),
     [thoughtDismissed, setThoughtDismissed] = useState(false),
     [bellOpen, setBellOpen] = useState(false),
-    [notices, setNotices] = useState<{ id: string; kind: string; readAt: string | null }[]>([]),
+    [notices, setNotices] = useState<{
+      id: string;
+      kind: string;
+      createdAt?: string;
+      readAt: string | null;
+      label?: string;
+      actorDisplayName?: string | null;
+      actorHandle?: string | null;
+      preview?: string | null;
+    }[]>([]),
     [followRequests, setFollowRequests] = useState<{ handle: string; displayName: string }[]>([]),
     [noticeStatus, setNoticeStatus] = useState(""),
     [noticeBusy, setNoticeBusy] = useState(false),
@@ -131,6 +140,7 @@ export default function X1Workspace() {
   const helpTrigger = useRef<HTMLButtonElement>(null);
   const bellAnchor = useRef<HTMLDivElement>(null);
   const bellTrigger = useRef<HTMLButtonElement>(null);
+  const syncLocationRef = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (!bellOpen) return;
     function dismiss(event: PointerEvent) {
@@ -171,8 +181,8 @@ export default function X1Workspace() {
       if (sub) setIntelligenceSubView(sub);
       const url = globalViewUrl(next, sub);
       if (window.location.pathname + window.location.search !== url) window.history.pushState(null, "", url);
+      document.getElementById("x1-main")?.focus({ preventScroll: true });
       window.scrollTo({ top: 0, behavior: "instant" });
-      document.getElementById("x1-main")?.focus();
     },
     [],
   );
@@ -182,6 +192,7 @@ export default function X1Workspace() {
     url.searchParams.set("panel", panel);
     if (url.href !== window.location.href) window.history.pushState(null, "", url);
     setStrategyPanel(panel);
+    window.scrollTo({ top: 0, behavior: "instant" });
   }, []);
   useEffect(() => {
     if (!sectionDrawerOpen) return;
@@ -368,7 +379,8 @@ export default function X1Workspace() {
         setView("Community");
         const tab = params.get("tab")?.toLowerCase();
         setInitialProfileHandle(rawProf || null);
-        if (rawProf || tab === "souls" || tab === "web" || tab === "feed") setCommunityTab("web");
+        setCommunitySavedOnly(params.get("saved") === "1");
+        if (rawProf || tab === "souls" || tab === "web" || tab === "feed" || params.get("saved") === "1") setCommunityTab("web");
         else if (tab === "rooms" || tab === "groups") setCommunityTab("groups");
         else if (tab === "chats" || validId("thread")) setCommunityTab("chats");
         else {
@@ -389,6 +401,7 @@ export default function X1Workspace() {
         setGlobalViewState(parseGlobalViewParam(panelParam));
       }
     };
+    syncLocationRef.current = () => syncLocation();
     queueMicrotask(() => { if (alive) syncLocation(); });
     window.addEventListener("popstate", syncLocation);
     const initialGeneration = sessionGeneration.current;
@@ -468,7 +481,7 @@ export default function X1Workspace() {
     const url = new URLSearchParams({ view: next.toLowerCase() });
     if (next === "Strategy" && nextStrategyPanel === "lab") url.set("panel", "lab");
     window.history.pushState(null, "", "/?" + url);
-    document.getElementById("x1-main")?.focus();
+    document.getElementById("x1-main")?.focus({ preventScroll: true });
     window.scrollTo({ top: 0, behavior: "instant" });
     return true;
   }
@@ -489,15 +502,12 @@ export default function X1Workspace() {
     url.searchParams.delete("settings");
     settingsBaseUrl.current = url.href;
     url.searchParams.set("settings", section ?? "all");
-    window.history.pushState({ workspaceSettings: true }, "", url);
+    window.history.replaceState(null, "", url);
     settingsLocationOpen.current = true;
     setSettingsOpen(true);
   }, [helpMenuOpen]);
-  const closeSettings = useCallback((skipHistoryBack = false) => {
-    if (!skipHistoryBack && window.history.state?.workspaceSettings) {
-      window.history.back();
-      return;
-    }
+  const closeSettings = useCallback((_skipHistoryBack = false) => {
+    void _skipHistoryBack;
     const url = new URL(window.location.href);
     if (url.searchParams.get("view")?.toLowerCase() === "settings") {
       url.searchParams.set("view", "global");
@@ -557,6 +567,17 @@ export default function X1Workspace() {
     } catch (err) { notify((err as Error).message, true); }
     finally { setNoticeBusy(false); }
   }
+  async function markAllNoticesRead() {
+    if (noticeBusy) return;
+    setNoticeBusy(true);
+    try {
+      await api<{ ok: boolean; unread: number }>("/api/notifications", { action: "mark-all-read" });
+      const nowIso = new Date().toISOString();
+      setNotices((current) => current.map((item) => ({ ...item, readAt: item.readAt ?? nowIso })));
+      window.dispatchEvent(new CustomEvent("ss-unread-synced", { detail: 0 }));
+    } catch (err) { notify((err as Error).message, true); }
+    finally { setNoticeBusy(false); }
+  }
   async function openNotification(id: string) {
     if (noticeBusy || (view === "Strategy" && researchDirty.current &&
         !window.confirm("Leave this unsaved research draft?"))) return;
@@ -569,8 +590,8 @@ export default function X1Workspace() {
       setBellOpen(false);
       if (response.href?.startsWith("/?")) {
         window.history.pushState(null, "", response.href);
-        window.dispatchEvent(new PopStateEvent("popstate"));
-        window.scrollTo({ top: 0 });
+        syncLocationRef.current?.();
+        window.scrollTo({ top: 0, behavior: "instant" });
       } else notify("The notification target is no longer available.", true);
     } catch (err) { notify((err as Error).message, true); }
     finally { setNoticeBusy(false); }
@@ -895,19 +916,35 @@ export default function X1Workspace() {
                           display: "flex",
                           justifyContent: "space-between",
                           alignItems: "center",
+                          gap: 10,
+                          marginBottom: 8,
                         }}
                       >
                         <strong>Notifications</strong>
-                        <button
-                          type="button"
-                          className="x1-text-button"
-                          onClick={() => {
-                            setBellOpen(false);
-                            openSettings("notifications");
-                          }}
-                        >
-                          All settings
-                        </button>
+                        <div style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+                          {isSignedIn && notices.some((n) => !n.readAt) && (
+                            <button
+                              type="button"
+                              className="x1-text-button"
+                              disabled={noticeBusy}
+                              onClick={() => void markAllNoticesRead()}
+                              style={{ whiteSpace: "nowrap" }}
+                            >
+                              Mark all read
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="x1-text-button"
+                            onClick={() => {
+                              setBellOpen(false);
+                              openSettings("notifications");
+                            }}
+                            style={{ whiteSpace: "nowrap" }}
+                          >
+                            All settings
+                          </button>
+                        </div>
                       </div>
                       {isSignedIn && followRequests.length > 0 && <div className="x1-global-menu-group">
                         <h3>Follow requests</h3>
@@ -920,11 +957,56 @@ export default function X1Workspace() {
                         </div>)}
                       </div>}
                       {noticeStatus ? <p role="status">{noticeStatus}</p> : isSignedIn ? (
-                        notices.length ? <div className="x1-global-menu-group">
-                          {notices.map((item) => <button type="button" className={"x51-drawer-item" + (item.readAt ? "" : " is-active")}
-                            key={item.id} disabled={noticeBusy} onClick={() => void openNotification(item.id)}>
-                            <span>{notificationLabel(item.kind)}</span> <ArrowRight size={14} aria-hidden="true" />
-                          </button>)}
+                        notices.length ? <div className="x1-global-menu-group" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                          {notices.map((item) => {
+                            const relTime = item.createdAt ? (() => {
+                              const diffSec = Math.max(0, Math.floor((Date.now() - Date.parse(item.createdAt)) / 1000));
+                              if (!Number.isFinite(diffSec)) return "";
+                              if (diffSec < 60) return "just now";
+                              if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+                              if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+                              return `${Math.floor(diffSec / 86400)}d ago`;
+                            })() : "";
+                            const actorLine = item.actorDisplayName
+                              ? `${item.actorDisplayName}${item.actorHandle ? ` @${item.actorHandle}` : ""}`
+                              : item.actorHandle
+                                ? `@${item.actorHandle}`
+                                : item.label || notificationLabel(item.kind);
+                            const snippet = item.preview
+                              ? item.preview
+                              : item.actorDisplayName || item.actorHandle
+                                ? item.label || notificationLabel(item.kind)
+                                : "";
+                            return (
+                              <button
+                                type="button"
+                                className={"ve-notice-item" + (item.readAt ? "" : " is-unread")}
+                                key={item.id}
+                                disabled={noticeBusy}
+                                onClick={() => void openNotification(item.id)}
+                              >
+                                <div style={{ display: "flex", gap: 8, minWidth: 0, flex: "1 1 auto" }}>
+                                  {!item.readAt && <span className="ve-notice-dot" aria-hidden="true" />}
+                                  <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+                                    <span style={{ fontWeight: 600, fontSize: "0.86rem", color: "#F0EFEA", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                      {actorLine}
+                                    </span>
+                                    {snippet && (
+                                      <span style={{ fontSize: "0.8rem", color: "#9BA3AE", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                        {snippet}
+                                      </span>
+                                    )}
+                                    {relTime && (
+                                      <span style={{ fontSize: "0.75rem", color: "#7C8694" }}>
+                                        {relTime} · {item.label || notificationLabel(item.kind)}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                                <ArrowRight size={14} aria-hidden="true" style={{ flexShrink: 0, marginTop: 4, color: "#9BA3AE" }} />
+                              </button>
+                            );
+                          })}
                         </div> : <p>No notifications.</p>
                       ) : <p>Sign in to view notifications.</p>}
                     </div>
@@ -959,7 +1041,9 @@ export default function X1Workspace() {
               )}
             </div>
             <div className="x6-account-anchor">
-              {isSignedIn ? (
+              {authenticated === null ? (
+                <div className="ve-skel ve-avatar-skeleton" aria-label="Checking session" role="status" />
+              ) : isSignedIn ? (
                 <button
                   ref={avatarTriggerRef}
                   type="button"
@@ -1025,7 +1109,9 @@ export default function X1Workspace() {
                   setCommunityTab("web");
                   setCommunitySavedOnly(true);
                   setCommunityTabNonce((n) => n + 1);
-                  navigate("Community");
+                  if (navigate("Community")) {
+                    window.history.replaceState(null, "", "/?view=community&tab=souls&saved=1");
+                  }
                 }}
                 onOpenHelp={() => setContextHelpOpen(true)}
                 onSignIn={() => setAuthModal("signin")}
@@ -1037,9 +1123,9 @@ export default function X1Workspace() {
         </header>
         <main id="x1-main" tabIndex={-1} className="x1-main">
           {marketUnavailable && view === "Global" && globalView !== "DASHBOARD" && (
-            <div className="x1-callout" role="status">
+            <div className="x1-callout ve-callout-row" role="status">
               <span>Market reference data could not be refreshed.</span>
-              <button type="button" className="x1-text-button" onClick={() => void refreshData()} disabled={refreshing}>Retry</button>
+              <button type="button" className="x1-secondary" onClick={() => void refreshData()} disabled={refreshing}>Retry</button>
             </div>
           )}
           {sessionError && (
@@ -1118,12 +1204,12 @@ export default function X1Workspace() {
             fallback={
               <WorkspaceSkeleton
                 label={`Opening ${view} workspace…`}
-                kind="workspace"
+                kind={view === "Community" ? "community" : view === "Strategy" && strategyPanel === "lab" ? "lab" : "workspace"}
               />
             }
           >
             <div
-              key={view + (memberWorkspace ? "-member" : "-guest")}
+              key={view}
               className={"x1-dashboard x1-dashboard-" + view.toLowerCase()}
             >
               {view === "Global" ? (
@@ -1221,6 +1307,18 @@ export default function X1Workspace() {
                   initialAnchor={deepLink.anchor}
                   onOpenNotification={(id) => void openNotification(id)}
                   savedOnlyRequested={communitySavedOnly}
+                  onSavedOnlyChange={(nextSaved) => {
+                    setCommunitySavedOnly(nextSaved);
+                    const url = new URL(window.location.href);
+                    if (nextSaved) {
+                      url.searchParams.set("view", "community");
+                      url.searchParams.set("tab", "souls");
+                      url.searchParams.set("saved", "1");
+                    } else {
+                      url.searchParams.delete("saved");
+                    }
+                    window.history.replaceState(null, "", url);
+                  }}
                   tabNonce={communityTabNonce}
                   onOpenSettings={openSettings}
                   onOpenAsset={setAsset}
@@ -1236,7 +1334,10 @@ export default function X1Workspace() {
               )}
             </div>
           </Suspense>
-          {authenticated === false && !sessionError && (
+          {authenticated === false && !sessionError && !(
+            (view === "Global" && (globalView === "PORTFOLIO" || globalView === "PRICE_ALERTS" || globalView === "WATCHLISTS")) ||
+            (view === "Community" && (communityTab === "chats" || communityTab === "groups"))
+          ) && (
             <div className="x1-callout x2-guest-banner">
               <span>
                 Sign in to save watchlists, portfolios, scans, and shared research.
@@ -1270,7 +1371,6 @@ export default function X1Workspace() {
                 <a href="/legal/compliance">Compliance</a>
                 <a href="/help">Help</a>
                 <a href="/contact">Contact</a>
-                <button onClick={() => setAbout(true)}>About Strategic Souls</button>
               </div>
             </footer>
           )}
@@ -1529,7 +1629,7 @@ export default function X1Workspace() {
                 </dd>
               </div>
               <div>
-                <dt>GRAVEYARD</dt>
+                <dt>Scan History (Graveyard)</dt>
                 <dd>
                   Personal scan archive. Original formulas, cutoffs, digests,
                   and scan reviews stay preserved and immutable.

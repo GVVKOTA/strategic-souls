@@ -190,9 +190,9 @@ export function resolveActivePollSpec(
     sessionDate: targetDay,
     opensAtUtc,
     closesAtUtc,
-    referenceLabel: "Gold Spot GLOBAL:XAUUSD OTC (21:00 UTC Close · Not MCX Futures)",
+    referenceLabel: "Gold COMEX / XAUUSD Benchmark (02:30 IST Close · Not MCX)",
     cutoffNote:
-      "Benchmark: international OTC XAU/USD (not MCX Gold futures). Opens at 21:00 UTC after NY close and closes at 07:00 UTC before London session. Community vote only — not a forecast.",
+      "Opens at 02:30 IST after NY close and closes at 12:30 IST before London active session. Community vote only — not a forecast.",
   };
 }
 export type MarketPulsePollSnapshot = {

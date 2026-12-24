@@ -31,7 +31,15 @@ export default function ChatComposer({
     const el = inputRef.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 112)}px`;
+    if (!value) {
+      el.style.height = "42px";
+      el.style.overflowY = "hidden";
+      return;
+    }
+    const borderPx = el.offsetHeight - el.clientHeight;
+    const nextH = Math.min(el.scrollHeight + borderPx, 112);
+    el.style.height = `${Math.max(42, nextH)}px`;
+    el.style.overflowY = el.scrollHeight + borderPx > 112 ? "auto" : "hidden";
   }, [value]);
   useEffect(() => {
     if (editingMessage) {

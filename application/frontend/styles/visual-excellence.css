@@ -980,3 +980,536 @@ html[data-motion="minimal"] .ve-scan-fill.is-indeterminate,
 .x1-app .x52-full-tab {
   white-space: nowrap;
 }
+
+/* ============================================================================
+   9. ROOT-CAUSE ARCHITECTURAL POLISH & CLAUDE + OBSIDIAN DESIGN SYSTEM
+   ============================================================================ */
+
+/* 9A. Global Checkbox & Radio Reset (fixes oversized stacked squares everywhere) */
+.x1-app input[type="checkbox"],
+.x1-app input[type="radio"] {
+  width: 18px !important;
+  height: 18px !important;
+  min-width: 18px !important;
+  min-height: 18px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  flex: 0 0 18px !important;
+  accent-color: var(--ss-section-accent, #76c0ff);
+  cursor: pointer;
+  vertical-align: middle;
+  border-radius: 4px;
+}
+.x1-app label.x1-checkbox,
+.x1-app label:has(> input[type="checkbox"]),
+.x1-app label:has(> input[type="radio"]) {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: flex-start !important;
+  gap: 10px !important;
+  min-height: 36px;
+  width: 100%;
+  cursor: pointer;
+  line-height: 1.45;
+  color: #f0efea;
+  font-size: 0.92rem;
+}
+.x1-app label.x1-checkbox > input[type="checkbox"],
+.x1-app label:has(> input[type="checkbox"]) > input[type="checkbox"],
+.x1-app label:has(> input[type="radio"]) > input[type="radio"] {
+  margin-top: 2px !important;
+}
+
+/* Real inline bordered checkbox/toggle pill for Soul Scan Negate rule / Negate group */
+.x1-app .x2-negate {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 8px !important;
+  width: fit-content !important;
+  justify-self: start;
+  min-height: 34px !important;
+  padding: 6px 11px !important;
+  margin-top: 6px;
+  border-radius: 8px !important;
+  border: 1px solid #22262c !important;
+  background: #131518 !important;
+  color: #f0efea !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color var(--ve-dur-micro) var(--ve-ease-micro), background var(--ve-dur-micro) var(--ve-ease-micro);
+}
+.x1-app .x2-negate:hover {
+  border-color: rgba(118, 192, 255, 0.45) !important;
+  background: #191d24 !important;
+}
+.x1-app .x2-negate[aria-pressed="true"] {
+  border-color: rgba(118, 192, 255, 0.6) !important;
+  background: rgba(118, 192, 255, 0.14) !important;
+  color: #94d0ff !important;
+}
+.x1-app .x2-negate-box {
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  border: 1.5px solid #677382;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.x1-app .x2-negate[aria-pressed="true"] .x2-negate-box {
+  border-color: #76c0ff;
+  background: #76c0ff;
+  color: #0b0c0e;
+  font-weight: 700;
+}
+
+/* 9B. Claude App + Obsidian Design System & Unified Typography Scale */
+.x1-app {
+  --ve-bg: #0b0c0e;
+  --ve-surface-0: #0b0c0e;
+  --ve-surface-1: #131518;
+  --ve-surface-2: #181b20;
+  --ve-surface-3: #1f242c;
+  --ve-hairline-subtle: #22262c;
+  --ve-hairline-default: #22262c;
+  --ve-hairline-hover: #353b45;
+  background-color: #0b0c0e;
+  color: #f0efea;
+  font-size: 15.5px;
+  line-height: 1.5;
+}
+.x1-app main h1 {
+  font-size: clamp(1.75rem, 2.6vw, 2rem);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  text-align: left;
+  color: #f0efea;
+}
+.x1-app main h2 {
+  font-size: clamp(1.125rem, 1.4vw, 1.25rem);
+  font-weight: 600;
+  line-height: 1.28;
+  letter-spacing: -0.015em;
+}
+.x1-app .x1-caption,
+.x1-app .ss-v31-unavail-note,
+.x1-app .x51-mcard-venue,
+.x1-app small {
+  font-size: max(0.785rem, 12.5px);
+  color: #9ba3ae;
+}
+.x1-app .x1-primary,
+.x1-app .x1-secondary {
+  min-height: 38px;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.x1-app .is-up,
+.x1-app .is-pos,
+.x1-app .x51-delta.is-pos,
+.x1-app .ss-v31-delta.is-pos {
+  color: #22c55e;
+}
+.x1-app .is-down,
+.x1-app .is-neg,
+.x1-app .x51-delta.is-neg,
+.x1-app .ss-v31-delta.is-neg {
+  color: #ef4444;
+}
+.x1-app .ss-v31-mcard-price,
+.x1-app .x51-mcard-price,
+.x1-app .x1-data-card strong,
+.x1-app .ss-v32-metric-val,
+.x1-app .ss-v32-metric-sub {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 9C. Custom Dark Scrollbars Inside Modals & Chat Panes */
+.x1-app .x1-dialog,
+.x1-app .x1-modal-body,
+.x1-app .x1-dialog.x11-settings-sheet,
+.x1-app .x54-inbox-list,
+.x1-app .x54-chat-scroll,
+.x1-app .x51-bell-dropdown {
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: #2d333d transparent;
+}
+.x1-app .x1-dialog::-webkit-scrollbar,
+.x1-app .x1-modal-body::-webkit-scrollbar,
+.x1-app .x54-inbox-list::-webkit-scrollbar,
+.x1-app .x54-chat-scroll::-webkit-scrollbar,
+.x1-app .x51-bell-dropdown::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.x1-app .x1-dialog::-webkit-scrollbar-track,
+.x1-app .x1-modal-body::-webkit-scrollbar-track,
+.x1-app .x54-inbox-list::-webkit-scrollbar-track,
+.x1-app .x54-chat-scroll::-webkit-scrollbar-track,
+.x1-app .x51-bell-dropdown::-webkit-scrollbar-track {
+  background: transparent;
+}
+.x1-app .x1-dialog::-webkit-scrollbar-thumb,
+.x1-app .x1-modal-body::-webkit-scrollbar-thumb,
+.x1-app .x54-inbox-list::-webkit-scrollbar-thumb,
+.x1-app .x54-chat-scroll::-webkit-scrollbar-thumb,
+.x1-app .x51-bell-dropdown::-webkit-scrollbar-thumb {
+  background: #2d333d;
+  border-radius: 999px;
+}
+.x1-app .x1-dialog::-webkit-scrollbar-thumb:hover,
+.x1-app .x1-modal-body::-webkit-scrollbar-thumb:hover {
+  background: #424a57;
+}
+
+/* 9D. Compact Horizontal 3-Column Portfolio Valuation KPI Row */
+.x1-app .x1-data-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 12px 0 18px;
+}
+.x1-app .x1-data-grid .x1-data-card {
+  min-height: 90px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid #22262c;
+  background: #131518;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+.x1-app .x1-data-grid .x1-data-card dt {
+  font-size: 12.5px;
+  color: #9ba3ae;
+  font-weight: 500;
+}
+.x1-app .x1-data-grid .x1-data-card dd {
+  margin: 0;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 1.25rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #f0efea;
+}
+@media (max-width: 720px) {
+  .x1-app .x1-data-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .x1-app .x1-data-grid .x1-data-card {
+    min-height: 68px;
+    padding: 11px 14px;
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
+/* 9E. Strategy Metrics Non-Truncation, Sticky Builder & Full-Width Scan History */
+.x1-app .ss-v32-metrics-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)) !important;
+  gap: 10px !important;
+}
+.x1-app .ss-v32-metric-cell {
+  min-width: 0;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid #22262c;
+  background: #0b0c0e;
+}
+.x1-app .ss-v32-metric-sub {
+  white-space: nowrap !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  font-size: 12.5px !important;
+}
+@media (min-width: 1120px) {
+  .x1-app[data-section="strategy"] .ss-v3-strategy-card {
+    position: sticky;
+    top: 72px;
+  }
+  .x1-app[data-section="strategy"] .ve-graveyard-fullwidth {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+}
+
+/* 9F. Rooms Sub-Tabs & Community Controls Polish */
+.x1-app .x6-comm-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-bottom: 12px;
+}
+.x1-app .x6-comm-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid #22262c;
+  background: #131518;
+  margin-bottom: 14px;
+}
+.x1-app .x6-comm-tabs button {
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #9ba3ae;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--ve-dur-micro) var(--ve-ease-micro), color var(--ve-dur-micro) var(--ve-ease-micro), border-color var(--ve-dur-micro) var(--ve-ease-micro);
+}
+.x1-app .x6-comm-tabs button:hover {
+  color: #f0efea;
+  background: rgba(255, 255, 255, 0.04);
+}
+.x1-app .x6-comm-tabs button[aria-pressed="true"] {
+  background: rgba(196, 181, 253, 0.16);
+  border-color: rgba(196, 181, 253, 0.45);
+  color: #e9d5ff;
+  font-weight: 600;
+}
+.x1-app .x6-comm-room-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+.x1-app .x6-comm-room-card {
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid #22262c;
+  background: #131518;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 9G. Crisp Shimmer Skeletons (Formula Lab, Community, Draw, Header Auth Pending) */
+@keyframes veShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.x1-app .ve-skel {
+  border-radius: 8px;
+  background: linear-gradient(90deg, #131518 25%, #1d2129 50%, #131518 75%);
+  background-size: 200% 100%;
+  animation: veShimmer 1.4s ease-in-out infinite;
+}
+.x1-app .ve-avatar-skeleton {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: 1px solid #22262c;
+}
+.x1-app .ve-skeleton-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+@media (max-width: 900px) {
+  .x1-app .ve-skeleton-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .x1-app .ve-skel {
+    animation: none !important;
+  }
+}
+.x1-app[data-motion="minimal"] .ve-skel {
+  animation: none !important;
+}
+
+/* 9H. Notifications Popover Rich Items */
+.x1-app .ve-notice-item {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 11px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: #f0efea;
+  transition: background var(--ve-dur-micro) var(--ve-ease-micro), border-color var(--ve-dur-micro) var(--ve-ease-micro);
+}
+.x1-app .ve-notice-item:hover {
+  background: #181b20;
+  border-color: #22262c;
+}
+.x1-app .ve-notice-item.is-unread {
+  background: rgba(196, 181, 253, 0.08);
+  border-color: rgba(196, 181, 253, 0.25);
+}
+.x1-app .ve-notice-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #c4b5fd;
+  flex-shrink: 0;
+  margin-top: 6px;
+}
+
+/* 9I. Daily Habit & Retention Engine (Morning Pulse Bar, Featured Scans, Quick Watchlist) */
+.x1-app .ve-market-pulse-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid #22262c;
+  background: #131518;
+  font-size: 13.5px;
+}
+.x1-app .ve-pulse-metrics {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.x1-app .ve-pulse-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: "IBM Plex Mono", monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.x1-app .ve-session-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  background: rgba(34, 197, 94, 0.1);
+  color: #6ee7b7;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.x1-app .ve-session-pill.is-closed {
+  border-color: #22262c;
+  background: #181b20;
+  color: #9ba3ae;
+}
+.x1-app .ve-featured-scans-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+@media (max-width: 960px) {
+  .x1-app .ve-featured-scans-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 520px) {
+  .x1-app .ve-featured-scans-row {
+    grid-template-columns: 1fr;
+  }
+}
+.x1-app .ve-featured-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid #22262c;
+  background: #131518;
+  color: #f0efea;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--ve-dur-micro) var(--ve-ease-micro), background var(--ve-dur-micro) var(--ve-ease-micro);
+}
+.x1-app .ve-featured-chip:hover {
+  border-color: rgba(118, 192, 255, 0.5);
+  background: #181b20;
+}
+.x1-app .ve-featured-count {
+  font-family: "IBM Plex Mono", monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(118, 192, 255, 0.14);
+  color: #76c0ff;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.x1-app .ve-watchlist-quick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+.x1-app .ve-watchlist-quick-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid #22262c;
+  background: #0b0c0e;
+  color: #f0efea;
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+}
+.x1-app .ve-watchlist-quick-row:hover {
+  border-color: rgba(110, 231, 183, 0.45);
+  background: #181b20;
+}
+.x1-app .ve-match-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(34, 197, 94, 0.14);
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  color: #6ee7b7;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.x1-app .x1-callout.ve-callout-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}

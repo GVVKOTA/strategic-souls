@@ -558,8 +558,8 @@ export function manualHistoricalInvestment(
     fees,
     limitations: [
       "Calculated strictly from user-entered buy/sell prices and explicit fees.",
-      "Stock splits, dividends, bonus shares, taxes, and inflation are NOT assumed or inferred.",
-      "Automatic corporate-action total-return lookup remains unavailable until a licensed historical equity feed is connected.",
+      "Stock splits, dividends, bonus shares, taxes, and inflation are not assumed or inferred.",
+      "Enter explicit adjusted prices when comparing across corporate-action events.",
     ],
   };
 }

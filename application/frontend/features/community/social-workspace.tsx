@@ -622,10 +622,12 @@ export function SocialWorkspace({
   }
   function closeThreadToInbox() {
     selectThread("");
-    if (pushedMobileHistoryRef.current) {
-      pushedMobileHistoryRef.current = false;
+    pushedMobileHistoryRef.current = false;
+    if (typeof window !== "undefined") {
       try {
-        window.history.back();
+        const url = new URL(window.location.href);
+        url.searchParams.delete("thread");
+        window.history.replaceState(null, "", url.pathname + url.search);
       } catch {
         /* Ignore */
       }

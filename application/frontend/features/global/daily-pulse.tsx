@@ -17,7 +17,7 @@ type Props = {
   onRequireAuth?: () => void;
   notify: Notice;
 };
-function formatWindowTime(iso: string, underlying: "NIFTY50" | "GOLD"): string {
+function formatWindowTime(iso: string): string {
   try {
     return (
       new Intl.DateTimeFormat("en-IN", {
@@ -25,8 +25,8 @@ function formatWindowTime(iso: string, underlying: "NIFTY50" | "GOLD"): string {
         month: "short",
         hour: "2-digit",
         minute: "2-digit",
-        timeZone: underlying === "NIFTY50" ? "Asia/Kolkata" : "UTC",
-      }).format(new Date(iso)) + (underlying === "NIFTY50" ? " IST" : " UTC")
+        timeZone: "Asia/Kolkata",
+      }).format(new Date(iso)) + " IST"
     );
   } catch {
     return iso;
@@ -135,17 +135,17 @@ export default function DailyMarketPulse({
                     display: "flex",
                     alignItems: "flex-start",
                     justifyContent: "space-between",
-                    gap: 8,
-                    flexWrap: "wrap",
+                    gap: "6px 12px",
+                    flexWrap: "nowrap",
                   }}
                 >
-                  <div>
+                  <div style={{ minWidth: 0, flex: "1 1 auto" }}>
                     <strong style={{ fontSize: "0.96rem" }}>{poll.title}</strong>
                     <div className="x1-caption">
                       Target session {poll.sessionDate} ·{" "}
                       {isUpcoming
-                        ? `Opens ${formatWindowTime(poll.opensAtUtc, poll.underlying)}`
-                        : `Closes ${formatWindowTime(poll.closesAtUtc, poll.underlying)}`}
+                        ? `Opens ${formatWindowTime(poll.opensAtUtc)}`
+                        : `Closes ${formatWindowTime(poll.closesAtUtc)}`}
                     </div>
                   </div>
                   <span
@@ -156,6 +156,7 @@ export default function DailyMarketPulse({
                           ? "x51-pill x51-pill-amber"
                           : "x51-pill"
                     }
+                    style={{ whiteSpace: "nowrap", flexShrink: 0 }}
                   >
                     {isOpen ? "Open" : isUpcoming ? "Opens after close" : "Closed"}{" "}
                     · {poll.totalVotes}{" "}
@@ -167,7 +168,7 @@ export default function DailyMarketPulse({
                     <Clock size={13} aria-hidden="true" />
                     <span>
                       Voting opens strictly after reference market close (
-                      {formatWindowTime(poll.opensAtUtc, poll.underlying)}).
+                      {formatWindowTime(poll.opensAtUtc)}).
                     </span>
                   </div>
                 )}

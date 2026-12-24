@@ -544,60 +544,62 @@ export default function StrategicGlobe({
             <Info size={16} aria-hidden="true" />
           </button>
         </div>
-        {/* Bottom-left Zoom + Rotation + Reset controls */}
-        <div
-          className="x53-globe-overlay-bl"
-          role="group"
-          aria-label="Globe camera controls"
-        >
-          <button
-            type="button"
-            className="x53-globe-icon-btn"
-            aria-label={autoRotate ? "Pause globe rotation" : "Start globe rotation"}
-            aria-pressed={autoRotate}
-            disabled={!globeMounted || rendererFallback || !!regional}
-            onClick={() => {
-              setMotionOverride(true);
-              setAutoRotate((v) => !v);
-            }}
+        {/* Bottom-left Zoom + Rotation + Reset controls (hidden in static fallback mode) */}
+        {!rendererFallback && (
+          <div
+            className="x53-globe-overlay-bl"
+            role="group"
+            aria-label="Globe camera controls"
           >
-            {autoRotate ? <Pause size={15} /> : <Play size={15} />}
-          </button>
-          <button
-            type="button"
-            className="x53-globe-icon-btn"
-            aria-label="Zoom out"
-            disabled={!globeMounted || rendererFallback || (!regional && zoom <= GLOBE_ZOOM_MIN + 0.01)}
-            onClick={zoomStepOut}
-          >
-            <Minus size={15} />
-          </button>
-          <span
-            className="x53-globe-zoom-readout"
-            aria-live="polite"
-            title="Current camera magnification"
-          >
-            {mapReady ? "Map" : zoom.toFixed(1) + "×"}
-          </span>
-          <button
-            type="button"
-            className="x53-globe-icon-btn"
-            aria-label="Zoom in"
-            disabled={!globeMounted || rendererFallback || (mapReady ? (regionView?.zoom ?? 0) >= 7 : zoom >= GLOBE_ZOOM_MAX - 0.01)}
-            onClick={zoomStepIn}
-          >
-            <Plus size={15} />
-          </button>
-          <button
-            type="button"
-            className="x53-globe-icon-btn"
-            aria-label="Reset globe to full Earth view"
-            disabled={!globeMounted || rendererFallback}
-            onClick={handleReset}
-          >
-            <RotateCcw size={15} />
-          </button>
-        </div>
+            <button
+              type="button"
+              className="x53-globe-icon-btn"
+              aria-label={autoRotate ? "Pause globe rotation" : "Start globe rotation"}
+              aria-pressed={autoRotate}
+              disabled={!globeMounted || !!regional}
+              onClick={() => {
+                setMotionOverride(true);
+                setAutoRotate((v) => !v);
+              }}
+            >
+              {autoRotate ? <Pause size={15} /> : <Play size={15} />}
+            </button>
+            <button
+              type="button"
+              className="x53-globe-icon-btn"
+              aria-label="Zoom out"
+              disabled={!globeMounted || (!regional && zoom <= GLOBE_ZOOM_MIN + 0.01)}
+              onClick={zoomStepOut}
+            >
+              <Minus size={15} />
+            </button>
+            <span
+              className="x53-globe-zoom-readout"
+              aria-live="polite"
+              title="Current camera magnification"
+            >
+              {mapReady ? "Map" : zoom.toFixed(1) + "×"}
+            </span>
+            <button
+              type="button"
+              className="x53-globe-icon-btn"
+              aria-label="Zoom in"
+              disabled={!globeMounted || (mapReady ? (regionView?.zoom ?? 0) >= 7 : zoom >= GLOBE_ZOOM_MAX - 0.01)}
+              onClick={zoomStepIn}
+            >
+              <Plus size={15} />
+            </button>
+            <button
+              type="button"
+              className="x53-globe-icon-btn"
+              aria-label="Reset globe to full Earth view"
+              disabled={!globeMounted}
+              onClick={handleReset}
+            >
+              <RotateCcw size={15} />
+            </button>
+          </div>
+        )}
         {/* Subtle gesture hint */}
         <span className="x53-globe-hint" aria-hidden="true">
           {rendererFallback

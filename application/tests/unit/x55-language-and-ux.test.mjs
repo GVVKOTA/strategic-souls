@@ -9,20 +9,19 @@ function stripComments(src) {
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/(^|\s)\/\/.*$/gm, "");
 }
-test("X5.5 P2: GRAVEYARD heading is strictly standalone with zero subtitle or descriptor", () => {
+test("X5.5 P2: Scan History heading preserves Graveyard subtitle cleanly", () => {
   const strat =
     readFileSync("frontend/features/strategy/workspace.tsx", "utf8") +
     "\n" +
     readFileSync("frontend/features/strategy/graveyard-panel.tsx", "utf8");
   const wrapMatch = strat.match(
-    /<div className="x53-graveyard-title-wrap">([\s\S]*?)<\/div>/,
+    /<div className="x53-graveyard-title-wrap">([\s\S]*?)<\/div>\s*<\/div>/,
   );
   assert.ok(wrapMatch, "x53-graveyard-title-wrap must exist");
   const inner = wrapMatch[1];
-  assert.match(inner, />\s*GRAVEYARD\s*</);
-  assert.doesNotMatch(inner, /<p\b/i, "GRAVEYARD must have NO subtitle paragraph");
-  assert.doesNotMatch(inner, /Immutable personal scan archive/i);
-  assert.doesNotMatch(inner, /Scan History/i);
+  assert.match(inner, />\s*Scan History\s*</);
+  assert.match(inner, /Graveyard/i);
+  assert.doesNotMatch(inner, /<p\b/i, "Scan History must have NO verbose paragraph");
   assert.doesNotMatch(strat, /Immutable personal scan archive/i);
 });
 test("X5.5 P2: canonical brand vocabulary applied and internal jargon removed from visible UI", () => {

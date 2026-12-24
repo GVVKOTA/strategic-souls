@@ -49,6 +49,7 @@ function toQuoteDto(q: MarketQuote) {
         : "VERIFIED_REAL_DELAYED",
     sourceMode: "MARKET_DATA_FEED",
     provider: q.source,
+    attribution: { label: q.source, url: "https://finance.yahoo.com/" },
     sparkline: q.sparkline,
     freshnessReason: q.stale
       ? "Last cached market close."
@@ -67,9 +68,9 @@ export async function GET(request: Request): Promise<Response> {
       .map((s) => s.trim())
       .filter(Boolean);
     const ids = requested.length > 0 ? requested : [...DEFAULT_EIGHT_CARD_IDS];
-    if (ids.length > 50) {
+    if (ids.length > 100) {
       return Response.json(
-        { error: "Request at most 50 instruments per quote query." },
+        { error: "Request at most 100 instruments per quote query." },
         { status: 400, headers: HEADERS },
       );
     }

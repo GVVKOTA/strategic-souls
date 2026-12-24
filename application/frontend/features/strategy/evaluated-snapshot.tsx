@@ -11,6 +11,12 @@ function tone(value: number | null | undefined) {
   }
   return "is-flat";
 }
+function formatCompactVol(v: number | null | undefined): string {
+  if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) return "—";
+  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(2)}M`;
+  if (v >= 1_000) return `${(v / 1_000).toFixed(1)}K`;
+  return Math.round(v).toLocaleString("en-IN");
+}
 function statusLabel(status: string) {
   if (status === "PASS") return "Match";
   if (status === "FAIL") return "No match";
@@ -45,15 +51,25 @@ export default function EvaluatedSnapshot({ title, itemCount, rows, expanded, on
               {rows.map(row => {
                 const [venue, symbol] = row.instrumentId.includes(":") ? row.instrumentId.split(":", 2) : ["MKT", row.instrumentId];
                 const metrics = row.metrics;
+                const volLabel =
+                  typeof metrics?.volRatio === "number"
+                    ? `${metrics.volRatio.toFixed(2)}×`
+                    : formatCompactVol(metrics?.volume);
+                const emaDirTone =
+                  metrics?.aboveEma20 === 1
+                    ? "is-pos"
+                    : metrics?.aboveEma20 === 0
+                      ? "is-neg"
+                      : tone(metrics?.distEma20Pct);
                 const values = [
                   formatScanPrice(row.instrumentId, metrics?.close),
                   formatSignedPct(metrics?.changePct),
                   typeof metrics?.rsi14 === "number" ? metrics.rsi14.toFixed(1) : "—",
                   formatSignedPct(metrics?.distEma20Pct),
-                  typeof metrics?.volRatio === "number" ? `${metrics.volRatio.toFixed(2)}×` : "—",
+                  volLabel,
                   typeof metrics?.rangePosPct === "number" ? `${metrics.rangePosPct.toFixed(0)}%` : "—",
                 ];
-                const tones = ["", `ss-v31-delta ${tone(metrics?.changePct)}`, "", `ss-v31-delta ${tone(metrics?.distEma20Pct)}`, "", ""];
+                const tones = ["", `ss-v31-delta ${tone(metrics?.changePct)}`, "", `ss-v31-delta ${emaDirTone}`, "", ""];
                 return <tr key={row.instrumentId} role="row">
                   <td role="cell"><button type="button" className="x1-text-button ss-v32-tbl-sym" title={`Open ${symbol} chart`} onClick={() => openAsset(row.instrumentId)}>
                     <strong>{symbol}</strong><span className="ss-v32-tbl-venue">{venue}</span>

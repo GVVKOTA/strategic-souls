@@ -194,7 +194,7 @@ export function inspectCanonicalActivationReadiness(
       : "Set Worker secret MARKET_DATA_API_KEY.");
   }
   if (targetProvider && !matchingConfig) {
-    missingInputs.push(`Save verified license metadata and instrument mappings for ${targetProvider} in Data Connections.`);
+    missingInputs.push(`Configure verified market data mappings for ${targetProvider}.`);
   } else if (targetProvider && matchingConfig && !rightsOk) {
     missingInputs.push(`Verify active, unexpired commercial analysis/storage/derived-display rights for ${targetProvider}.`);
   }

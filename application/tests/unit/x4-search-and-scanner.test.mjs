@@ -56,8 +56,8 @@ test("X4 Search: HDFC, HDFC Bank, HDFCBANK, NSE:HDFCBANK, SBI, RELIANCE, NIFTY, 
     ["HUL", "NSE:HINDUNILVR"],
     ["NIFTY", "NSE:NIFTY"],
     ["SENSEX", "BSE:SENSEX"],
-    ["GOLD", "MCX:GOLD"],
-    ["CRUDEOIL", "MCX:CRUDEOIL"],
+    ["GOLD", "COMEX:GOLD"],
+    ["CRUDEOIL", "GLOBAL:CL"],
   ];
   for (const [alias, expectedId] of aliasExpectations) {
     const matches = searchCanonicalInstruments(alias, X2_INSTRUMENTS, { limit: 5 });

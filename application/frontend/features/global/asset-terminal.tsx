@@ -114,8 +114,8 @@ function formatDisplayPrice(
   });
   if (isIndexInstrument(id, asset)) return formatted;
   const currency = (asset?.currency || "").toUpperCase();
+  if (currency === "USD" || /^(COMEX|NYMEX):/i.test(id) || id === "GLOBAL:CL") return `$${formatted}`;
   if (currency === "INR" || /^(NSE|BSE|MCX):/i.test(id)) return `₹${formatted}`;
-  if (currency === "USD" || id === "GLOBAL:CL") return `$${formatted}`;
   return formatted;
 }
 function formatAxisTick(value: number, id: string): string {
@@ -542,7 +542,17 @@ export default function AssetTerminal({
     interval === "6h";
   const supportsIntraday =
     !id.startsWith("ECB:") && !id.startsWith("UST:") && !id.startsWith("TREASURY:");
-  const rows = useMemo(() => asset?.references ?? [], [asset]);
+  // Reconcile the rightmost chart point with the fresher live quote so header price and latest candle stay in sync.
+  const rows = useMemo(() => {
+    const base = asset?.references ?? [];
+    const ltp = ownerQuote?.ltp;
+    if (!base.length || typeof ltp !== "number" || !Number.isFinite(ltp) || ltp <= 0) {
+      return base;
+    }
+    const last = base[base.length - 1];
+    if (Math.abs(last.close - ltp) < 1e-6) return base;
+    return [...base.slice(0, -1), { ...last, close: ltp }];
+  }, [asset, ownerQuote]);
   // Apply range preset onto genuine loaded observations (never fabricating points)
   const rangedRows = useMemo(() => {
     if (rows.length === 0) return [];
@@ -584,10 +594,21 @@ export default function AssetTerminal({
         : [],
     [rows, peer, interval, derivedAllowed],
   );
-  const candleMap = useMemo(
-    () => new Map((asset?.candles ?? []).map((c) => [c.date, c])),
-    [asset],
-  );
+  const candleMap = useMemo(() => {
+    const list = asset?.candles ?? [];
+    const map = new Map(list.map((c) => [c.date, c]));
+    const ltp = ownerQuote?.ltp;
+    if (list.length > 0 && typeof ltp === "number" && Number.isFinite(ltp) && ltp > 0) {
+      const last = list[list.length - 1];
+      map.set(last.date, {
+        ...last,
+        close: ltp,
+        high: last.high !== null ? Math.max(last.high, ltp) : ltp,
+        low: last.low !== null ? Math.min(last.low, ltp) : ltp,
+      });
+    }
+    return map;
+  }, [asset, ownerQuote]);
   // Compute genuine selected-range return & semantic chart color
   const rangeMetrics = useMemo(() => {
     if (shown.length < 2) {

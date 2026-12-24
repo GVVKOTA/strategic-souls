@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import type { ScanUniversePreset } from "../research/research";
 import {
+  getMarketQuotes,
   getStarterScanOHLCV,
   STARTER_SCAN_UNIVERSE,
 } from "../../../src/lib/marketData";
@@ -43,7 +44,7 @@ export type SharedUniverseReadiness = {
   reason: string;
   rightsMode: SharedRightsMode;
   warming: boolean;
-  sourceQuality: "PUBLISHED_EOD" | "STALE" | "UNAVAILABLE";
+  sourceQuality: "LIVE_AND_CACHED" | "PUBLISHED_EOD" | "STALE" | "UNAVAILABLE";
   eligibleIntervals: Interval[];
   latestEventDate: string | null;
   lastRefreshAt: string | null;
@@ -241,10 +242,10 @@ export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedU
   return {
     status: "READY",
     reasonCode: null,
-    reason: `NSE Starter Universe (${count} liquid NSE equities · daily OHLCV) is ready.`,
+    reason: `Nifty 50 liquid NSE universe (${count} stocks · daily & intraday OHLCV) is ready.`,
     rightsMode: "DISPLAY_AND_DERIVED",
     warming: false,
-    sourceQuality: "PUBLISHED_EOD",
+    sourceQuality: "LIVE_AND_CACHED",
     eligibleIntervals: ["30m", "1h", "3h", "6h", "1d"],
     latestEventDate: today,
     lastRefreshAt: iso,
@@ -278,6 +279,22 @@ export async function purgeExpiredSharedHistory(_now = Date.now()): Promise<void
 }
 
 export async function refreshSharedHistory(): Promise<{ warmed: number }> {
-  const results = await getStarterScanOHLCV(STARTER_SCAN_UNIVERSE, "1d", { concurrency: 6 });
+  // Pre-warm the core Global dashboard tiles and incrementally warm Nifty 50 daily OHLCV in D1.
+  await getMarketQuotes(
+    [
+      "NSE:NIFTY",
+      "BSE:SENSEX",
+      "NSE:BANKNIFTY",
+      "NSE:MIDCPNIFTY",
+      "COMEX:GOLD",
+      "COMEX:SILVER",
+      "GLOBAL:CL",
+    ],
+    { concurrency: 7, timeoutMs: 4_000 },
+  ).catch(() => {});
+  const results = await getStarterScanOHLCV(STARTER_SCAN_UNIVERSE, "1d", {
+    concurrency: 6,
+    maxUpstreamFetches: 25,
+  });
   return { warmed: results.length };
 }

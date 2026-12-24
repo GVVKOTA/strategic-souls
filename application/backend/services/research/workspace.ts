@@ -1287,6 +1287,18 @@ export async function mutateWorkspace(
         digest: await digest(payload),
         completedAt: asOf,
       });
+      await recordCompletedScanObservations({
+        subject,
+        scanId: id,
+        requestDigest: signature,
+        formula: results.formula,
+        origin: "DRAW",
+        timeframe: definition.interval,
+        cutoffIso: asOf,
+        dataVersion: "nse-starter-v1",
+        matches: results.results.filter((r) => r.status === "PASS"),
+        totalEvaluated: results.eligible,
+      });
       const projection = await projectResearchSnapshot({ ...payload, results }, false);
       return {
         id,
@@ -1520,6 +1532,7 @@ export async function mutateWorkspace(
         cutoffIso: asOf,
         dataVersion: reproducibility.universeVersion,
         matches: originalMatches,
+        totalEvaluated: results.eligible,
       });
       const projection = await projectResearchSnapshot(payload, false);
       return {

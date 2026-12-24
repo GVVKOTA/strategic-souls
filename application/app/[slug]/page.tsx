@@ -100,7 +100,7 @@ export default async function ProductPage({
       <p className="legal-note">
         Strategic Souls X 3.0 · Global Vertex Vectors · Educational research
         only (18+). No investment advice, brokerage execution, or active
-        billing. Formal legal counsel review remains pending.
+        billing.
       </p>
     </main>
   );

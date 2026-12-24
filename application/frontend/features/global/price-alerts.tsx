@@ -61,16 +61,16 @@ export default function PriceAlerts({ openAsset, selected, instrument, standalon
       <input required type="number" min="0.000001" step="any" value={draft.threshold}
         onChange={(event) => setDraft({ ...draft, threshold: event.target.value })} />
     </label>
-    <label><input type="checkbox" checked={draft.recurring}
-      onChange={(event) => setDraft({ ...draft, recurring: event.target.checked })} /> Repeat after each crossing or qualifying session</label>
+    <label className="x1-checkbox"><input type="checkbox" checked={draft.recurring}
+      onChange={(event) => setDraft({ ...draft, recurring: event.target.checked })} /><span>Repeat after each crossing or qualifying session</span></label>
     {error && <p role="alert">{error}</p>}
     <div className="x1-actions">
       <button type="button" className="x1-secondary" disabled={busy} onClick={() => setDraft(null)}>Cancel</button>
       <button type="submit" className="x1-primary x1-motion-button" disabled={busy || !draft.instrumentId}>Save alert</button>
     </div>
   </form>;
-  return <Panel title={standalone ? "Alerts for this asset" : "Price Alerts"} kicker="India API · Completed sessions">
-    <p className="x1-caption">Alerts compare consecutive eligible closing prices. The first session sets the baseline. Delivery is in-app after the feed updates.</p>
+  return <Panel title={standalone ? "Alerts for this asset" : "Price Alerts"} kicker="NSE & Global · Live & daily checks">
+    <p className="x1-caption">Alerts compare consecutive eligible closes and live updates. Delivery is in-app once the threshold is met.</p>
     {!list && !error && <p role="status">Loading price alerts…</p>}
     {error && !draft && <p role="alert">{error} <button className="x1-text-button" onClick={() => reload((n) => n + 1)}>Retry</button></p>}
     {notice && <p role="status">{notice}</p>}
@@ -78,7 +78,7 @@ export default function PriceAlerts({ openAsset, selected, instrument, standalon
       onClick={() => setDraft({ id: crypto.randomUUID(), instrumentId: instrument ?? "", rule: "ABOVE", threshold: "", recurring: false })}>
       <Bell size={16} /> Set alert
     </button>}
-    {list && !list.available && <p className="x1-callout">Alert monitoring is paused until licensed NSE closes are configured.</p>}
+    {list && !list.available && <p className="x1-callout">Alert monitoring is currently warming up for this universe.</p>}
     {selected && list && !alerts.some((alert) => alert.id === selected) && <p role="status">This alert is unavailable.</p>}
     {list && !alerts.length && !draft && <Empty title="No saved price alerts">{null}</Empty>}
     {alerts.map((alert) => <div id={"ss-alert-" + alert.id} key={alert.id} className={"x1-list-item" + (selected === alert.id ? " x1-alert-selected" : "")}>

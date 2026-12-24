@@ -7,6 +7,7 @@ type SoulMemorySummaryView = Pick<
   FrozenSoulMemorySnapshot,
   "istDay" | "status" | "scansAnalyzed" | "distinctSignals" | "evaluatedOutcomes" | "asOfCutoff"
 > & {
+  instrumentsEvaluated?: number;
   resetLabel?: string;
   note?: string;
 };
@@ -184,14 +185,20 @@ export default function SoulMemoryStrip({
           </strong>
           <span>
             {evidence
-              ? `${evidence.scansAnalyzed} scan${evidence.scansAnalyzed === 1 ? "" : "s"} · ${evidence.evaluatedOutcomes} evaluated today · ${evidence.resetLabel ?? DEFAULT_RESET_LABEL}`
+              ? (() => {
+                  const evaluatedToday =
+                    evidence.evaluatedOutcomes > 0
+                      ? evidence.evaluatedOutcomes
+                      : evidence.instrumentsEvaluated || evidence.distinctSignals || 0;
+                  return `${evidence.scansAnalyzed} scan${evidence.scansAnalyzed === 1 ? "" : "s"} · ${evaluatedToday} evaluated today · ${evidence.resetLabel ?? DEFAULT_RESET_LABEL}`;
+                })()
               : "Private daily research ranking"}
           </span>
           {evidence && (
             <details className="ss-research-evidence">
               <summary>Inspect evidence</summary>
               <p>
-                As of {evidence.istDay}, {istTime.format(new Date(evidence.asOfCutoff))} IST · {evidence.distinctSignals} distinct signals
+                As of {evidence.istDay}, {istTime.format(new Date(evidence.asOfCutoff))} IST · {evidence.instrumentsEvaluated ?? 0} instruments scanned · {evidence.distinctSignals} distinct signals · {evidence.evaluatedOutcomes} forward outcomes verified
               </p>
               <p>{evidence.note ?? DEFAULT_MEMORY_NOTE}</p>
             </details>

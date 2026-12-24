@@ -472,7 +472,7 @@ export function buildMarketOverviewCards(
       const upper = (entry?.id ?? canonicalId).toUpperCase();
       if (entry?.assetClass === "INDEX") return "pts";
       if (upper === "GLOBAL:CL" || /^GLOBAL:CL[FGHJKMNQUVXZ]\d{2}$/.test(upper)) return "USD/bbl";
-      if (upper === "MCX:GOLD" || upper === "MCX:SILVER") return "USD/oz";
+      if (upper === "COMEX:GOLD" || upper === "COMEX:SILVER" || upper === "MCX:GOLD" || upper === "MCX:SILVER") return "USD/oz";
       return entry?.currency ?? "pts";
     })();
     return {
@@ -521,8 +521,8 @@ export async function getMarketOverviewPayload(
       return await getMarketQuotes(ids, {
         includeSparkline: true,
         cacheOnly,
-        concurrency: 6,
-        timeoutMs: 6_500,
+        concurrency: 8,
+        timeoutMs: 4_800,
       });
     } catch {
       console.warn({ event: "market_overview_source_unavailable", source: "marketData" });

@@ -7,8 +7,8 @@ export const DEFAULT_EIGHT_CARD_IDS: readonly string[] = Object.freeze([
   "BSE:SENSEX",
   "NSE:BANKNIFTY",
   "NSE:MIDCPNIFTY",
-  "MCX:GOLD",
-  "MCX:SILVER",
+  "COMEX:GOLD",
+  "COMEX:SILVER",
   "GLOBAL:CL",
   "ECB:USDINR",
 ]);
@@ -25,6 +25,8 @@ export const DEFAULT_NINE_CARD_IDS: readonly string[] = DEFAULT_EIGHT_CARD_IDS;
 export function normalizeMarketTileId(raw: string): string {
   const id = raw.trim().toUpperCase();
   if (id === "NSE:NIFTYMIDCAP100") return "NSE:MIDCPNIFTY";
+  if (id === "MCX:GOLD" || id.startsWith("MCX:GOLD")) return "COMEX:GOLD";
+  if (id === "MCX:SILVER" || id.startsWith("MCX:SILVER")) return "COMEX:SILVER";
   if (/^GLOBAL:CL[FGHJKMNQUVXZ]\d{2}$/.test(id)) return "GLOBAL:CL";
   return id;
 }
@@ -35,14 +37,7 @@ export function reconcileGlobalMarketIds(raw: unknown): string[] {
   if (Array.isArray(raw)) {
     for (const item of raw) {
       if (typeof item !== "string") continue;
-      const upper = normalizeMarketTileId(item);
-      // Map dated MCX Gold/Silver contracts back to canonical Global tile IDs if stored previously.
-      const normalized =
-        upper.startsWith("MCX:GOLD") && upper !== "MCX:GOLD"
-          ? "MCX:GOLD"
-          : upper.startsWith("MCX:SILVER") && upper !== "MCX:SILVER"
-            ? "MCX:SILVER"
-            : upper;
+      const normalized = normalizeMarketTileId(item);
       if (ALLOWED_GLOBAL_MARKET_IDS.has(normalized) && !seen.has(normalized)) {
         seen.add(normalized);
         kept.push(normalized);

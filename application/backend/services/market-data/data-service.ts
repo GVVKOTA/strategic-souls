@@ -349,7 +349,7 @@ function selectUniverseIds(options: {
   universePreset?: ScanUniversePreset;
   limit?: number;
 }): string[] {
-  const maxLimit = Math.max(1, Math.min(50, options.limit ?? 25));
+  const maxLimit = Math.max(1, Math.min(100, options.limit ?? 50));
   if (options.instrumentIds && options.instrumentIds.length > 0) {
     return options.instrumentIds.slice(0, maxLimit);
   }
@@ -550,8 +550,10 @@ export async function researchUniverse(
     datasets.push({
       instrumentId: id,
       currency: hist.entry.currency,
-      source: "NSE Daily OHLCV (Yahoo Finance)",
-      frequency: intraday ? "INTRADAY_OHLCV" : "PUBLISHED_EOD",
+      source: intraday
+        ? `NSE ${interval.toUpperCase()} Intraday OHLCV (Yahoo Finance)`
+        : "NSE Daily OHLCV (Yahoo Finance)",
+      frequency: intraday ? "INTRADAY_OHLCV" : "DAILY_OHLCV",
       permitted: true,
       observations,
       maxAgeMs:

@@ -165,22 +165,38 @@ export function WorkspaceSkeleton({
   kind = "workspace",
 }: {
   label: string;
-  kind?: "workspace" | "terminal" | "panel";
+  kind?: "workspace" | "terminal" | "panel" | "lab" | "draw" | "community";
 }) {
   return (
-    <div className="x3-skeleton" role="status" aria-live="polite">
-      <div className="x3-skeleton-head">
-        <div className="x3-skeleton-bar is-title" aria-hidden="true" />
-        <div className="x3-skeleton-bar is-short" aria-hidden="true" />
+    <div className="x3-skeleton" role="status" aria-live="polite" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <div className="x3-skeleton-head" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <div className="ve-skel" style={{ width: "36%", height: 22 }} aria-hidden="true" />
+        <div className="ve-skel" style={{ width: "58%", height: 14 }} aria-hidden="true" />
       </div>
-      {kind === "workspace" ? (
+      {kind === "lab" ? (
+        <div className="ve-skeleton-grid-2" aria-hidden="true">
+          <div className="ve-skel" style={{ height: 340, borderRadius: 12 }} />
+          <div className="ve-skel" style={{ height: 340, borderRadius: 12 }} />
+        </div>
+      ) : kind === "draw" ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }} aria-hidden="true">
+          <div className="ve-skel" style={{ height: 42, borderRadius: 10 }} />
+          <div className="ve-skel" style={{ height: 260, borderRadius: 12 }} />
+        </div>
+      ) : kind === "community" ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }} aria-hidden="true">
+          <div className="ve-skel" style={{ height: 44, width: "62%", borderRadius: 10 }} />
+          <div className="ve-skel" style={{ height: 120, borderRadius: 12 }} />
+          <div className="ve-skel" style={{ height: 120, borderRadius: 12 }} />
+        </div>
+      ) : kind === "workspace" ? (
         <div className="x3-skeleton-grid" aria-hidden="true">
-          <div className="x3-skeleton-card" />
-          <div className="x3-skeleton-card" />
-          <div className="x3-skeleton-card" />
+          <div className="ve-skel" style={{ height: 132, borderRadius: 12 }} />
+          <div className="ve-skel" style={{ height: 132, borderRadius: 12 }} />
+          <div className="ve-skel" style={{ height: 132, borderRadius: 12 }} />
         </div>
       ) : (
-        <div className="x3-skeleton-card" aria-hidden="true" />
+        <div className="ve-skel" style={{ height: 180, borderRadius: 12 }} aria-hidden="true" />
       )}
       <p className="x3-skeleton-label">{label}</p>
     </div>

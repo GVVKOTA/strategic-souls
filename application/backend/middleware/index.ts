@@ -7,6 +7,7 @@ import {
 import {
   recordSystemHeartbeat,
   resetExpiredSoulMemoryDailyState,
+  runLiveSoulMemoryEvaluation,
 } from "../services/research/soul-memory";
 import { clearExpiredReports } from "../services/market-data/company-reports";
 const worker = {
@@ -20,6 +21,7 @@ const worker = {
     if (controller.cron === "*/2 * * * *") {
       try {
         await refreshSharedHistory();
+        await runLiveSoulMemoryEvaluation().catch(() => null);
         await clearExpiredReports();
         await recordSystemHeartbeat("shared_history_refresh", {
           status: "OK",

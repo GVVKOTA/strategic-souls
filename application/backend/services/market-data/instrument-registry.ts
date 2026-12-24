@@ -53,7 +53,7 @@ export const COMMON_INSTRUMENT_ALIASES: Readonly<Record<string, readonly string[
   "NSE:MARUTI": ["MARUTI", "MARUTI SUZUKI", "MSIL"],
   "NSE:SUNPHARMA": ["SUN PHARMA", "SUNPHARMA", "SUN PHARMACEUTICAL"],
   "NSE:TITAN": ["TITAN", "TITAN COMPANY"],
-  "NSE:TATAMOTORS": ["TATA MOTORS", "TATAMOTORS", "TAMO"],
+  "NSE:TMPV": ["TMPV", "TATA MOTORS", "TATAMOTORS", "TAMO", "TATA MOTORS PASSENGER VEHICLES"],
   "NSE:ADANIENT": ["ADANI", "ADANI ENTERPRISES", "ADANIENT"],
   "NSE:WIPRO": ["WIPRO"],
   "NSE:HCLTECH": ["HCL", "HCL TECH", "HCLTECH", "HCL TECHNOLOGIES"],
@@ -65,16 +65,19 @@ export const COMMON_INSTRUMENT_ALIASES: Readonly<Record<string, readonly string[
   "NSE:HINDUNILVR": ["HUL", "HINDUSTAN UNILEVER", "HINDUNILVR"],
   "NSE:NIFTY": ["NIFTY", "NIFTY 50", "NIFTY50", "CNX NIFTY", "99926000"],
   "NSE:BANKNIFTY": ["BANKNIFTY", "BANK NIFTY", "NIFTY BANK", "99926009"],
+  "NSE:NIFTYMIDCAP50": ["NIFTY MIDCAP 50", "MIDCAP 50", "NIFTYMIDCAP50", "^NSEMDCP50"],
   "NSE:NIFTYMIDCAP100": ["NIFTY MIDCAP", "NIFTY MIDCAP 100", "MIDCAP 100", "MIDCAP", "NIFTYMIDCAP100"],
   "NSE:MIDCPNIFTY": ["NIFTY MIDCAP SELECT", "NIFTY MID SELECT", "MIDCAP SELECT", "MIDCPNIFTY", "NIFTYMIDSELECT"],
   "NSE:INDIAVIX": ["INDIAVIX", "INDIA VIX", "VIX INDIA"],
   "BSE:SENSEX": ["SENSEX", "BSE SENSEX", "BSE 30", "99919000"],
   "MCX:GOLD04DEC26FUT": ["GOLD", "MCX GOLD", "GOLD FUTURES", "GOLD04DEC26FUT", "495213"],
   "MCX:CRUDEOIL18DEC26FUT": ["CRUDE", "CRUDEOIL", "CRUDE OIL", "MCX CRUDE", "CRUDEOIL18DEC26FUT", "576264"],
-  "MCX:GOLD": ["GOLD", "GOLD CONTRACT", "MCX GOLD", "MCX GOLD ROOT"],
-  "MCX:SILVER": ["SILVER", "SILVER MCX", "MCX SILVER", "SILVER FUTURES"],
+  "COMEX:GOLD": ["GOLD", "GOLD CONTRACT", "COMEX GOLD", "GC=F", "MCX:GOLD", "GOLD FUTURES"],
+  "COMEX:SILVER": ["SILVER", "COMEX SILVER", "SI=F", "MCX:SILVER", "SILVER FUTURES"],
+  "MCX:GOLD": ["GOLD", "COMEX GOLD", "MCX GOLD"],
+  "MCX:SILVER": ["SILVER", "COMEX SILVER", "MCX SILVER"],
   "MCX:CRUDEOIL": ["CRUDE OIL CONTRACT", "MCX CRUDEOIL ROOT"],
-  "GLOBAL:CL": ["CL", "WTI", "WTI CRUDE", "NYMEX CL", "CRUDE OIL FUTURES", "CL1!"],
+  "GLOBAL:CL": ["CL", "WTI", "WTI CRUDE", "NYMEX CL", "CRUDE", "CRUDEOIL", "CRUDE OIL", "CRUDE OIL FUTURES", "CL1!"],
   "GLOBAL:CLF27": ["CLF27", "CLF2027", "CL JAN FUT", "CL JAN 2027", "WTI JAN 2027"],
   "GLOBAL:XAUUSD": ["GOLD SPOT", "SPOT GOLD", "XAUUSD", "XAU/USD", "LBMA GOLD"],
   "GLOBAL:XAGUSD": ["SILVER SPOT", "SPOT SILVER", "XAGUSD", "XAG/USD", "LBMA SILVER"],
@@ -113,8 +116,20 @@ export const X2_INSTRUMENTS: readonly CanonicalRegistryEntry[] = [
     mappingStatus: "IDENTITY_ONLY",
   },
   {
+    id: "NSE:NIFTYMIDCAP50",
+    label: "NIFTY MIDCAP 50",
+    name: "NIFTY Midcap 50 Index (NSE)",
+    market: "NSE",
+    assetClass: "INDEX",
+    currency: "INR",
+    sector: "Broad Market Index · Midcap",
+    aliases: COMMON_INSTRUMENT_ALIASES["NSE:NIFTYMIDCAP50"],
+    sourceUrl: "https://www.niftyindices.com/indices/equity/broad-based-indices/nifty-midcap-50",
+    mappingStatus: "IDENTITY_ONLY",
+  },
+  {
     id: "NSE:NIFTYMIDCAP100",
-    label: "NIFTY MIDCAP",
+    label: "NIFTY MIDCAP 100",
     name: "NIFTY Midcap 100 Index (NSE)",
     market: "NSE",
     assetClass: "INDEX",
@@ -329,16 +344,16 @@ export const X2_INSTRUMENTS: readonly CanonicalRegistryEntry[] = [
     mappingStatus: "IDENTITY_ONLY",
   },
   {
-    id: "NSE:TATAMOTORS",
-    label: "TATAMOTORS",
-    name: "Tata Motors (NSE)",
+    id: "NSE:TMPV",
+    label: "TMPV",
+    name: "Tata Motors Passenger Vehicles (NSE)",
     market: "NSE",
     assetClass: "EQUITY",
     currency: "INR",
     sector: "Automobiles",
-    aliases: COMMON_INSTRUMENT_ALIASES["NSE:TATAMOTORS"],
-    sourceUrl: "https://www.nseindia.com/get-quote/equity/TATAMOTORS/Tata-Motors-Limited",
-    mappingStatus: "IDENTITY_ONLY",
+    aliases: COMMON_INSTRUMENT_ALIASES["NSE:TMPV"],
+    sourceUrl: "https://finance.yahoo.com/quote/TMPV.NS",
+    mappingStatus: "VERIFIED_REGISTRY",
   },
   {
     id: "NSE:ADANIENT",
@@ -515,21 +530,18 @@ export const X2_INSTRUMENTS: readonly CanonicalRegistryEntry[] = [
     mappingStatus: "IDENTITY_ONLY",
   },
   ...[
-    ["GOLD", "GOLD", "Gold Futures (COMEX)", "COMEX", "USD"],
-    ["SILVER", "SILVER", "Silver Futures (COMEX)", "COMEX", "USD"],
-    ["CRUDEOIL", "CRUDEOIL", "MCX Crude Oil Futures", "MCX", "INR"],
-  ].map(([code, label, fullName, market, currency]) => ({
-    id: "MCX:" + code,
+    ["COMEX:GOLD", "GOLD", "Gold Futures (COMEX)", "COMEX", "USD"],
+    ["COMEX:SILVER", "SILVER", "Silver Futures (COMEX)", "COMEX", "USD"],
+  ].map(([id, label, fullName, market, currency]) => ({
+    id,
     label,
     name: fullName,
     market,
     assetClass: "FUTURE",
     currency,
-    aliases: COMMON_INSTRUMENT_ALIASES["MCX:" + code] ?? [code, market + " " + code],
-    sourceUrl: market === "COMEX"
-      ? "https://www.cmegroup.com/markets/metals.html"
-      : "https://www.mcxindia.com/market-data/contract-specifications",
-    mappingStatus: market === "COMEX" ? "VERIFIED_REGISTRY" : "CONTRACT_SELECTION_REQUIRED",
+    aliases: COMMON_INSTRUMENT_ALIASES[id] ?? [label, market + " " + label],
+    sourceUrl: "https://www.cmegroup.com/markets/metals.html",
+    mappingStatus: "VERIFIED_REGISTRY",
   })),
   {
     id: "GLOBAL:CL",
@@ -700,8 +712,18 @@ export const X2_INSTRUMENTS: readonly CanonicalRegistryEntry[] = [
     mappingStatus: "OFFICIAL_REFERENCE",
   },
 ] as const;
-export const registryInstrument = (id: string) =>
-  X2_INSTRUMENTS.find((i) => i.id.toUpperCase() === id.trim().toUpperCase());
+export const registryInstrument = (id: string) => {
+  const upper = id.trim().toUpperCase();
+  const mapped =
+    upper === "MCX:GOLD" || upper.startsWith("MCX:GOLD")
+      ? "COMEX:GOLD"
+      : upper === "MCX:SILVER" || upper.startsWith("MCX:SILVER")
+        ? "COMEX:SILVER"
+        : upper === "NSE:TATAMOTORS"
+          ? "NSE:TMPV"
+          : upper;
+  return X2_INSTRUMENTS.find((i) => i.id.toUpperCase() === mapped);
+};
 function cleanToken(text: string): string {
   return text
     .normalize("NFKC")

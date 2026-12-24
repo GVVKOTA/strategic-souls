@@ -85,7 +85,7 @@ export interface MarketHistoryResult {
   source: string;
 }
 
-export const QUOTE_TTL_MS = 2 * 60 * 1000;
+export const QUOTE_TTL_MS = 90 * 1000;
 export const DAILY_OHLCV_TTL_MS = 24 * 60 * 60 * 1000;
 export const INTRADAY_OHLCV_TTL_MS = 5 * 60 * 1000;
 
@@ -166,10 +166,10 @@ const INDEX_AND_COMMODITY_ENTRIES: readonly MarketSymbolEntry[] = [
     sourceUrl: "https://finance.yahoo.com/quote/NIFTY_MID_SELECT.NS",
   },
   {
-    id: "NSE:NIFTYMIDCAP100",
-    symbol: "NIFTYMIDCAP100",
+    id: "NSE:NIFTYMIDCAP50",
+    symbol: "NIFTYMIDCAP50",
     yahooSymbol: "^NSEMDCP50",
-    label: "NIFTY MIDCAP",
+    label: "NIFTY MIDCAP 50",
     name: "NIFTY Midcap 50 Index (NSE)",
     exchange: "NSE",
     mic: "XNSE",
@@ -178,7 +178,7 @@ const INDEX_AND_COMMODITY_ENTRIES: readonly MarketSymbolEntry[] = [
     unit: "pts",
     timezone: "Asia/Kolkata",
     sector: "Broad Market Index · Midcap",
-    aliases: ["NIFTY MIDCAP", "NIFTY MIDCAP 50", "NIFTY MIDCAP 100", "MIDCAP", "^NSEMDCP50"],
+    aliases: ["NIFTY MIDCAP", "NIFTY MIDCAP 50", "MIDCAP 50", "MIDCAP", "^NSEMDCP50"],
     sourceUrl: "https://finance.yahoo.com/quote/%5ENSEMDCP50",
   },
   {
@@ -198,7 +198,7 @@ const INDEX_AND_COMMODITY_ENTRIES: readonly MarketSymbolEntry[] = [
     sourceUrl: "https://finance.yahoo.com/quote/%5EINDIAVIX",
   },
   {
-    id: "MCX:GOLD",
+    id: "COMEX:GOLD",
     symbol: "GOLD",
     yahooSymbol: "GC=F",
     label: "GOLD",
@@ -210,11 +210,11 @@ const INDEX_AND_COMMODITY_ENTRIES: readonly MarketSymbolEntry[] = [
     unit: "USD/oz",
     timezone: "America/New_York",
     sector: "Precious Metals",
-    aliases: ["GOLD", "MCX GOLD", "GOLD FUTURES", "COMEX GOLD", "XAUUSD", "GC=F"],
+    aliases: ["GOLD", "COMEX GOLD", "MCX GOLD", "MCX:GOLD", "GOLD FUTURES", "XAUUSD", "GC=F"],
     sourceUrl: "https://finance.yahoo.com/quote/GC%3DF",
   },
   {
-    id: "MCX:SILVER",
+    id: "COMEX:SILVER",
     symbol: "SILVER",
     yahooSymbol: "SI=F",
     label: "SILVER",
@@ -226,7 +226,7 @@ const INDEX_AND_COMMODITY_ENTRIES: readonly MarketSymbolEntry[] = [
     unit: "USD/oz",
     timezone: "America/New_York",
     sector: "Precious Metals",
-    aliases: ["SILVER", "SILVER MCX", "MCX SILVER", "SILVER FUTURES", "XAGUSD", "SI=F"],
+    aliases: ["SILVER", "COMEX SILVER", "MCX SILVER", "MCX:SILVER", "SILVER FUTURES", "XAGUSD", "SI=F"],
     sourceUrl: "https://finance.yahoo.com/quote/SI%3DF",
   },
   {
@@ -403,9 +403,9 @@ export const MARKET_REGISTRY: readonly MarketSymbolEntry[] = Object.freeze([
   ),
 ]);
 
-/** Starter 25 liquid NSE equities evaluated end-to-end by Soul Scan with full daily OHLCV. */
+/** Liquid Nifty 50 NSE equities evaluated end-to-end by Soul Scan with full daily & intraday OHLCV. */
 export const STARTER_SCAN_UNIVERSE: readonly string[] = Object.freeze(
-  NIFTY_100_EQUITIES.slice(0, 25).map(([sym]) => `NSE:${sym}`),
+  NIFTY_100_EQUITIES.slice(0, 50).map(([sym]) => `NSE:${sym}`),
 );
 
 const REGISTRY_BY_ID = new Map<string, MarketSymbolEntry>();
@@ -433,8 +433,11 @@ export function resolveMarketSymbol(raw: string): MarketSymbolEntry | null {
   if (upper === "NSE:NIFTY50" || upper === "NIFTY50" || upper === "NIFTY 50") {
     return REGISTRY_BY_ID.get("NSE:NIFTY")!;
   }
-  if (upper.startsWith("MCX:GOLD")) return REGISTRY_BY_ID.get("MCX:GOLD")!;
-  if (upper.startsWith("MCX:SILVER")) return REGISTRY_BY_ID.get("MCX:SILVER")!;
+  if (upper === "NSE:NIFTYMIDCAP100" || upper === "NIFTYMIDCAP100") {
+    return REGISTRY_BY_ID.get("NSE:NIFTYMIDCAP50")!;
+  }
+  if (upper.startsWith("MCX:GOLD") || upper === "COMEX:GOLD") return REGISTRY_BY_ID.get("COMEX:GOLD")!;
+  if (upper.startsWith("MCX:SILVER") || upper === "COMEX:SILVER") return REGISTRY_BY_ID.get("COMEX:SILVER")!;
   if (/^GLOBAL:CL([FGHJKMNQUVXZ]\d{2})?$/.test(upper) || upper === "MCX:CRUDEOIL") {
     return REGISTRY_BY_ID.get("GLOBAL:CL")!;
   }
@@ -498,8 +501,8 @@ export function searchMarketSymbols(
 
   const matchesFilter = (entry: MarketSymbolEntry) => {
     if (exchFilter !== "ALL") {
-      if (exchFilter === "MCX") {
-        if (entry.id !== "MCX:GOLD" && entry.id !== "MCX:SILVER" && entry.exchange !== "MCX") {
+      if (exchFilter === "MCX" || exchFilter === "COMEX") {
+        if (entry.id !== "COMEX:GOLD" && entry.id !== "COMEX:SILVER" && entry.exchange !== exchFilter) {
           return false;
         }
       } else if (exchFilter === "GLOBAL") {
@@ -593,6 +596,41 @@ async function ensureD1CacheTable(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+async function readCacheBatch<T>(keys: readonly string[]): Promise<Map<string, CacheEntry<T>>> {
+  const out = new Map<string, CacheEntry<T>>();
+  const missing: string[] = [];
+  for (const key of keys) {
+    const mem = L1_CACHE.get(key) as CacheEntry<T> | undefined;
+    if (mem) out.set(key, mem);
+    else missing.push(key);
+  }
+  if (!missing.length) return out;
+  try {
+    if (!(await ensureD1CacheTable())) return out;
+    const chunkSize = 40;
+    for (let i = 0; i < missing.length; i += chunkSize) {
+      const chunk = missing.slice(i, i + chunkSize);
+      const placeholders = chunk.map(() => "?").join(",");
+      const { results } = await database()
+        .prepare(`SELECT cache_key, payload, updated_at FROM market_data_cache WHERE cache_key IN (${placeholders})`)
+        .bind(...chunk)
+        .all<{ cache_key: string; payload: string; updated_at: number }>();
+      for (const row of results ?? []) {
+        try {
+          const parsed = JSON.parse(row.payload) as T;
+          l1Set(row.cache_key, parsed, row.updated_at);
+          out.set(row.cache_key, { value: parsed, updatedAt: row.updated_at });
+        } catch {
+          // ignore corrupted row
+        }
+      }
+    }
+  } catch {
+    // D1 optional in unit environments
+  }
+  return out;
 }
 
 async function readCache<T>(key: string): Promise<CacheEntry<T> | null> {
@@ -710,10 +748,11 @@ async function fetchYahooChart(
 ): Promise<NonNullable<NonNullable<YahooChartPayload["chart"]>["result"]>[number] | null> {
   const encoded = encodeURIComponent(yahooSymbol);
   const path = `/v8/finance/chart/${encoded}?interval=${encodeURIComponent(interval)}&range=${encodeURIComponent(range)}&includePrePost=false`;
+  const perHostTimeout = Math.max(1_400, Math.floor(timeoutMs / YAHOO_HOSTS.length));
 
   for (const host of YAHOO_HOSTS) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const timer = setTimeout(() => controller.abort(), perHostTimeout);
     try {
       const res = await fetchImpl(host + path, {
         method: "GET",
@@ -786,7 +825,57 @@ function parseYahooBars(
     });
   }
 
-  return [...dedup.values()].sort((a, b) => a.date.localeCompare(b.date));
+  const sorted = [...dedup.values()].sort((a, b) => a.date.localeCompare(b.date));
+  // Backfill latest bar volume from meta.regularMarketVolume if Yahoo omitted/zeroed the final bar volume.
+  const metaVol = result.meta?.regularMarketVolume;
+  if (
+    !isIntraday &&
+    sorted.length > 0 &&
+    typeof metaVol === "number" &&
+    Number.isFinite(metaVol) &&
+    metaVol > 0 &&
+    (sorted[sorted.length - 1].volume === null || sorted[sorted.length - 1].volume === 0)
+  ) {
+    sorted[sorted.length - 1] = {
+      ...sorted[sorted.length - 1],
+      volume: Math.round(metaVol),
+    };
+  }
+  return sorted;
+}
+
+function aggregateHourlyBarsToBucket(bars: readonly OHLCVBar[], hoursPerBar: 3 | 6, timezone: string): OHLCVBar[] {
+  if (bars.length === 0) return [];
+  const buckets = new Map<string, OHLCVBar>();
+  for (const bar of bars) {
+    const ms = Date.parse(bar.timestampUTC);
+    if (!Number.isFinite(ms)) continue;
+    const day = formatDateInTimezone(ms, timezone);
+    const hourParts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: timezone,
+      hour: "2-digit",
+      hour12: false,
+    }).formatToParts(new Date(ms));
+    const hour = Number(hourParts.find((p) => p.type === "hour")?.value ?? "0");
+    // NSE session opens 09:15 IST -> align buckets to 09:00 anchor so 3h gives 2-3 clean bars/day and 6h gives 1-2 bars/day.
+    const anchor = timezone === "Asia/Kolkata" ? 9 : 0;
+    const slot = Math.floor(Math.max(0, hour - anchor) / hoursPerBar);
+    const key = `${day}#${slot}`;
+    const existing = buckets.get(key);
+    if (!existing) {
+      buckets.set(key, { ...bar });
+    } else {
+      existing.high = roundPrice(Math.max(existing.high, bar.high), 4);
+      existing.low = roundPrice(Math.min(existing.low, bar.low), 4);
+      existing.close = bar.close;
+      existing.date = bar.date;
+      existing.timestampUTC = bar.timestampUTC;
+      if (bar.volume !== null) {
+        existing.volume = (existing.volume ?? 0) + bar.volume;
+      }
+    }
+  }
+  return [...buckets.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 
 function buildQuoteFromYahooResult(
@@ -922,10 +1011,18 @@ export async function getMarketQuote(
 
   const nowMs = options.nowMs ?? Date.now();
   const cacheKey = `quote:v2:${entry.id}`;
-  const cached = await readCache<MarketQuote>(cacheKey);
+  let cached = await readCache<MarketQuote>(cacheKey);
+  if (!cached && entry.id === "COMEX:GOLD") {
+    cached = await readCache<MarketQuote>("quote:v2:MCX:GOLD");
+  } else if (!cached && entry.id === "COMEX:SILVER") {
+    cached = await readCache<MarketQuote>("quote:v2:MCX:SILVER");
+  }
+  if (cached && cached.value.id !== entry.id) {
+    cached = { ...cached, value: { ...cached.value, id: entry.id, exchange: entry.exchange, currency: entry.currency, unit: entry.unit } };
+  }
 
   const hasFullSparkline = (q: MarketQuote | null | undefined) =>
-    Array.isArray(q?.sparkline) && q.sparkline.length >= 15;
+    Array.isArray(q?.sparkline) && q.sparkline.length >= 25;
 
   if (cached && nowMs - cached.updatedAt < QUOTE_TTL_MS) {
     const needsSpark = options.includeSparkline && !hasFullSparkline(cached.value);
@@ -942,20 +1039,24 @@ export async function getMarketQuote(
         stale: nowMs - cached.updatedAt >= QUOTE_TTL_MS,
       };
     }
-    // Check if daily OHLCV cache has a recent close we can serve cleanly
     const histCached = await readCache<MarketHistoryResult>(`ohlcv:v2:${entry.id}:1d`);
     if (histCached?.value?.quote) {
-      return { ...histCached.value.quote, cached: true, stale: true };
+      return { ...histCached.value.quote, id: entry.id, cached: true, stale: true };
     }
     return null;
   }
 
   const range = options.includeSparkline ? "2mo" : "5d";
+  // Stale-while-revalidate budget: when a valid cached close already exists, bound upstream wait tightly
+  // so rate limits or slow hosts NEVER blank out cards or portfolio valuations.
+  const effectiveTimeout = cached
+    ? Math.min(options.timeoutMs ?? 6_000, 2_800)
+    : options.timeoutMs ?? 6_500;
   const upstream = await fetchYahooChart(
     entry.yahooSymbol,
     "1d",
     range,
-    options.timeoutMs ?? 7_000,
+    effectiveTimeout,
     options.fetchImpl,
   );
 
@@ -963,13 +1064,13 @@ export async function getMarketQuote(
     const bars = parseYahooBars(upstream, entry, false);
     let sparklineBars: OHLCVBar[] | undefined;
     // Some Yahoo indices (e.g. NIFTY_MID_SELECT.NS) return only 1 daily bar;
-    // fall back to 1h bars over 1mo grouped by trading day for a real daily sparkline.
-    if (options.includeSparkline && bars.length < 15) {
+    // fall back to 1h bars over 2mo grouped by trading day for a consistent 30D daily sparkline.
+    if (options.includeSparkline && bars.length < 25) {
       const hourly = await fetchYahooChart(
         entry.yahooSymbol,
         "1h",
-        "1mo",
-        options.timeoutMs ?? 7_000,
+        "2mo",
+        effectiveTimeout,
         options.fetchImpl,
       );
       if (hourly) {
@@ -987,10 +1088,9 @@ export async function getMarketQuote(
     }
     const built = buildQuoteFromYahooResult(entry, upstream, bars, nowMs, sparklineBars);
     if (built) {
-      // Preserve an existing full 30D sparkline when a non-sparkline 5d quote refresh runs.
+      // Preserve an existing full 30D sparkline when a non-sparkline 5d quote refresh or short fallback runs.
       const quote: MarketQuote =
-        !options.includeSparkline &&
-        (!built.sparkline || built.sparkline.length < 15) &&
+        (!built.sparkline || built.sparkline.length < 25) &&
         hasFullSparkline(cached?.value)
           ? { ...built, sparkline: cached!.value.sparkline }
           : built;
@@ -999,7 +1099,7 @@ export async function getMarketQuote(
     }
   }
 
-  // Graceful fallback to last cached close when markets are closed or upstream fails
+  // Graceful stale-while-revalidate fallback to last cached close with honest timestamp
   if (cached) {
     return {
       ...cached.value,
@@ -1013,6 +1113,7 @@ export async function getMarketQuote(
   if (histCached?.value?.quote) {
     return {
       ...histCached.value.quote,
+      id: entry.id,
       cached: true,
       stale: true,
       isLive: false,
@@ -1034,6 +1135,15 @@ export async function getMarketQuotes(
   } = {},
 ): Promise<Map<string, MarketQuote>> {
   const unique = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
+  // Pre-warm L1 from D1 in a single batched query so multi-symbol overview/portfolio calls are fast.
+  const cacheKeys: string[] = [];
+  for (const raw of unique) {
+    const entry = resolveMarketSymbol(raw);
+    if (entry) cacheKeys.push(`quote:v2:${entry.id}`);
+  }
+  if (cacheKeys.length > 1) {
+    await readCacheBatch<MarketQuote>(cacheKeys);
+  }
   const pairs = await mapWithConcurrency(
     unique,
     options.concurrency ?? 6,
@@ -1092,28 +1202,42 @@ export async function getHistoricalOHLCV(
 
   const nowMs = options.nowMs ?? Date.now();
   const spec = mapIntervalToYahoo(interval);
-  const cacheBucket = spec.isIntraday ? spec.yahooInterval : interval === "1mo" ? "1mo" : "1d";
+  const cacheBucket = spec.isIntraday ? interval : interval === "1mo" ? "1mo" : "1d";
   const cacheKey = `ohlcv:v2:${entry.id}:${cacheBucket}`;
-  const cached = await readCache<MarketHistoryResult>(cacheKey);
+  let cached = await readCache<MarketHistoryResult>(cacheKey);
+  if (!cached && entry.id === "COMEX:GOLD") {
+    cached = await readCache<MarketHistoryResult>(`ohlcv:v2:MCX:GOLD:${cacheBucket}`);
+  } else if (!cached && entry.id === "COMEX:SILVER") {
+    cached = await readCache<MarketHistoryResult>(`ohlcv:v2:MCX:SILVER:${cacheBucket}`);
+  }
 
   if (cached && nowMs - cached.updatedAt < spec.ttlMs && cached.value.bars.length > 0) {
-    return { ...cached.value, cached: true, stale: false };
+    return { ...cached.value, entry, interval, cached: true, stale: false };
   }
 
   if (options.cacheOnly) {
-    return cached ? { ...cached.value, cached: true, stale: true } : null;
+    return cached ? { ...cached.value, entry, interval, cached: true, stale: true } : null;
   }
 
+  const effectiveTimeout = cached
+    ? Math.min(options.timeoutMs ?? 8_000, 3_500)
+    : options.timeoutMs ?? 8_500;
   const upstream = await fetchYahooChart(
     entry.yahooSymbol,
     spec.yahooInterval,
     spec.range,
-    options.timeoutMs ?? 9_000,
+    effectiveTimeout,
     options.fetchImpl,
   );
 
   if (upstream) {
-    const bars = parseYahooBars(upstream, entry, spec.isIntraday);
+    const rawBars = parseYahooBars(upstream, entry, spec.isIntraday);
+    const bars =
+      interval === "3h"
+        ? aggregateHourlyBarsToBucket(rawBars, 3, entry.timezone)
+        : interval === "6h"
+          ? aggregateHourlyBarsToBucket(rawBars, 6, entry.timezone)
+          : rawBars;
     if (bars.length > 0) {
       const quote = buildQuoteFromYahooResult(entry, upstream, spec.isIntraday ? [] : bars, nowMs, bars);
       const result: MarketHistoryResult = {
@@ -1134,14 +1258,16 @@ export async function getHistoricalOHLCV(
     }
   }
 
-  // Graceful fallback to last cached OHLCV when markets are closed or upstream errors
+  // Graceful stale-while-revalidate fallback to last cached OHLCV
   if (cached && cached.value.bars.length > 0) {
     return {
       ...cached.value,
+      entry,
+      interval,
       cached: true,
       stale: true,
       quote: cached.value.quote
-        ? { ...cached.value.quote, cached: true, stale: true, isLive: false }
+        ? { ...cached.value.quote, id: entry.id, cached: true, stale: true, isLive: false }
         : null,
     };
   }
@@ -1157,13 +1283,46 @@ export async function getStarterScanOHLCV(
     timeoutMs?: number;
     fetchImpl?: typeof fetch;
     nowMs?: number;
+    maxUpstreamFetches?: number;
   } = {},
 ): Promise<MarketHistoryResult[]> {
   const unique = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
+  const spec = mapIntervalToYahoo(interval);
+  const cacheBucket = spec.isIntraday ? interval : interval === "1mo" ? "1mo" : "1d";
+  const nowMs = options.nowMs ?? Date.now();
+
+  // Single batched D1 read across the whole universe (50 stocks -> 1-2 SQL queries).
+  const keyPairs = unique
+    .map((id) => ({ raw: id, entry: resolveMarketSymbol(id) }))
+    .filter((p): p is { raw: string; entry: MarketSymbolEntry } => p.entry !== null);
+  const cachedMap = await readCacheBatch<MarketHistoryResult>(
+    keyPairs.map((p) => `ohlcv:v2:${p.entry.id}:${cacheBucket}`),
+  );
+
+  // Respect Cloudflare Workers subrequest budget on cold starts; Node/test runtimes fetch full set.
+  const isWorkersRuntime =
+    typeof (globalThis as { WebSocketPair?: unknown }).WebSocketPair !== "undefined";
+  const maxUpstream = options.maxUpstreamFetches ?? (isWorkersRuntime && !options.fetchImpl ? 42 : unique.length);
+  let upstreamBudgetUsed = 0;
+
   const results = await mapWithConcurrency(
-    unique,
-    options.concurrency ?? 6,
-    (id) => getHistoricalOHLCV(id, interval, options),
+    keyPairs,
+    options.concurrency ?? 8,
+    async ({ raw, entry }) => {
+      const key = `ohlcv:v2:${entry.id}:${cacheBucket}`;
+      const hit = cachedMap.get(key);
+      if (hit && nowMs - hit.updatedAt < spec.ttlMs && hit.value.bars.length > 0) {
+        return { ...hit.value, entry, interval, cached: true, stale: false };
+      }
+      if (upstreamBudgetUsed >= maxUpstream) {
+        if (hit && hit.value.bars.length > 0) {
+          return { ...hit.value, entry, interval, cached: true, stale: true };
+        }
+        return null;
+      }
+      upstreamBudgetUsed++;
+      return getHistoricalOHLCV(raw, interval, options);
+    },
   );
   return results.filter((r): r is MarketHistoryResult => r !== null && r.bars.length > 0);
 }

@@ -53,6 +53,7 @@ export type DailySoulMemoryAggregates = {
   groups: Record<string, GroupAggregate>;
   sectors: Record<string, SectorAggregate>;
   seenRequestInstrumentKeys: string[];
+  instrumentsEvaluated?: number;
 };
 export type FrozenSoulMemorySnapshot = {
   subject: string;
@@ -61,6 +62,7 @@ export type FrozenSoulMemorySnapshot = {
   scansAnalyzed: number;
   distinctSignals: number;
   evaluatedOutcomes: number;
+  instrumentsEvaluated?: number;
   asOfCutoff: string;
   resetsAtUtc: string;
   status: SoulMemoryStatus;
@@ -330,6 +332,7 @@ export async function captureFrozenSoulMemory(
     scansAnalyzed: 0,
     distinctSignals: 0,
     evaluatedOutcomes: 0,
+    instrumentsEvaluated: 0,
     asOfCutoff: cutoffIso,
     resetsAtUtc,
     status: "BASELINE",
@@ -371,6 +374,10 @@ export async function captureFrozenSoulMemory(
       scansAnalyzed: row.scans_analyzed,
       distinctSignals: row.distinct_signals,
       evaluatedOutcomes: row.evaluated_outcomes,
+      instrumentsEvaluated:
+        typeof aggregates.instrumentsEvaluated === "number" && Number.isFinite(aggregates.instrumentsEvaluated)
+          ? aggregates.instrumentsEvaluated
+          : 0,
       asOfCutoff: row.as_of_cutoff,
       resetsAtUtc,
       status,
@@ -380,6 +387,10 @@ export async function captureFrozenSoulMemory(
         seenRequestInstrumentKeys: Array.isArray(aggregates.seenRequestInstrumentKeys)
           ? aggregates.seenRequestInstrumentKeys
           : [],
+        instrumentsEvaluated:
+          typeof aggregates.instrumentsEvaluated === "number" && Number.isFinite(aggregates.instrumentsEvaluated)
+            ? aggregates.instrumentsEvaluated
+            : 0,
       },
       scoreVersion: SOUL_MEMORY_VERSION,
     };
@@ -403,6 +414,7 @@ export async function recordCompletedScanObservations(input: {
   cutoffIso: string;
   dataVersion: string;
   matches: readonly ScanResult[];
+  totalEvaluated?: number;
   sectorByInstrument?: ReadonlyMap<string, string>;
 }): Promise<{ recorded: number; skippedDuplicates: number; istDay: string }> {
   const cutoffMs = Date.parse(input.cutoffIso);
@@ -514,6 +526,11 @@ export async function recordCompletedScanObservations(input: {
   prevGroup.lastUpdatedAt = nowIso;
   aggregates.groups[gKey] = prevGroup;
   aggregates.seenRequestInstrumentKeys = [...seenKeys].slice(-500);
+  const batchEvaluated =
+    typeof input.totalEvaluated === "number" && Number.isFinite(input.totalEvaluated) && input.totalEvaluated > 0
+      ? Math.round(input.totalEvaluated)
+      : Math.max(recorded, input.matches.length);
+  aggregates.instrumentsEvaluated = (aggregates.instrumentsEvaluated ?? 0) + batchEvaluated;
   const nextScans = (existingState?.scans_analyzed ?? 0) + (recorded > 0 || skippedDuplicates === 0 ? 1 : 0);
   const nextDistinct = (existingState?.distinct_signals ?? 0) + recorded;
   const nextEvaluated = existingState?.evaluated_outcomes ?? 0;
@@ -717,6 +734,110 @@ export async function evaluatePendingSoulMemoryOutcomes(input: {
     ]);
   }
   return { evaluated, confirmed, pendingRemaining };
+}
+/**
+ * Production runner for `evaluatePendingSoulMemoryOutcomes`.
+ * Evaluates matured same-day PENDING observations using cached/live market quotes & bars
+ * strictly after `signal_cutoff` (preserving the zero-lookahead invariant).
+ */
+export async function runLiveSoulMemoryEvaluation(
+  subject?: string,
+  nowMs = Date.now(),
+): Promise<{ subjectsChecked: number; evaluated: number; confirmed: number }> {
+  const istDay = istCalendarDay(nowMs);
+  const evalCutoffIso = new Date(nowMs).toISOString();
+  const db = database();
+  let subjects: string[];
+  try {
+    if (subject) {
+      const hasPending = await db
+        .prepare(
+          `SELECT 1 AS ok FROM x9_soul_memory_observations
+           WHERE subject=? AND ist_day=? AND outcome_status='PENDING' AND signal_cutoff < ?
+           LIMIT 1`,
+        )
+        .bind(subject, istDay, evalCutoffIso)
+        .first<{ ok: number }>();
+      subjects = hasPending ? [subject] : [];
+    } else {
+      const { results } = await db
+        .prepare(
+          `SELECT DISTINCT subject FROM x9_soul_memory_observations
+           WHERE ist_day=? AND outcome_status='PENDING' AND signal_cutoff < ?
+           LIMIT 20`,
+        )
+        .bind(istDay, evalCutoffIso)
+        .all<{ subject: string }>();
+      subjects = (results ?? []).map((r) => r.subject);
+    }
+  } catch {
+    return { subjectsChecked: 0, evaluated: 0, confirmed: 0 };
+  }
+  if (!subjects.length) return { subjectsChecked: 0, evaluated: 0, confirmed: 0 };
+
+  const { getMarketQuote, getHistoricalOHLCV } = await import("../../../src/lib/marketData");
+  let totalEvaluated = 0;
+  let totalConfirmed = 0;
+  for (const subj of subjects) {
+    try {
+      const res = await evaluatePendingSoulMemoryOutcomes({
+        subject: subj,
+        evaluationCutoffMs: nowMs,
+        getSignalAndForwardBars: async (instrumentId, signalCutoffIso) => {
+          const signalMs = Date.parse(signalCutoffIso);
+          if (!Number.isFinite(signalMs)) return null;
+          const quote = await getMarketQuote(instrumentId, { cacheOnly: true, nowMs });
+          const hist = await getHistoricalOHLCV(instrumentId, "30m", { cacheOnly: true, nowMs })
+            ?? await getHistoricalOHLCV(instrumentId, "1d", { cacheOnly: true, nowMs });
+          const bars = hist?.bars ?? [];
+          let entryClose = quote?.previousClose ?? null;
+          for (let i = bars.length - 1; i >= 0; i--) {
+            const bMs = Date.parse(bars[i].timestampUTC);
+            if (Number.isFinite(bMs) && bMs <= signalMs && bars[i].close > 0) {
+              entryClose = bars[i].close;
+              break;
+            }
+          }
+          if (!entryClose && bars.length > 0) entryClose = bars[bars.length - 1].close;
+          if (!entryClose || entryClose <= 0) return null;
+
+          // Check latest intraday bar strictly after signalMs, or latest quote observation strictly after signalMs
+          for (let i = bars.length - 1; i >= 0; i--) {
+            const bMs = Date.parse(bars[i].timestampUTC);
+            if (Number.isFinite(bMs) && bMs > signalMs && bMs <= nowMs && bars[i].close > 0) {
+              return {
+                entryClose,
+                forwardBar: {
+                  eventAt: bars[i].timestampUTC,
+                  closeAt: bars[i].timestampUTC,
+                  close: bars[i].close,
+                },
+              };
+            }
+          }
+          if (quote && quote.price > 0) {
+            const qMs = Date.parse(quote.marketTimeUTC);
+            if (Number.isFinite(qMs) && qMs > signalMs && qMs <= nowMs) {
+              return {
+                entryClose,
+                forwardBar: {
+                  eventAt: quote.marketTimeUTC,
+                  closeAt: quote.marketTimeUTC,
+                  close: quote.price,
+                },
+              };
+            }
+          }
+          return null;
+        },
+      });
+      totalEvaluated += res.evaluated;
+      totalConfirmed += res.confirmed;
+    } catch {
+      // non-blocking per subject
+    }
+  }
+  return { subjectsChecked: subjects.length, evaluated: totalEvaluated, confirmed: totalConfirmed };
 }
 /**
  * Daily IST Midnight Reset (Contract D5 — cron `30 18 * * *` = 00:00 IST).

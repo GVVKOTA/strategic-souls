@@ -7,7 +7,6 @@ import type {
   ExchangeCode,
   InstrumentMasterEntry,
   MarketErrorResponse,
-  MarketHealthResponse,
   MarketQuoteResponse,
   SegmentType,
 } from "../../../backend/services/market-data/angelone/types";
@@ -81,9 +80,6 @@ async function fetchMarketJson<T>(
   } finally {
     clearTimeout(timer);
   }
-}
-export function fetchMarketHealth(): Promise<MarketHealthResponse> {
-  return fetchMarketJson<MarketHealthResponse>("/api/market/health", undefined, 10_000);
 }
 export function fetchMarketInstruments(params: {
   q?: string;

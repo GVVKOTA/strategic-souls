@@ -297,11 +297,27 @@ export default function UniversalSearch({
       currency: x.currency ?? undefined,
       availabilityState: "DATA_CONNECTED" as const,
     }));
+    // Prefer server-verified live registry & prices; filter out stale/unpriced duplicate commodity or legacy IDs.
+    const remoteItems = currentRemote?.items ?? [];
+    const remoteIds = new Set(remoteItems.map((x) => x.id.toUpperCase()));
+    const legacyFilteredX2 = X2_INSTRUMENTS.filter((x) => {
+      const idU = x.id.toUpperCase();
+      if (idU === "NSE:TATAMOTORS" || idU === "MCX:GOLD" || idU === "MCX:SILVER" || idU === "MCX:CRUDEOIL" || idU === "GLOBAL:CLF27") {
+        return false;
+      }
+      if (remoteIds.has(idU)) return false;
+      // Hide unpriced duplicate spot commodities when COMEX/NYMEX live futures already matched
+      if ((idU === "GLOBAL:XAUUSD" || idU === "GLOBAL:XAGUSD" || idU === "GLOBAL:BRENT") &&
+        (remoteIds.has("COMEX:GOLD") || remoteIds.has("COMEX:SILVER") || remoteIds.has("GLOBAL:CL"))) {
+        return false;
+      }
+      return true;
+    });
     const combined: SearchableInstrument[] = [
-      ...(currentRemote?.items ?? []),
+      ...remoteItems,
       ...livePoints,
       ...(authenticated ? registry : []),
-      ...X2_INSTRUMENTS,
+      ...legacyFilteredX2,
     ];
     const classFilter =
       scope === "stocks"

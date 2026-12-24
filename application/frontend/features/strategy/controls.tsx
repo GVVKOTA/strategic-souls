@@ -281,9 +281,11 @@ export function RuleEditor({
         <button
           type="button"
           className="x1-text-button x2-negate"
+          aria-pressed={false}
           onClick={() => onChange({ kind: "NOT", child: tree })}
         >
-          Negate {tree.kind === "condition" ? "rule" : "group"}
+          <span className="x2-negate-box" aria-hidden="true" />
+          <span>Negate {tree.kind === "condition" ? "rule" : "group"}</span>
         </button>
       )}
     </div>

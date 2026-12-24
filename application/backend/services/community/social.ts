@@ -290,7 +290,7 @@ async function inbox(subject: string, q = "") {
             (c.requested_by=?) AS requestedByMe,
             COALESCE(v.muted,0) AS muted,
             COALESCE(v.hidden,0) AS hidden,
-            (SELECT count(*) FROM x2_messages x WHERE x.conversation_id=c.id AND x.sender<>? AND x.created_at>COALESCE(v.read_at,'')) AS unread,
+            (SELECT count(*) FROM x2_messages x WHERE x.conversation_id=c.id AND x.sender<>? AND x.retracted_at IS NULL AND x.created_at>COALESCE(v.read_at,'')) AS unread,
             (SELECT CASE WHEN x.retracted_at IS NOT NULL THEN '' ELSE x.content END FROM x2_messages x WHERE x.conversation_id=c.id ORDER BY x.created_at DESC,x.id DESC LIMIT 1) AS lastMessageText,
             (SELECT x.created_at FROM x2_messages x WHERE x.conversation_id=c.id ORDER BY x.created_at DESC,x.id DESC LIMIT 1) AS lastMessageAt,
             (SELECT CASE WHEN x.retracted_at IS NOT NULL THEN 1 ELSE 0 END FROM x2_messages x WHERE x.conversation_id=c.id ORDER BY x.created_at DESC,x.id DESC LIMIT 1) AS lastMessageRetracted,

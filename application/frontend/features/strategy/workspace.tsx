@@ -229,6 +229,16 @@ export default function Strategy({
   const [chosenScope, setScanSource] = useState<"MARKET" | "MY_WATCHLIST">(
     initialUniversePreset === "MY_WATCHLIST" ? "MY_WATCHLIST" : "MARKET",
   );
+  const [featuredScans, setFeaturedScans] = useState<
+    { id: string; label: string; presetId: string; formula: string; matched: number; eligible: number }[]
+  >([
+    { id: "ema20-breakout", label: "EMA 20 Breakout", presetId: "classic-01-close-cross-above-ema20", formula: "crossesAbove(close, ema(close, 20))", matched: -1, eligible: 50 },
+    { id: "rsi-oversold-30", label: "RSI Oversold < 30", presetId: "classic-05-rsi14-cross-above-30", formula: "rsi(close, 14) < 30", matched: -1, eligible: 50 },
+    { id: "volume-surge-15x", label: "Volume Surge 1.5x", presetId: "classic-11-volume-surge-1-5x", formula: "volume >= lag(sma(volume, 20), 1) * 1.5", matched: -1, eligible: 50 },
+    { id: "macd-bullish-cross", label: "MACD Bullish Cross", presetId: "classic-07-macd-bullish-crossover", formula: "crossesAbove(macd(close, 12, 26), macdsignal(close, 12, 26, 9))", matched: -1, eligible: 50 },
+  ]);
+  const [guestPreviewScan, setGuestPreviewScan] = useState<ScanRun | null>(null);
+  const [classicCustomLabel, setClassicCustomLabel] = useState<string | null>(null);
   const [universeReadiness, setUniverseReadiness] = useState<UniverseReadinessView | null>(null);
   const [activeJob, setActiveJob] = useState<MarketScanProgress | null>(null);
   const [scanErrorRetryable, setScanErrorRetryable] = useState(false);
@@ -257,7 +267,8 @@ export default function Strategy({
         name: string;
       }>;
       queueMicrotask(() => {
-        if (parsed.scanTier === "CLASSIC" || parsed.scanTier === "ADVANCED") {
+        // Smart default: never trap users in Advanced + empty Watchlist on landing
+        if (parsed.scanTier === "CLASSIC" || (parsed.scanTier === "ADVANCED" && authenticated)) {
           setScanTier(parsed.scanTier);
         }
         if (typeof parsed.classicPresetId === "string" && findClassicPresetById(parsed.classicPresetId)) {
@@ -269,8 +280,10 @@ export default function Strategy({
         if (typeof parsed.advancedFormula === "string" && parsed.advancedFormula.trim()) {
           setAdvancedFormula(parsed.advancedFormula);
         }
-        if (parsed.chosenScope === "MARKET" || parsed.chosenScope === "MY_WATCHLIST") {
-          setScanSource(parsed.chosenScope);
+        if (parsed.chosenScope === "MARKET") {
+          setScanSource("MARKET");
+        } else if (parsed.chosenScope === "MY_WATCHLIST" && authenticated && (workspace?.records.some((r) => r.kind === "watchlist" && (r.payload.items?.length ?? 0) > 0))) {
+          setScanSource("MY_WATCHLIST");
         }
         if (
           parsed.interval === "30m" ||
@@ -286,7 +299,23 @@ export default function Strategy({
     } catch {
       /* Ignore storage failures */
     }
-  }, [initialFormula, initialInstrument, initialUniversePreset]);
+  }, [initialFormula, initialInstrument, initialUniversePreset, authenticated, workspace]);
+  // Fetch live Nifty 50 match counts for One-Tap Daily Featured Scans
+  useEffect(() => {
+    const ctrl = new AbortController();
+    void api<{
+      featured?: {
+        items?: { id: string; label: string; presetId: string; formula: string; matched: number; eligible: number }[];
+      };
+    }>("/api/strategy/scan?featured=1", undefined, { signal: ctrl.signal })
+      .then((res) => {
+        if (!ctrl.signal.aborted && Array.isArray(res.featured?.items) && res.featured.items.length > 0) {
+          setFeaturedScans(res.featured.items);
+        }
+      })
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, []);
   // Persist current Strategy draft across reloads and guest sign-in handoff
   useEffect(() => {
     try {
@@ -501,6 +530,9 @@ export default function Strategy({
   }, [formulaQuery, formulaCategory, pinnedSet]);
   const isClassicCustomized =
     classicFormula.trim() !== activePreset.formula.trim();
+  const displayClassicTitle = isClassicCustomized
+    ? classicCustomLabel || `Custom · ${classicFormula.trim().slice(0, 48)}`
+    : activePreset.label;
   const editableClassicParams = useMemo(
     () => extractFormulaParameters(classicFormula),
     [classicFormula],
@@ -530,8 +562,8 @@ export default function Strategy({
   const scans = graveyard.scans;
   const linked = linkedScan?.workspace === workspace && linkedScan.id === selectedScanId ? linkedScan : null;
   const activeScan = useMemo(
-    () => authenticated ? selectScan(scans, selectedScanId, linked?.scan ?? null) : null,
-    [authenticated, scans, selectedScanId, linked],
+    () => (authenticated ? selectScan(scans, selectedScanId, linked?.scan ?? null) : guestPreviewScan),
+    [authenticated, scans, selectedScanId, linked, guestPreviewScan],
   );
   useEffect(() => {
     if (!authenticated || !selectedScanId || activeScan || linked) return;
@@ -730,9 +762,72 @@ export default function Strategy({
       setCancelPending(false);
     }
   }
-  async function executeScan() {
+  async function runGuestPreview(overrideFormula?: string, overrideTitle?: string) {
+    if (lock.current || busy) return;
+    const f = (overrideFormula ?? classicFormula).trim();
+    if (!f) return;
+    lock.current = true;
+    setBusy(true);
+    setScanPhase("RUNNING");
+    setScanError("");
+    setRunningContext({
+      name: overrideTitle || displayClassicTitle,
+      sourceLabel: "Nifty 50 Markets",
+      timeframeLabel: TIMEFRAME_LABEL[interval] ?? interval,
+    });
+    const seq = ++runSeqRef.current;
+    scanAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    scanAbortRef.current = ctrl;
+    try {
+      const res = await api<{
+        ok: boolean;
+        id: string;
+        results: ScanRun["payload"]["results"];
+        source?: string;
+      }>(
+        "/api/strategy/scan",
+        { action: "preview-classic", formula: f, interval },
+        { signal: ctrl.signal, timeoutMs: 25_000 },
+      );
+      if (seq !== runSeqRef.current) return;
+      const previewRun: ScanRun = {
+        id: res.id || `preview-${seq}`,
+        mode: "SIMPLE",
+        name: overrideTitle || displayClassicTitle,
+        digest: "preview",
+        created_at: res.results?.asOf || "",
+        payload: {
+          interval,
+          knownAtPolicy: "Deterministic Classic preview on completed bars.",
+          rule: { formula: f },
+          results: res.results,
+        },
+      };
+      setGuestPreviewScan(previewRun);
+      setUniverseTableOpen(null);
+      setScanPhase(resultPhase(res));
+      resultsRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    } catch (err) {
+      if (seq !== runSeqRef.current || ctrl.signal.aborted) return;
+      setScanPhase("FAILED");
+      setScanError(err instanceof Error ? err.message : "Preview scan unavailable.");
+      setScanErrorRetryable(true);
+    } finally {
+      lock.current = false;
+      if (seq === runSeqRef.current) setBusy(false);
+    }
+  }
+  async function executeScan(overrideClassic?: { formula: string; label: string; presetId?: string }) {
     if (sessionPending) return;
+    const targetFormula = overrideClassic ? overrideClassic.formula : effectiveFormula;
+    const targetTier: ScanTierMode = overrideClassic ? "CLASSIC" : scanTier;
+    // Allow guests zero-friction Classic preset previews on Nifty 50; prompt sign-in for Advanced or Watchlist.
     if (!authenticated) {
+      if (targetTier === "CLASSIC" && scanSource === "MARKET") {
+        await runGuestPreview(targetFormula, overrideClassic?.label ?? displayClassicTitle);
+        return;
+      }
       onRequireAuth?.();
       return;
     }
@@ -748,7 +843,9 @@ export default function Strategy({
       );
       return;
     }
-    const cleanName = name.trim();
+    const cleanName =
+      (overrideClassic?.label ?? name).trim() ||
+      (targetTier === "CLASSIC" ? displayClassicTitle : "");
     if ([...cleanName].length < 3) {
       requireScanName(cleanName ? "Enter a Soul name of at least 3 characters." : "Enter a Soul name.");
       return;
@@ -761,23 +858,23 @@ export default function Strategy({
       );
       return;
     }
-    if (!formulaCompile.ok) {
+    if (!overrideClassic && !formulaCompile.ok) {
       setScanPhase("BLOCKED");
       setScanError(formulaCompile.error);
       return;
     }
     const autoDescription =
-      scanTier === "CLASSIC"
-        ? `${activePreset.label}${isClassicCustomized ? " (Customized)" : ""}: ${effectiveFormula}`
-        : `Advanced rule evaluation for ${cleanName}: ${effectiveFormula}`.slice(0, 1900);
+      targetTier === "CLASSIC"
+        ? `${overrideClassic?.label ?? displayClassicTitle}: ${targetFormula}`
+        : `Advanced rule evaluation for ${cleanName}: ${targetFormula}`.slice(0, 1900);
     const requestDef: ResearchDefinition = {
       name: cleanName,
       description:
         autoDescription.length >= 10
           ? autoDescription
           : `Deterministic scan evaluation for ${cleanName}.`,
-      formula: effectiveFormula,
-      mode: scanTier === "CLASSIC" ? "SIMPLE" : "ADVANCED",
+      formula: targetFormula,
+      mode: targetTier === "CLASSIC" ? "SIMPLE" : "ADVANCED",
       universe: scanUniverseForPreset(scanSource),
       universePreset: scanSource,
       ...(scanSource === "MY_WATCHLIST" && activeWatchlist
@@ -1056,11 +1153,39 @@ export default function Strategy({
       </div>
       {section === "lab" ? (
         <Suspense
-          fallback={<WorkspaceSkeleton label="Opening Formula Lab…" kind="panel" />}
+          fallback={<WorkspaceSkeleton label="Opening Formula Lab…" kind="lab" />}
         >
           <FormulaLab notify={notify} />
         </Suspense>
       ) : (
+        <>
+        <div className="ve-featured-scans-row" role="region" aria-label="One-tap daily featured scans">
+          {featuredScans.map((chip) => (
+            <button
+              key={chip.id}
+              type="button"
+              className="ve-featured-chip"
+              disabled={busy}
+              onClick={() => {
+                setScanTier("CLASSIC");
+                setScanSource("MARKET");
+                setInterval("1d");
+                const matchedPreset = findClassicPresetByFormula(chip.formula) ?? findClassicPresetById(chip.presetId);
+                if (matchedPreset) setClassicPresetId(matchedPreset.id);
+                setClassicCustomLabel(chip.label);
+                setClassicFormula(chip.formula);
+                setName(chip.label);
+                setScanError("");
+                void executeScan({ formula: chip.formula, label: chip.label, presetId: chip.presetId });
+              }}
+            >
+              <span>{chip.label}</span>
+              <span className="ve-featured-count">
+                {chip.matched >= 0 ? `${chip.matched}/${chip.eligible}` : "…"}
+              </span>
+            </button>
+          ))}
+        </div>
         <div className="ve-strategy-workstation">
           <section
             className="ss-v3-strategy-card"
@@ -1140,18 +1265,18 @@ export default function Strategy({
                     <div className="ss-v31-classic-meta">
                       <div className="x54-formula-card-head">
                         <span className="x54-formula-rank-badge">
-                          {activePreset.rankCode}
+                          {isClassicCustomized ? "★" : activePreset.rankCode}
                         </span>
                         <span className="x54-formula-card-title">
-                          {activePreset.label}
+                          {displayClassicTitle}
                         </span>
                       </div>
                       <div className="x54-formula-card-meta">
                         <span className="x56-rule-type-pill">
-                          {activePreset.category}
+                          {isClassicCustomized ? "Custom Filter" : activePreset.category}
                         </span>
                         <span className="x56-rule-type-pill">
-                          {activePreset.ruleType}
+                          {isClassicCustomized ? "condition" : activePreset.ruleType}
                         </span>
                         {isClassicCustomized && (
                           <span className="ss-v31-teal-pill">Customized</span>
@@ -1372,7 +1497,7 @@ export default function Strategy({
                       />
                       <button
                         type="button"
-                        className="x1-secondary"
+                        className="x1-secondary x54-discover-build-btn"
                         style={{ whiteSpace: "nowrap", flexShrink: 0 }}
                         disabled={discoverLoading || !discoverQuery.trim()}
                         onClick={() => void handleDiscoverParse()}
@@ -1407,7 +1532,7 @@ export default function Strategy({
                   <>
                     <Suspense
                       fallback={
-                        <WorkspaceSkeleton label="Opening Pattern Scan…" kind="panel" />
+                        <WorkspaceSkeleton label="Opening Pattern Scan…" kind="draw" />
                       }
                     >
                       <PatternDrawCanvas
@@ -1437,7 +1562,7 @@ export default function Strategy({
                       />
                     </Suspense>
                   </>
-                ) : (
+                ) : advancedEntry === "BUILD" ? (
                   <>
                     <div className="x1-actions">
                       <button type="button" className="x1-secondary" onClick={() => setFormulaPickerOpen(true)}>
@@ -1465,11 +1590,24 @@ export default function Strategy({
                         htmlFor="ss-v3-adv-formula"
                       >
                         <span>Rule expression</span>
+                        <span
+                          className={
+                            "x51-pill " +
+                            (formulaCompile.ok ? "x51-pill-green" : "x51-pill-amber")
+                          }
+                          style={{ fontSize: "0.75rem" }}
+                        >
+                          {formulaCompile.ok
+                            ? `Valid · ${formulaCompile.minBars} bars min`
+                            : "Check syntax"}
+                        </span>
                       </label>
                       <textarea
                         id="ss-v3-adv-formula"
                         name="advancedFormula"
                         rows={2}
+                        aria-invalid={!formulaCompile.ok}
+                        placeholder="e.g. close > ema(close, 20) and rsi(close, 14) < 65"
                         className="x54-name-input ss-v31-mono-input"
                         value={advancedFormula}
                         onChange={(e) => {
@@ -1477,6 +1615,9 @@ export default function Strategy({
                           setScanError("");
                         }}
                       />
+                      <span className="x1-caption" style={{ fontSize: "0.78rem" }}>
+                        Syntax: <code>close</code>, <code>ema(close, 20)</code>, <code>sma(close, 50)</code>, <code>rsi(close, 14)</code>, <code>macd(close, 12, 26)</code>, <code>crossesAbove(a, b)</code>, <code>volume</code>, <code>lag(x, 1)</code>
+                      </span>
                       {!formulaCompile.ok && (
                         <p className="x54-inline-error" role="alert">
                           {formulaCompile.error}
@@ -1484,7 +1625,7 @@ export default function Strategy({
                       )}
                     </div>
                   </>
-                )}
+                ) : null}
               </div>
             )}
             <div className="x54-field-group">
@@ -1548,7 +1689,9 @@ export default function Strategy({
                     {sessionPending
                       ? "Checking session…"
                       : !authenticated
-                        ? "Sign in to run this scan"
+                        ? scanTier === "CLASSIC" && scanSource === "MARKET"
+                          ? "Preview Classic Scan"
+                          : "Sign in to run this scan"
                         : busy
                           ? "Scanning completed bars…"
                           : "Run Scan"}
@@ -1635,7 +1778,7 @@ export default function Strategy({
                 </div>
               ) : (
                 <p className="ss-v3-results-context">
-                  {authenticated && selectedScanId ? "Saved scan" : "Run a scan above to see matching instruments here."}
+                  {authenticated && selectedScanId ? "Saved scan" : "Run a scan to see matching stocks here."}
                 </p>
               )}
             </div>
@@ -1713,9 +1856,10 @@ export default function Strategy({
                 const isSingleBarCross = /\bcrosses(?:above|below)\s*\(/i.test(
                   scanFormula,
                 );
-                // Deterministic market breadth from real evaluated bars
+                // Deterministic market breadth from real evaluated bars (exact unrounded EMA match + Up/Down/Flat)
                 let upCount = 0;
                 let downCount = 0;
+                let flatCount = 0;
                 let aboveEmaCount = 0;
                 let emaTotal = 0;
                 let rsiSum = 0;
@@ -1723,11 +1867,21 @@ export default function Strategy({
                 for (const row of evaluatedRows) {
                   const m = row.metrics;
                   if (!m) continue;
-                  if (typeof m.changePct === "number") {
+                  if (m.changeDirection === 1) upCount++;
+                  else if (m.changeDirection === -1) downCount++;
+                  else if (m.changeDirection === 0) flatCount++;
+                  else if (typeof m.changePct === "number") {
                     if (m.changePct > 0) upCount++;
                     else if (m.changePct < 0) downCount++;
+                    else flatCount++;
                   }
-                  if (typeof m.distEma20Pct === "number") {
+                  if (m.aboveEma20 === 1 || m.aboveEma20 === 0) {
+                    emaTotal++;
+                    if (m.aboveEma20 === 1) aboveEmaCount++;
+                  } else if (typeof m.close === "number" && typeof m.ema20 === "number") {
+                    emaTotal++;
+                    if (m.close > m.ema20) aboveEmaCount++;
+                  } else if (typeof m.distEma20Pct === "number") {
                     emaTotal++;
                     if (m.distEma20Pct > 0) aboveEmaCount++;
                   }
@@ -1824,17 +1978,19 @@ export default function Strategy({
                         )}
                     </div>
                     {/* Market Breadth Strip derived strictly from real evaluated bars */}
-                    {(upCount + downCount > 0 || emaTotal > 0 || avgRsi !== null) && (
+                    {(upCount + downCount + flatCount > 0 || emaTotal > 0 || avgRsi !== null) && (
                       <div className="ss-v32-breadth-bar" aria-label="Scanned universe breadth">
                         <span className="ss-v32-breadth-label">
                           <Activity size={14} aria-hidden="true" />
                           <span>Universe Breadth</span>
                         </span>
-                        {upCount + downCount > 0 && (
+                        {upCount + downCount + flatCount > 0 && (
                           <span className="ss-v32-breadth-item">
                             <strong className="ss-v31-delta is-pos">{upCount} Up</strong>
                             <span className="x1-caption"> · </span>
                             <strong className="ss-v31-delta is-neg">{downCount} Down</strong>
+                            <span className="x1-caption"> · </span>
+                            <strong>{flatCount} Flat</strong>
                           </span>
                         )}
                         {emaTotal > 0 && (
@@ -1874,13 +2030,17 @@ export default function Strategy({
                                   : "is-flat"
                               : "is-flat";
                           const emaTone =
-                            typeof m?.distEma20Pct === "number"
-                              ? m.distEma20Pct > 0
+                            typeof m?.aboveEma20 === "boolean"
+                              ? m.aboveEma20
                                 ? "is-pos"
-                                : m.distEma20Pct < 0
-                                  ? "is-neg"
-                                  : "is-flat"
-                              : "is-flat";
+                                : "is-neg"
+                              : typeof m?.distEma20Pct === "number"
+                                ? m.distEma20Pct > 0
+                                  ? "is-pos"
+                                  : m.distEma20Pct < 0
+                                    ? "is-neg"
+                                    : "is-flat"
+                                : "is-flat";
                           const hasRange =
                             typeof m?.low20 === "number" &&
                             typeof m?.high20 === "number" &&
@@ -1980,6 +2140,14 @@ export default function Strategy({
                                           }
                                         >
                                           {`${m.volRatio.toFixed(2)}× vol`}
+                                        </strong>
+                                      ) : typeof m.volume === "number" && m.volume > 0 ? (
+                                        <strong>
+                                          {m.volume >= 1_000_000
+                                            ? `${(m.volume / 1_000_000).toFixed(2)}M vol`
+                                            : m.volume >= 1_000
+                                              ? `${(m.volume / 1_000).toFixed(1)}K vol`
+                                              : `${m.volume} vol`}
                                         </strong>
                                       ) : typeof m.atrPct === "number" ? (
                                         <strong>{`ATR ${m.atrPct.toFixed(2)}%`}</strong>
@@ -2086,6 +2254,7 @@ export default function Strategy({
                               className="ss-v31-tool-btn"
                               onClick={() => {
                                 setScanTier("CLASSIC");
+                                setClassicCustomLabel("Close above EMA(20)");
                                 setClassicFormula("close > ema(close, 20)");
                                 setScanError("");
                               }}
@@ -2097,6 +2266,13 @@ export default function Strategy({
                               className="ss-v31-tool-btn"
                               onClick={() => {
                                 setScanTier("CLASSIC");
+                                const matched = findClassicPresetByFormula("rsi(close, 14) < 50");
+                                if (matched) {
+                                  setClassicPresetId(matched.id);
+                                  setClassicCustomLabel(null);
+                                } else {
+                                  setClassicCustomLabel("RSI(14) below 50");
+                                }
                                 setClassicFormula("rsi(close, 14) < 50");
                                 setScanError("");
                               }}
@@ -2125,13 +2301,14 @@ export default function Strategy({
             ) : (
               <Empty title={exchangeScopeUnavailable ? "Markets data unavailable" : "Ready for your first scan"}>
                 {!authenticated
-                  ? `Explore formulas, choose Markets or Watchlist and a timeframe (${TIMEFRAME_LABEL[interval] ?? interval}), then tap Sign in to run this scan.`
+                  ? `Preview any Classic preset on Nifty 50 right now (${TIMEFRAME_LABEL[interval] ?? interval}), or sign in to save scans and run Advanced rules.`
                   : exchangeScopeUnavailable
-                    ? "Check Source above for the current Markets readiness and available scope."
-                    : `${scanTier === "CLASSIC" ? "Classic" : isDrawMode ? "Pattern Scan" : "Advanced"} mode with ${scanSource === "MY_WATCHLIST" ? "Watchlist" : "Markets"} and ${TIMEFRAME_LABEL[interval] ?? interval} is selected — tap ${isDrawMode ? "Find Similar Patterns" : "Run Scan"} above whenever you are ready.`}
+                    ? "Check Source for the current Markets readiness and available scope."
+                    : `${scanTier === "CLASSIC" ? "Classic" : isDrawMode ? "Pattern Scan" : "Advanced"} mode with ${scanSource === "MY_WATCHLIST" ? "Watchlist" : "Markets"} and ${TIMEFRAME_LABEL[interval] ?? interval} is selected — run a scan to see matching stocks.`}
               </Empty>
             )}
           </section>
+          </div>
           <GraveyardPanel
             totalSavedCount={scans.length}
             graveyardFilter={graveyardFilter}
@@ -2157,8 +2334,8 @@ export default function Strategy({
             onPublishScan={(s) => void publishScanToCommunity(s)}
             onOpenReview={setReview}
           />
-          </div>
         </div>
+        </>
       )}
       {/* 50-Formula Picker Modal with Pinned Section First */}
       <FormulaPickerModal

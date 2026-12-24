@@ -20,13 +20,33 @@ async function handle(request: Request) {
     const db = database();
     if (request.method === "GET") {
       const preview = await visibleNotices(user.userId, 40);
-      const notifications = preview.notifications.map(({ id, kind, createdAt, readAt }) => ({
-        id, kind, createdAt, readAt, label: notificationLabel(kind),
-      }));
+      const notifications = preview.notifications.map(
+        ({ id, kind, createdAt, readAt, actorDisplayName, actorHandle, preview: snippet }) => ({
+          id,
+          kind,
+          createdAt,
+          readAt,
+          label: notificationLabel(kind),
+          actorDisplayName,
+          actorHandle,
+          preview: snippet,
+        }),
+      );
       return Response.json({ notifications, unread: preview.unreadNotifications }, { headers });
     }
     protectMutation(request, 2048);
-    const { id } = await body(request, 2048);
+    const payload = await body(request, 2048);
+    if (payload.action === "mark-all-read") {
+      const nowIso = new Date().toISOString();
+      await db.batch([
+        db.prepare("UPDATE x2_notifications SET read_at=COALESCE(read_at,?) WHERE subject=? AND read_at IS NULL")
+          .bind(nowIso, user.userId),
+        db.prepare("UPDATE x1_account_notices SET read_at=COALESCE(read_at,?) WHERE subject=? AND read_at IS NULL")
+          .bind(nowIso, user.userId),
+      ]);
+      return Response.json({ ok: true, unread: 0 }, { headers });
+    }
+    const { id } = payload;
     if (typeof id !== "string" || !/^[A-Za-z0-9_-]{8,80}$/.test(id)) throw new HttpError(404, "Notification unavailable.");
     const notice = await db.prepare("SELECT kind,target_id,event_key FROM x1_visible_notices WHERE id=? AND subject=?")
       .bind(id, user.userId).first<{ kind: string; target_id: string; event_key: string }>();

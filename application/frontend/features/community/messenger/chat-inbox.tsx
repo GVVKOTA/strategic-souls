@@ -165,6 +165,7 @@ export default function ChatInbox({
               <button
                 type="button"
                 className="x54-inbox-avatar-btn"
+                style={{ position: "relative" }}
                 aria-label={`Open @${c.handle} profile`}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -176,6 +177,9 @@ export default function ChatInbox({
                   displayName={c.displayName}
                   size={46}
                 />
+                {isUnread && (
+                  <span className="x54-unread-dot" aria-hidden="true" />
+                )}
               </button>
               <button
                 type="button"

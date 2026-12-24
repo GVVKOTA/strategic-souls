@@ -526,7 +526,7 @@ export default function Community({
     <>
       <header className="x6-comm-topbar">
         <div>
-          <h1 style={{ margin: 0 }}>Research Community</h1>
+          <h2 style={{ margin: 0 }}>Research Rooms</h2>
           <p className="x1-caption" style={{ margin: "4px 0 0" }}>
             Collaborative Research Rooms &amp; versioned Souls · Private portfolios never shared
           </p>
@@ -577,7 +577,10 @@ export default function Community({
             key={id}
             type="button"
             aria-pressed={tab === id}
-            onClick={() => setTab(id)}
+            onClick={() => {
+              setTab(id);
+              window.scrollTo({ top: 0, behavior: "instant" });
+            }}
           >
             {label}
           </button>
@@ -776,19 +779,7 @@ export default function Community({
           ) : (
             <div className="x1-community-grid">
               <aside>
-                <Panel
-                  title="Your Research Rooms"
-                  action={
-                    <button
-                      type="button"
-                      className="x1-icon-button"
-                      aria-label="Create Research Room"
-                      onClick={openCreateRoomFlow}
-                    >
-                      <Plus size={17} />
-                    </button>
-                  }
-                >
+                <Panel title="Your Research Rooms">
                   {!body && (
                     <div className="x1-callout" style={{ marginBottom: 12 }}>
                       <span>Set a @handle in Profile before creating or joining a Room.</span>
@@ -831,14 +822,6 @@ export default function Community({
                     </p>
                   )}
                   <div className="x1-actions">
-                    <button
-                      type="button"
-                      className="x1-text-button"
-                      onClick={openCreateRoomFlow}
-                    >
-                      Create a Room
-                      <Plus size={14} />
-                    </button>
                     <button
                       type="button"
                       className="x1-text-button"
@@ -1408,14 +1391,16 @@ export default function Community({
                       }
                       action={
                         <div className="x1-actions">
-                          <button
-                            type="button"
-                            className="x1-primary x1-motion-button"
-                            onClick={openCreateRoomFlow}
-                          >
-                            {body ? "Create a Room" : "Set up your Profile"}
-                            <ArrowRight size={16} />
-                          </button>
+                          {!body && (
+                            <button
+                              type="button"
+                              className="x1-primary x1-motion-button"
+                              onClick={openCreateRoomFlow}
+                            >
+                              Set up your Profile
+                              <ArrowRight size={16} />
+                            </button>
+                          )}
                           <button
                             type="button"
                             className="x1-secondary"
@@ -1774,8 +1759,10 @@ export default function Community({
                       checked={createDiscoverable}
                       onChange={(e) => setCreateDiscoverable(e.target.checked)}
                     />
-                    List room name &amp; description in Explore directory (members
-                    still require approval to join)
+                    <span>
+                      List room name &amp; description in Explore directory (members
+                      still require approval to join)
+                    </span>
                   </label>
                   <p className="x1-caption">
                     {createDiscoverable

@@ -58,7 +58,7 @@ export async function GET(request: Request) {
           "ECB daily reference FX, US Treasury daily par yields, USGS M4.5+ earthquakes, and NASA EONET open natural events.",
         readOnlyOnly: true,
       },
-      data: "ECB daily reference FX, US Treasury daily par yields, USGS/NASA EONET official public feeds. Shared NSE, BSE, MCX, and global futures feeds require verified commercial data entitlements.",
+      data: "ECB daily reference FX, US Treasury daily par yields, USGS/NASA EONET official public feeds, and cached NSE, BSE, COMEX, and NYMEX market data.",
     },
     { headers: { "Cache-Control": "private, no-store" } },
   );

@@ -2,9 +2,9 @@
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
   ArrowUpRight,
-  ArrowUp,
   GripVertical,
   RefreshCw,
   RotateCcw,
@@ -30,14 +30,14 @@ type Props = {
   market: MarketSnapshot | null;
   onOpenAsset: (id: string) => void;
   onRequireAuth?: () => void;
+  onOpenStrategyScan?: () => void;
   onCelebration?: (label: string, mutationId: string) => void;
   notify: Notice;
 };
 const GUEST_STORAGE_KEY = "ss-v3-guest-market-grid-v2";
-const OVERVIEW_TIMEOUT_MS = 10_000;
-const PUBLIC_REFERENCE_IDS = ["ECB:USDINR", "ECB:EURINR", "ECB:EURUSD", "UST:10Y"];
+const OVERVIEW_TIMEOUT_MS = 14_000;
+const PUBLIC_REFERENCE_IDS = ["ECB:EURINR", "ECB:EURUSD", "UST:10Y"];
 const PUBLIC_REFERENCE_LABELS: Record<string, string> = {
-  "ECB:USDINR": "USD / INR",
   "ECB:EURINR": "EUR / INR",
   "ECB:EURUSD": "EUR / USD",
   "UST:10Y": "US Treasury 10Y",
@@ -51,7 +51,8 @@ function guestMarketIds(): string[] {
     return [...DEFAULT_EIGHT_CARD_IDS];
   }
 }
-const LIVE_OBSERVATION_FRESHNESS_MS = 60_000;
+// Match backend 20-minute live session threshold & 90s quote cache TTL so SENSEX and NIFTY 50 align cleanly.
+const LIVE_OBSERVATION_FRESHNESS_MS = 20 * 60 * 1000;
 function cardIsGenuinelyLive(card: MarketOverviewCard, checkedAt: string | null, clockMs: number): boolean {
   const observedAt = Date.parse(card.sourceObservedAtUTC ?? "");
   const retrievalTime = Date.parse(checkedAt ?? "");
@@ -250,6 +251,7 @@ export default function MarketOverviewGrid({
   market,
   onOpenAsset,
   onRequireAuth,
+  onOpenStrategyScan,
   onCelebration,
   notify,
 }: Props) {
@@ -318,9 +320,9 @@ export default function MarketOverviewGrid({
           setLayout({ ids: guestIds, version: 0, updatedAt: null, isDefault: false });
           setLoadedForAuthenticated(false);
         }
-        setCards([]);
-        setAsOfUTC(null);
-        setError("Market data unavailable. Try again in a moment.");
+        // Keep last valid cards on screen during transient upstream delays instead of wiping to Unavailable.
+        setCards((prev) => (prev.length === DEFAULT_EIGHT_CARD_IDS.length ? prev : []));
+        setError("Market data refresh delayed. Showing cached quotes.");
       }
     } finally {
       if (request === overviewRequest.current) setLoading(false);
@@ -337,7 +339,7 @@ export default function MarketOverviewGrid({
       overviewRequest.current += 1;
     };
   }, [loadOverview]);
-  const showQuotes = !error && loadedForAuthenticated === authenticated;
+  const showQuotes = cards.length > 0 && (loadedForAuthenticated === authenticated || !error);
   const layoutIds = loadedForAuthenticated === authenticated ? layout.ids : DEFAULT_EIGHT_CARD_IDS;
   const hasExchangePrices = showQuotes && cards.some((card) =>
     card.canonicalId !== "ECB:USDINR" && card.value !== null,
@@ -470,12 +472,87 @@ export default function MarketOverviewGrid({
           </div>
         </div>
       </div>
+      {(() => {
+        const nifty = cards.find((c) => c.canonicalId === "NSE:NIFTY");
+        const bankNifty = cards.find((c) => c.canonicalId === "NSE:BANKNIFTY");
+        const usdInr = cards.find((c) => c.canonicalId === "ECB:USDINR");
+        const istNow = new Date(quoteClock);
+        const istParts = new Intl.DateTimeFormat("en-GB", {
+          timeZone: "Asia/Kolkata",
+          weekday: "short",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        }).formatToParts(istNow);
+        const wd = istParts.find((p) => p.type === "weekday")?.value ?? "";
+        const hh = Number(istParts.find((p) => p.type === "hour")?.value ?? "0");
+        const mm = Number(istParts.find((p) => p.type === "minute")?.value ?? "0");
+        const mins = hh * 60 + mm;
+        const isWeekend = wd === "Sat" || wd === "Sun";
+        const sessionText = isWeekend
+          ? "Closed IST"
+          : mins >= 9 * 60 && mins < 9 * 60 + 15
+            ? "Pre-Open IST"
+            : mins >= 9 * 60 + 15 && mins <= 15 * 60 + 30
+              ? "Live IST"
+              : "Closed IST";
+        const isLiveSession = sessionText === "Live IST";
+        return (
+          <div className="ve-market-pulse-bar" role="region" aria-label="Today's Market Pulse">
+            <div className="ve-pulse-metrics">
+              <span className={"ve-session-pill" + (isLiveSession ? "" : " is-closed")}>
+                <span aria-hidden="true">{isLiveSession ? "●" : "○"}</span>
+                <span>{sessionText}</span>
+              </span>
+              {nifty?.value != null && (
+                <span className="ve-pulse-chip">
+                  <span style={{ color: "#9BA3AE" }}>NIFTY 50</span>
+                  <strong>{number(nifty.value, 2)}</strong>
+                  {nifty.percentChange != null && (
+                    <span className={nifty.percentChange >= 0 ? "is-pos" : "is-neg"}>
+                      {nifty.percentChange >= 0 ? "+" : ""}{nifty.percentChange.toFixed(2)}%
+                    </span>
+                  )}
+                </span>
+              )}
+              {bankNifty?.value != null && (
+                <span className="ve-pulse-chip">
+                  <span style={{ color: "#9BA3AE" }}>BANK NIFTY</span>
+                  <strong>{number(bankNifty.value, 2)}</strong>
+                  {bankNifty.percentChange != null && (
+                    <span className={bankNifty.percentChange >= 0 ? "is-pos" : "is-neg"}>
+                      {bankNifty.percentChange >= 0 ? "+" : ""}{bankNifty.percentChange.toFixed(2)}%
+                    </span>
+                  )}
+                </span>
+              )}
+              {usdInr?.value != null && (
+                <span className="ve-pulse-chip">
+                  <span style={{ color: "#9BA3AE" }}>USD/INR</span>
+                  <strong>₹{number(usdInr.value, 4)}</strong>
+                </span>
+              )}
+            </div>
+            {onOpenStrategyScan && (
+              <button
+                type="button"
+                className="x1-secondary"
+                style={{ minHeight: 36, padding: "5px 12px", fontSize: "0.84rem" }}
+                onClick={onOpenStrategyScan}
+              >
+                Run Today&apos;s Scans →
+              </button>
+            )}
+          </div>
+        );
+      })()}
       {error && (
-        <div role="alert" className="x1-callout" style={{ marginBottom: 10 }}>
+        <div role="alert" className="x1-callout ve-callout-row" style={{ marginBottom: 10 }}>
           <span>{error}</span>
           <button
             type="button"
-            className="x1-text-button"
+            className="x1-secondary"
+            style={{ minHeight: 34, padding: "4px 12px" }}
             onClick={() => void loadOverview()}
           >
             Retry
@@ -608,7 +685,7 @@ export default function MarketOverviewGrid({
                         : "Change —"}
                     </span>
                     {card.sparkline && card.sparkline.length >= 2 ? (
-                      <div className="ss-v31-spark-wrap">
+                      <div className="ss-v31-spark-wrap" title={`${card.sparklinePeriodLabel ?? "30D"} trend`}>
                         <MiniSpark
                           values={card.sparkline}
                           windowReturnPct={sparkReturn}
@@ -621,8 +698,8 @@ export default function MarketOverviewGrid({
                   <div className="ss-v31-mcard-foot">
                     <span className="ss-v31-mcard-time">{obs.text}</span>
                     {card.sparklinePeriodLabel && card.sparkline && card.sparkline.length >= 2 && (
-                      <span className="ss-v31-spark-period" aria-hidden="true">
-                        {card.sparklinePeriodLabel}
+                      <span className="ss-v31-spark-period" aria-label={`${card.sparklinePeriodLabel} trend`}>
+                        {card.sparklinePeriodLabel} trend
                       </span>
                     )}
                   </div>
@@ -726,25 +803,27 @@ export default function MarketOverviewGrid({
                   <div className="x51-slot-controls">
                     <button
                       type="button"
-                      aria-label={`Move ${info?.label ?? id} earlier`}
+                      aria-label={`Move ${info?.label ?? id} left`}
                       disabled={idx === 0}
+                      style={{ opacity: idx === 0 ? 0.35 : 1, cursor: idx === 0 ? "not-allowed" : "pointer" }}
                       onClick={(e) => {
                         e.stopPropagation();
                         swapSlots(idx, idx - 1);
                       }}
                     >
-                      <ArrowUp size={12} />
+                      <ArrowLeft size={13} />
                     </button>
                     <button
                       type="button"
-                      aria-label={`Move ${info?.label ?? id} later`}
+                      aria-label={`Move ${info?.label ?? id} right`}
                       disabled={idx === DEFAULT_EIGHT_CARD_IDS.length - 1}
+                      style={{ opacity: idx === DEFAULT_EIGHT_CARD_IDS.length - 1 ? 0.35 : 1, cursor: idx === DEFAULT_EIGHT_CARD_IDS.length - 1 ? "not-allowed" : "pointer" }}
                       onClick={(e) => {
                         e.stopPropagation();
                         swapSlots(idx, idx + 1);
                       }}
                     >
-                      <ArrowDown size={12} />
+                      <ArrowRight size={13} />
                     </button>
                   </div>
                 </div>

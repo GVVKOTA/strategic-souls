@@ -32,11 +32,19 @@ type CompareApiPayload = {
 const FORMULA_LAB_TOOLS = [
   "Correlation Lab",
   "Options & Greeks",
-  "Implied volatility",
+  "Implied Volatility",
   "CAGR",
   "XIRR",
-  "Historical investment",
+  "Historical Investment",
 ] as const;
+function formatLabDataState(raw: string): string {
+  const upper = raw.trim().toUpperCase();
+  if (upper === "PUBLISHED_EOD" || upper === "DAILY_OHLCV") return "Daily close";
+  if (upper === "LIVE" || upper === "REAL_TIME" || upper === "VERIFIED_REAL_LIVE") return "Live";
+  if (upper === "DELAYED" || upper === "VERIFIED_REAL_DELAYED") return "Delayed";
+  if (upper === "STALE" || upper === "LAST_AVAILABLE") return "Cached close";
+  return raw.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
+}
 export default function FormulaLab({ notify }: { notify: Notice }) {
   const [calculator, setCalculator] = useState<string>("Correlation Lab"),
     [option, setOption] = useState<OptionInput>({
@@ -62,7 +70,7 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
   const [frequency, setFrequency] = useState("1d");
   const [corrError, setCorrError] = useState("");
   const request = useRef<AbortController | null>(null);
-  const { instruments, error: catalogError } = useAssetCatalog(calculator === "Correlation Lab" || calculator === "Historical investment");
+  const { instruments, error: catalogError } = useAssetCatalog(calculator === "Correlation Lab" || calculator === "Historical Investment");
   const [historicalAsset, setHistoricalAsset] = useState("");
   const [historicalFrom, setHistoricalFrom] = useState("");
   const [historicalTo, setHistoricalTo] = useState("");
@@ -136,7 +144,7 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
         };
         setOption(p);
         setResult(bsm(p));
-      } else if (calculator === "Implied volatility") {
+      } else if (calculator === "Implied Volatility") {
         const p = {
           spot: Number(f.get("spot")),
           strike: Number(f.get("strike")),
@@ -233,8 +241,8 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
                   value={corrMethod}
                   onChange={(e) => { clearCorrelation(); setCorrMethod(e.target.value as ReturnMethod); }}
                 >
-                  <option value="simple">Simple returns (Pₜ/Pₜ₋₁ − 1)</option>
-                  <option value="log">Log returns ln(Pₜ/Pₜ₋₁)</option>
+                  <option value="simple">Simple (Pₜ/Pₜ₋₁ − 1)</option>
+                  <option value="log">Log ln(Pₜ/Pₜ₋₁)</option>
                 </select>
               </label>
               <label>
@@ -272,7 +280,7 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
         ) : (
         <form key={calculator} className="x1-form" onSubmit={calculate}>
           {calculator === "Options & Greeks" ||
-          calculator === "Implied volatility" ? (
+          calculator === "Implied Volatility" ? (
             <>
               <div className="x1-form-grid">
                 {[
@@ -297,7 +305,7 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
                   </label>
                 ))}
               </div>
-              {calculator === "Implied volatility" && (
+              {calculator === "Implied Volatility" && (
                 <label>
                   Option type
                   <select name="type">
@@ -376,10 +384,8 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
                 </p>}
               </fieldset>
               <p className="x1-caption" style={{ marginTop: 0 }}>
-                Enter your own buy/sell prices, dates, and fees. Does NOT infer
-                splits, bonus issues, dividends, or tax. Automatic historical
-                corporate-action lookup remains gated until a licensed dataset
-                is connected.
+                Enter your own buy/sell prices, dates, and fees. Does not infer
+                splits, bonus issues, dividends, or tax.
               </p>
               <div className="x1-form-grid">
                 <label>
@@ -456,7 +462,11 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
       <Panel title="Calculation result" kicker="Educational mathematics">
         {calculator === "Correlation Lab" ? (
           corrBusy ? (
-            <p className="x1-caption">Aligning paired returns and computing Pearson ρ…</p>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }} role="status" aria-live="polite">
+              <div className="ve-skel" style={{ height: 64, borderRadius: 10 }} />
+              <div className="ve-skel" style={{ height: 155, borderRadius: 10 }} />
+              <p className="x1-caption" style={{ margin: 0 }}>Aligning paired returns and computing Pearson ρ…</p>
+            </div>
           ) : corrError ? <p role="alert" className="x1-callout">{corrError}</p> : corrData?.correlation.status === "OK" && corrData.correlation.value ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               <div className="x1-result-summary">
@@ -504,7 +514,7 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
                 Common observation dates and local-currency returns. Market closing and FX fixing times can differ.
               </p>
               {corrData.instruments.map((asset) => <p key={asset.id} className="x1-caption">
-                {asset.label} · {asset.source} · {asset.basis} · {asset.latestDate ?? "History unavailable"} · {asset.dataState}
+                {asset.label} · {asset.source} · {asset.basis} · {asset.latestDate ?? "History unavailable"} · {formatLabDataState(asset.dataState)}
               </p>)}
               <p className="x1-caption">
                 Requested from {corrData.requestedStart}. Returns span each consecutive pair of shared observation dates.

@@ -496,7 +496,7 @@ test("V3 S02/S03/S04/S06: Unified marketData adapter serves ordinary users A & B
   assert.equal(hourlyScanA.results.eligible, 3, "All 3 NSE/BSE/MCX instruments must evaluate on 1h");
   assert.equal(hourlyScanA.results.matches, 3);
   const hourlyIds = [...hourlyScanA.results.results.map((r) => r.instrumentId)].sort();
-  assert.deepEqual(hourlyIds, ["BSE:SENSEX", "MCX:GOLD", "NSE:RELIANCE"]);
+  assert.deepEqual(hourlyIds, ["BSE:SENSEX", "COMEX:GOLD", "NSE:RELIANCE"]);
   assert.ok(hourlyScanA.results.results.every((r) => r.latestEventAt && r.latestEventAt.includes("T")));
   // Ordinary User B creates a Watchlist with NSE:RELIANCE and scans Watchlist on Daily, Weekly, and Monthly
   const wl = await workspaceMod.mutateWorkspace(bob.userId, {

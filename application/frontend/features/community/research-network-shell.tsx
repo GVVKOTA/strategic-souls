@@ -19,6 +19,7 @@ import {
   Trash2,
   UserCheck,
   UserPlus,
+  X,
 } from "lucide-react";
 import type {
   PostInsightsSnapshot,
@@ -155,6 +156,7 @@ type Props = {
   initialAnchor?: string;
   onOpenNotification?: (id: string) => void;
   savedOnlyRequested?: boolean;
+  onSavedOnlyChange?: (saved: boolean) => void;
   tabNonce?: number;
   onOpenSettings: (section: SettingsSection) => void;
   onOpenAsset: (symbol: string) => void;
@@ -179,6 +181,7 @@ export default function ResearchNetworkShell({
   initialAnchor = "",
   onOpenNotification,
   savedOnlyRequested = false,
+  onSavedOnlyChange,
   tabNonce = 0,
   onOpenSettings,
   onOpenAsset,
@@ -225,7 +228,9 @@ export default function ResearchNetworkShell({
     const url = new URL(window.location.href);
     url.searchParams.set("view", "community");
     url.searchParams.set("tab", nextTab === "web" ? "souls" : nextTab === "groups" ? "rooms" : "chats");
+    if (nextTab !== "web") url.searchParams.delete("saved");
     window.history.replaceState(window.history.state, "", url);
+    window.scrollTo({ top: 0, behavior: "instant" });
   }, [onSelectTab]);
   // Compact researcher search results
   const [researchers, setResearchers] = useState<PublicResearcherSearchItem[]>(
@@ -536,16 +541,8 @@ export default function ResearchNetworkShell({
   }, []);
   const closeResearcherProfile = useCallback(() => {
     setActiveProfileHandle(null);
+    pushedProfileHistoryRef.current = false;
     if (typeof window !== "undefined") {
-      if (pushedProfileHistoryRef.current) {
-        pushedProfileHistoryRef.current = false;
-        try {
-          window.history.back();
-          return;
-        } catch {
-          /* Fall through to replaceState */
-        }
-      }
       try {
         const url = new URL(window.location.href);
         url.searchParams.delete("profile");
@@ -899,7 +896,7 @@ export default function ResearchNetworkShell({
   return (
     <div className="x51-global-stack" style={{ gap: 12 }}>
       <header className="ss-v3-comm-header">
-        <h1>{tab === "chats" ? "Chats" : tab === "web" ? "Souls" : "Rooms"}</h1>
+        <h1>Community</h1>
         <span className="x1-caption">
           Direct chats, published Souls, and private research rooms
         </span>
@@ -952,13 +949,15 @@ export default function ResearchNetworkShell({
                 Explore Souls · Sign in for Body ID
               </span>
             </div>
-            <button
-              type="button"
-              className="x54-btn-primary"
-              onClick={onRequireAuth}
-            >
-              Sign in
-            </button>
+            {tab === "web" && (
+              <button
+                type="button"
+                className="x54-btn-primary"
+                onClick={onRequireAuth}
+              >
+                Sign in
+              </button>
+            )}
           </>
         )}
       </div>
@@ -1157,6 +1156,7 @@ export default function ResearchNetworkShell({
             </div>
           )}
           <div className="ss-x3-feed-toolbar">
+            <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
             <details className="x11-feed-filters">
               <summary>Filter</summary>
               <div className="x51-cal-toolbar x55-feed-toolbar">
@@ -1174,7 +1174,12 @@ export default function ResearchNetworkShell({
                   <button
                     type="button"
                     className={"x51-chip" + (savedOnly ? " is-active" : "")}
-                    onClick={() => setSavedOnly((v) => !v)}
+                    aria-pressed={savedOnly}
+                    onClick={() => {
+                      const next = !savedOnly;
+                      setSavedOnly(next);
+                      onSavedOnlyChange?.(next);
+                    }}
                   >
                     <Bookmark size={12} /> Saved
                   </button>
@@ -1209,6 +1214,22 @@ export default function ResearchNetworkShell({
                 </div>
               </div>
             </details>
+            {savedOnly && (
+              <button
+                type="button"
+                className="x51-chip is-active"
+                aria-pressed={true}
+                onClick={() => {
+                  setSavedOnly(false);
+                  onSavedOnlyChange?.(false);
+                }}
+              >
+                <Bookmark size={12} aria-hidden="true" />
+                <span>Saved</span>
+                <X size={12} aria-hidden="true" />
+              </button>
+            )}
+            </div>
             <button
               type="button"
               className={"x1-secondary ss-x3-refresh-btn" + (refreshingFeed ? " is-spinning" : "")}
@@ -1248,14 +1269,8 @@ export default function ResearchNetworkShell({
                       ? "No Souls match these filters"
                       : "No published Souls yet"
                 }
-              >
-                {hasActiveFilters || savedOnly ? (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 10, alignItems: "flex-start" }}>
-                    <span>
-                      {savedOnly
-                        ? "Bookmark Souls from the feed to return to them quickly."
-                        : "Try clearing one or more active filters to view all published Souls."}
-                    </span>
+                action={
+                  hasActiveFilters || savedOnly ? (
                     <button
                       type="button"
                       className="x1-secondary"
@@ -1264,12 +1279,19 @@ export default function ResearchNetworkShell({
                         setTfFilter("ALL");
                         setSort("newest");
                         setSavedOnly(false);
+                        onSavedOnlyChange?.(false);
                         onClearSearch?.();
                       }}
                     >
                       Reset filters
                     </button>
-                  </div>
+                  ) : undefined
+                }
+              >
+                {hasActiveFilters || savedOnly ? (
+                  savedOnly
+                    ? "Bookmark Souls from the feed to return to them quickly."
+                    : "Try clearing one or more active filters to view all published Souls."
                 ) : (
                   <>
                     Run a scan in Strategy and tap <strong>Publish Soul</strong> to share
@@ -1350,9 +1372,8 @@ export default function ResearchNetworkShell({
                     </div>
                   )}
                   <div className="x1-caption">
-                    {post.mode === "CLASSIC" ? "Classic" : "Advanced"} ·{" "}
-                    {post.universeLabel} · {formatFeedTimeframe(post.timeframe)} ·{" "}
-                    {post.matchedSymbols.length} matched · {moment(post.createdAt)}
+                    {post.universeLabel} · {post.matchedSymbols.length}{" "}
+                    {post.matchedSymbols.length === 1 ? "match" : "matches"}
                   </div>
                   <div className="ss-v3-post-stats" role="group" aria-label="Post actions and metrics">
                     <button

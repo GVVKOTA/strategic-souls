@@ -84,19 +84,24 @@ export default function GraveyardPanel({
     );
   }
   return (
-    <section className="x53-graveyard-shell" aria-labelledby="ss-v3-graveyard-heading">
+    <section className="x53-graveyard-shell ve-graveyard-fullwidth" aria-labelledby="ss-v3-graveyard-heading">
       <div className="x53-graveyard-head">
         <div className="x53-graveyard-title-wrap">
           <span className="x53-graveyard-icon" aria-hidden="true">
             <IconGraveyard size={22} />
           </span>
-          <h2 id="ss-v3-graveyard-heading" className="x53-graveyard-title">
-            GRAVEYARD
-          </h2>
+          <div>
+            <h2 id="ss-v3-graveyard-heading" className="x53-graveyard-title">
+              Scan History
+            </h2>
+            <span className="x1-caption" style={{ display: "block", marginTop: 1 }}>
+              Graveyard · Saved scans &amp; immutable lineage
+            </span>
+          </div>
         </div>
         <span className="x51-pill x51-pill-blue">{totalSavedCount}{hasMore ? "+" : ""} saved</span>
       </div>
-      <div className="x51-chip-row" role="group" aria-label="Filter GRAVEYARD">
+      <div className="x51-chip-row" role="group" aria-label="Filter Scan History">
         {(["ALL", "CLASSIC", "ADVANCED", "RETIRED"] as const).map((f) => (
           <button
             key={f}

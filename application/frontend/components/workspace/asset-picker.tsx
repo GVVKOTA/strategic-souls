@@ -36,12 +36,14 @@ export function AssetPicker({ label, value, onChange, instruments, onlySectors =
   const categories = CATEGORIES.filter((item) => item === "All" || source.some((row) =>
     item === "Watchlist" ? row.inWatchlist : row.category === item));
   return (
-    <div style={{ minWidth: 0 }}>
-      <span className="x1-caption">{label}</span>
+    <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+      <span className="x1-caption" style={{ fontSize: "0.84rem", fontWeight: 500, color: "#9BA3AE", lineHeight: 1.3 }}>{label}</span>
       <button type="button" className="x1-secondary" aria-label={label + ": " + (selected?.name ?? value ?? "")}
         aria-haspopup="dialog" onClick={() => { setQuery(""); setCategory("All"); setVisible(30); setOpen(true); }}
-        style={{ width: "100%", minHeight: 44, justifyContent: "flex-start", textAlign: "left" }}>
-        {selected?.name || value.split(":").at(-1) || "Choose an instrument"}
+        style={{ width: "100%", height: 44, minHeight: 44, justifyContent: "flex-start", textAlign: "left", paddingInline: 12, overflow: "hidden" }}>
+        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "block", width: "100%" }}>
+          {selected?.name || value.split(":").at(-1) || "Choose an instrument"}
+        </span>
       </button>
       {open && <Modal title={label} onClose={() => setOpen(false)}>
         <div className="x1-form">

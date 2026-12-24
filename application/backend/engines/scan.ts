@@ -86,6 +86,8 @@ export type ScanResultMetrics = {
   volRatio: number | null;
   rsi14: number | null;
   ema20: number | null;
+  aboveEma20?: number | null;
+  changeDirection?: number | null;
   sma20: number | null;
   sma50: number | null;
   distEma20Pct: number | null;
@@ -860,6 +862,8 @@ export function computeScanMetrics(
     volRatio: null,
     rsi14: null,
     ema20: null,
+    aboveEma20: null,
+    changeDirection: null,
     sma20: null,
     sma50: null,
     distEma20Pct: null,
@@ -881,10 +885,29 @@ export function computeScanMetrics(
   const open = posNum(last.open);
   const high = posNum(last.high);
   const low = posNum(last.low);
-  const volume = posNum(last.volume);
+  // If the final bar had 0/null volume (common on Yahoo Finance special/live bars),
+  // fall back to the most recent positive session volume so snapshots never show blank Volume: —.
+  let volume = posNum(last.volume);
+  if (volume === null) {
+    for (let i = n - 2; i >= Math.max(0, n - 5); i--) {
+      const prevVol = posNum(observations[i].volume);
+      if (prevVol !== null) {
+        volume = prevVol;
+        break;
+      }
+    }
+  }
   const changePct =
     close !== null && prevClose !== null
       ? roundMetric((close / prevClose - 1) * 100, 2)
+      : null;
+  const changeDirection: number | null =
+    close !== null && prevClose !== null
+      ? close > prevClose
+        ? 1
+        : close < prevClose
+          ? -1
+          : 0
       : null;
   const closes: number[] = [];
   for (const o of observations) {
@@ -894,6 +917,7 @@ export function computeScanMetrics(
   const allClosesValid = closes.length === n;
   let sma20: number | null = null;
   let ema20: number | null = null;
+  let aboveEma20: number | null = null;
   let sma50: number | null = null;
   let rsi14: number | null = null;
   let distEma20Pct: number | null = null;
@@ -909,6 +933,8 @@ export function computeScanMetrics(
       const alpha = 2 / 21;
       for (let i = 20; i < n; i++) e = alpha * closes[i] + (1 - alpha) * e;
       ema20 = roundMetric(e, 4);
+      // Exact unrounded IEEE-754 comparison matching `evaluateScan` (`close > ema(close, 20)`): 1 = above, 0 = at/below.
+      aboveEma20 = close > e ? 1 : 0;
       distEma20Pct = roundMetric(((close - e) / e) * 100, 2);
     }
     if (n >= 50) {
@@ -943,19 +969,21 @@ export function computeScanMetrics(
     }
   }
   let volRatio: number | null = null;
-  if (volume !== null && n >= 20) {
+  if (volume !== null && n >= 10) {
     let volSum = 0;
-    let validVols = true;
-    for (let i = n - 20; i < n; i++) {
+    let volCount = 0;
+    const startIdx = Math.max(0, n - 20);
+    for (let i = startIdx; i < n; i++) {
       const v = posNum(observations[i].volume);
-      if (v === null) {
-        validVols = false;
-        break;
+      if (v !== null) {
+        volSum += v;
+        volCount++;
       }
-      volSum += v;
     }
-    if (validVols && volSum > 0) {
-      volRatio = roundMetric(volume / (volSum / 20), 2);
+    // Require at least 5 positive-volume sessions in the trailing window so a single 0-volume
+    // holiday/unsettled bar on Yahoo Finance doesn't blank out Volume ratio for liquid stocks.
+    if (volCount >= 5 && volSum > 0) {
+      volRatio = roundMetric(volume / (volSum / volCount), 2);
     }
   }
   let atr14: number | null = null;
@@ -1014,6 +1042,7 @@ export function computeScanMetrics(
     close: close !== null ? roundMetric(close, 4) : null,
     prevClose: prevClose !== null ? roundMetric(prevClose, 4) : null,
     changePct,
+    changeDirection,
     open: open !== null ? roundMetric(open, 4) : null,
     high: high !== null ? roundMetric(high, 4) : null,
     low: low !== null ? roundMetric(low, 4) : null,
@@ -1021,6 +1050,7 @@ export function computeScanMetrics(
     volRatio,
     rsi14,
     ema20,
+    aboveEma20,
     sma20,
     sma50,
     distEma20Pct,

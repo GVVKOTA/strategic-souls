@@ -368,7 +368,7 @@ test("8-Tile Global Market Grid persists per user, enforces 409 optimistic concu
   assert.equal(rSave.status, 200);
   const saved = await rSave.json();
   assert.equal(saved.layout.version, 1);
-  const migratedIds = ["ECB:USDINR", "GLOBAL:CL", "MCX:SILVER", "MCX:GOLD", "NSE:MIDCPNIFTY", "NSE:BANKNIFTY", "BSE:SENSEX", "NSE:NIFTY"];
+  const migratedIds = ["ECB:USDINR", "GLOBAL:CL", "COMEX:SILVER", "COMEX:GOLD", "NSE:MIDCPNIFTY", "NSE:BANKNIFTY", "BSE:SENSEX", "NSE:NIFTY"];
   assert.deepEqual(saved.layout.ids, migratedIds);
   // Stale expectedVersion: 0 must return 409 Conflict
   const rConflict = await overviewRoute.POST(
