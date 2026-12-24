@@ -1,5 +1,4 @@
-import { archivalScanRows, isOwnerPrivateIndianApiSource, isSharedExchangeDataset } from "./scan-retention";
-import { ScanActionError } from "./scan-error";
+import { archivalScanRows, isSharedExchangeDataset } from "./scan-retention";
 import { database, rate } from "../../../database/queries/repository";
 import { HttpError } from "../../middleware/security";
 import { digest } from "../../../database/queries/notebook-repository";
@@ -605,14 +604,6 @@ export async function mutateWorkspace(
     action = input.action,
     now = new Date().toISOString();
   if (action === "preflight-scan" || action === "run-scan" || action === "run-draw-scan") {
-    if (input.universePreset === "NIFTY_500" || input.universe === "NIFTY_500") {
-      throw new ScanActionError(
-        503,
-        "Nifty 500 is unavailable. An authorized constituent snapshot and eligible historical coverage are required. No scan allowance was used.",
-        "NIFTY_UNIVERSE_UNAVAILABLE",
-        false,
-      );
-    }
     try {
       validateScanRequestScope(input);
     } catch (error) {
@@ -1456,11 +1447,9 @@ export async function mutateWorkspace(
             ? "CUSTOM_CSV"
             : definition.universe === "ECB_DAILY"
               ? "OFFICIAL_REFERENCE"
-              : isOwnerPrivateIndianApiSource(data.source)
-                ? "PRIVATE_OWNER_FEED"
-                : retainedDatasets.length > 0
-                  ? "DISPLAY_AND_DERIVED"
-                  : "DERIVED_ONLY",
+              : retainedDatasets.length > 0
+                ? "DISPLAY_AND_DERIVED"
+                : "DERIVED_ONLY",
         rawCandlesRetained: retainedDatasets.length > 0,
         soulMemoryDay: frozenMemory.istDay,
         soulMemoryVersion: frozenMemory.stateVersion,

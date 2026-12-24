@@ -49,9 +49,6 @@ export default function StrategyScopeBar({
   authenticated,
 }: Props) {
   const isWatchlist = scanSource === "MY_WATCHLIST";
-  const ownerPrivateFeed = universeReadiness?.ownerPrivateFeed?.active
-    ? universeReadiness.ownerPrivateFeed
-    : null;
   const activeTfMeta =
     X3_TIMEFRAME_OPTIONS.find((t) => t.value === interval) ?? X3_TIMEFRAME_OPTIONS[4];
   return (
@@ -62,9 +59,9 @@ export default function StrategyScopeBar({
           <span className="x1-caption">
             {isWatchlist
               ? `${watchlistItemCount} instrument${watchlistItemCount === 1 ? "" : "s"}`
-              : ownerPrivateFeed && universeReadiness?.status !== "READY"
-                ? `Owner private daily · ${ownerPrivateFeed.count} NSE equities`
-                : "Connected exchange universe"}
+              : universeReadiness?.membership
+                ? `NSE Markets · ${universeReadiness.membership.count} stocks · OHLCV`
+                : "NSE Markets · Daily OHLCV"}
           </span>
         </div>
         <div className="ss-x3-source-grid-2" role="group" aria-label="Scan source">
@@ -95,20 +92,7 @@ export default function StrategyScopeBar({
         )}
         {!isWatchlist && !exchangeScopeUnavailable && universeReadiness?.membership && (
           <p className="x1-caption" role="status" style={{ margin: "2px 0 0" }}>
-            Markets ({universeReadiness.membership.effectiveDate} ·{" "}
-            {universeReadiness.coverage?.ready ?? 0}/
-            {universeReadiness.membership.distinctCount ?? universeReadiness.membership.count}{" "}
-            ready)
-            {universeReadiness.rightsMode === "DERIVED_ONLY"
-              ? " · Derived scan outcomes only"
-              : " · Completed bars"}
-          </p>
-        )}
-        {!isWatchlist && ownerPrivateFeed && universeReadiness?.status !== "READY" && (
-          <p className="x1-caption" role="status" style={{ margin: "2px 0 0" }}>
-            Owner Private Daily Prototype · {ownerPrivateFeed.symbols.join(", ")} ({ownerPrivateFeed.count} NSE{" "}
-            {ownerPrivateFeed.count === 1 ? "stock" : "stocks"}) · Daily close &amp; volume only (ephemeral, no raw D1
-            storage) · Local API budget: {ownerPrivateFeed.callsToday}/{ownerPrivateFeed.dailyCallLimit} today
+            NSE Markets ({universeReadiness.coverage?.ready ?? universeReadiness.membership.count} liquid NSE stocks · cached daily OHLCV)
           </p>
         )}
         {isWatchlist && watchlists.length > 1 && (
@@ -156,9 +140,7 @@ export default function StrategyScopeBar({
           <span>Timeframe</span>
           <span className="x1-caption">
             {dailyOnlyScope
-              ? ownerPrivateFeed && universeReadiness?.status !== "READY"
-                ? "24H daily closes only · Indian API free-plan prototype"
-                : "24H daily bars only for current feed"
+              ? "24H daily bars only for current feed"
               : `${activeTfMeta.label} · ${activeTfMeta.windowHint} lookback`}
           </span>
         </div>
@@ -173,9 +155,7 @@ export default function StrategyScopeBar({
                 aria-pressed={interval === tf.value}
                 title={
                   disabled
-                    ? ownerPrivateFeed && universeReadiness?.status !== "READY"
-                      ? `${tf.label} unavailable: Indian API provides daily NSE closes only (select 24H)`
-                      : `${tf.label} requires an intraday exchange feed`
+                    ? `${tf.label} requires an intraday exchange feed`
                     : `${tf.label} (${tf.windowHint})`
                 }
                 className={"ss-v3-seg-btn" + (interval === tf.value ? " is-active" : "")}

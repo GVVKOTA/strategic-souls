@@ -16,14 +16,6 @@ const INDIAN_API_HOSTS = ["stock.indianapi.in", "dev.indianapi.in", "analyst.ind
 export function isValidIndianApiHost(host: unknown): host is string {
   return typeof host === "string" && INDIAN_API_HOSTS.includes(host.trim());
 }
-/** Verified 5 liquid NSE equity mappings for owner-only Indian API Free-plan daily close prototype. */
-export const OWNER_PRIVATE_INDIANAPI_PROTOTYPE_INSTRUMENTS: readonly Instrument[] = Object.freeze([
-  { id: "NSE:TCS", name: "Tata Consultancy Services", symbol: "TCS", providerSymbol: "TCS", market: "NSE", mic: "XNSE", type: "EQUITY", currency: "INR", unit: "INR per share", timezone: "Asia/Kolkata" },
-  { id: "NSE:INFY", name: "Infosys", symbol: "INFY", providerSymbol: "INFY", market: "NSE", mic: "XNSE", type: "EQUITY", currency: "INR", unit: "INR per share", timezone: "Asia/Kolkata" },
-  { id: "NSE:RELIANCE", name: "Reliance Industries", symbol: "RELIANCE", providerSymbol: "RELIANCE", market: "NSE", mic: "XNSE", type: "EQUITY", currency: "INR", unit: "INR per share", timezone: "Asia/Kolkata" },
-  { id: "NSE:HDFCBANK", name: "HDFC Bank", symbol: "HDFCBANK", providerSymbol: "HDFCBANK", market: "NSE", mic: "XNSE", type: "EQUITY", currency: "INR", unit: "INR per share", timezone: "Asia/Kolkata" },
-  { id: "NSE:SBIN", name: "State Bank of India", symbol: "SBIN", providerSymbol: "SBIN", market: "NSE", mic: "XNSE", type: "EQUITY", currency: "INR", unit: "INR per share", timezone: "Asia/Kolkata" },
-]);
 export const BHARATSTOCK_ORIGIN = "https://bharatstockapi.com";
 export const BHARATSTOCK_INDEX_SYMBOLS: ReadonlyMap<string, {symbol: string; name: string}> = new Map([
   ["NSE:NIFTY", { symbol: "NIFTY", name: "NIFTY 50" }],
@@ -339,22 +331,6 @@ export function inspectProviderSecretStatus(provider: ProviderId, environment: R
     configured: value !== null,
     source: !value ? "MISSING" : name === CANONICAL_SECRET ? CANONICAL_SECRET : "PROVIDER_SECRET",
     envVar: name,
-  } as const;
-}
-export function ownerPrivateIndianApiStatus(environment: Record<string, unknown>) {
-  const canonical = canonicalCredentialStatus(environment);
-  const credential = inspectProviderSecretStatus("INDIANAPI", environment);
-  const rawHost = typeof environment.INDIA_API_HOST === "string" ? environment.INDIA_API_HOST.trim() : "";
-  const hostValid = isValidIndianApiHost(rawHost);
-  const selected = canonical.providerTarget === "INDIANAPI";
-  return {
-    active: selected && credential.configured && hostValid,
-    selected,
-    hostValid,
-    host: hostValid ? rawHost : null,
-    secretConfigured: credential.configured,
-    secretSource: credential.source,
-    envVar: credential.envVar,
   } as const;
 }
 export class ProviderFailure extends Error {

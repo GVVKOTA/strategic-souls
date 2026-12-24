@@ -508,36 +508,37 @@ test("Community Research Network: One-Click Post Soul, Angel One redaction (403)
     .prepare("SELECT id FROM x1_scans WHERE subject='user-a' ORDER BY created_at DESC LIMIT 1")
     .get();
   assert.ok(scanRow?.id);
-  // Seed an owner-only Angel One SmartAPI scan to verify public-share redaction blocks with 403
-  const angelScanId = randomUUID();
+  // Seed a Test CSV scan to verify public-share redaction blocks with 403
+  const testCsvScanId = randomUUID();
   sql
     .prepare(
-      "INSERT INTO x1_scans (id, subject, request_key, mode, name, payload, digest, created_at) VALUES (?, 'user-a', ?, 'SIMPLE', 'Broker Scan', ?, 'digest-angel', ?)",
+      "INSERT INTO x1_scans (id, subject, request_key, mode, name, payload, digest, created_at) VALUES (?, 'user-a', ?, 'SIMPLE', 'Test CSV Fixture', ?, 'digest-testcsv', ?)",
     )
     .run(
-      angelScanId,
-      "angel_scan_key_1",
+      testCsvScanId,
+      "testcsv_scan_key_1",
       JSON.stringify({
-        source: "ANGELONE_SMARTAPI",
-        sourceLineage: [{ provider: "ANGELONE_SMARTAPI", displayAllowed: false }],
+        source: "Private user CSV",
+        description: "Simulated TEST DATA fixture",
+        research: { universe: "CUSTOM_CSV", interval: "1d" },
         rule: { formula: "close > sma(close, 20)" },
-        results: { total: 1, matches: 1, results: [{ instrumentId: "NSE:HDFCBANK", status: "PASS", source: "ANGELONE_SMARTAPI" }] },
+        results: { total: 1, matches: 1, results: [{ instrumentId: "CSV:NSE:HDFCBANK", status: "PASS", source: "Private user CSV" }] },
       }),
       new Date(nowMs).toISOString(),
     );
   currentUser = { userId: "user-a", displayName: "Alice Quant", email: "a@test.local", authProvider: "email" };
-  // Angel One broker scan MUST fail closed with 403 on PUBLIC publish
-  const angelPub = await networkRoute.POST(
+  // Test CSV fixture scan MUST fail closed with 403 on PUBLIC publish
+  const testCsvPub = await networkRoute.POST(
     makeReq("/api/community/network", "POST", {
       action: "publish-soul",
-      scanId: angelScanId,
+      scanId: testCsvScanId,
       audience: "PUBLIC",
-      summary: "Trying to leak broker scan publicly",
+      summary: "Trying to share test CSV publicly",
       riskNote: "Test risk",
-      requestId: "angel_pub_block_1",
+      requestId: "testcsv_pub_block_1",
     }),
   );
-  assert.equal(angelPub.status, 403);
+  assert.equal(testCsvPub.status, 403);
   // Publish valid ECB scan as FOLLOWERS-only (idempotent!)
   const pub1 = await networkRoute.POST(
     makeReq("/api/community/network", "POST", {

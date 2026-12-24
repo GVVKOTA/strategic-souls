@@ -690,7 +690,7 @@ export async function runProductionMonitor({
         delayFn,
       }),
       probeEndpoint({
-        url: `${origin}/api/x2/providers`,
+        url: `${origin}/api/x2/data?view=overview`,
         fetchImpl,
         config,
         shouldRetryStatus: (s) => s >= 500,
@@ -726,7 +726,7 @@ export async function runProductionMonitor({
       result = makeCheckResult({
         id: "auth-session-and-isolation",
         label: "Auth Session & Fail-Closed Isolation",
-        path: "/api/auth/session, /api/x1/workspace, /api/x2/providers",
+        path: "/api/auth/session, /api/x1/workspace, /api/x2/data",
         impactedFeature: "Authentication & Private Owner Isolation",
         severity: "critical",
         ok: false,
@@ -749,7 +749,7 @@ export async function runProductionMonitor({
       result = makeCheckResult({
         id: "auth-session-and-isolation",
         label: "Auth Session & Fail-Closed Isolation",
-        path: "/api/auth/session, /api/x1/workspace, /api/x2/providers",
+        path: "/api/auth/session, /api/x1/workspace, /api/x2/data",
         impactedFeature: "Authentication & Private Owner Isolation",
         severity: "critical",
         ok: false,
@@ -757,15 +757,15 @@ export async function runProductionMonitor({
         httpStatus: sessionProbe.status ?? workspaceProbe.status ?? providersProbe.status,
         durationMs: maxDurationMs,
         attempts: totalAttempts,
-        expected: "session=200 (authenticated=false), workspace=401/403, providers=401/403",
-        observed: `session=${sessionProbe.status ?? sessionProbe.category}, workspace=${workspaceProbe.status ?? workspaceProbe.category}, providers=${providersProbe.status ?? providersProbe.category}`,
+        expected: "session=200 (authenticated=false), workspace=401/403, x2Data=401/403",
+        observed: `session=${sessionProbe.status ?? sessionProbe.category}, workspace=${workspaceProbe.status ?? workspaceProbe.category}, x2Data=${providersProbe.status ?? providersProbe.category}`,
         troubleshooting: "Check auth session handler, D1 connectivity, and private route guards.",
       });
     } else {
       result = makeCheckResult({
         id: "auth-session-and-isolation",
         label: "Auth Session & Fail-Closed Isolation",
-        path: "/api/auth/session, /api/x1/workspace, /api/x2/providers",
+        path: "/api/auth/session, /api/x1/workspace, /api/x2/data",
         impactedFeature: "Authentication & Private Owner Isolation",
         severity: "critical",
         ok: true,
@@ -773,8 +773,8 @@ export async function runProductionMonitor({
         httpStatus: 200,
         durationMs: maxDurationMs,
         attempts: totalAttempts,
-        expected: "session=200 (authenticated=false), workspace=401/403, providers=401/403",
-        observed: `session=200, workspace=${workspaceProbe.status}, providers=${providersProbe.status}`,
+        expected: "session=200 (authenticated=false), workspace=401/403, x2Data=401/403",
+        observed: `session=200, workspace=${workspaceProbe.status}, x2Data=${providersProbe.status}`,
         troubleshooting: "None required.",
       });
     }

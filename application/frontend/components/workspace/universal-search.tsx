@@ -27,6 +27,20 @@ type SocialResults = {
   callerHasBody?: boolean;
   callerDiscoverable?: boolean;
 };
+type SearchQuoteSnapshot = {
+  price: number;
+  previousClose: number | null;
+  change: number | null;
+  changePct: number | null;
+  currency: string;
+  marketTimeUTC: string;
+  marketState: string;
+  isLive: boolean;
+  stale: boolean;
+};
+type EnrichedInstrument = SearchableInstrument & {
+  quote?: SearchQuoteSnapshot | null;
+};
 type SearchResult<T> = {
   key: string;
   items: T;
@@ -82,7 +96,7 @@ export default function UniversalSearch({
     [focused, setFocused] = useState(false),
     [selectedScope, setScope] = useState<string>("all"),
     [social, setSocial] = useState<SearchResult<SocialResults> | null>(null),
-    [remote, setRemote] = useState<SearchResult<SearchableInstrument[]> | null>(null),
+    [remote, setRemote] = useState<SearchResult<EnrichedInstrument[]> | null>(null),
     [retry, setRetry] = useState(0),
     [history, setHistory] = useState<SearchHistoryState>({
       recents: [],
@@ -401,15 +415,31 @@ export default function UniversalSearch({
       openCommunityResult(entry.kind, entry.target, entry.label);
     }
   };
+  const remoteQuoteMap = useMemo(() => {
+    const map = new Map<string, SearchQuoteSnapshot>();
+    for (const item of currentRemote?.items ?? []) {
+      if (item.quote && Number.isFinite(item.quote.price)) {
+        map.set(item.id.toUpperCase(), item.quote);
+      }
+    }
+    return map;
+  }, [currentRemote]);
   function availabilityLabel(item: SearchableInstrument): string {
     const id = item.id.toUpperCase();
+    const live = remoteQuoteMap.get(id);
+    if (live) {
+      const sym = live.currency === "USD" ? "$" : item.assetClass === "INDEX" ? "" : "₹";
+      const priceText = `${sym}${live.price.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      const pctText =
+        live.changePct !== null && Number.isFinite(live.changePct)
+          ? ` (${live.changePct >= 0 ? "+" : ""}${live.changePct.toFixed(2)}%)`
+          : "";
+      return `${priceText}${pctText}`;
+    }
     if (connectedIds.has(id) || id.startsWith("ECB:") || id.startsWith("UST:")) {
       return "Daily reference";
     }
-    if (item.availabilityState === "DATA_CONNECTED") {
-      return "Owner feed";
-    }
-    return "Catalog entry";
+    return "Market data";
   }
   const totalCount =
     assets.length +

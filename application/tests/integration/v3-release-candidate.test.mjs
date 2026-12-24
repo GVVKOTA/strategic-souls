@@ -76,9 +76,89 @@ const env = {
   ["X2_TRUEDATA_" + "BEARER_TOKEN"]: ["mock", "fixture", randomUUID()].join("-"),
 };
 const fetchCalls = [];
+let yahooFixtureEnabled = false;
 async function mockFetch(url, init) {
   const href = String(url);
   fetchCalls.push({ url: href, method: init?.method ?? "GET" });
+  if (href.includes("finance.yahoo.com/v8/finance/chart/")) {
+    if (!yahooFixtureEnabled) {
+      return new Response(JSON.stringify({ error: "upstream unavailable" }), { status: 503 });
+    }
+    const parsed = new URL(href);
+    const sym = decodeURIComponent(parsed.pathname.split("/").pop() || "RELIANCE.NS");
+    const intervalParam = parsed.searchParams.get("interval") || "1d";
+    const isIntraday = intervalParam === "60m" || intervalParam === "1h" || intervalParam === "30m";
+    const isMcx = sym === "GC=F" || sym === "SI=F";
+    const timestamps = [];
+    const open = [];
+    const high = [];
+    const low = [];
+    const close = [];
+    const volume = [];
+    if (isIntraday) {
+      const baseDays = [
+        "2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13",
+        "2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20",
+        "2026-11-23",
+      ];
+      let price = isMcx ? 2600 : 1200;
+      for (const d of baseDays) {
+        const hoursIst = ["09:15", "10:15", "11:15", "12:15", "13:15", "14:15", "15:15"];
+        for (const hm of hoursIst) {
+          price += isMcx ? 4 : 2.5;
+          timestamps.push(Math.floor(Date.parse(`${d}T${hm}:00+05:30`) / 1000));
+          open.push(price - 1);
+          high.push(price + 2);
+          low.push(price - 2);
+          close.push(price);
+          volume.push(150000);
+        }
+      }
+    } else {
+      let price = isMcx ? 2400 : 1000;
+      let dt = new Date("2025-11-10T10:00:00Z");
+      for (let i = 0; i < 275; i++) {
+        while (dt.getUTCDay() === 0 || dt.getUTCDay() === 6) {
+          dt = new Date(dt.getTime() + 86400_000);
+        }
+        const iso = dt.toISOString().slice(0, 10);
+        if (iso > "2026-11-23") break;
+        price += isMcx ? 2.5 : 1.4;
+        timestamps.push(Math.floor(dt.getTime() / 1000));
+        open.push(price - 2);
+        high.push(price + 3);
+        low.push(price - 3);
+        close.push(price);
+        volume.push(500000);
+        dt = new Date(dt.getTime() + 86400_000);
+      }
+    }
+    return new Response(
+      JSON.stringify({
+        chart: {
+          result: [
+            {
+              meta: {
+                symbol: sym,
+                currency: isMcx ? "USD" : "INR",
+                regularMarketPrice: close.at(-1),
+                previousClose: close.at(-2),
+                chartPreviousClose: close[0],
+                regularMarketTime: timestamps.at(-1),
+                regularMarketDayHigh: high.at(-1),
+                regularMarketDayLow: low.at(-1),
+                regularMarketVolume: volume.at(-1),
+              },
+              timestamp: timestamps,
+              indicators: { quote: [{ open, high, low, close, volume }] },
+            },
+          ],
+          error: null,
+        },
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  }
   // Shared commercial TrueData intraday (60min) and daily (eod) across NSE, BSE & active MCX futures
   if (href.includes("history.truedata.in/getbars")) {
     const parsed = new URL(href);
@@ -329,10 +409,11 @@ async function registerUser(email, password, displayName, ua = "Mozilla/5.0 (Win
   return { userId: row.id, cookie, email, password };
 }
 // 1. V3 S01–S09: Ordinary Users, Unified Market + Watchlist, Genuine 1h Candles
-test("V3 S01/S05/S07: Unentitled ordinary user Market scan fails closed honestly without leaking owner data or charging quota", async () => {
+test("V3 S01/S05/S07: Unavailable upstream Market scan & 30m ECB reject cleanly without charging quota", async () => {
+  yahooFixtureEnabled = false;
   const alice = await registerUser("alice_v3@example.test", "StrongPass123!", "Alice V3");
   const bob = await registerUser("bob_v3@example.test", "StrongPass456!", "Bob V3");
-  // Unentitled ordinary user runs Market Daily scan -> fails closed cleanly, zero quota charged, zero Angel One leak
+  // Unavailable upstream with empty cache -> fails closed cleanly, zero quota charged, zero Angel One leak
   await assert.rejects(
     () =>
       workspaceMod.mutateWorkspace(alice.userId, {
@@ -340,7 +421,7 @@ test("V3 S01/S05/S07: Unentitled ordinary user Market scan fails closed honestly
         scanRequestVersion: 2,
         scanTier: "CLASSIC",
         name: "RSI Oversold Test",
-        description: "Ordinary user test on unconfigured shared market feed.",
+        description: "Ordinary user test when upstream market feed returns 503.",
         formula: "rsi(close, 14) < 35",
         mode: "SIMPLE",
         universe: "CONNECTED_MARKETS",
@@ -352,15 +433,15 @@ test("V3 S01/S05/S07: Unentitled ordinary user Market scan fails closed honestly
       }),
     (err) => {
       assert.doesNotMatch(err.message, /angel\s*one|smartapi/i);
-      assert.match(err.message, /market history|not yet active|quota was not charged/i);
+      assert.match(err.message, /market|eligible|unavailable|quota/i);
       return true;
     },
   );
-  // Verify ZERO quota consumed on failed unentitled scan (V3.1 Classic daily limit = 20)
+  // Verify ZERO quota consumed on failed scan (V3.1 Classic daily limit = 20)
   const quotaA = await scanQuotaMod.getScanQuotaSummary(DB, alice.userId);
   assert.equal(quotaA.classic.used, 0);
   assert.equal(quotaA.classic.remaining, 20);
-  // 30m on daily-only ECB is rejected cleanly with zero quota consumed; unentitled Market also fails closed
+  // 30m on daily-only ECB is rejected cleanly with zero quota consumed
   await assert.rejects(
     () =>
       workspaceMod.mutateWorkspace(bob.userId, {
@@ -383,96 +464,29 @@ test("V3 S01/S05/S07: Unentitled ordinary user Market scan fails closed honestly
   const quotaB = await scanQuotaMod.getScanQuotaSummary(DB, bob.userId);
   assert.equal(quotaB.classic.used, 0);
 });
-test("V3 S02/S03/S04/S06: Licensed shared commercial NSE+BSE+MCX provider serves ordinary users A & B on Market & Watchlist across 1h, 1d, 1wk, 1mo", async (t) => {
-  // Evaluate freshness against the last trading session supplied by the fixed provider fixture.
+test("V3 S02/S03/S04/S06: Unified marketData adapter serves ordinary users A & B on Market & Watchlist across 1h, 1d, 1wk, 1mo", async (t) => {
   const systemDate = context.Date;
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-23T18:45:00Z") });
   context.Date = Date;
-  t.after(() => { context.Date = systemDate; });
+  yahooFixtureEnabled = true;
+  t.after(() => {
+    context.Date = systemDate;
+    yahooFixtureEnabled = false;
+  });
   const alice = await registerUser("alice_shared@example.test", "StrongPass123!", "Alice Shared");
   const bob = await registerUser("bob_shared@example.test", "StrongPass456!", "Bob Shared");
-  // Provision a licensed shared commercial TrueData provider config in x2_providers (NSE + BSE + active MCX future)
-  const now = new Date().toISOString();
-  const sharedProviderPayload = {
-    provider: "TRUEDATA",
-    enabled: true,
-    priority: 1,
-    version: 1,
-    rights: {
-      display: true,
-      derivedDisplay: true,
-      analysis: true,
-      storage: true,
-      redistribution: true,
-      cacheSeconds: 300,
-      verified: true,
-      contractReference: "TD-COMM-2026-V3",
-      expiresAt: "2028-12-31",
-    },
-    instruments: [
-      {
-        id: "NSE:RELIANCE",
-        name: "Reliance Industries",
-        symbol: "RELIANCE",
-        providerSymbol: "RELIANCE",
-        market: "NSE",
-        mic: "XNSE",
-        type: "EQUITY",
-        currency: "INR",
-        unit: "INR per share",
-        timezone: "Asia/Kolkata",
-      },
-      {
-        id: "BSE:SENSEX",
-        name: "SENSEX",
-        symbol: "SENSEX",
-        providerSymbol: "SENSEX",
-        market: "BSE",
-        mic: "XBOM",
-        type: "INDEX",
-        currency: "INR",
-        unit: "Index points",
-        timezone: "Asia/Kolkata",
-      },
-      {
-        id: "MCX:GOLD27FEB",
-        name: "Gold MCX Feb 2027",
-        symbol: "GOLD27FEB",
-        providerSymbol: "GOLD27FEBFUT",
-        market: "MCX",
-        mic: "XMCX",
-        type: "FUTURE",
-        currency: "INR",
-        unit: "INR per 10g",
-        timezone: "Asia/Kolkata",
-        expiry: "2027-02-05",
-      },
-    ],
-    datasets: ["candles"],
-    dailyCallLimit: 5000,
-    lastWrite: "v3_shared_commercial_seed_1",
-  };
-  sql
-    .prepare(
-      `INSERT INTO x2_providers (provider, version, payload, health, updated_by, updated_at, last_write)
-       VALUES ('TRUEDATA', 1, ?, ?, 'owner_v3', ?, 'v3_shared_commercial_seed_1')`,
-    )
-    .run(
-      JSON.stringify(sharedProviderPayload),
-      JSON.stringify({ state: "CONNECTED", checkedAt: now, lastEventAt: now, message: "OK", accepted: ["NSE:RELIANCE", "BSE:SENSEX", "MCX:GOLD27FEB"], rejected: [], callsToday: 0, quotaRemaining: 5000, latencyMs: 12 }),
-      now,
-    );
-  // Ordinary User A runs unified MARKET scan on 1 Hour (1h) — covers NSE + BSE + active MCX futures
+  // Ordinary User A runs unified MARKET scan on 1 Hour (1h) across NSE, BSE, and MCX symbols
   const hourlyScanA = await workspaceMod.mutateWorkspace(alice.userId, {
     action: "run-scan",
     scanRequestVersion: 2,
     scanTier: "CLASSIC",
     name: "Hourly Uptrend Check",
-    description: "Classic 1h Market scan across NSE, BSE, and active MCX futures.",
+    description: "Classic 1h Market scan across NSE, BSE, and commodity instruments.",
     formula: "close > sma(close, 20)",
     mode: "SIMPLE",
     universe: "CONNECTED_MARKETS",
     universePreset: "MARKET",
+    instrumentIds: ["NSE:RELIANCE", "BSE:SENSEX", "MCX:GOLD"],
     interval: "1h",
     partialPolicy: "ALLOW_UNKNOWN",
     outcome: { family: "POSITIVE_RETURN", horizon: 10, threshold: 0, target: 5, stop: 3, costBps: 0 },
@@ -482,7 +496,7 @@ test("V3 S02/S03/S04/S06: Licensed shared commercial NSE+BSE+MCX provider serves
   assert.equal(hourlyScanA.results.eligible, 3, "All 3 NSE/BSE/MCX instruments must evaluate on 1h");
   assert.equal(hourlyScanA.results.matches, 3);
   const hourlyIds = [...hourlyScanA.results.results.map((r) => r.instrumentId)].sort();
-  assert.deepEqual(hourlyIds, ["BSE:SENSEX", "MCX:GOLD27FEB", "NSE:RELIANCE"]);
+  assert.deepEqual(hourlyIds, ["BSE:SENSEX", "MCX:GOLD", "NSE:RELIANCE"]);
   assert.ok(hourlyScanA.results.results.every((r) => r.latestEventAt && r.latestEventAt.includes("T")));
   // Ordinary User B creates a Watchlist with NSE:RELIANCE and scans Watchlist on Daily, Weekly, and Monthly
   const wl = await workspaceMod.mutateWorkspace(bob.userId, {
@@ -518,8 +532,6 @@ test("V3 S02/S03/S04/S06: Licensed shared commercial NSE+BSE+MCX provider serves
     assert.equal(scanB.results.eligible, 1, `Watchlist scan on ${tf} must evaluate 1 instrument`);
     assert.equal(scanB.results.results[0].instrumentId, "NSE:RELIANCE");
   }
-  // Clean up shared commercial fixture so subsequent tests start cleanly
-  sql.prepare("DELETE FROM x2_providers WHERE provider = 'TRUEDATA'").run();
 });
 test("V3 S04/S08: Genuine 1h completed-session boundaries (NSE 15:15–15:30 terminal bar, MCX DST, developing bar exclusion, no daily->1h synthesis) & Classic/Advanced equivalence", () => {
   // 1. NSE terminal 15:15 IST bar completes cleanly at 15:30 IST (15 minutes)

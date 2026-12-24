@@ -317,7 +317,7 @@ test("[29] Pinned Group Research: role check (403 for non-moderator), atomic max
   assert.equal(view.capabilities.canPin, true);
 });
 // [30] Server-Validated Post Preview
-test("[30] Post Preview: mirrors exact source-rights blocks (Angel One & Test CSV) and zero DB side effects", async () => {
+test("[30] Post Preview: blocks Test CSV, permits real NSE & ECB scans, and creates zero DB side effects", async () => {
   const now = new Date(nowMs).toISOString();
   const insertScan = (id, name, payload) => {
     sql
@@ -326,9 +326,10 @@ test("[30] Post Preview: mirrors exact source-rights blocks (Angel One & Test CS
       )
       .run(id, name, JSON.stringify(payload), `rk-${id}`, now);
   };
-  insertScan("scan-broker-1", "Broker Intraday", {
-    source: "Angel One SmartAPI (Owner Private)",
-    rule: { formula: "rsi14 < 30" },
+  insertScan("scan-nse-1", "NSE Momentum Check", {
+    source: "Yahoo Finance (Cached OHLCV)",
+    research: { universe: "CONNECTED_MARKETS", interval: "1d" },
+    rule: { formula: "close > sma(close, 20)" },
     results: { total: 5, matches: 1, results: [{ instrumentId: "NSE:SBIN", status: "PASS" }] },
   });
   insertScan("scan-testcsv-1", "Test Fixture Run", {
@@ -344,13 +345,12 @@ test("[30] Post Preview: mirrors exact source-rights blocks (Angel One & Test CS
     rule: { formula: "close > sma(close, 20)" },
     results: { total: 10, matches: 3, results: [{ instrumentId: "ECB:USDINR", status: "PASS" }] },
   });
-  const brokerPrev = await networkMod.previewSoulPublish("user-a", {
-    scanId: "scan-broker-1",
+  const nsePrev = await networkMod.previewSoulPublish("user-a", {
+    scanId: "scan-nse-1",
     audience: "PUBLIC",
   });
-  assert.equal(brokerPrev.allowed, false);
-  assert.match(brokerPrev.blockReason, /private non-redistributable/i);
-  assert.doesNotMatch(brokerPrev.blockReason, /Angel One|SmartAPI/i);
+  assert.equal(nsePrev.allowed, true);
+  assert.deepEqual([...nsePrev.preview.matchedSymbols], ["NSE:SBIN"]);
   const testCsvPrev = await networkMod.previewSoulPublish("user-a", {
     scanId: "scan-testcsv-1",
     audience: "PUBLIC",

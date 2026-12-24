@@ -114,13 +114,7 @@ export async function snapshotDisplayRights(
 }
 /** The only snapshot serializer used by history, detail, export and mutation responses. */
 function publicHistoryLabel(source: string) {
-  return /Angel\s*One|SmartAPI|Configured Exchange Feed \(Private\)/i.test(source)
-    ? "Private exchange history"
-    : source === "INDIANAPI_OWNER_PRIVATE"
-      ? "Private owner daily history"
-      : source === "TRUEDATA" || source === "EODHD" || source === "INDIANAPI" || source === "BHARATSTOCK"
-        ? "Licensed exchange history"
-        : source;
+  return source;
 }
 function redactLineage(lineage: Lineage[]) {
   return lineage.map((row) => ({ ...row, provider: publicHistoryLabel(row.provider) }));
@@ -130,7 +124,11 @@ export async function projectResearchSnapshot(
   includeDatasets: boolean,
   cache: DisplayRightsCache = new Map(),
 ) {
-  if (typeof payload.universeVersion === "string" && payload.universeVersion !== EXPLICIT_SCOPE_VERSION) {
+  if (
+    typeof payload.universeVersion === "string" &&
+    payload.universeVersion !== EXPLICIT_SCOPE_VERSION &&
+    payload.universeVersion !== "nse-starter-v1"
+  ) {
     const key = "universe:" + payload.universeVersion;
     if (!cache.has(key)) {
       cache.set(

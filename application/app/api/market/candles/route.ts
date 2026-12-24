@@ -1,90 +1,94 @@
-import { getAuthenticatedUser } from "../../../../backend/auth/session";
-import { HttpError, assertAdultConsent } from "../../../../backend/middleware/security";
 import {
-  MarketGatewayError,
-  gatewayCandles,
-} from "../../../../backend/services/market-data/angelone/gateway";
-import type { CandleInterval } from "../../../../backend/services/market-data/angelone/types";
-import { isDataOwner } from "../../../../backend/services/market-data/data-service";
-import { account, rate } from "../../../../database/queries/repository";
+  getHistoricalOHLCV,
+  resolveMarketSymbol,
+} from "../../../../src/lib/marketData";
+
 export const dynamic = "force-dynamic";
 const HEADERS = {
-  "Cache-Control": "private, no-store",
+  "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
   "X-Content-Type-Options": "nosniff",
 };
+
+const ALLOWED_INTERVALS = new Set(["1d", "1wk", "1mo", "1h", "3h", "6h", "30m", "15m", "5m"]);
+
 export async function GET(request: Request): Promise<Response> {
   try {
-    const user = await getAuthenticatedUser(request);
-    if (!user) {
-      throw new MarketGatewayError(
-        401,
-        "UNAUTHENTICATED",
-        "Sign in to access private historical candles.",
-        "Sign in with your Strategic Souls account.",
-      );
-    }
-    await rate(`${user.userId}:market-candles`, 30, 60_000);
-    const current = await account(user.userId);
-    assertAdultConsent(
-      !!current &&
-        current.adult_confirmed === 1 &&
-        current.consent_version === "2026-11-14-v4",
-    );
     const params = new URL(request.url).searchParams;
-    const id = (params.get("id") ?? "").trim();
-    const intervalRaw = (params.get("interval") ?? "1d").trim();
-    const daysRaw = Number(params.get("days") ?? "90");
-    if (!id) {
-      throw new MarketGatewayError(
-        400,
-        "INVALID_SYMBOL",
-        "Instrument id query parameter is required.",
-        "Pass id=NSE:SBIN, id=BSE:SBIN, or id=MCX:GOLD04DEC26FUT.",
-      );
-    }
-    if (!["1d", "1h", "30m", "15m", "5m"].includes(intervalRaw)) {
-      throw new MarketGatewayError(
-        400,
-        "INVALID_SYMBOL",
-        "Unsupported candle interval. Allowed values: 1d, 1h, 30m, 15m, 5m.",
-        "Select a supported interval.",
-      );
-    }
-    const result = await gatewayCandles({
-      authenticated: true,
-      isOwner: isDataOwner(user.userId),
-      id,
-      interval: intervalRaw as CandleInterval,
-      days: Number.isFinite(daysRaw) ? daysRaw : 90,
-      requestUrl: request.url,
-    });
-    return Response.json(result, { status: 200, headers: HEADERS });
-  } catch (error) {
-    if (error instanceof MarketGatewayError) {
-      return Response.json(error.toResponseBody(), {
-        status: error.status,
-        headers: HEADERS,
-      });
-    }
-    if (error instanceof HttpError) {
+    const rawId = (params.get("id") ?? params.get("symbol") ?? "").trim();
+    const interval = (params.get("interval") ?? "1d").trim();
+    const daysRaw = Number(params.get("days") ?? "0");
+
+    if (!rawId) {
       return Response.json(
-        {
-          error: error.message,
-          errorCode: error.status === 429 ? "RATE_LIMITED" : "PUBLIC_LICENSE_REQUIRED",
-          actionHint: "Confirm workspace consent or wait before retrying.",
-          serverTimestampUTC: new Date().toISOString(),
-        },
-        { status: error.status, headers: HEADERS },
+        { error: "Instrument id query parameter is required (e.g. id=NSE:TCS or id=NSE:NIFTY)." },
+        { status: 400, headers: HEADERS },
       );
     }
+    if (!ALLOWED_INTERVALS.has(interval)) {
+      return Response.json(
+        { error: "Unsupported candle interval. Allowed values: 1d, 1wk, 1mo, 6h, 3h, 1h, 30m, 15m, 5m." },
+        { status: 400, headers: HEADERS },
+      );
+    }
+
+    const resolved = resolveMarketSymbol(rawId);
+    if (!resolved) {
+      return Response.json(
+        { error: `Unknown market instrument "${rawId}".` },
+        { status: 404, headers: HEADERS },
+      );
+    }
+
+    const history = await getHistoricalOHLCV(resolved.id, interval);
+    if (!history || history.bars.length === 0) {
+      return Response.json(
+        { error: `Historical candles temporarily unavailable for ${resolved.id}.` },
+        { status: 503, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } },
+      );
+    }
+
+    const bars =
+      Number.isFinite(daysRaw) && daysRaw > 0 && interval === "1d"
+        ? history.bars.slice(-Math.max(1, Math.min(history.bars.length, Math.round(daysRaw))))
+        : history.bars;
+
     return Response.json(
       {
-        error: "Historical candles temporarily unavailable.",
-        errorCode: "UPSTREAM_ERROR",
-        actionHint: "Quotes remain independent; retry candles shortly.",
-        serverTimestampUTC: new Date().toISOString(),
+        instrument: {
+          id: history.entry.id,
+          name: history.entry.name,
+          symbol: history.entry.symbol,
+          tradingSymbol: history.entry.yahooSymbol,
+          exchange: history.entry.exchange,
+          segment: history.entry.assetClass,
+          mic: history.entry.mic,
+          currency: history.entry.currency,
+          unit: history.entry.unit,
+          timezone: history.entry.timezone,
+        },
+        interval,
+        source: history.source,
+        cached: history.cached,
+        stale: history.stale,
+        retrievalTimestampUTC: history.retrievedAtUTC,
+        quote: history.quote,
+        candles: bars.map((b) => ({
+          date: b.date,
+          dateIST: b.date.slice(0, 10),
+          timestampUTC: b.timestampUTC,
+          open: b.open,
+          high: b.high,
+          low: b.low,
+          close: b.close,
+          volume: b.volume,
+        })),
       },
-      { status: 503, headers: HEADERS },
+      { status: 200, headers: HEADERS },
+    );
+  } catch {
+    return Response.json(
+      { error: "Historical candles temporarily unavailable." },
+      { status: 503, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } },
     );
   }
 }

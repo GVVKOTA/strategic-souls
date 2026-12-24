@@ -106,15 +106,3 @@ export function fetchMarketQuotes(ids?: readonly string[]): Promise<MarketQuoteR
   const qs = ids && ids.length > 0 ? `?ids=${encodeURIComponent(ids.join(","))}` : "";
   return fetchMarketJson<MarketQuoteResponse>(`/api/market/quote${qs}`, undefined, 15_000);
 }
-export function submitManualTotpUnlock(totp: string): Promise<{
-  ok: boolean;
-  authenticated: boolean;
-  enabledExchanges: ExchangeCode[];
-  expiresAtUTC: string;
-  message: string;
-}> {
-  return fetchMarketJson("/api/market/auth", {
-    method: "POST",
-    body: JSON.stringify({ totp }),
-  });
-}

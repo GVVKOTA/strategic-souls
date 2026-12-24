@@ -128,7 +128,8 @@ test("X3 Flagship Refinement (R26–R34, R36–R40 & Mandatory Exclusion): heade
   // R36–R40: Shared motion tokens, fine-pointer tilt, and reduced-motion fallbacks
   assert.match(ssV3Css, /--ss-ease-enter:/);
   assert.match(ssV3Css, /@media \(hover: hover\) and \(pointer: fine\)/);
+  const nineTypesSrc = readFileSync(resolve("backend/services/market-data/nine-card-types.ts"), "utf8");
   assert.match(gridSrc, /ss-x3-tilt-card/);
-  assert.match(gridSrc, /GLOBAL:CL"/);
+  assert.match(nineTypesSrc, /GLOBAL:CL"/);
   assert.doesNotMatch(gridSrc, /GLOBAL:CLF27/);
 });

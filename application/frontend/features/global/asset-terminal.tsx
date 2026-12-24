@@ -259,7 +259,6 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
 export default function AssetTerminal({
   id,
   authenticated = true,
-  isOwner = false,
   inWatchlist = false,
   watchlistBusy = false,
   onToggleWatchlist,
@@ -400,9 +399,9 @@ export default function AssetTerminal({
       clearTimeout(timeout);
     };
   }, [authenticated, id, interval, reload]);
-  // Fetch owner quote snapshot when entitled on NSE/BSE/MCX
+  // Fetch live/latest quote snapshot for market instruments
   useEffect(() => {
-    if (!authenticated || !isOwner || !/^(NSE|BSE|MCX):/i.test(id)) {
+    if (!id || id.startsWith("ECB:") || id.startsWith("UST:") || id.startsWith("TREASURY:")) {
       queueMicrotask(() => setOwnerQuote(null));
       return;
     }
@@ -420,7 +419,7 @@ export default function AssetTerminal({
     return () => {
       alive = false;
     };
-  }, [authenticated, isOwner, id, reload]);
+  }, [id, reload]);
   // Fetch Ideas tab lazily
   useEffect(() => {
     if (tab !== "Ideas") return;

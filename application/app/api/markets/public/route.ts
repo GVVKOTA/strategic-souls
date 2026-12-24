@@ -1,28 +1,26 @@
-import { aggregateCandles, aggregateReferences } from "../../../../backend/engines/chart-analytics";
 import {
-  SHARED_HISTORY_LABEL,
-  type AssetResearch,
-  type Interval,
+  aggregateCandles,
+  aggregateReferences,
+} from "../../../../backend/engines/chart-analytics";
+import type {
+  AssetResearch,
+  Candle,
+  Interval,
 } from "../../../../backend/services/market-data/data-types";
 import { registryInstrument } from "../../../../backend/services/market-data/instrument-registry";
 import { loadOfficialReferences } from "../../../../backend/services/market-data/official-references";
 import {
-  eligibleSharedPeriods,
-  hasSharedDerivedRights,
-  hasSharedDisplayRights,
-  readSharedHistory,
-  sharedHistoryGrants,
-} from "../../../../backend/services/market-data/shared-history";
+  getHistoricalOHLCV,
+  getMarketQuote,
+  resolveMarketSymbol,
+} from "../../../../src/lib/marketData";
+
 export const dynamic = "force-dynamic";
 const PUBLIC_HEADERS = {
   "Cache-Control": "public, max-age=60, stale-while-revalidate=120",
   "X-Content-Type-Options": "nosniff",
 };
-// Licensed data must check current rights on every request, including after revocation.
-const LICENSED_HEADERS = {
-  "Cache-Control": "private, no-store",
-  "X-Content-Type-Options": "nosniff",
-};
+
 function isPublicOfficialId(id: string): boolean {
   return (
     id.startsWith("ECB:") ||
@@ -30,9 +28,9 @@ function isPublicOfficialId(id: string): boolean {
     id.startsWith("TREASURY:")
   );
 }
-/** Read-only official reference data and rights-checked shared snapshots.
- * This route does not read private user layouts or workspace records.
- */
+
+const ALLOWED_INTERVALS = new Set(["1d", "1wk", "1mo", "30m", "1h", "3h", "6h"]);
+
 export async function GET(request: Request): Promise<Response> {
   try {
     const params = new URL(request.url).searchParams;
@@ -47,108 +45,136 @@ export async function GET(request: Request): Promise<Response> {
       );
     }
     const rawInterval = params.get("interval") ?? "1d";
-    if (!["1d", "1wk", "1mo"].includes(rawInterval)) {
+    if (!ALLOWED_INTERVALS.has(rawInterval)) {
       return Response.json(
         { error: "Unsupported chart interval." },
         { status: 400, headers: PUBLIC_HEADERS },
       );
     }
     const interval = rawInterval as Interval;
+
     if (!isPublicOfficialId(id)) {
-      if (!/^[A-Z0-9^._:&-]{3,80}$/i.test(id)) {
+      if (!/^[A-Z0-9^._:&=-]{1,80}$/i.test(id)) {
         return Response.json(
           { error: "Invalid instrument identifier." },
           { status: 400, headers: PUBLIC_HEADERS },
         );
       }
-      const nowMs = Date.now();
-      const grants = await sharedHistoryGrants(nowMs, "display").catch(() => []);
-      const stored = grants.length
-        ? await readSharedHistory(id, interval, grants, { now: nowMs, requireDisplay: true }).catch(() => null)
-        : null;
-      if (stored) {
-        const priceOnly = stored.prices;
-        const retained = eligibleSharedPeriods(stored.candles, stored.instrument, interval, nowMs);
-        const grouped = interval === "1wk" || interval === "1mo";
-        const references = grouped ? aggregateReferences(retained, interval) : retained;
-        const candles = grouped
-          ? aggregateCandles(retained, interval).map((bar, index) => ({ ...bar, date: references[index].date }))
-          : retained;
-        const receivedAt = new Date(stored.row.received_at).toISOString();
-        const dailyPrices = priceOnly
-          ? eligibleSharedPeriods(priceOnly, stored.instrument, interval, nowMs).map(({ date, close }) => ({
-              date,
-              close,
-              knownAt: receivedAt,
-            }))
-          : null;
-        const priceReferences = dailyPrices && (grouped ? aggregateReferences(dailyPrices, interval) : dailyPrices);
-        const attribution = {
-          label: stored.config.sharedHistory.attribution,
-          url: stored.config.sharedHistory.attributionUrl,
-        };
-        const { providerSymbol: internalMapping, ...publicMapping } = stored.instrument;
-        void internalMapping;
-        const displayPermitted = hasSharedDisplayRights(stored.config, nowMs);
+      const resolved = resolveMarketSymbol(id);
+      if (resolved) {
+        const [history, quote] = await Promise.all([
+          getHistoricalOHLCV(resolved.id, interval).catch(() => null),
+          getMarketQuote(resolved.id).catch(() => null),
+        ]);
+        const isIntraday = ["30m", "1h", "3h", "6h"].includes(interval);
+        const marketCode =
+          resolved.exchange === "NSE" || resolved.exchange === "BSE" || resolved.exchange === "MCX"
+            ? resolved.exchange
+            : "GLOBAL";
+        const rawCandles: Candle[] = (history?.bars ?? []).map((bar) => ({
+          date: bar.date,
+          open: bar.open,
+          high: bar.high,
+          low: bar.low,
+          close: bar.close,
+          adjustedClose: null,
+          volume: bar.volume,
+          openInterest: null,
+          knownAt: history?.retrievedAtUTC ?? new Date().toISOString(),
+          adjustment: "RAW",
+          provider: history?.source ?? "Yahoo Finance",
+        }));
+        const candles =
+          !isIntraday && (interval === "1wk" || interval === "1mo")
+            ? aggregateCandles(rawCandles, interval)
+            : rawCandles;
+        const references = candles.map((c) => ({
+          date: c.date,
+          close: c.close,
+          knownAt: c.knownAt,
+        }));
+        const retrievedAt = history?.retrievedAtUTC ?? quote?.retrievedAtUTC ?? new Date().toISOString();
         const asset: AssetResearch = {
           schemaVersion: "x2-data-1",
-          id,
-          name: stored.instrument.name,
-          instrument: { ...publicMapping, providerSymbol: stored.instrument.symbol },
-          provider: attribution.label || SHARED_HISTORY_LABEL,
-          sourceUrl: attribution.url,
-          attribution,
-          state: stored.state,
-          asOf: receivedAt,
-          retrievedAt: receivedAt,
-          unit: stored.instrument.unit,
-          currency: stored.instrument.currency,
+          id: resolved.id,
+          name: resolved.name,
+          instrument: {
+            id: resolved.id,
+            name: resolved.name,
+            symbol: resolved.symbol,
+            providerSymbol: resolved.yahooSymbol,
+            market: marketCode,
+            mic: resolved.mic,
+            type: resolved.assetClass,
+            currency: resolved.currency,
+            unit: resolved.unit,
+            timezone: resolved.timezone,
+          },
+          provider: history?.source ?? "Yahoo Finance",
+          sourceUrl: resolved.sourceUrl,
+          state:
+            candles.length > 0
+              ? history?.stale
+                ? "STALE"
+                : quote?.isLive
+                  ? "LIVE"
+                  : "DELAYED"
+              : "UNAVAILABLE",
+          asOf: quote?.marketTimeUTC ?? retrievedAt,
+          retrievedAt,
+          unit: resolved.unit,
+          currency: resolved.currency,
           interval,
           pointInTime: false,
-          references: priceReferences ?? candles.map(({ date, close, knownAt }) => ({ date, close, knownAt })),
+          references,
           candles,
           fundamentals: [],
           statements: [],
           events: [],
           options: [],
-          coverage: { firstDate: stored.row.first_event, lastDate: stored.row.last_event, bars: stored.row.bar_count },
+          coverage:
+            candles.length > 0
+              ? {
+                  firstDate: candles[0].date.slice(0, 10),
+                  lastDate: candles[candles.length - 1].date.slice(0, 10),
+                  bars: candles.length,
+                }
+              : undefined,
           capabilities: {
-            chart: displayPermitted && Boolean(priceReferences?.length || candles.length),
+            chart: candles.length > 0,
             candles: candles.length > 0,
-            volume: candles.some((bar) => bar.volume !== null),
+            volume: candles.some((c) => c.volume !== null && c.volume > 0),
             fundamentals: false,
             events: false,
             options: false,
-            analysis: hasSharedDerivedRights(stored.config, nowMs),
-            derivedDisplay: hasSharedDerivedRights(stored.config, nowMs),
+            analysis: candles.length > 0,
+            derivedDisplay: candles.length > 0,
             storage: true,
           },
-          limitations: [
-            "Completed exchange observations from shared server cache. Source timestamps are retained.",
-            ...(priceOnly ? ["Daily closing price and volume only; open/high/low candles are not fabricated."] : []),
-            "Sign in to save private chart layouts and run stored Soul Scans.",
-          ],
+          limitations: candles.length > 0 ? [] : ["Market history is temporarily unavailable for this instrument."],
         };
         return Response.json(
           {
             asset,
+            quote,
             layout: {
               version: 0,
-              payload: { mode: "line", interval, indicators: [], drawings: [] },
+              payload: { mode: "candles", interval, indicators: [], drawings: [] },
               updatedAt: null,
             },
             publicOnly: true,
           },
-          { headers: LICENSED_HEADERS },
+          { headers: PUBLIC_HEADERS },
         );
       }
+
       const info = registryInstrument(id);
       const asset: AssetResearch = {
         schemaVersion: "x2-data-1",
         id,
         name: info?.name ?? id,
         instrument: null,
-        provider: "Sign in required",
+        provider: "Market data",
         sourceUrl: info?.sourceUrl ?? "",
         state: "UNAVAILABLE",
         asOf: new Date().toISOString(),
@@ -173,10 +199,7 @@ export async function GET(request: Request): Promise<Response> {
           analysis: false,
           storage: false,
         },
-        limitations: [
-          "Sign in to inspect workspace instrument mappings or save chart layouts.",
-          "Commercial NSE/BSE/MCX and global equity feeds require configured provider credentials and entitlements.",
-        ],
+        limitations: ["Instrument symbol not found in market registry."],
       };
       return Response.json(
         {
@@ -188,9 +211,10 @@ export async function GET(request: Request): Promise<Response> {
           },
           publicOnly: true,
         },
-        { headers: LICENSED_HEADERS },
+        { headers: PUBLIC_HEADERS },
       );
     }
+
     const m = await loadOfficialReferences();
     const q = [...m.quotes, ...m.yields].find((p) => p.id === id);
     const h = m.fxHistory.find((p) => p.id === id);
@@ -215,7 +239,7 @@ export async function GET(request: Request): Promise<Response> {
       interval,
       pointInTime: false,
       references: h
-        ? aggregateReferences(h.points, interval)
+        ? aggregateReferences(h.points, interval === "1wk" || interval === "1mo" ? interval : "1d")
         : q.value === null
           ? []
           : [{ date: q.sourceDate!, close: q.value, knownAt: q.retrievedAt! }],
@@ -235,15 +259,7 @@ export async function GET(request: Request): Promise<Response> {
         derivedDisplay: !!h && h.canAnalyze,
         storage: false,
       },
-      limitations: [
-        "Daily references, not executable quotes.",
-        ...(interval === "1d"
-          ? []
-          : [
-              "Calendar groups use the last available source reference; the latest group may be partial, not a completed period.",
-            ]),
-        "Sign in to save private chart layouts and run stored Soul Scans.",
-      ],
+      limitations: ["Daily official reference rate."],
     };
     return Response.json(
       {
@@ -266,7 +282,7 @@ export async function GET(request: Request): Promise<Response> {
       }),
     );
     return Response.json(
-      { error: "Official market sources are temporarily unavailable." },
+      { error: "Market data sources are temporarily unavailable." },
       { status: 503, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } },
     );
   }

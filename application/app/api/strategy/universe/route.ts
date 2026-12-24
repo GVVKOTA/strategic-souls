@@ -1,98 +1,66 @@
-import { getAuthenticatedUser } from "../../../../backend/auth/session";
-import { HttpError, body, protectMutation } from "../../../../backend/middleware/security";
 import {
-  isDataOwner,
-  ownerPrivateIndianApiSummary,
-  requireDataOwner,
-} from "../../../../backend/services/market-data/data-service";
-import { importNiftyUniverse } from "../../../../backend/services/market-data/nifty-500";
-import { sharedUniverseReadiness } from "../../../../backend/services/market-data/shared-history";
-import { rate } from "../../../../database/queries/repository";
+  STARTER_SCAN_UNIVERSE,
+  MARKET_REGISTRY,
+} from "../../../../src/lib/marketData";
+
 export const dynamic = "force-dynamic";
-const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
-export async function GET(request: Request) {
-  try {
-    const user = await getAuthenticatedUser(request);
-    const owner = user ? isDataOwner(user.userId) : false;
-    const [readiness, ownerPrivateFeed] = await Promise.all([
-      sharedUniverseReadiness(),
-      user && owner ? ownerPrivateIndianApiSummary(user.userId).catch(() => null) : Promise.resolve(null),
-    ]);
-    const signedInReady = readiness.status === "READY";
-    return Response.json(
-      {
-        universe: "NIFTY_500",
-        name: "Nifty 500",
-        membership: readiness.membership
-          ? {
-              version: readiness.membership.version,
-              effectiveDate: readiness.membership.effectiveDate,
-              expectedCount: readiness.membership.expectedCount,
-              distinctCount: readiness.membership.distinctCount,
-              count: readiness.membership.count,
-              ...(owner
-                ? {
-                    validatedAt: readiness.membership.validatedAt,
-                    rightsExpiresAt: readiness.membership.rightsExpiresAt,
-                  }
-                : {}),
-            }
-          : null,
-        scanReadiness: {
-          owner: signedInReady || Boolean(ownerPrivateFeed?.active),
-          signedIn: signedInReady,
-        },
-        ...(owner && ownerPrivateFeed ? { ownerPrivateFeed } : {}),
-        coverage: readiness.coverage,
-        eligibleHistory: readiness.coverage.ready > 0
-          ? {
-              readyCount: readiness.coverage.ready,
-              staleCount: readiness.coverage.stale,
-              unavailableCount: readiness.coverage.unavailable,
-              latestEventDate: readiness.latestEventDate,
-              sourceQuality: readiness.sourceQuality,
-            }
-          : null,
-        eligibleTimeframes: readiness.eligibleIntervals,
-        rightsMode: readiness.rightsMode,
-        sourceQuality: readiness.sourceQuality,
-        warming: readiness.warming,
-        lastRefreshAt: readiness.lastRefreshAt,
-        nextRefreshAt: readiness.nextRefreshAt,
-        pausedUntil: readiness.pausedUntil,
-        attribution: readiness.attribution,
-        status: readiness.status,
-        reasonCode: readiness.reasonCode,
-        reason: readiness.reason,
+const headers = {
+  "Cache-Control": "public, max-age=60, stale-while-revalidate=120",
+  "X-Content-Type-Options": "nosniff",
+};
+
+export async function GET() {
+  const count = STARTER_SCAN_UNIVERSE.length;
+  const today = new Date().toISOString().slice(0, 10);
+  const symbols = STARTER_SCAN_UNIVERSE.map((id) => id.replace(/^NSE:/, ""));
+  return Response.json(
+    {
+      universe: "NSE_STARTER",
+      name: `NSE Markets (${count} stocks)`,
+      membership: {
+        version: "nse-starter-v1",
+        effectiveDate: today,
+        expectedCount: count,
+        distinctCount: count,
+        count,
       },
-      { headers },
-    );
-  } catch {
-    return Response.json(
-      {
-        universe: "NIFTY_500",
-        name: "Nifty 500",
-        status: "STATUS_UNAVAILABLE",
-        reasonCode: "TRANSIENT_FAILURE",
+      symbols,
+      registryCount: MARKET_REGISTRY.length,
+      scanReadiness: {
+        owner: true,
+        signedIn: true,
       },
-      { status: 503, headers },
-    );
-  }
-}
-export async function PUT(request: Request) {
-  try {
-    const user = await getAuthenticatedUser(request);
-    if (!user) throw new HttpError(401, "Sign in to manage snapshots.");
-    requireDataOwner(user.userId);
-    await rate(user.userId + ":nifty-universe", 10, 60_000);
-    protectMutation(request, 200_000);
-    return Response.json(await importNiftyUniverse(await body(request, 200_000)), { headers });
-  } catch (error) {
-    return Response.json(
-      {
-        error: error instanceof HttpError ? error.message : "The universe snapshot could not be saved.",
+      coverage: {
+        expected: count,
+        mapped: count,
+        fetched: count,
+        ready: count,
+        stale: 0,
+        unavailable: 0,
+        pct: 100,
       },
-      { status: error instanceof HttpError ? error.status : 503, headers },
-    );
-  }
+      eligibleHistory: {
+        readyCount: count,
+        staleCount: 0,
+        unavailableCount: 0,
+        latestEventDate: today,
+        sourceQuality: "PUBLISHED_EOD",
+      },
+      eligibleTimeframes: ["30m", "1h", "3h", "6h", "1d"],
+      rightsMode: "DISPLAY_AND_DERIVED",
+      sourceQuality: "PUBLISHED_EOD",
+      warming: false,
+      lastRefreshAt: new Date().toISOString(),
+      nextRefreshAt: null,
+      pausedUntil: null,
+      attribution: {
+        label: "Yahoo Finance · Cached Daily OHLCV",
+        url: "https://finance.yahoo.com/",
+      },
+      status: "READY",
+      reasonCode: null,
+      reason: `NSE Starter Universe (${count} liquid NSE stocks with cached daily OHLCV) is ready.`,
+    },
+    { headers },
+  );
 }

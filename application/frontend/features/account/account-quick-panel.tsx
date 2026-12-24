@@ -4,7 +4,6 @@ import {
   Bell,
   Bookmark,
   ChevronRight,
-  Database,
   HelpCircle,
   LogIn,
   LogOut,
@@ -42,7 +41,6 @@ type Props = {
   busy?: boolean;
   onOpenMyProfile?: () => void;
   onOpenSettings: (section: SettingsSection) => void;
-  onOpenOwnerData?: () => void;
   onOpenSaved: () => void;
   onOpenHelp: () => void;
   onSignIn: () => void;
@@ -58,7 +56,6 @@ export default function AccountQuickPanel({
   onClose,
   triggerRef,
   signedIn,
-  isOwner = false,
   displayName,
   handle,
   avatarId,
@@ -70,7 +67,6 @@ export default function AccountQuickPanel({
   busy = false,
   onOpenMyProfile,
   onOpenSettings,
-  onOpenOwnerData,
   onOpenSaved,
   onOpenHelp,
   onSignIn,
@@ -248,24 +244,6 @@ export default function AccountQuickPanel({
                 </span>
                 <ChevronRight size={15} />
               </button>
-              {isOwner && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="x6-quick-row"
-                  onClick={() => {
-                    onClose();
-                    if (onOpenOwnerData) onOpenOwnerData();
-                    else onOpenSettings("data");
-                  }}
-                >
-                  <span className="x6-quick-row-left">
-                    <Database size={16} />
-                    <span>Owner Data Connections</span>
-                  </span>
-                  <ChevronRight size={15} />
-                </button>
-              )}
               <button
                 type="button"
                 role="menuitem"

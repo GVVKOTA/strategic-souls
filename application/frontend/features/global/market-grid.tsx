@@ -91,7 +91,7 @@ function formatCompactObservation(
 ): { text: string; statusKind: "live" | "closed" | "delayed" | "reference" | "stale" | "unavailable"; statusText: string } {
   if (card.value === null || card.quality === "UNAVAILABLE" || card.quality === "NOT_CONNECTED" || card.quality === "RESTRICTED") {
     return {
-      text: card.canonicalId === "GLOBAL:CL" ? "Unavailable · No authorized source" : "Quote unavailable",
+      text: "Quote unavailable",
       statusKind: "unavailable",
       statusText: "Unavailable",
     };
@@ -511,9 +511,6 @@ export default function MarketOverviewGrid({
           </div>
         </section>
       )}
-      {!hasExchangePrices && <p className="x1-caption x11-exchange-coverage">
-        Exchange and futures quotes appear when a permitted feed returns data.
-      </p>}
       <div
         className={"x51-market-grid ss-v3-market-grid-8" + (showAllMarkets ? "" : " x11-markets-collapsed")}
         id="x11-market-cards"

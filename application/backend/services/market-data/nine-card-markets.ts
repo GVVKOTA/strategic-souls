@@ -7,21 +7,16 @@
 import { database, rate } from "../../../database/queries/repository";
 import { HttpError } from "../../middleware/security";
 import { registryInstrument } from "./instrument-registry";
-import type { DataPoint, MarketSnapshot } from "./market-data";
+import type { MarketSnapshot } from "./market-data";
 import { loadOfficialReferences } from "./official-references";
-import { readSharedDailyQuotes, readSharedHistoryBatch, sharedHistoryGrants } from "./shared-history";
-import { isDataOwner } from "./data-service";
+import {
+  getMarketQuotes,
+  type MarketQuote,
+} from "../../../src/lib/marketData";
 import {
   getIndianExchangeSession,
   getNymexGlobexSession,
 } from "./angelone/calendar";
-import {
-  gatewayCandles,
-  gatewayQuotes,
-  gatewaySearchInstruments,
-  resolveGatewayConfig,
-} from "./angelone/gateway";
-import { VERIFIED_SEED_INSTRUMENTS } from "./angelone/instrument-master";
 import type {
   DataQualityState,
   ExchangeSessionState,
@@ -291,6 +286,58 @@ export async function saveUserMarketLayout(
     isDefault: ids.every((x, i) => x === DEFAULT_EIGHT_CARD_IDS[i]),
   };
 }
+function mapMarketQuoteToCard(
+  canonicalId: string,
+  entry: ReturnType<typeof registryInstrument>,
+  quote: MarketQuote,
+): MarketOverviewCard {
+  const sessionMap: Record<MarketQuote["marketState"], { state: MarketSessionState; label: string }> = {
+    OPEN: { state: "OPEN", label: "Open" },
+    CLOSED: { state: "CLOSED", label: "Closed" },
+    HOLIDAY: { state: "CLOSED", label: "Holiday" },
+    PRE_OPEN: { state: "PREMARKET", label: "Pre-open" },
+    UNKNOWN: { state: "UNKNOWN", label: "Market hours" },
+  };
+  const session = sessionMap[quote.marketState] ?? sessionMap.UNKNOWN;
+  const spark = quote.sparkline && quote.sparkline.length >= 2 ? quote.sparkline.slice(-30) : null;
+  const quality: QuoteQuality = quote.isLive
+    ? "REAL_TIME"
+    : session.state === "CLOSED"
+      ? "LAST_AVAILABLE"
+      : quote.stale
+        ? "LAST_AVAILABLE"
+        : "DELAYED";
+  return {
+    canonicalId,
+    shortLabel: entry?.label ?? quote.label,
+    name: quote.name || entry?.name || canonicalId,
+    venue: quote.exchange,
+    assetClass: entry?.assetClass ?? quote.assetClass,
+    currency: quote.currency,
+    quoteUnit: quote.unit,
+    value: quote.price,
+    absoluteChange: quote.change,
+    percentChange: quote.changePct,
+    previousClose: quote.previousClose,
+    changeUnit: "%",
+    sparkline: spark,
+    sparklinePeriodLabel: spark ? `${spark.length}D` : null,
+    sparklineReturnPct: sparklineReturn(spark),
+    contractLabel: quote.assetClass === "FUTURE" ? quote.yahooSymbol : null,
+    marketTimezone: quote.timezone,
+    isLive: quote.isLive,
+    provider: quote.source,
+    sourceUrl: entry?.sourceUrl ?? "",
+    sourceObservedAtUTC: quote.marketTimeUTC,
+    sourceObservedPrecision: "TIMESTAMP",
+    ingestedAtUTC: quote.retrievedAtUTC,
+    quality,
+    marketSession: session.state,
+    sessionLabel: session.label,
+    reasonCode: quote.stale ? "Last cached close" : quote.isLive ? "Live market quote" : "Latest market quote",
+    redistributable: true,
+  };
+}
 export function buildMarketOverviewCards(
   ids: readonly string[],
   snapshot: MarketSnapshot,
@@ -298,6 +345,7 @@ export function buildMarketOverviewCards(
   mcxAliasMap: ReadonlyMap<string, string> = new Map(),
   privateSparklines: ReadonlyMap<string, number[]> = new Map(),
   sharedSparklines: ReadonlyMap<string, number[]> = new Map(),
+  liveQuotes: ReadonlyMap<string, MarketQuote> = new Map(),
 ): MarketOverviewCard[] {
   const reconciled = reconcileGlobalMarketIds(ids);
   const allPoints = [...snapshot.quotes, ...snapshot.yields];
@@ -306,6 +354,10 @@ export function buildMarketOverviewCards(
   const privateQuoteMap = new Map(privateQuotes.filter(usablePrivateQuote).map((quote) => [quote.id, quote]));
   return reconciled.map((canonicalId) => {
     const entry = registryInstrument(canonicalId);
+    const liveQuote = liveQuotes.get(canonicalId);
+    if (liveQuote && canonicalId !== "ECB:USDINR") {
+      return mapMarketQuoteToCard(canonicalId, entry, liveQuote);
+    }
     const resolvedQuoteId = mcxAliasMap.get(canonicalId) ?? canonicalId;
     const privateQuote =
       privateQuoteMap.get(canonicalId) ?? privateQuoteMap.get(resolvedQuoteId);
@@ -413,6 +465,9 @@ export function buildMarketOverviewCards(
         redistributable: true,
       };
     }
+    if (liveQuote) {
+      return mapMarketQuoteToCard(canonicalId, entry, liveQuote);
+    }
     const resolvedUnit = (() => {
       const upper = (entry?.id ?? canonicalId).toUpperCase();
       if (entry?.assetClass === "INDEX") return "pts";
@@ -462,146 +517,20 @@ export async function getMarketOverviewPayload(
 ) {
   const layoutPromise = getUserMarketLayout(subject);
   const now = new Date().toISOString();
-  const emptyExchange = {
-    quotes: [] as NormalizedMarketQuote[],
-    mcxAliasMap: new Map<string, string>(),
-    sparklines: new Map<string, number[]>(),
-  };
-  const ownerQuotesPromise = layoutPromise.then(async ({ ids }) => {
-    const gw = resolveGatewayConfig();
-    const isOwner = !!subject && isDataOwner(subject);
-    const ownerAllowed = isOwner && gw.flags.enablePrivateBrokerData;
-    const publicAllowed = gw.flags.mode === "public_licensed" && gw.flags.enablePublicExchangeQuotes;
-    if (!ownerAllowed && !publicAllowed) return emptyExchange;
-    if (!gw.adapterUrl || !gw.adapterAuthToken) throw new Error("Adapter configuration unavailable.");
-    const access = { authenticated: !!subject, isOwner };
-    const nowMs = Date.now();
-    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(nowMs);
-    const mcxAliasMap = new Map<string, string>();
-    const fetchIds = await Promise.all(ids.map(async (id) => {
-      if (id === "MCX:GOLD" || id === "MCX:SILVER") {
-        const root = id.slice(4);
-        let mappedId: string | null = null;
-        try {
-          const found = await gatewaySearchInstruments({
-            isOwner,
-            q: root,
-            exchange: "MCX",
-            segment: "FUTURE",
-            limit: 12,
-            timeoutMs: 1_500,
-          });
-          // Strictly match exact root symbol ("GOLD" / "SILVER"), NEVER mini/guinea/petal/micro variants or expired contracts
-          const nearest = found.instruments
-            .filter(
-              (i) =>
-                i.exchange === "MCX" &&
-                i.segment === "FUTURE" &&
-                i.symbol.toUpperCase() === root &&
-                !!i.expiry &&
-                Date.parse(`${i.expiry}T23:59:59+05:30`) >= nowMs,
-            )
-            .sort((a, b) => (a.expiry ?? "").localeCompare(b.expiry ?? ""))[0];
-          if (nearest) mappedId = nearest.id;
-        } catch {
-          // Fall through to verified unexpired seed check below.
-        }
-        if (!mappedId) {
-          const seedFallback = VERIFIED_SEED_INSTRUMENTS.filter(
-            (i) =>
-              i.exchange === "MCX" &&
-              i.segment === "FUTURE" &&
-              i.symbol.toUpperCase() === root &&
-              !!i.expiry &&
-              Date.parse(`${i.expiry}T23:59:59+05:30`) >= nowMs,
-          ).sort((a, b) => (a.expiry ?? "").localeCompare(b.expiry ?? ""))[0];
-          if (seedFallback) mappedId = seedFallback.id;
-        }
-        if (mappedId) {
-          mcxAliasMap.set(id, mappedId);
-        }
-        return mappedId;
-      }
-      return /^(NSE|BSE|MCX):/.test(id) ? id : null;
-    }));
-    const uniqueFetchIds = [...new Set(fetchIds.filter((id): id is string => id !== null))];
-    if (!uniqueFetchIds.length) return emptyExchange;
-    const response = await gatewayQuotes({ ...access, ids: uniqueFetchIds, timeoutMs: 3_000 });
-    const quotes = Array.isArray(response.quotes) ? response.quotes.filter(usablePrivateQuote) : [];
-    const sparklines = new Map<string, number[]>();
-    const quotedIds = new Set(quotes.map((quote) => quote.id));
-    const candleResults = await Promise.allSettled(
-      uniqueFetchIds.filter((id) => quotedIds.has(id)).map(async (id) => {
-        const series = await gatewayCandles({ ...access, id, interval: "1d", days: 45, timeoutMs: 1_200 });
-        if (series.instrument.id !== id || series.interval !== "1d" || series.sourceMode !== "PRIVATE_OWNER_FEED") {
-          return { id, closes: [] };
-        }
-        // The adapter may include the current session's developing daily bar.
-        const completed = new Map<string, number>();
-        for (const { close, dateIST } of series.candles) {
-          if (/^\d{4}-\d{2}-\d{2}$/.test(dateIST) && dateIST < today && Number.isFinite(close) && close > 0) {
-            completed.set(dateIST, close);
-          }
-        }
-        return { id, closes: [...completed].sort(([a], [b]) => a.localeCompare(b)).map(([, close]) => close) };
-      }),
-    );
-    for (const item of candleResults) {
-      if (item.status === "fulfilled" && item.value.closes.length >= 2) {
-        sparklines.set(item.value.id, item.value.closes.slice(-30));
-      }
-    }
-    return { quotes, mcxAliasMap, sparklines };
-  });
-  const sharedIndicesPromise = layoutPromise.then(async ({ ids }) => {
-    const grants = await sharedHistoryGrants(Date.now(), "dashboard");
-    const quotes: DataPoint[] = [];
-    const sparklines = new Map<string, number[]>();
-    if (!grants.length) return { quotes, sparklines };
-    const checkedAt = Date.now();
-    const [daily, history] = await Promise.all([
-      readSharedDailyQuotes(ids, grants, checkedAt),
-      readSharedHistoryBatch(ids, "1d", grants, { now: checkedAt, requireDisplay: true }),
-    ]);
-    for (const [id, quote] of daily) {
-      const sharedExpiry =
-        id !== quote.instrument.id && quote.instrument.expiry
-          ? quote.instrument.expiry
-          : null;
-      const resolvedContractLabel = sharedExpiry
-        ? formatContractMonth(sharedExpiry)
-        : null;
-      const isAllowedSharedAlias =
-        id === quote.instrument.id ||
-        ((id === "MCX:GOLD" || id === "MCX:SILVER" || id === "GLOBAL:CL") &&
-          quote.instrument.type === "FUTURE" &&
-          quote.instrument.symbol === id.split(":")[1] &&
-          (id !== "GLOBAL:CL" || quote.instrument.mic === "XNYM"));
-      if (!isAllowedSharedAlias ||
-          (quote.instrument.type !== "INDEX" && quote.instrument.type !== "FUTURE") ||
-          !Number.isFinite(quote.value) || quote.value <= 0) continue;
-      const series = history.get(id);
-      if (series && series.row.last_event === quote.latestDate &&
-          new Date(series.row.received_at).toISOString() === quote.receivedAt &&
-          series.candles.at(-1)?.close === quote.value) {
-        sparklines.set(id, series.candles.slice(-30).map(({ close }) => close));
-      }
-      quotes.push({
-        id,
-        label: quote.instrument.name,
-        assetClass: quote.instrument.type === "FUTURE" ? "FUTURE" : "INDEX",
-        value: quote.value,
-        unit: quote.unit, currency: quote.instrument.currency, provider: quote.attribution.label,
-        sourceUrl: quote.attribution.url, rightsUrl: quote.attribution.url,
-        eventAt: quote.latestDate, sourceDate: quote.latestDate, eventTimePrecision: "DATE",
-        retrievedAt: quote.receivedAt, state: quote.quality, frequency: "DAILY_CLOSE",
-        reason: "Licensed, published daily close.", derivation: resolvedContractLabel, change: quote.pctChange, previousSessionClose: quote.priorClose,
-        changeUnit: "%", canAnalyze: false,
+  const marketQuotesPromise = layoutPromise.then(async ({ ids }) => {
+    try {
+      return await getMarketQuotes(ids, {
+        includeSparkline: true,
+        cacheOnly,
+        concurrency: 6,
+        timeoutMs: 6_500,
       });
+    } catch {
+      console.warn({ event: "market_overview_source_unavailable", source: "marketData" });
+      return new Map<string, MarketQuote>();
     }
-    return { quotes, sparklines };
-  }).catch(() => ({ quotes: [], sparklines: new Map<string, number[]>() }));
-  const [layout, references, exchange, shared] = await Promise.all([
+  });
+  const [layout, references, liveQuotes] = await Promise.all([
     layoutPromise,
     (async () => {
       try {
@@ -611,11 +540,7 @@ export async function getMarketOverviewPayload(
         return { asOf: now, quotes: [], fxHistory: [], yields: [], providers: [], disclosure: "", nextRefreshAfter: now };
       }
     })(),
-    ownerQuotesPromise.catch(() => {
-      console.warn({ event: "market_overview_source_unavailable", source: "exchange" });
-      return emptyExchange;
-    }),
-    sharedIndicesPromise,
+    marketQuotesPromise,
   ]);
   const allowedCatalog = DEFAULT_EIGHT_CARD_IDS.map((id) => registryInstrument(id))
     .filter((i): i is NonNullable<typeof i> => !!i)
@@ -633,14 +558,15 @@ export async function getMarketOverviewPayload(
     layout,
     cards: buildMarketOverviewCards(
       layout.ids,
-      { ...references, quotes: [...references.quotes, ...shared.quotes] },
-      exchange.quotes,
-      exchange.mcxAliasMap,
-      exchange.sparklines,
-      shared.sparklines,
+      references,
+      [],
+      new Map(),
+      new Map(),
+      new Map(),
+      liveQuotes,
     ),
     catalog: allowedCatalog,
     disclosure:
-      "Market session status and quote availability are shown independently. Unavailable instruments render em-dashes honestly — never simulated prices or sparklines.",
+      "Quotes are cached server-side (2-minute quote TTL, 24-hour daily OHLCV TTL) with fallback to the last cached close when markets are closed.",
   };
 }

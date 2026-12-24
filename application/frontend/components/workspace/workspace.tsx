@@ -34,7 +34,6 @@ const CommunityNetwork = lazy(
   () => import("../../features/community/research-network-shell"),
 );
 const SettingsView = lazy(() => import("../../features/account/settings-view"));
-const OwnerDataControl = lazy(() => import("../../features/global/data-control"));
 import AvatarBadge from "../../features/account/avatar-badge";
 import AccountQuickPanel, {
   type SettingsSection,
@@ -121,7 +120,6 @@ export default function X1Workspace() {
     [busy, setBusy] = useState(false),
     [sessionError, setSessionError] = useState(""),
     [isOwner, setIsOwner] = useState(false),
-    [ownerDataOpen, setOwnerDataOpen] = useState(false),
     [refreshing, setRefreshing] = useState(false);
   const avatarTriggerRef = useRef<HTMLButtonElement>(null);
   const drawerTriggerRef = useRef<HTMLButtonElement>(null);
@@ -481,14 +479,7 @@ export default function X1Workspace() {
       setAuthModal("signin");
       return;
     }
-    if (section === "data") {
-      if (isOwner) {
-        setOwnerDataOpen(true);
-        return;
-      }
-      section = "profile";
-    }
-    if (section === "appearance") section = "profile";
+    if (section === "data" || section === "appearance") section = "profile";
     if (section === "account") section = "privacy";
     settingsReturnFocus.current = helpMenuOpen
       ? helpTrigger.current
@@ -501,7 +492,7 @@ export default function X1Workspace() {
     window.history.pushState({ workspaceSettings: true }, "", url);
     settingsLocationOpen.current = true;
     setSettingsOpen(true);
-  }, [helpMenuOpen, isOwner]);
+  }, [helpMenuOpen]);
   const closeSettings = useCallback((skipHistoryBack = false) => {
     if (!skipHistoryBack && window.history.state?.workspaceSettings) {
       window.history.back();
@@ -669,7 +660,6 @@ export default function X1Workspace() {
       setFollowRequests([]);
       setAccepted(null);
       setIsOwner(false);
-      setOwnerDataOpen(false);
       setWorkspace(null);
       if (typeof navigator !== "undefined" && navigator.serviceWorker?.controller) {
         navigator.serviceWorker.controller.postMessage({ type: "CLEAR_USER_CACHES" });
@@ -1031,7 +1021,6 @@ export default function X1Workspace() {
                   }
                 }}
                 onOpenSettings={openSettings}
-                onOpenOwnerData={() => setOwnerDataOpen(true)}
                 onOpenSaved={() => {
                   setCommunityTab("web");
                   setCommunitySavedOnly(true);
@@ -1496,14 +1485,6 @@ export default function X1Workspace() {
               }}>Sign in</button>
             </div>
           )}
-        </Modal>
-      )}
-      {/* Owner-only Data Connections workspace drawer/modal (kept separate from ordinary Settings) */}
-      {isOwner && ownerDataOpen && (
-        <Modal title="Owner Data Connections" className="x11-settings-sheet" onClose={() => setOwnerDataOpen(false)}>
-          <Suspense fallback={<WorkspaceSkeleton label="Loading data connections…" kind="panel" />}>
-            <OwnerDataControl notify={notify} />
-          </Suspense>
         </Modal>
       )}
       {/* Contextual Help & Guide */}
