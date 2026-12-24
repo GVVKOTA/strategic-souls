@@ -676,6 +676,7 @@ function OptionPayoff({
         premium. No fees, tax or funding cost.
       </p>
       <svg
+        className="ss-v3-colored-svg"
         viewBox="0 0 400 195"
         role="img"
         aria-label="User-input expiry scenarios: long call as a solid silver line and long put as a dashed gray line, with the horizontal zero-profit line."
@@ -757,6 +758,7 @@ function RollingCorrelationChart({
         Rolling {windowDays}-pair Pearson correlation (ρ ∈ [−1, +1])
       </strong>
       <svg
+        className="ss-v3-colored-svg"
         viewBox={`0 0 ${w} ${h}`}
         style={{ width: "100%", height: "auto", display: "block", marginTop: 6 }}
         role="img"

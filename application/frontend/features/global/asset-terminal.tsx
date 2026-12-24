@@ -1486,46 +1486,60 @@ export default function AssetTerminal({
         {tab === "Overview" && (
           <div className="ss-v31-overview-stack">
             <div className="ss-v31-stats-grid" aria-label="Key market statistics">
-              <div className="ss-v31-stat-box">
-                <span>Open</span>
-                <strong>
-                  {formatDisplayPrice(
-                    ownerQuote?.open ?? latestCandle?.open ?? null,
-                    id,
-                    asset,
-                  )}
-                </strong>
-              </div>
-              <div className="ss-v31-stat-box">
-                <span>Prev Close</span>
-                <strong>
-                  {formatDisplayPrice(
-                    ownerQuote?.prevClose ?? priorRow?.close ?? null,
-                    id,
-                    asset,
-                  )}
-                </strong>
-              </div>
-              <div className="ss-v31-stat-box">
-                <span>Day High</span>
-                <strong>
-                  {formatDisplayPrice(
-                    ownerQuote?.high ?? latestCandle?.high ?? null,
-                    id,
-                    asset,
-                  )}
-                </strong>
-              </div>
-              <div className="ss-v31-stat-box">
-                <span>Day Low</span>
-                <strong>
-                  {formatDisplayPrice(
-                    ownerQuote?.low ?? latestCandle?.low ?? null,
-                    id,
-                    asset,
-                  )}
-                </strong>
-              </div>
+              {(() => {
+                const sessionCandles = isIntraday
+                  ? rangedRows
+                      .map((r) => candleMap.get(r.date))
+                      .filter((c): c is NonNullable<typeof c> => !!c)
+                  : [];
+                const sessionOpen =
+                  ownerQuote?.open ??
+                  sessionCandles[0]?.open ??
+                  latestCandle?.open ??
+                  null;
+                const sessionHigh =
+                  ownerQuote?.high ??
+                  (sessionCandles.length > 0
+                    ? Math.max(...sessionCandles.map((c) => c.high ?? c.close))
+                    : latestCandle?.high ?? null);
+                const sessionLow =
+                  ownerQuote?.low ??
+                  (sessionCandles.length > 0
+                    ? Math.min(...sessionCandles.map((c) => c.low ?? c.close))
+                    : latestCandle?.low ?? null);
+                return (
+                  <>
+                    <div className="ss-v31-stat-box">
+                      <span>Open</span>
+                      <strong>
+                        {formatDisplayPrice(sessionOpen, id, asset)}
+                      </strong>
+                    </div>
+                    <div className="ss-v31-stat-box">
+                      <span>Prev Close</span>
+                      <strong>
+                        {formatDisplayPrice(
+                          ownerQuote?.prevClose ?? priorRow?.close ?? null,
+                          id,
+                          asset,
+                        )}
+                      </strong>
+                    </div>
+                    <div className="ss-v31-stat-box">
+                      <span>Day High</span>
+                      <strong>
+                        {formatDisplayPrice(sessionHigh, id, asset)}
+                      </strong>
+                    </div>
+                    <div className="ss-v31-stat-box">
+                      <span>Day Low</span>
+                      <strong>
+                        {formatDisplayPrice(sessionLow, id, asset)}
+                      </strong>
+                    </div>
+                  </>
+                );
+              })()}
               {(() => {
                 const isIdx = isIndexInstrument(id, asset);
                 const rawVol = ownerQuote?.volume ?? latestCandle?.volume ?? null;

@@ -96,6 +96,7 @@ function ComparisonSvgChart({ comp }: { comp: AssetComparisonResult }) {
         </span>
       </div>
       <svg
+        className="ss-v3-colored-svg"
         viewBox={`0 0 ${w} ${h}`}
         style={{ width: "100%", height: "auto", display: "block" }}
         role="img"

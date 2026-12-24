@@ -960,6 +960,14 @@ html[data-motion="minimal"] .ve-scan-fill.is-indeterminate,
   text-overflow: ellipsis;
   max-width: 100%;
 }
+.x1-app .x1-result-summary {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 16px 24px;
+}
+.x1-app .x1-result-summary > div {
+  min-width: 0;
+  padding-right: 16px;
+}
 .x1-app .x1-result-summary strong,
 .x1-app .x1-details dd {
   font-variant-numeric: tabular-nums;
