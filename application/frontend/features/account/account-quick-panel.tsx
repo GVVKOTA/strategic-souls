@@ -149,7 +149,7 @@ export default function AccountQuickPanel({
               >
                 <div>
                   <strong>{counts.followers}</strong>
-                  <span>Followers</span>
+                  <span>{counts.followers === 1 ? "Follower" : "Followers"}</span>
                 </div>
                 <div>
                   <strong>{counts.following}</strong>
@@ -157,7 +157,7 @@ export default function AccountQuickPanel({
                 </div>
                 <div>
                   <strong>{counts.publishedSouls}</strong>
-                  <span>Souls</span>
+                  <span>{counts.publishedSouls === 1 ? "Soul" : "Souls"}</span>
                 </div>
               </div>
             )}

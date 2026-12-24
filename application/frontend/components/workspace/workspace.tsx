@@ -1496,11 +1496,12 @@ export default function X1Workspace() {
           onClose={() => setContextHelpOpen(false)}
         >
           {!thoughtDismissed && (
-            <div className="x1-callout" style={{ justifyContent: "space-between", marginBottom: 12 }}>
+            <div className="x1-callout" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 12 }}>
               <span>{GLOBAL_THOUGHTS[view === "Strategy" ? 1 : 0]}</span>
               <button
                 type="button"
                 className="x1-text-button"
+                style={{ flexShrink: 0, whiteSpace: "nowrap" }}
                 onClick={() => setThoughtDismissed(true)}
               >
                 Dismiss
@@ -1549,7 +1550,7 @@ export default function X1Workspace() {
                 <dt>8-Tile Markets Grid</dt>
                 <dd>
                   Displays the 8 core instruments (NIFTY 50, SENSEX, BANK NIFTY,
-                  Nifty Midcap Select, GOLD, SILVER MCX, Crude Oil (WTI), and USD/INR) in a balanced
+                  Nifty Midcap Select, GOLD, SILVER, Crude Oil (WTI), and USD/INR) in a balanced
                   2×4 desktop and 2-column mobile grid. Tap Reorder to arrange
                   your view.
                 </dd>

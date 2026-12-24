@@ -515,24 +515,26 @@ export const X2_INSTRUMENTS: readonly CanonicalRegistryEntry[] = [
     mappingStatus: "IDENTITY_ONLY",
   },
   ...[
-    ["GOLD", "GOLD", "MCX Gold Futures"],
-    ["SILVER", "SILVER MCX", "MCX Silver Futures"],
-    ["CRUDEOIL", "CRUDEOIL", "MCX Crude Oil Futures"],
-  ].map(([code, label, fullName]) => ({
+    ["GOLD", "GOLD", "Gold Futures (COMEX)", "COMEX", "USD"],
+    ["SILVER", "SILVER", "Silver Futures (COMEX)", "COMEX", "USD"],
+    ["CRUDEOIL", "CRUDEOIL", "MCX Crude Oil Futures", "MCX", "INR"],
+  ].map(([code, label, fullName, market, currency]) => ({
     id: "MCX:" + code,
     label,
     name: fullName,
-    market: "MCX",
+    market,
     assetClass: "FUTURE",
-    currency: "INR",
-    aliases: COMMON_INSTRUMENT_ALIASES["MCX:" + code] ?? [code, "MCX " + code],
-    sourceUrl: "https://www.mcxindia.com/market-data/contract-specifications",
-    mappingStatus: "CONTRACT_SELECTION_REQUIRED",
+    currency,
+    aliases: COMMON_INSTRUMENT_ALIASES["MCX:" + code] ?? [code, market + " " + code],
+    sourceUrl: market === "COMEX"
+      ? "https://www.cmegroup.com/markets/metals.html"
+      : "https://www.mcxindia.com/market-data/contract-specifications",
+    mappingStatus: market === "COMEX" ? "VERIFIED_REGISTRY" : "CONTRACT_SELECTION_REQUIRED",
   })),
   {
     id: "GLOBAL:CL",
-    label: "CL",
-    name: "WTI Crude Oil Futures (NYMEX CL)",
+    label: "Crude Oil (WTI)",
+    name: "WTI Crude Oil Futures (NYMEX)",
     market: "NYMEX",
     assetClass: "FUTURE",
     currency: "USD",
@@ -800,6 +802,10 @@ export function scoreCanonicalInstrument(
   }
   return 0;
 }
+export function isExpiredContract(item: SearchableInstrument, nowIso = new Date().toISOString().slice(0, 10)): boolean {
+  if (!item.expiry || !/^\d{4}-\d{2}-\d{2}$/.test(item.expiry)) return false;
+  return item.expiry < nowIso;
+}
 export function searchCanonicalInstruments<T extends SearchableInstrument>(
   query: string,
   items: readonly T[],
@@ -807,9 +813,11 @@ export function searchCanonicalInstruments<T extends SearchableInstrument>(
     limit?: number;
     market?: string;
     assetClass?: string;
+    includeExpired?: boolean;
   } = {},
 ): T[] {
   const limit = Math.max(1, Math.min(100, options.limit ?? 20));
+  const todayIso = new Date().toISOString().slice(0, 10);
   const marketFilter =
     options.market && options.market !== "ALL"
       ? options.market.toUpperCase()
@@ -820,6 +828,7 @@ export function searchCanonicalInstruments<T extends SearchableInstrument>(
       : null;
   const deduped = new Map<string, { item: T; score: number; index: number }>();
   items.forEach((item, index) => {
+    if (!options.includeExpired && isExpiredContract(item, todayIso)) return;
     const id = item.id.toUpperCase();
     const itemMarket = (
       item.market ??

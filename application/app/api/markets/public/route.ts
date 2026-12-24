@@ -29,7 +29,7 @@ function isPublicOfficialId(id: string): boolean {
   );
 }
 
-const ALLOWED_INTERVALS = new Set(["1d", "1wk", "1mo", "30m", "1h", "3h", "6h"]);
+const ALLOWED_INTERVALS = new Set(["1d", "1wk", "1mo", "5m", "15m", "30m", "1h", "3h", "6h"]);
 
 export async function GET(request: Request): Promise<Response> {
   try {
@@ -66,7 +66,7 @@ export async function GET(request: Request): Promise<Response> {
           getHistoricalOHLCV(resolved.id, interval).catch(() => null),
           getMarketQuote(resolved.id).catch(() => null),
         ]);
-        const isIntraday = ["30m", "1h", "3h", "6h"].includes(interval);
+        const isIntraday = ["5m", "15m", "30m", "1h", "3h", "6h"].includes(interval);
         const marketCode =
           resolved.exchange === "NSE" || resolved.exchange === "BSE" || resolved.exchange === "MCX"
             ? resolved.exchange

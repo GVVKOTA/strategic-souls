@@ -2,8 +2,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, Empty, number, Panel } from "../../components/workspace/shared";
 import type { NseSectorIndex } from "../../../backend/services/market-data/sectors-and-ecosystem";
-type Quote = { id: string; value: number; pctChange: number | null; latestDate: string; referenceDate: string | null;
-  volume: number | null; quality: string; attribution: { label: string; url: string } };
+type Quote = {
+  id: string;
+  value: number;
+  pctChange: number | null;
+  latestDate: string;
+  referenceDate: string | null;
+  volume: number | null;
+  quality: string;
+  qualityLabel?: string;
+  attribution?: { label: string; url: string };
+};
 type Coverage = { groups?: NseSectorIndex[]; industryQuotes?: Quote[]; status?: string | null };
 export default function NiftyMarketTable({ movers = false, openAsset, onScan }: {
   movers?: boolean; openAsset: (id: string) => void; onScan: (id: string) => void;
@@ -26,17 +35,10 @@ export default function NiftyMarketTable({ movers = false, openAsset, onScan }: 
     return data?.groups?.flatMap((group) => group.constituents.map((asset) =>
       ({ ...asset, industry: group.name, quote: quotes.get(asset.id) }))) ?? [];
   }, [data]);
-  const eligible = rows.filter(({ quote }) => quote?.quality === "PUBLISHED_EOD" && quote.referenceDate !== null && quote.pctChange !== null);
+  const eligible = rows.filter(({ quote }) => quote && quote.quality !== "STALE" && quote.pctChange !== null);
+  const hasLive = eligible.some(({ quote }) => quote?.quality === "LIVE");
   const session = eligible.map(({ quote }) => quote!.latestDate).sort().at(-1);
-  const baseline = (() => {
-    const counts = new Map<string, number>();
-    for (const { quote } of eligible) {
-      if (quote!.latestDate !== session || !quote!.referenceDate) continue;
-      counts.set(quote!.referenceDate, (counts.get(quote!.referenceDate) ?? 0) + 1);
-    }
-    return [...counts.entries()].sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0]))[0]?.[0];
-  })();
-  const ranked = eligible.filter(({ quote }) => quote!.latestDate === session && quote!.referenceDate === baseline);
+  const ranked = eligible;
   const term = query.trim().toLowerCase();
   const result = (sort === "name" && !movers ? rows : ranked)
     .filter(({ quote }) => sort !== "volume" || quote?.volume != null)
@@ -49,13 +51,14 @@ export default function NiftyMarketTable({ movers = false, openAsset, onScan }: 
     });
   const rises = ranked.filter(({ quote }) => quote!.pctChange! > 0).length;
   const falls = ranked.filter(({ quote }) => quote!.pctChange! < 0).length;
-  return <Panel title={movers ? "Market breadth" : "Nifty 500"} kicker="Completed NSE sessions">
-    {!error && !data && <p role="status">Loading verified market coverage…</p>}
+  const statusPrefix = hasLive ? "Live NSE quotes" : "Latest NSE quotes";
+  return <Panel title={movers ? "Market Movers & Breadth" : "Market Explorer"} kicker="NSE Starter Universe">
+    {!error && !data && <p role="status">Loading NSE market quotes…</p>}
     {error && <p role="alert">{error} <button className="x1-text-button" onClick={() => setReload((value) => value + 1)}>Retry</button></p>}
-    {data && !rows.length && <Empty title={data.status || "Licensed Nifty 500 membership is unavailable"}>{null}</Empty>}
+    {data && !rows.length && <Empty title={data.status || "Market quotes are temporarily unavailable"}>{null}</Empty>}
     {!!rows.length && <>
       <p className="x1-caption">
-        {ranked.length} of {rows.length} instruments have comparable completed closes{session ? " for " + session : ""}.
+        {ranked.length} of {rows.length} starter NSE stocks · {statusPrefix}{session ? " · " + session : ""}.
       </p>
       {movers && !!ranked.length && <p className="x1-callout">{rises} advances · {falls} declines · {ranked.length - rises - falls} unchanged</p>}
       <div className="x1-actions">
@@ -66,16 +69,16 @@ export default function NiftyMarketTable({ movers = false, openAsset, onScan }: 
         </select></label>
       </div>
       {result.length ? <div className="x1-table-wrap"><table>
-        <thead><tr><th>Stock</th><th>Industry</th><th>Close</th><th>Change</th><th>Volume</th><th>Session</th><th>Research</th></tr></thead>
+        <thead><tr><th>Stock</th><th>Sector</th><th>Price</th><th>Change</th><th>Volume</th><th>Status</th><th>Research</th></tr></thead>
         <tbody>{result.slice(0, max).map(({ id, name, symbol, industry, quote }) => <tr key={id}>
-          <td><button className="x1-text-button" onClick={() => openAsset(id)}>{symbol}</button><br /><small>{name}</small></td>
-          <td>{industry}</td><td>{quote ? number(quote.value) : "Unavailable"}</td>
-          <td>{quote?.pctChange == null ? "—" : number(quote.pctChange) + "%"}</td>
-          <td>{quote?.volume == null ? "—" : number(quote.volume, 0)}</td>
-          <td>{quote?.latestDate ?? "—"}{quote?.quality === "STALE" && " · Stale"}</td>
+          <td style={{ whiteSpace: "nowrap" }}><button className="x1-text-button" onClick={() => openAsset(id)}>{symbol}</button><br /><small>{name}</small></td>
+          <td>{industry}</td><td style={{ fontVariantNumeric: "tabular-nums" }}>{quote ? number(quote.value) : "Unavailable"}</td>
+          <td style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{quote?.pctChange == null ? "—" : `${quote.pctChange > 0 ? "+" : ""}${number(quote.pctChange)}%`}</td>
+          <td style={{ fontVariantNumeric: "tabular-nums" }}>{quote?.volume == null ? "—" : number(quote.volume, 0)}</td>
+          <td style={{ whiteSpace: "nowrap" }}>{quote?.qualityLabel ?? (quote?.quality === "LIVE" ? "Live" : quote?.quality === "STALE" ? "Stale" : quote?.latestDate ?? "—")}</td>
           <td><button className="x1-text-button" onClick={() => onScan(id)}>Scan</button></td>
         </tr>)}</tbody>
-      </table></div> : <Empty title={query ? "No matching stocks" : "Comparable prices are unavailable"}>{null}</Empty>}
+      </table></div> : <Empty title={query ? "No results found" : "Comparable prices are unavailable"}>{null}</Empty>}
       {max < result.length && <button type="button" className="x1-secondary" onClick={() => setMax(max + 30)}>Show more ({result.length - max})</button>}
     </>}
   </Panel>;

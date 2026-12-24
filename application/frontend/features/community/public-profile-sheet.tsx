@@ -840,7 +840,7 @@ export default function PublicProfileSheet({
                     onClick={() => setTab("souls")}
                   >
                     <strong>{profile.counts.publishedSouls}</strong>
-                    <span>Souls</span>
+                    <span>{profile.counts.publishedSouls === 1 ? "Soul" : "Souls"}</span>
                   </button>
                   <button
                     type="button"
@@ -848,7 +848,7 @@ export default function PublicProfileSheet({
                     onClick={() => void openConnections("followers")}
                   >
                     <strong>{profile.counts.followers}</strong>
-                    <span>Followers</span>
+                    <span>{profile.counts.followers === 1 ? "Follower" : "Followers"}</span>
                   </button>
                   <button
                     type="button"

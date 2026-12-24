@@ -529,11 +529,11 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
           <>
             <div className="x1-result-summary">
               <div>
-                <strong>{number(result.call, 4)}</strong>
+                <strong style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{number(result.call, 4)}</strong>
                 <span>Theoretical call</span>
               </div>
               <div>
-                <strong>{number(result.put, 4)}</strong>
+                <strong style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{number(result.put, 4)}</strong>
                 <span>Theoretical put</span>
               </div>
             </div>
@@ -550,7 +550,7 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
               ].map(([k, v]) => (
                 <div key={k}>
                   <dt>{k}</dt>
-                  <dd>
+                  <dd style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
                     {typeof v === "number"
                       ? number(v, 6)
                       : "Undefined at this limit"}

@@ -94,7 +94,7 @@ export const NSE_SECTOR_INDICES: readonly NseSectorIndex[] = Object.freeze([
     constituents: [
       { id: "NSE:M&M", symbol: "M&M", name: "Mahindra & Mahindra Ltd.", weightApproxNote: "SUV & Farm Equipment" },
       { id: "NSE:MARUTI", symbol: "MARUTI", name: "Maruti Suzuki India Ltd.", weightApproxNote: "Passenger Vehicles" },
-      { id: "NSE:TATAMOTORS", symbol: "TATAMOTORS", name: "Tata Motors Ltd.", weightApproxNote: "CV, PV & JLR" },
+      { id: "NSE:TMPV", symbol: "TMPV", name: "Tata Motors PV Ltd.", weightApproxNote: "Passenger Vehicles & EV" },
       { id: "NSE:BAJAJ-AUTO", symbol: "BAJAJ-AUTO", name: "Bajaj Auto Ltd.", weightApproxNote: "Two-Wheelers & Exports" },
     ],
     macroDrivers: ["Domestic Retail Financing Rates", "Steel & Aluminium Input Costs", "Rural Monsoon & EV Policy"],

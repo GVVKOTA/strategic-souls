@@ -927,7 +927,7 @@ export default function ResearchNetworkShell({
                 <span className="x54-my-strip-name">{displayName}</span>
                 <span className="x54-my-strip-sub">
                   {handle
-                    ? `@${handle} · ${counts.publishedSouls} Souls · ${counts.followers} Followers`
+                    ? `@${handle} · ${counts.publishedSouls} ${counts.publishedSouls === 1 ? "Soul" : "Souls"} · ${counts.followers} ${counts.followers === 1 ? "Follower" : "Followers"}`
                     : "Create your Body ID"}
                 </span>
               </span>
@@ -987,7 +987,7 @@ export default function ResearchNetworkShell({
                 <span className="x54-search-row-meta">
                   <strong>{person.displayName}</strong>
                   <span className="x54-search-row-handle">
-                    @{person.handle} · {person.followers} followers · {person.publishedSouls} Souls
+                    @{person.handle} · {person.followers} {person.followers === 1 ? "follower" : "followers"} · {person.publishedSouls} {person.publishedSouls === 1 ? "Soul" : "Souls"}
                   </span>
                 </span>
               </button>

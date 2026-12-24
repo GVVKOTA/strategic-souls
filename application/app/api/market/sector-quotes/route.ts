@@ -1,12 +1,51 @@
 import { HttpError } from "../../../../backend/middleware/security";
-import { NSE_SECTOR_INDICES } from "../../../../backend/services/market-data/sectors-and-ecosystem";
+import {
+  NSE_SECTOR_INDICES,
+  type NseSectorIndex,
+} from "../../../../backend/services/market-data/sectors-and-ecosystem";
 import {
   getHistoricalOHLCV,
   getMarketQuotes,
   mapWithConcurrency,
+  MARKET_REGISTRY,
+  STARTER_SCAN_UNIVERSE,
 } from "../../../../src/lib/marketData";
 
 export const dynamic = "force-dynamic";
+
+function buildStarterSectorGroups(): NseSectorIndex[] {
+  const bySector = new Map<string, { id: string; symbol: string; name: string; weightApproxNote: string }[]>();
+  const starterSet = new Set(STARTER_SCAN_UNIVERSE);
+  for (const entry of MARKET_REGISTRY) {
+    if (entry.assetClass !== "EQUITY" || entry.exchange !== "NSE") continue;
+    if (!starterSet.has(entry.id)) continue;
+    const rawSector = (entry.sector || "NSE Equities").split("·")[0].trim();
+    const list = bySector.get(rawSector) ?? [];
+    list.push({
+      id: entry.id,
+      symbol: entry.symbol,
+      name: entry.name.replace(/\s*\(NSE\)$/i, ""),
+      weightApproxNote: "NSE Starter",
+    });
+    bySector.set(rawSector, list);
+  }
+  const today = new Date().toISOString().slice(0, 10);
+  return [...bySector.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, constituents], idx) => ({
+      groupType: "industry" as const,
+      id: `STARTER:${idx}:${name.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`,
+      indexSymbol: name.toUpperCase(),
+      name,
+      shortName: name,
+      description: `Equal-weighted NSE starter universe stocks in ${name}.`,
+      reviewDate: today,
+      sourceName: "Yahoo Finance · NSE Starter Universe",
+      sourceUrl: "https://finance.yahoo.com/",
+      constituents,
+      macroDrivers: [],
+    }));
+}
 
 export async function GET(request: Request) {
   const headers = {
@@ -17,12 +56,13 @@ export async function GET(request: Request) {
     const params = new URL(request.url).searchParams;
     const period = params.get("period") ?? "1D";
     const sectorId = params.get("sector");
+    const starterGroups = buildStarterSectorGroups();
 
     if (period !== "1D") {
       if (period !== "1W" && period !== "1M" && period !== "YTD") {
         throw new HttpError(400, "Choose a sector and a historical period.");
       }
-      const sector = NSE_SECTOR_INDICES.find((row) => row.id === sectorId);
+      const sector = [...NSE_SECTOR_INDICES, ...starterGroups].find((row) => row.id === sectorId);
       if (!sector) {
         throw new HttpError(400, "Choose a sector and a historical period.");
       }
@@ -50,7 +90,8 @@ export async function GET(request: Request) {
           unit: hist.entry.currency,
           provider: hist.source,
           timestamp: latest.timestampUTC,
-          quality: hist.stale ? "STALE" : "PUBLISHED_EOD",
+          quality: hist.stale ? "STALE" : "DAILY_CLOSE",
+          qualityLabel: hist.stale ? "Stale" : "Daily close",
           latestDate: latest.date,
           referenceDate: base.date,
           volume: latest.volume,
@@ -67,16 +108,24 @@ export async function GET(request: Request) {
     }
 
     const constituentIds = [
-      ...new Set(
-        NSE_SECTOR_INDICES.flatMap((sector) =>
-          sector.constituents.map((stock) => stock.id),
-        ),
-      ),
+      ...new Set([
+        ...NSE_SECTOR_INDICES.flatMap((sector) => sector.constituents.map((stock) => stock.id)),
+        ...STARTER_SCAN_UNIVERSE,
+      ]),
     ];
     const quoteMap = await getMarketQuotes(constituentIds, { concurrency: 6 });
     const quotes = constituentIds.flatMap((id) => {
       const q = quoteMap.get(id);
       if (!q) return [];
+      const quality = q.stale ? "STALE" : q.isLive ? "LIVE" : q.marketState === "CLOSED" ? "CLOSED" : "DELAYED";
+      const qualityLabel =
+        quality === "LIVE"
+          ? "Live"
+          : quality === "DELAYED"
+            ? "Delayed"
+            : quality === "CLOSED"
+              ? "Last close"
+              : "Stale";
       return [
         {
           id: q.id,
@@ -85,8 +134,12 @@ export async function GET(request: Request) {
           unit: q.currency,
           provider: q.source,
           timestamp: q.marketTimeUTC,
-          quality: q.stale ? "STALE" : "PUBLISHED_EOD",
+          quality,
+          qualityLabel,
+          isLive: q.isLive,
+          marketState: q.marketState,
           latestDate: q.marketTimeUTC.slice(0, 10),
+          referenceDate: q.previousClose !== null ? "prev-close" : null,
           volume: q.volume,
           change: q.change,
         },
@@ -95,7 +148,7 @@ export async function GET(request: Request) {
     return Response.json(
       {
         quotes,
-        groups: [],
+        groups: starterGroups,
         industryQuotes: quotes,
         status: quotes.length > 0 ? null : "Sector quotes temporarily unavailable.",
       },

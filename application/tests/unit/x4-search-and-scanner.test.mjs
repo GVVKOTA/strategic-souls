@@ -57,15 +57,17 @@ test("X4 Search: HDFC, HDFC Bank, HDFCBANK, NSE:HDFCBANK, SBI, RELIANCE, NIFTY, 
     ["NIFTY", "NSE:NIFTY"],
     ["SENSEX", "BSE:SENSEX"],
     ["GOLD", "MCX:GOLD"],
-    ["GOLD04DEC26FUT", "MCX:GOLD04DEC26FUT"],
     ["CRUDEOIL", "MCX:CRUDEOIL"],
-    ["CRUDEOIL18DEC26FUT", "MCX:CRUDEOIL18DEC26FUT"],
   ];
   for (const [alias, expectedId] of aliasExpectations) {
     const matches = searchCanonicalInstruments(alias, X2_INSTRUMENTS, { limit: 5 });
     assert.ok(matches.length > 0, `Expected match for alias "${alias}"`);
     assert.equal(matches[0].id, expectedId, `Alias "${alias}" must rank ${expectedId} #1`);
   }
+  // Expired dated futures contracts must be excluded from default search
+  assert.equal(searchCanonicalInstruments("GOLD04DEC26FUT", X2_INSTRUMENTS, { limit: 5 }).length, 0);
+  assert.equal(searchCanonicalInstruments("CRUDEOIL18DEC26FUT", X2_INSTRUMENTS, { limit: 5 }).length, 0);
+  assert.equal(searchCanonicalInstruments("GOLD04DEC26FUT", X2_INSTRUMENTS, { limit: 5, includeExpired: true })[0]?.id, "MCX:GOLD04DEC26FUT");
   // InstrumentMaster resolves both seeds and non-seed ingested ScripMaster rows
   const master = new InstrumentMaster(VERIFIED_SEED_INSTRUMENTS);
   assert.equal(master.search({ q: "HDFC", limit: 5 })[0]?.id, "NSE:HDFCBANK");

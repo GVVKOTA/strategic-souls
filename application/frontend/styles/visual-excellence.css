@@ -940,3 +940,35 @@ html[data-motion="minimal"] .ve-scan-fill.is-indeterminate,
   width: 60%;
   transform: none !important;
 }
+/* Launch Polish: contain search focus rings, prevent mid-number/mid-ticker wraps */
+.x1-app .x51-body-search,
+.x1-app .x2-omnisearch {
+  overflow: hidden;
+}
+.x1-app .x51-body-search input:focus,
+.x1-app .x51-body-search input:focus-visible,
+.x1-app .x2-omnisearch input:focus,
+.x1-app .x2-omnisearch input:focus-visible {
+  outline: none !important;
+  outline-offset: 0 !important;
+  box-shadow: none !important;
+}
+.x1-app .x52-hm-tile span,
+.x1-app .x52-hm-expanded-tile strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.x1-app .x1-result-summary strong,
+.x1-app .x1-details dd {
+  font-variant-numeric: tabular-nums;
+}
+.x1-app[data-section="strategy"] .x1-result-summary strong,
+.x1-app[data-section="strategy"] .x1-details dd {
+  white-space: nowrap;
+}
+.x1-app .x54-discover-build-btn,
+.x1-app .x52-full-tab {
+  white-space: nowrap;
+}

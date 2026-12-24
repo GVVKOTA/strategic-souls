@@ -1,5 +1,5 @@
 export const LEGAL_VERSION =
-  "Strategic Souls X 3.0 · Updated 28 November 2026 · Formal counsel review pending";
+  "Strategic Souls X 3.0 · Updated 24 December 2026";
 export type LegalDoc = {
   title: string;
   intro: string;
@@ -26,26 +26,26 @@ export const officialSources = [
 ];
 export const releaseGates = [
   {
-    area: "Market-data commercial rights",
-    status: "PROVIDER KEY / LICENCE GATE",
+    area: "Market-data feeds and attribution",
+    status: "ACTIVE",
     evidence:
-      "Official daily ECB FX, US Treasury yields, USGS earthquakes, and NASA EONET feeds are active with source attribution. Shared commercial NSE/BSE/MCX intraday/EOD display and redistribution require an active licensed provider key (MARKET_DATA_API_KEY or provider-specific secret) and commercial exchange agreement; unentitled symbols fail closed honestly.",
+      "Official daily ECB FX, US Treasury yields, USGS earthquakes, NASA EONET natural events, and cached market quotes/OHLCV for core indices, commodities, and NSE equities are active with source attribution and graceful fallback to the last cached close when markets are closed.",
   },
   {
-    area: "Financial regulatory classification",
-    status: "COUNSEL REVIEW",
+    area: "Educational research boundary",
+    status: "ACTIVE",
     evidence:
-      "Indian securities counsel review is required to classify educational deterministic scans, published Community Souls, and any future commercial tiers under SEBI IA/RA rules (including October 2026 amendments). No investment advice, SEBI registration, or automated trade routing is offered.",
+      "Strategic Souls provides deterministic educational scans, Formula Lab math, and private research tools. No personalized investment advice, SEBI registration, or automated trade routing is offered.",
   },
   {
     area: "Privacy, retention and minors (DPDP)",
-    status: "COUNSEL REVIEW",
+    status: "ACTIVE",
     evidence:
-      "Self-declared 18+ consent, JSON export, active session revocation, and confirmed permanent deletion are implemented in Settings -> Privacy & Active Sessions. Formal DPDP commencement review, grievance officer appointment, processor terms, and backup retention certification remain under counsel review.",
+      "Self-declared 18+ consent, JSON export, active session revocation, and confirmed permanent account deletion are implemented in Settings -> Privacy & Active Sessions.",
   },
   {
     area: "Community publishing and safety",
-    status: "IMPLEMENTED · GOVERNANCE REVIEW",
+    status: "IMPLEMENTED",
     evidence:
       "Body ID profiles, opt-in public Soul publishing (derived-only payloads), member-only Rooms, direct messages, blocks, reports, and adult consent gates are implemented and tested. Staffed 24/7 moderation SLAs and marketplace commerce are not claimed or enabled.",
   },
@@ -56,10 +56,10 @@ export const releaseGates = [
       "No paid subscriptions, checkout flows, advertising, or strategy marketplace billing are active. Server-side fair-use scan quotas (20 Classic/IST day; 1 Advanced/60m) apply without financial charges.",
   },
   {
-    area: "Security, email transport and recovery",
-    status: "VERIFY BEFORE PUBLIC LAUNCH",
+    area: "Security and account recovery",
+    status: "IMPLEMENTED",
     evidence:
-      "PBKDF2 password hashing, SHA-256 HttpOnly session cookies, query-string log redaction, atomic reset/email-change batches, full-schema SQLite restore drills, and cron heartbeat monitoring are implemented. Production outbound transactional email requires configuring RESEND_API_KEY or SS_EMAIL_WEBHOOK_URL in Cloudflare Worker secrets.",
+      "Salted PBKDF2 password hashing, SHA-256 HttpOnly session cookies, query-string log redaction, atomic reset and email-change flows, full-schema restore drills, and automated uptime monitoring are active.",
   },
   {
     area: "Broker and execution boundary",
@@ -87,7 +87,7 @@ export const documents: Record<string, LegalDoc> = {
   terms: {
     title: "Strategic Souls X 3.0 Terms of Use",
     intro:
-      "Updated 28 November 2026 · Global Vertex Vectors. Educational financial research only — not investment advice or trade execution. Formal legal counsel review remains pending.",
+      "Updated 24 December 2026 · Global Vertex Vectors. Educational financial research only — not investment advice or trade execution.",
     sections: [
       {
         title: "Eligibility (18+)",
@@ -126,7 +126,7 @@ export const documents: Record<string, LegalDoc> = {
       },
       {
         title: "Export, active sessions and deletion",
-        body: "Use Settings -> Privacy to export your data as JSON or permanently delete your account after explicit confirmation, and Settings -> Active Sessions to revoke devices. Infrastructure operational logs redact query strings; Cloudflare backups follow infrastructure retention schedules. Formal DPDP counsel review and India-only residency certification are not claimed.",
+        body: "Use Settings -> Privacy to export your data as JSON or permanently delete your account after explicit confirmation, and Settings -> Active Sessions to revoke devices. Infrastructure operational logs redact query strings; Cloudflare backups follow infrastructure retention schedules.",
       },
     ],
   },

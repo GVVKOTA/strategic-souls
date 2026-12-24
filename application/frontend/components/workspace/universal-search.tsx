@@ -773,7 +773,7 @@ export default function UniversalSearch({
             </div>
           )}
           {!pending && !failed && totalCount === 0 && (
-            <p role="status">No matches in this search scope.</p>
+            <p role="status">No results found</p>
           )}
         </div>
       )}

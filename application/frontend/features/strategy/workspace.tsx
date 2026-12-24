@@ -1359,12 +1359,13 @@ export default function Strategy({
                     <label className="x54-field-label" htmlFor="ss-v3-discover">
                       <span>Describe your setup</span>
                     </label>
-                    <div style={{ display: "flex", gap: 8 }}>
+                    <div style={{ display: "flex", gap: 8, alignItems: "stretch" }}>
                       <input
                         id="ss-v3-discover"
                         name="discoverQuery"
                         type="text"
                         className="x54-name-input"
+                        style={{ minWidth: 0, flex: "1 1 auto" }}
                         value={discoverQuery}
                         onChange={(e) => setDiscoverQuery(e.target.value)}
                         placeholder="e.g. RSI below 35 and price above 200 SMA"
@@ -1372,6 +1373,7 @@ export default function Strategy({
                       <button
                         type="button"
                         className="x1-secondary"
+                        style={{ whiteSpace: "nowrap", flexShrink: 0 }}
                         disabled={discoverLoading || !discoverQuery.trim()}
                         onClick={() => void handleDiscoverParse()}
                       >

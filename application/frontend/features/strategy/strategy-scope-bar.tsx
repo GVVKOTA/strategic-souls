@@ -51,6 +51,16 @@ export default function StrategyScopeBar({
   const isWatchlist = scanSource === "MY_WATCHLIST";
   const activeTfMeta =
     X3_TIMEFRAME_OPTIONS.find((t) => t.value === interval) ?? X3_TIMEFRAME_OPTIONS[4];
+  const ohlcvModeLabel =
+    interval === "30m"
+      ? "30-minute intraday OHLCV"
+      : interval === "1h"
+        ? "1-hour intraday OHLCV"
+        : interval === "3h"
+          ? "3-hour intraday OHLCV"
+          : interval === "6h"
+            ? "6-hour intraday OHLCV"
+            : "cached daily OHLCV";
   return (
     <>
       <div className="x54-field-group">
@@ -61,7 +71,7 @@ export default function StrategyScopeBar({
               ? `${watchlistItemCount} instrument${watchlistItemCount === 1 ? "" : "s"}`
               : universeReadiness?.membership
                 ? `NSE Markets · ${universeReadiness.membership.count} stocks · OHLCV`
-                : "NSE Markets · Daily OHLCV"}
+                : `NSE Markets · ${activeTfMeta.label} OHLCV`}
           </span>
         </div>
         <div className="ss-x3-source-grid-2" role="group" aria-label="Scan source">
@@ -92,7 +102,7 @@ export default function StrategyScopeBar({
         )}
         {!isWatchlist && !exchangeScopeUnavailable && universeReadiness?.membership && (
           <p className="x1-caption" role="status" style={{ margin: "2px 0 0" }}>
-            NSE Markets ({universeReadiness.coverage?.ready ?? universeReadiness.membership.count} liquid NSE stocks · cached daily OHLCV)
+            NSE Markets ({universeReadiness.coverage?.ready ?? universeReadiness.membership.count} liquid NSE stocks · {ohlcvModeLabel})
           </p>
         )}
         {isWatchlist && watchlists.length > 1 && (

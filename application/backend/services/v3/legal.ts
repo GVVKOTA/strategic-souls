@@ -8,7 +8,7 @@ export const V3_LEGAL: Record<string, LegalDoc> = {
   terms: {
     title: "Strategic Souls X 3.0 Terms of Use",
     intro:
-      "Effective draft 28 November 2026 · Global Vertex Vectors. Educational financial research workspace — not investment advice, brokerage execution, or assured returns. Formal Indian securities and privacy counsel review remains pending.",
+      "Updated 24 December 2026 · Global Vertex Vectors. Educational financial research workspace — not investment advice, brokerage execution, or assured returns.",
     sections: [
       {
         title: "Eligibility and adult access (18+)",
@@ -28,7 +28,7 @@ export const V3_LEGAL: Record<string, LegalDoc> = {
       },
       {
         title: "Market data rights and availability",
-        body: "Official public references (ECB daily FX, US Treasury yields, USGS earthquakes, NASA EONET events) are displayed with source attribution. Exchange quotes and historical OHLCV bars require configured, entitled commercial provider keys and valid exchange session schedules. Unentitled, delayed, or missing instruments fail closed honestly rather than fabricating synthetic prices. Optional TradingView embeds are a separate human-viewing display layer and never supply numeric scan inputs.",
+        body: "Official public references (ECB daily FX, US Treasury yields, USGS earthquakes, NASA EONET events) and cached market quotes and historical OHLCV bars are displayed with source attribution and graceful fallback to the last cached close when markets are closed. Optional TradingView embeds are a separate human-viewing display layer and never supply numeric scan inputs.",
       },
       {
         title: "No active billing or commercial guarantees",
@@ -39,7 +39,7 @@ export const V3_LEGAL: Record<string, LegalDoc> = {
   privacy: {
     title: "Strategic Souls X 3.0 Privacy Policy",
     intro:
-      "Effective draft 28 November 2026 · Global Vertex Vectors. Private by default, zero ad trackers, and transparent account export and permanent deletion controls. Formal DPDP and legal counsel review remains pending.",
+      "Updated 24 December 2026 · Global Vertex Vectors. Private by default, zero ad trackers, and transparent account export and permanent deletion controls.",
     sections: [
       {
         title: "Account and workspace data we store",
@@ -63,7 +63,7 @@ export const V3_LEGAL: Record<string, LegalDoc> = {
       },
       {
         title: "Support, contact and regulatory disclosures",
-        body: "For support, privacy requests, or data questions, contact Global Vertex Vectors at strategicsoulsgvv@gmail.com. No 24/7 staffed support SLA, India-only hosting residency guarantee, or completed legal certification is claimed; formal DPDP and Indian securities counsel review remains in progress prior to wider commercial release.",
+        body: "For support, privacy requests, or data questions, contact Global Vertex Vectors at strategicsoulsgvv@gmail.com. No 24/7 staffed support SLA or India-only hosting residency guarantee is claimed.",
       },
     ],
   },

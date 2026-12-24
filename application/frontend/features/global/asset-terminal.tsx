@@ -372,7 +372,7 @@ export default function AssetTerminal({
             const isSavedIntraday =
               savedIv === "30m" || savedIv === "1h" || savedIv === "3h" || savedIv === "6h";
             const allowSavedIntraday =
-              authenticated && !reqId.startsWith("ECB:") && !reqId.startsWith("UST:") && !reqId.startsWith("TREASURY:");
+              !reqId.startsWith("ECB:") && !reqId.startsWith("UST:") && !reqId.startsWith("TREASURY:");
             if (!isSavedIntraday || allowSavedIntraday) {
               setInterval(savedIv);
             }
@@ -535,9 +535,13 @@ export default function AssetTerminal({
       setPeerBusy(false);
     }
   }
-  const isIntraday = interval === "30m" || interval === "1h" || interval === "3h" || interval === "6h";
+  const isIntraday =
+    interval === "30m" ||
+    interval === "1h" ||
+    interval === "3h" ||
+    interval === "6h";
   const supportsIntraday =
-    authenticated && !id.startsWith("ECB:") && !id.startsWith("UST:") && !id.startsWith("TREASURY:");
+    !id.startsWith("ECB:") && !id.startsWith("UST:") && !id.startsWith("TREASURY:");
   const rows = useMemo(() => asset?.references ?? [], [asset]);
   // Apply range preset onto genuine loaded observations (never fabricating points)
   const rangedRows = useMemo(() => {
@@ -761,25 +765,6 @@ export default function AssetTerminal({
           <span />
         )}
         <div className="ss-v31-asset-topbar-right">
-          {onToggleWatchlist && (
-            <button
-              type="button"
-              className={
-                "ss-v31-icon-btn" + (inWatchlist ? " is-teal-active" : "")
-              }
-              aria-label={inWatchlist ? "Remove from watchlist" : "Add to watchlist"}
-              aria-pressed={inWatchlist}
-              disabled={watchlistBusy}
-              onClick={() => onToggleWatchlist(id)}
-              title={inWatchlist ? "Saved in Watchlist" : "Add to Watchlist"}
-            >
-              <Bookmark
-                size={18}
-                fill={inWatchlist ? "currentColor" : "none"}
-                aria-hidden="true"
-              />
-            </button>
-          )}
           <button
             type="button"
             className={"ss-v31-icon-btn" + (infoOpen ? " is-teal-active" : "")}
@@ -1447,7 +1432,7 @@ export default function AssetTerminal({
             <div className="x2-indicator-panel" key={k}>
               <strong>
                 {k} · {num(vals.at(-1))}
-                {k === "RSI14" || k === "DRAWDOWN" ? "%" : ""}
+                {k === "DRAWDOWN" ? "%" : ""}
               </strong>
               {finite.length ? (
                 <svg
@@ -1541,12 +1526,29 @@ export default function AssetTerminal({
                   )}
                 </strong>
               </div>
-              <div className="ss-v31-stat-box">
-                <span>Volume</span>
-                <strong>
-                  {num(ownerQuote?.volume ?? latestCandle?.volume ?? null, 0)}
-                </strong>
-              </div>
+              {(() => {
+                const isIdx = isIndexInstrument(id, asset);
+                const rawVol = ownerQuote?.volume ?? latestCandle?.volume ?? null;
+                const lastPosCandle = [...shown]
+                  .reverse()
+                  .map((r) => candleMap.get(r.date)?.volume ?? null)
+                  .find((v): v is number => typeof v === "number" && v > 0) ?? null;
+                const displayVol =
+                  typeof rawVol === "number" && rawVol > 0
+                    ? { label: "Volume", value: rawVol }
+                    : lastPosCandle !== null
+                      ? { label: "Last Session Vol", value: lastPosCandle }
+                      : !isIdx && rawVol !== null
+                        ? { label: "Volume", value: rawVol }
+                        : null;
+                if (!displayVol) return null;
+                return (
+                  <div className="ss-v31-stat-box">
+                    <span>{displayVol.label}</span>
+                    <strong>{num(displayVol.value, 0)}</strong>
+                  </div>
+                );
+              })()}
               <div className="ss-v31-stat-box">
                 <span>Range Return ({range})</span>
                 <strong className={`ss-v31-txt-${rangeMetrics.dir}`}>
@@ -1749,7 +1751,7 @@ export default function AssetTerminal({
                           <td>{k}</td>
                           <td>{num(v.at(-1), id.startsWith("ECB:") ? 4 : 2)}</td>
                           <td>
-                            {k === "RSI14" || k === "DRAWDOWN" ? "%" : asset?.unit}
+                            {k === "DRAWDOWN" ? "%" : k === "RSI14" ? "pts (0–100)" : asset?.unit}
                           </td>
                         </tr>
                       ))}

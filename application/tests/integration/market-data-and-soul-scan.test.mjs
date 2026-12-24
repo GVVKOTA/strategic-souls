@@ -315,6 +315,11 @@ test("marketData.ts resolves static registry, caches quotes (2m) & daily OHLCV (
   assert.equal(md.resolveMarketSymbol("NSE:TCS").yahooSymbol, "TCS.NS");
   assert.equal(md.resolveMarketSymbol("NSE:ZOMATO").yahooSymbol, "ETERNAL.NS");
   assert.equal(md.resolveMarketSymbol("NSE:ANYNEWCO").yahooSymbol, "ANYNEWCO.NS");
+  assert.equal(md.searchMarketSymbols("zzzzzz").length, 0, "Invalid search query must return 0 matches (no synthetic ticker fallback)");
+  assert.equal(md.resolveMarketSymbol("MCX:SILVER").label, "SILVER");
+  assert.equal(md.resolveMarketSymbol("MCX:SILVER").exchange, "COMEX");
+  assert.equal(md.resolveMarketSymbol("GLOBAL:CL").label, "Crude Oil (WTI)");
+  assert.equal(md.resolveMarketSymbol("NSE:TATAMOTORS").id, "NSE:TMPV");
   assert.ok(md.STARTER_SCAN_UNIVERSE.length >= 20, "Starter NSE scan universe has >= 20 stocks");
 
   // 1. Cold quote fetch populates D1 market_data_cache
@@ -536,4 +541,15 @@ test("Cleanup audit: Owner Data Connections UI, dead routes, placeholder symbols
       }
     }
   }
+
+  const legalContent = readFileSync(resolve(appRoot, "backend/services/legacy/content.ts"), "utf8");
+  const v3Legal = readFileSync(resolve(appRoot, "backend/services/v3/legal.ts"), "utf8");
+  for (const token of ["MARKET_DATA_API_KEY", "RESEND_API_KEY", "SS_EMAIL_WEBHOOK_URL", "PROVIDER KEY / LICENCE GATE", "Formal counsel review pending", "Formal legal counsel review"]) {
+    assert.equal(legalContent.includes(token), false, `Public legal content still contains "${token}"`);
+    assert.equal(v3Legal.includes(token), false, `Public v3 legal content still contains "${token}"`);
+  }
+  const searchSrc = readFileSync(resolve(appRoot, "frontend/components/workspace/universal-search.tsx"), "utf8");
+  assert.ok(searchSrc.includes("No results found"), "Search empty state uses clean copy");
+  const niftyTableSrc = readFileSync(resolve(appRoot, "frontend/features/global/nifty-market-table.tsx"), "utf8");
+  assert.equal(niftyTableSrc.includes("Licensed Nifty 500 membership is unavailable"), false);
 });

@@ -294,6 +294,8 @@ const NIFTY_100_EQUITIES: readonly (
   ["TATASTEEL", "Tata Steel", "Metals & Mining", ["TATA STEEL"]],
   ["ADANIENT", "Adani Enterprises", "Conglomerate", ["ADANI"]],
   ["M&M", "Mahindra & Mahindra", "Automobile", ["MAHINDRA", "MM"]],
+  ["TMPV", "Tata Motors Passenger Vehicles", "Automobile", ["TATA MOTORS", "TATAMOTORS", "TAMO"]],
+  ["TMCV", "Tata Motors Commercial Vehicles", "Automobile", ["TATA MOTORS CV"]],
   ["BAJAJFINSV", "Bajaj Finserv", "Financial Services", ["BAJAJ FINSERV"]],
   ["NESTLEIND", "Nestle India", "Consumer Staples", ["NESTLE"]],
   ["JSWSTEEL", "JSW Steel", "Metals & Mining", ["JSW"]],
@@ -439,6 +441,9 @@ export function resolveMarketSymbol(raw: string): MarketSymbolEntry | null {
   if (upper === "NSE:ZOMATO" || upper === "ZOMATO") {
     return REGISTRY_BY_ID.get("NSE:ETERNAL")!;
   }
+  if (upper === "NSE:TATAMOTORS" || upper === "TATAMOTORS" || upper === "TATAMOTORS.NS") {
+    return REGISTRY_BY_ID.get("NSE:TMPV")!;
+  }
 
   for (const entry of MARKET_REGISTRY) {
     if (entry.aliases.some((a) => a.toUpperCase() === upper)) return entry;
@@ -541,20 +546,7 @@ export function searchMarketSymbols(
   }
 
   scored.sort((a, b) => b.score - a.score || a.entry.symbol.localeCompare(b.entry.symbol));
-  const out = scored.slice(0, limit).map((s) => s.entry);
-
-  // If user typed a clean NSE ticker not in Nifty 100 (e.g. SUZLON, IRCTC, PAYTM), offer it dynamically
-  if (
-    out.length < limit &&
-    /^[A-Z][A-Z0-9&-]{1,19}$/.test(q) &&
-    (exchFilter === "ALL" || exchFilter === "NSE") &&
-    (classFilter === "ALL" || classFilter === "EQUITY") &&
-    !out.some((e) => e.symbol === q || e.id === `NSE:${q}`)
-  ) {
-    out.push(makeNseEquityEntry(q, q, "NSE Equity"));
-  }
-
-  return out.slice(0, limit);
+  return scored.slice(0, limit).map((s) => s.entry);
 }
 
 // ---------------------------------------------------------------------------
@@ -929,11 +921,14 @@ export async function getMarketQuote(
   if (!entry) return null;
 
   const nowMs = options.nowMs ?? Date.now();
-  const cacheKey = `quote:v1:${entry.id}`;
+  const cacheKey = `quote:v2:${entry.id}`;
   const cached = await readCache<MarketQuote>(cacheKey);
 
+  const hasFullSparkline = (q: MarketQuote | null | undefined) =>
+    Array.isArray(q?.sparkline) && q.sparkline.length >= 15;
+
   if (cached && nowMs - cached.updatedAt < QUOTE_TTL_MS) {
-    const needsSpark = options.includeSparkline && (!cached.value.sparkline || cached.value.sparkline.length < 2);
+    const needsSpark = options.includeSparkline && !hasFullSparkline(cached.value);
     if (!needsSpark) {
       return { ...cached.value, cached: true, stale: false };
     }
@@ -948,7 +943,7 @@ export async function getMarketQuote(
       };
     }
     // Check if daily OHLCV cache has a recent close we can serve cleanly
-    const histCached = await readCache<MarketHistoryResult>(`ohlcv:v1:${entry.id}:1d`);
+    const histCached = await readCache<MarketHistoryResult>(`ohlcv:v2:${entry.id}:1d`);
     if (histCached?.value?.quote) {
       return { ...histCached.value.quote, cached: true, stale: true };
     }
@@ -966,8 +961,39 @@ export async function getMarketQuote(
 
   if (upstream) {
     const bars = parseYahooBars(upstream, entry, false);
-    const quote = buildQuoteFromYahooResult(entry, upstream, bars, nowMs);
-    if (quote) {
+    let sparklineBars: OHLCVBar[] | undefined;
+    // Some Yahoo indices (e.g. NIFTY_MID_SELECT.NS) return only 1 daily bar;
+    // fall back to 1h bars over 1mo grouped by trading day for a real daily sparkline.
+    if (options.includeSparkline && bars.length < 15) {
+      const hourly = await fetchYahooChart(
+        entry.yahooSymbol,
+        "1h",
+        "1mo",
+        options.timeoutMs ?? 7_000,
+        options.fetchImpl,
+      );
+      if (hourly) {
+        const intradayBars = parseYahooBars(hourly, entry, true);
+        const byDay = new Map<string, OHLCVBar>();
+        for (const bar of intradayBars) {
+          const day = formatDateInTimezone(Date.parse(bar.timestampUTC), entry.timezone);
+          byDay.set(day, { ...bar, date: day });
+        }
+        const dailyFromHourly = [...byDay.values()].sort((a, b) => a.date.localeCompare(b.date));
+        if (dailyFromHourly.length >= 2) {
+          sparklineBars = dailyFromHourly;
+        }
+      }
+    }
+    const built = buildQuoteFromYahooResult(entry, upstream, bars, nowMs, sparklineBars);
+    if (built) {
+      // Preserve an existing full 30D sparkline when a non-sparkline 5d quote refresh runs.
+      const quote: MarketQuote =
+        !options.includeSparkline &&
+        (!built.sparkline || built.sparkline.length < 15) &&
+        hasFullSparkline(cached?.value)
+          ? { ...built, sparkline: cached!.value.sparkline }
+          : built;
       await writeCache(cacheKey, "quote", entry.id, quote, nowMs);
       return quote;
     }
@@ -983,7 +1009,7 @@ export async function getMarketQuote(
       marketState: resolveSessionState(entry, nowMs),
     };
   }
-  const histCached = await readCache<MarketHistoryResult>(`ohlcv:v1:${entry.id}:1d`);
+  const histCached = await readCache<MarketHistoryResult>(`ohlcv:v2:${entry.id}:1d`);
   if (histCached?.value?.quote) {
     return {
       ...histCached.value.quote,
@@ -1067,7 +1093,7 @@ export async function getHistoricalOHLCV(
   const nowMs = options.nowMs ?? Date.now();
   const spec = mapIntervalToYahoo(interval);
   const cacheBucket = spec.isIntraday ? spec.yahooInterval : interval === "1mo" ? "1mo" : "1d";
-  const cacheKey = `ohlcv:v1:${entry.id}:${cacheBucket}`;
+  const cacheKey = `ohlcv:v2:${entry.id}:${cacheBucket}`;
   const cached = await readCache<MarketHistoryResult>(cacheKey);
 
   if (cached && nowMs - cached.updatedAt < spec.ttlMs && cached.value.bars.length > 0) {
@@ -1102,7 +1128,7 @@ export async function getHistoricalOHLCV(
       };
       await writeCache(cacheKey, spec.kind, entry.id, result, nowMs);
       if (quote && !spec.isIntraday) {
-        await writeCache(`quote:v1:${entry.id}`, "quote", entry.id, quote, nowMs);
+        await writeCache(`quote:v2:${entry.id}`, "quote", entry.id, quote, nowMs);
       }
       return result;
     }

@@ -608,11 +608,11 @@ export default function SettingsProfileSection({
               <div className="x54-profile-stats" style={{ width: "100%" }}>
                 <div className="x54-stat-cell">
                   <strong>{profile.counts.publishedSouls}</strong>
-                  <span>Souls</span>
+                  <span>{profile.counts.publishedSouls === 1 ? "Soul" : "Souls"}</span>
                 </div>
                 <div className="x54-stat-cell">
                   <strong>{profile.counts.followers}</strong>
-                  <span>Followers</span>
+                  <span>{profile.counts.followers === 1 ? "Follower" : "Followers"}</span>
                 </div>
                 <div className="x54-stat-cell">
                   <strong>{profile.counts.following}</strong>

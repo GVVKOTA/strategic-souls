@@ -147,7 +147,7 @@ function formatCompactObservation(
             day: "numeric",
             month: "short",
           }).format(obsDate);
-          obsLabel = `${shortDay}, ${timeStr}`;
+          obsLabel = tzTag ? `${shortDay}, ${timeStr} ${tzTag}` : `${shortDay}, ${timeStr}`;
         }
       }
     }
@@ -482,7 +482,7 @@ export default function MarketOverviewGrid({
           </button>
         </div>
       )}
-      {!hasExchangePrices && (publicReferences.length > 0 || market === null) && (
+      {!loading && !hasExchangePrices && publicReferences.length > 0 && (
         <section className="x11-public-references" aria-labelledby="x11-public-reference-heading">
           <h2 id="x11-public-reference-heading">Public market references</h2>
           <div className="x11-reference-grid">

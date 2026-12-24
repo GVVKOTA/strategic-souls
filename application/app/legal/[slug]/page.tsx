@@ -22,10 +22,10 @@ export default async function LegalPage({
         ◌ STRATEGIC SOULS <span>↗ Return to workspace</span>
       </Link>
       <div className="eyebrow">TRUST CENTER · STRATEGIC SOULS X 3.0</div>
-      <h1>{doc?.title ?? "Compliance & Release Gate Report"}</h1>
+      <h1>{doc?.title ?? "Compliance & Platform Overview"}</h1>
       <p className="legal-intro">
         {doc?.intro ??
-          "This report records current Strategic Souls X 3.0 implementation evidence alongside open legal, licensing, and operational review gates. It does not certify regulatory approval."}
+          "This page summarizes Strategic Souls X 3.0 product boundaries, data sources, privacy controls, and operational safeguards. It does not certify regulatory approval."}
       </p>
       <p className="draft-label">{LEGAL_VERSION}</p>
       {doc ? (

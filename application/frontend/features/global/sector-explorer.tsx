@@ -25,10 +25,19 @@ type CompareApiResponse = {
 };
 type SectorQuote = {
   id: string; value: number | null; pctChange: number | null; unit: string;
-  provider: string; timestamp: string | null; quality: string; volume: number | null; change: number | null;
+  provider: string; timestamp: string | null; quality: string; qualityLabel?: string; volume: number | null; change: number | null;
   latestDate?: string; referenceDate?: string | null;
   attribution?: { label: string; url: string };
 };
+function formatQualityLabel(quality: string, qualityLabel?: string): string {
+  if (qualityLabel) return qualityLabel;
+  if (quality === "LIVE") return "Live";
+  if (quality === "DELAYED") return "Delayed";
+  if (quality === "CLOSED" || quality === "PUBLISHED_EOD") return "Last close";
+  if (quality === "DAILY_CLOSE") return "Daily close";
+  if (quality === "STALE") return "Stale";
+  return quality;
+}
 type Props = {
   data: MarketSnapshot | null;
   onOpenAsset: (id: string) => void;
@@ -59,21 +68,49 @@ function ComparisonSvgChart({ comp }: { comp: AssetComparisonResult }) {
   const pathA = pts.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.rebasedA).toFixed(1)}`).join(" ");
   const pathB = pts.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.rebasedB).toFixed(1)}`).join(" ");
   return (
-    <svg
-      viewBox={`0 0 ${w} ${h}`}
-      style={{ width: "100%", height: "auto", display: "block" }}
-      role="img"
-      aria-label={`Normalized base-100 comparison of ${comp.assetA.label} and ${comp.assetB.label}`}
-    >
-      <line x1="38" x2={w - 14} y1={y(100)} y2={y(100)} stroke="rgba(255,255,255,0.16)" strokeDasharray="4 4" />
-      <text x="4" y={y(100) + 4} fill="#9AA3AE" fontSize="10">100</text>
-      <text x="4" y="20" fill="#9AA3AE" fontSize="10">{hi.toFixed(1)}</text>
-      <text x="4" y={h - 22} fill="#9AA3AE" fontSize="10">{lo.toFixed(1)}</text>
-      <path d={pathA} fill="none" stroke="#76C0FF" strokeWidth="2.2" />
-      <path d={pathB} fill="none" stroke="#6EE7B7" strokeWidth="2.2" strokeDasharray="5 3" />
-      <text x="38" y={h - 5} fill="#9AA3AE" fontSize="10">{comp.startDate}</text>
-      <text x={w - 14} y={h - 5} textAnchor="end" fill="#9AA3AE" fontSize="10">{comp.endDate}</text>
-    </svg>
+    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          gap: 14,
+          fontSize: "0.78rem",
+          color: "#CAD3DC",
+        }}
+        aria-label="Chart legend"
+      >
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <span
+            aria-hidden="true"
+            style={{ width: 18, height: 2.5, background: "#76C0FF", display: "inline-block", borderRadius: 2 }}
+          />
+          <span>{comp.assetA.label}</span>
+        </span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <span
+            aria-hidden="true"
+            style={{ width: 18, height: 0, borderTop: "2.5px dashed #6EE7B7", display: "inline-block" }}
+          />
+          <span>{comp.assetB.label}</span>
+        </span>
+      </div>
+      <svg
+        viewBox={`0 0 ${w} ${h}`}
+        style={{ width: "100%", height: "auto", display: "block" }}
+        role="img"
+        aria-label={`Normalized base-100 comparison of ${comp.assetA.label} and ${comp.assetB.label}`}
+      >
+        <line x1="38" x2={w - 14} y1={y(100)} y2={y(100)} stroke="rgba(255,255,255,0.16)" strokeDasharray="4 4" />
+        <text x="4" y={y(100) + 4} fill="#9AA3AE" fontSize="10">100</text>
+        <text x="4" y="20" fill="#9AA3AE" fontSize="10">{hi.toFixed(1)}</text>
+        <text x="4" y={h - 22} fill="#9AA3AE" fontSize="10">{lo.toFixed(1)}</text>
+        <path d={pathA} fill="none" stroke="#76C0FF" strokeWidth="2.2" />
+        <path d={pathB} fill="none" stroke="#6EE7B7" strokeWidth="2.2" strokeDasharray="5 3" />
+        <text x="38" y={h - 5} fill="#9AA3AE" fontSize="10">{comp.startDate}</text>
+        <text x={w - 14} y={h - 5} textAnchor="end" fill="#9AA3AE" fontSize="10">{comp.endDate}</text>
+      </svg>
+    </div>
   );
 }
 /**
@@ -95,7 +132,7 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
   const [sectorQuotes, setSectorQuotes] = useState<SectorQuote[]>([]);
   const [industryQuotes, setIndustryQuotes] = useState<SectorQuote[]>([]);
   const [industryGroups, setIndustryGroups] = useState<NseSectorIndex[]>([]);
-  const [showIndustries, setShowIndustries] = useState(true);
+  const [showIndustries, setShowIndustries] = useState(false);
   const groups = showIndustries && industryGroups.length ? industryGroups : NSE_SECTOR_INDICES;
   const [quoteStatus, setQuoteStatus] = useState("Loading sector quotes…");
   const [revision, refreshQuotes] = useState(0);
@@ -220,22 +257,30 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
   const expandedTiles = [...(expandedHm?.tiles ?? [])].sort((a, b) =>
     sort === "symbol" ? a.symbol.localeCompare(b.symbol) :
       (b.pctChange ?? -Infinity) - (a.pctChange ?? -Infinity) || a.symbol.localeCompare(b.symbol));
-  const latestSession = (groups === industryGroups ? industryQuotes : sectorQuotes)
+  const activeQuotes = groups === industryGroups ? industryQuotes : sectorQuotes;
+  const hasLiveQuotes = activeQuotes.some(({ quality }) => quality === "LIVE");
+  const hasDelayedQuotes = activeQuotes.some(({ quality }) => quality === "DELAYED");
+  const latestSession = activeQuotes
     .filter(({ quality }) => quality !== "STALE").map(({ latestDate }) => latestDate ?? "").sort().at(-1);
+  const feedStatusText = hasLiveQuotes
+    ? "Live NSE quotes"
+    : hasDelayedQuotes
+      ? "Delayed NSE quotes"
+      : "Last cached session";
   return (
     <section aria-labelledby="x52-sectors-heading">
       <div className="x52-section-center">
         <h2 id="x52-sectors-heading">NSE Sector Explorer &amp; Heatmaps</h2>
         <p>
-          {groups === industryGroups ? "Nifty 500 constituents by industry · Equal-weighted completed-session returns" : "Curated sector representatives · Equal-area tiles · Session change"}
+          {groups === industryGroups ? "NSE starter universe by sector · Equal-weighted returns" : "Curated sector representatives · Equal-area tiles · Session change"}
         </p>
         <p role="status">{quoteStatus || (latestSession
-          ? "Latest completed session · " + latestSession
+          ? `${feedStatusText} · ${latestSession}`
           : "Quote timestamp unavailable")}</p>
         <div className="x52-section-center-actions">
           {!!industryGroups.length && <button type="button" className="x1-secondary" onClick={() => {
             setExpandedSectorId(null); changeHeatPeriod("1D"); setShowIndustries((current) => !current);
-          }}>{showIndustries ? "Show index groups" : "Show Nifty 500 industries"}</button>}
+          }}>{showIndustries ? "Show index groups" : "Show starter sectors"}</button>}
           <input type="search" aria-label="Search sectors or stocks" placeholder="Search sectors or stocks"
             value={query} onChange={(event) => setQuery(event.target.value)} />
           <button type="button" className="x1-secondary" onClick={() => refreshQuotes((value) => value + 1)}>Refresh</button>
@@ -269,11 +314,15 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
               >
                 <div style={{ minWidth: 0 }}>
                   <strong style={{ fontSize: "0.94rem" }}>{sec.name}</strong>
-                  <div className="x1-caption">
-                    {sec.groupType === "industry" ? (hm.averagePctChange === null ? "—" : number(hm.averagePctChange, 2) + "% equal-weighted")
-                    : quoteMap.get(sec.id)?.pctChange == null
-                      ? <span aria-label="Official index return unavailable">—</span>
-                      : <span>{number(quoteMap.get(sec.id)!.pctChange!, 2)}% index</span>}
+                  <div className="x1-caption" style={{ fontVariantNumeric: "tabular-nums" }}>
+                    {(() => {
+                      const pct = quoteMap.get(sec.id)?.pctChange ?? hm.averagePctChange;
+                      if (pct === null || pct === undefined) return "—";
+                      const sign = pct > 0 ? "+" : "";
+                      return quoteMap.get(sec.id)?.pctChange != null
+                        ? `${sign}${number(pct, 2)}% index`
+                        : `${sign}${number(pct, 2)}% avg`;
+                    })()}
                   </div>
                 </div>
                 <button
@@ -301,10 +350,10 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
               >
                 {hm.tiles.slice(0, 4).map((t) => (
                   <div key={t.id} className={toneClass(t.tone)} aria-label={t.pctChange === null ? t.symbol + " unavailable" : undefined}>
-                    <span style={{ overflowWrap: "anywhere" }}>
+                    <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>
                       {t.symbol}
                     </span>
-                    <span style={{ fontVariantNumeric: "tabular-nums" }}>
+                    <span style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
                       {t.pctChange !== null
                         ? `${t.pctChange > 0 ? "+" : ""}${t.pctChange.toFixed(1)}%`
                         : "—"}
@@ -322,9 +371,11 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
                   color: "var(--x1-text-muted)",
                 }}
               >
-                <span>
+                <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                   {hm.connectedCount > 0 && hm.advancers !== null && hm.decliners !== null
-                    ? `${hm.advancers}↑ ${hm.decliners}↓ ${hm.connectedCount - hm.advancers - hm.decliners} flat · ${hm.connectedCount}/${hm.totalCount}`
+                    ? hm.tiles.length > 4
+                      ? `${hm.advancers}↑ ${hm.decliners}↓ · +${hm.tiles.length - 4} more (${hm.connectedCount}/${hm.totalCount})`
+                      : `${hm.advancers}↑ ${hm.decliners}↓ ${hm.connectedCount - hm.advancers - hm.decliners} flat · ${hm.connectedCount}/${hm.totalCount}`
                     : "—"}
                 </span>
                 <a
@@ -451,13 +502,16 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
                     onOpenAsset(t.id);
                   }}
                 >
-                  <strong>{t.symbol}</strong>
+                  <strong style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>{t.symbol}</strong>
                   <span className="x1-caption" style={{ fontSize: "0.74rem" }}>
                     {t.name}
                   </span>
                   {t.price !== null && <span>{number(t.price, 2)} {t.unit}</span>}
                   {(heatPeriod === "1D" ? expandedSector.groupType === "industry" ? industryQuotes : sectorQuotes : historicQuotes).filter((quote) => quote.id === t.id).map((quote) =>
-                    <small key={quote.id}>{quote.quality}{quote.referenceDate ? " · " + quote.referenceDate + " to " + quote.latestDate : ""}</small>
+                    <small key={quote.id}>
+                      {formatQualityLabel(quote.quality, quote.qualityLabel)}
+                      {quote.referenceDate && quote.referenceDate !== "prev-close" ? " · " + quote.referenceDate + " to " + quote.latestDate : quote.latestDate ? " · " + quote.latestDate : ""}
+                    </small>
                   )}
                   <span style={{ fontVariantNumeric: "tabular-nums", fontSize: "0.9rem" }}>
                     {t.pctChange !== null
@@ -496,9 +550,9 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
               }}>Clear</button>
             </div>
             <div className="x1-form-grid">
-              <AssetPicker label={compareMode + " A"} value={assetA} instruments={instruments}
+              <AssetPicker label={compareMode === "Sectors" ? "Sector A" : "Asset A"} value={assetA} instruments={instruments}
                 onlySectors={compareMode === "Sectors"} onChange={(id) => { resetComparison(); setAssetA(id); }} />
-              <AssetPicker label={compareMode + " B"} value={assetB} instruments={instruments}
+              <AssetPicker label={compareMode === "Sectors" ? "Sector B" : "Asset B"} value={assetB} instruments={instruments}
                 onlySectors={compareMode === "Sectors"} onChange={(id) => { resetComparison(); setAssetB(id); }} />
               <label>Period
                 <select value={period} onChange={(event) => { resetComparison(); setPeriod(event.target.value); }}>
@@ -547,7 +601,7 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
               ))}
               <p className="x1-caption" style={{ margin: 0 }}>
                 Local-currency performance from {compareRes.comparison.value.startDate} to{" "}
-                {compareRes.comparison.value.endDate} · Formula: 100 × (Pₜ / P₀ − 1) on
+                {compareRes.comparison.value.endDate} · Chart Y-axis indexed to Base 100: 100 × (Pₜ / P₀) · Return cards: 100 × (Pₜ / P₀ − 1) on
                 exact shared dates · {compareRes.comparison.source}.
               </p>
             </div>

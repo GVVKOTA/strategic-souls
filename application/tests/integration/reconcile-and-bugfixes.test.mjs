@@ -325,7 +325,7 @@ test("Market Data: cached commodity quote (GLOBAL:CL -> CL=F) renders in eight-c
   const nowIso = new Date(NOW).toISOString();
   h.sql.prepare(
     `INSERT INTO market_data_cache (cache_key, kind, symbol, payload, updated_at)
-     VALUES ('quote:v1:GLOBAL:CL', 'quote', 'GLOBAL:CL', ?, ?)`,
+     VALUES ('quote:v2:GLOBAL:CL', 'quote', 'GLOBAL:CL', ?, ?)`,
   ).run(
     JSON.stringify({
       id: "GLOBAL:CL",
