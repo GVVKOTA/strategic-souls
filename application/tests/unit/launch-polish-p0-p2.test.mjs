@@ -124,6 +124,14 @@ test("P0 CSS invariants: omnisearch unclipped, strategy sticky trap removed, dar
   assert.ok(veCss.includes(".ve-corr-kpi-grid"));
   assert.ok(veCss.includes(".ss-v32-proof-strip code"));
   assert.ok(veCss.includes("white-space: pre-wrap !important;"));
+  assert.ok(
+    /\.x1-app\s+\.ve-nifty-setup-meta\s*\{[^}]*flex-direction:\s*column;/s.test(veCss),
+    ".ve-nifty-setup-meta must stack title and subtitle vertically",
+  );
+  assert.ok(
+    /\.x1-app\s+\.ve-nifty-setup-badge\s*\{[^}]*white-space:\s*nowrap;/s.test(veCss),
+    ".ve-nifty-setup-badge must render inline without wrapping",
+  );
 });
 
 test("P1/P2 UI contracts: holiday market pulse, Formula Lab notice, Portfolio deposit UX, Nifty setups, zero Body ID", () => {
