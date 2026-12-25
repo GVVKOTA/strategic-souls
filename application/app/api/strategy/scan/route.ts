@@ -24,8 +24,9 @@ import {
 } from "../../../../backend/services/research/soul-memory";
 import { getScanLineage } from "../../../../backend/services/research/reproducible-research";
 import { mutateWorkspace } from "../../../../backend/services/research/workspace";
-import { compileFormula, evaluateScan } from "../../../../backend/engines/scan";
+import { compileFormula, evaluateScan, requiredScanBars } from "../../../../backend/engines/scan";
 import { researchUniverse } from "../../../../backend/services/market-data/data-service";
+import { evaluateNifty500PackedScan } from "../../../../backend/services/market-data/nifty500-pack-scan";
 import type { Interval } from "../../../../backend/services/market-data/data-types";
 import { readMetaCache, writeMetaCache } from "../../../../src/lib/marketData";
 
@@ -79,6 +80,34 @@ async function computeFeaturedDailyCounts() {
   if (cached && nowMs - cached.updatedAt < FEATURED_CACHE_TTL_MS && cached.value.universeCount > 0) {
     return cached.value;
   }
+  const compiledPresets = DAILY_FEATURED_SCANS.map((preset) => ({
+    preset,
+    rule: compileFormula(preset.formula),
+  }));
+  const maxMinBars = Math.max(
+    ...compiledPresets.map((c) => requiredScanBars(c.rule.ast)),
+  );
+  const packed = await evaluateNifty500PackedScan(
+    compiledPresets.map((c) => c.rule),
+    { minimumBars: maxMinBars, includeResults: false },
+  );
+  if (packed) {
+    const items = compiledPresets.map(({ preset }, idx) => {
+      const report = packed.reports[idx];
+      return {
+        id: preset.id,
+        label: preset.label,
+        presetId: preset.presetId,
+        formula: preset.formula,
+        matched: report?.matches ?? 0,
+        eligible: report?.eligible ?? packed.universeCount,
+      };
+    });
+    const computed = { asOf: packed.asOf, universeCount: packed.universeCount, items };
+    await writeMetaCache(FEATURED_CACHE_KEY, "FEATURED_NIFTY500", computed, nowMs).catch(() => {});
+    return computed;
+  }
+
   const data = await researchUniverse("guest", {
     interval: "1d",
     universePreset: "MARKET",
@@ -86,9 +115,8 @@ async function computeFeaturedDailyCounts() {
     cacheOnly: true,
   });
   const asOf = data.asOf;
-  const items = DAILY_FEATURED_SCANS.map((preset) => {
+  const items = compiledPresets.map(({ preset, rule }) => {
     try {
-      const rule = compileFormula(preset.formula);
       const report = evaluateScan(rule, data.datasets, asOf);
       return {
         id: preset.id,
@@ -187,15 +215,27 @@ async function handle(request: Request): Promise<Response> {
             ? (rawIv as Interval)
             : "1d";
           const rule = compileFormula(rawFormula);
-          const data = await researchUniverse("guest", {
-            interval,
-            universePreset: "MARKET",
-            limit: 500,
-            formulaDependencies: rule.dependencies,
-            traceId,
-            cacheOnly: true,
-          });
-          const report = evaluateScan(rule, data.datasets, data.asOf);
+          const minBars = requiredScanBars(rule.ast);
+          const packed =
+            interval === "1d"
+              ? await evaluateNifty500PackedScan([rule], { minimumBars: minBars })
+              : null;
+          let report = packed ? packed.reports[0] : null;
+          let sourceLabel = packed
+            ? `Nifty 500 (${packed.universeCount} cached NSE stocks)`
+            : "Nifty 500";
+          if (!report) {
+            const data = await researchUniverse("guest", {
+              interval,
+              universePreset: "MARKET",
+              limit: 500,
+              formulaDependencies: rule.dependencies,
+              traceId,
+              cacheOnly: true,
+            });
+            report = evaluateScan(rule, data.datasets, data.asOf);
+            sourceLabel = data.source;
+          }
           // Compact guest preview response: keep breadth summary + matched rows + top 20 fallback rows
           const evaluatedRows = report.results.filter((r) => r.status === "PASS" || r.status === "FAIL");
           let up = 0, down = 0, flat = 0, aboveEma20 = 0, emaTotal = 0, rsiSum = 0, rsiCount = 0;
@@ -223,7 +263,7 @@ async function handle(request: Request): Promise<Response> {
               id: `preview-${traceId.slice(0, 12)}`,
               results: { ...report, results: previewRows },
               breadth: { up, down, flat, aboveEma20, emaTotal, avgRsi: rsiCount > 0 ? Math.round((rsiSum / rsiCount) * 10) / 10 : null },
-              source: data.source,
+              source: sourceLabel,
             },
             { headers },
           );

@@ -11,6 +11,7 @@ import {
 import { compileDrawRule, compileFormula, computeScanMetrics, evaluateScan, requiredScanBars, type ScanResult } from "../../engines/scan";
 import { computeSignalAnalysis } from "../../engines/signal-score";
 import { exchangeScanAvailable, researchUniverse, type ResearchUniverse } from "../market-data/data-service";
+import { evaluateNifty500PackedScan } from "../market-data/nifty500-pack-scan";
 import { backtestResearch } from "../../engines/backtest";
 import {
   projectResearchSnapshot,
@@ -1488,16 +1489,39 @@ export async function mutateWorkspace(
       throw new HttpError(503, "The prior scan could not be confirmed.");
     }
     try {
-      const data = await scanSource(
-        subject,
-        definition,
-        input.customCsv,
-        minimumBars,
-        traceId,
-        rule.dependencies,
-      );
+      const canUsePackedNifty500 =
+        definition.interval === "1d" &&
+        !definition.instrumentIds?.length &&
+        !(typeof input.customCsv === "string" && input.customCsv.trim().length > 0) &&
+        (definition.universePreset === "MARKET" ||
+          (!definition.universePreset &&
+            (definition.universe === "CONNECTED_MARKETS" || definition.universe === "NIFTY_500")));
+      const packedRun = canUsePackedNifty500
+        ? await evaluateNifty500PackedScan([rule], { minimumBars })
+        : null;
+
+      const data = packedRun
+        ? {
+            datasets: [] as ResearchUniverse["datasets"],
+            excluded: [] as ResearchUniverse["excluded"],
+            discoveredCount: 500,
+            authorizedCount: packedRun.universeCount,
+            asOf: packedRun.asOf,
+            source: `Nifty 500 (${packedRun.universeCount} cached NSE stocks)`,
+            pointInTime: false,
+            lineage: [] as ResearchUniverse["lineage"],
+            rights: { storage: false, display: true, derivedDisplay: true },
+          }
+        : await scanSource(
+            subject,
+            definition,
+            input.customCsv,
+            minimumBars,
+            traceId,
+            rule.dependencies,
+          );
       const datasets = data.datasets;
-      if (!datasets.length) {
+      if (!packedRun && !datasets.length) {
         throw new HttpError(
           503,
           data.excluded[0]?.reason ??
@@ -1505,14 +1529,39 @@ export async function mutateWorkspace(
         );
       }
       await rate(subject + ":x1scans", 60, 86400000);
-      const asOf = new Date().toISOString();
-      const preflight = preflightResearch(
-        definition,
-        datasets,
-        asOf,
-        data.excluded,
-        minimumBars,
-      );
+      const asOf = packedRun ? packedRun.asOf : new Date().toISOString();
+      const preflight = packedRun
+        ? (() => {
+            const packedReport = packedRun.reports[0];
+            const discovered = 500;
+            const excluded = Math.max(0, discovered - packedReport.total);
+            return {
+              version: packedReport.version,
+              asOf,
+              eligible: packedReport.eligible,
+              total: packedReport.total,
+              unknown: packedReport.unknown,
+              blocked: packedReport.eligible === 0,
+              reason:
+                packedReport.eligible === 0
+                  ? "No eligible Nifty 500 instruments had enough completed bars for this rule."
+                  : null,
+              accounting: {
+                discovered,
+                deferred: 0,
+                excluded,
+                coveragePct: Math.round((packedReport.eligible / discovered) * 100),
+              },
+              results: packedReport,
+            };
+          })()
+        : preflightResearch(
+            definition,
+            datasets,
+            asOf,
+            data.excluded,
+            minimumBars,
+          );
       if (preflight.blocked) {
         throw new HttpError(
           422,
@@ -1520,6 +1569,9 @@ export async function mutateWorkspace(
         );
       }
       const results = preflight.results;
+      const memberIds = packedRun
+        ? packedRun.memberIds
+        : datasets.map((d) => d.instrumentId);
       const replay =
         datasets.length === 1
           ? replayResearch(definition, datasets[0], asOf, {
@@ -1592,7 +1644,7 @@ export async function mutateWorkspace(
         formulaVersion: String(results.version),
         formula,
         universeVersion: definition.universePreset ?? definition.universe,
-        memberIds: datasets.map((d) => d.instrumentId),
+        memberIds,
         timeframe: definition.interval,
         cutoffIso: asOf,
         dataFreshness: data.source,
@@ -1609,7 +1661,8 @@ export async function mutateWorkspace(
         soulMemoryVersion: frozenMemory.stateVersion,
         createdAt: asOf,
       });
-      const isLargeUniverse = datasets.length > 50 && retainedDatasets.length === 0;
+      const isLargeUniverse =
+        (Boolean(packedRun) || datasets.length > 50) && retainedDatasets.length === 0;
       const breadth = computeBreadthSummary(results.results);
       const storedRows = compactScanResultsForStorage(results.results, formula, isLargeUniverse);
       const compactSoulMemory = isLargeUniverse

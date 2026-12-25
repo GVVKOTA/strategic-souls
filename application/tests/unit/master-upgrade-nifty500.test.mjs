@@ -313,6 +313,143 @@ test("Phase 2 Audit Hardening: D1 0022 CHECK constraint, Classic Save copy auto-
   // 5. Draw scan < 40 KB compactness guard & guest scan cacheOnly
   const wsServiceSrc = readFileSync(resolve("backend/services/research/workspace.ts"), "utf8");
   assert.match(wsServiceSrc, /serializedDrawPayload/);
+  assert.match(wsServiceSrc, /evaluateNifty500PackedScan/);
   const scanRouteSrc = readFileSync(resolve("app/api/strategy/scan/route.ts"), "utf8");
   assert.doesNotMatch(scanRouteSrc, /cacheOnly:\s*interval === "1d"/);
+  assert.match(scanRouteSrc, /evaluateNifty500PackedScan/);
+});
+
+test("Worker 1102 Prevention: Packed columnar shards round-trip cleanly and stream-evaluate 500 stocks (short <=60 bars & full >60 bars SMA200)", async () => {
+  const marketDataSrc = readFileSync(resolve("src/lib/marketData.ts"), "utf8");
+  const packScanSrc = readFileSync(resolve("backend/services/market-data/nifty500-pack-scan.ts"), "utf8");
+  const universeRouteSrc = readFileSync(resolve("app/api/strategy/universe/route.ts"), "utf8");
+
+  // Isolate RAM guard & packed shard architecture contracts
+  assert.match(marketDataSrc, /L1_MAX_ENTRIES = IS_WORKERS_ISOLATE \? 40 : 650/);
+  assert.match(marketDataSrc, /NIFTY500_SHORT_SHARDS = 5/);
+  assert.match(marketDataSrc, /NIFTY500_FULL_SHARDS = 10/);
+  assert.match(marketDataSrc, /export async function rebuildNifty500PackShard/);
+  assert.match(packScanSrc, /export async function evaluateNifty500PackedScan/);
+  assert.match(universeRouteSrc, /action === "rebuild-packs"/);
+
+  // Verify the 10 active Yahoo-verified NSE replacements are present in NIFTY_500_UNIVERSE
+  for (const sym of ["LTM", "WAAREEENER", "VRLLOG", "HYUNDAI", "COHANCE", "RPTECH", "HEXT", "SWANCORP", "ABREL", "EMBDL"]) {
+    assert.ok(nifty500Mod.NIFTY_500_BY_ID.has(`NSE:${sym}`), `Expected verified active constituent NSE:${sym}`);
+  }
+
+  // Real SQLite round-trip against production 0022 DDL for both short (5 shards) and full (10 shards) packs
+  const ddl = readFileSync(resolve(d1MigrationsDir, "0022_market_data_cache.sql"), "utf8");
+  const db = new DatabaseSync(":memory:");
+  db.exec(ddl);
+  const scanMod = await load("backend/engines/scan.ts");
+
+  const makeBars = (count, slope) =>
+    Array.from({ length: count }, (_, idx) => {
+      const close = Math.round((100 + idx * slope) * 100) / 100;
+      const day = String((idx % 28) + 1).padStart(2, "0");
+      const month = String((Math.floor(idx / 28) % 12) + 1).padStart(2, "0");
+      const year = idx < 200 ? "2025" : "2026";
+      return [`${year}-${month}-${day}`, close - 0.5, close + 1.5, close - 1.5, close, 150000];
+    });
+
+  const insert = db.prepare(
+    "INSERT OR REPLACE INTO market_data_cache (cache_key, kind, symbol, payload, updated_at) VALUES (?, 'ohlcv', ?, ?, ?)",
+  );
+  const now = Date.now();
+  // Seed 5 short shards (100 stocks each = 500 stocks, 80 bars) + 10 full shards (50 stocks each = 500 stocks, 220 bars)
+  for (let s = 0; s < 5; s++) {
+    const stocks = {};
+    for (let j = 0; j < 100; j++) {
+      const idx = s * 100 + j;
+      const id = nifty500Mod.NIFTY_500_IDS[idx];
+      stocks[id] = makeBars(80, idx % 2 === 0 ? 0.6 : -0.2);
+    }
+    const payload = JSON.stringify({ v: 1, tier: "short", shard: s, updatedAt: now, stocks });
+    assert.ok(
+      new TextEncoder().encode(payload).byteLength < 600_000,
+      `Short shard ${s} must stay compact (<600 KB), got ${payload.length}`,
+    );
+    insert.run(`meta:nifty500_pack_short:${s}`, `NIFTY500_PACK_SHORT_${s}`, payload, now);
+  }
+  for (let s = 0; s < 10; s++) {
+    const stocks = {};
+    for (let j = 0; j < 50; j++) {
+      const idx = s * 50 + j;
+      const id = nifty500Mod.NIFTY_500_IDS[idx];
+      stocks[id] = makeBars(220, idx % 2 === 0 ? 0.6 : -0.1);
+    }
+    const payload = JSON.stringify({ v: 1, tier: "full", shard: s, updatedAt: now, stocks });
+    assert.ok(
+      new TextEncoder().encode(payload).byteLength < 900_000,
+      `Full shard ${s} must stay under D1 1MB row limit, got ${payload.length}`,
+    );
+    insert.run(`meta:nifty500_pack_full:${s}`, `NIFTY500_PACK_FULL_${s}`, payload, now);
+  }
+
+  // Stream-evaluate 1 short rule (EMA 20) + 1 full rule (SMA 200) across all 500 packed stocks
+  const emaRule = scanMod.compileFormula("close > ema(close, 20)");
+  const sma200Rule = scanMod.compileFormula("close > sma(close, 200)");
+  assert.ok(scanMod.requiredScanBars(emaRule.ast) <= 60);
+  assert.ok(scanMod.requiredScanBars(sma200Rule.ast) > 60);
+
+  let shortMatches = 0;
+  let shortEligible = 0;
+  for (let s = 0; s < 5; s++) {
+    const row = db
+      .prepare("SELECT payload FROM market_data_cache WHERE cache_key = ?")
+      .get(`meta:nifty500_pack_short:${s}`);
+    const parsed = JSON.parse(row.payload);
+    const ds = Object.entries(parsed.stocks).map(([instrumentId, tuples]) => ({
+      instrumentId,
+      currency: "INR",
+      source: "Yahoo Finance · Nifty 500",
+      frequency: "DAILY",
+      permitted: true,
+      observations: tuples.map((t) => ({
+        eventAt: `${t[0]}T10:00:00.000Z`,
+        knownAt: new Date(now).toISOString(),
+        open: t[1],
+        high: t[2],
+        low: t[3],
+        close: t[4],
+        volume: t[5],
+      })),
+    }));
+    const rep = scanMod.evaluateScan(emaRule, ds, new Date(now).toISOString());
+    shortMatches += rep.matches;
+    shortEligible += rep.eligible;
+  }
+  assert.equal(shortEligible, 500);
+  assert.equal(shortMatches, 250);
+
+  let fullMatches = 0;
+  let fullEligible = 0;
+  for (let s = 0; s < 10; s++) {
+    const row = db
+      .prepare("SELECT payload FROM market_data_cache WHERE cache_key = ?")
+      .get(`meta:nifty500_pack_full:${s}`);
+    const parsed = JSON.parse(row.payload);
+    const ds = Object.entries(parsed.stocks).map(([instrumentId, tuples]) => ({
+      instrumentId,
+      currency: "INR",
+      source: "Yahoo Finance · Nifty 500",
+      frequency: "DAILY",
+      permitted: true,
+      observations: tuples.map((t) => ({
+        eventAt: `${t[0]}T10:00:00.000Z`,
+        knownAt: new Date(now).toISOString(),
+        open: t[1],
+        high: t[2],
+        low: t[3],
+        close: t[4],
+        volume: t[5],
+      })),
+    }));
+    const rep = scanMod.evaluateScan(sma200Rule, ds, new Date(now).toISOString());
+    fullMatches += rep.matches;
+    fullEligible += rep.eligible;
+  }
+  assert.equal(fullEligible, 500);
+  assert.equal(fullMatches, 250);
+  db.close();
 });

@@ -5,8 +5,12 @@ import { body, HttpError, protectMutation } from "../../../../backend/middleware
 import {
   getNifty500CacheStatus,
   MARKET_REGISTRY,
+  NIFTY500_FULL_SHARDS,
+  NIFTY500_SHORT_SHARDS,
   NIFTY_500_SCAN_UNIVERSE,
+  rebuildNifty500PackShard,
   warmNifty500DailyBatch,
+  type PackedNifty500Tier,
 } from "../../../../src/lib/marketData";
 
 export const dynamic = "force-dynamic";
@@ -117,6 +121,16 @@ export async function POST(request: Request) {
     }
     const input = await body(request, 8_192).catch(() => ({} as Record<string, unknown>));
     const action = String(input.action ?? "warm-nifty500");
+    if (action === "rebuild-packs") {
+      const tier: PackedNifty500Tier = input.tier === "full" ? "full" : "short";
+      const maxShards = tier === "short" ? NIFTY500_SHORT_SHARDS : NIFTY500_FULL_SHARDS;
+      const rawShard = Number(input.shard ?? 0);
+      const shard = Number.isFinite(rawShard)
+        ? Math.max(0, Math.min(maxShards - 1, Math.floor(rawShard)))
+        : 0;
+      const rebuilt = await rebuildNifty500PackShard(tier, shard);
+      return Response.json({ ok: true, action, ...rebuilt }, { headers: privateHeaders });
+    }
     if (action !== "warm-nifty500") {
       throw new HttpError(400, "Unsupported universe action.");
     }

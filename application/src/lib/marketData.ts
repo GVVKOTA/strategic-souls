@@ -462,7 +462,9 @@ type CacheKind = "quote" | "ohlcv" | "intraday";
 type CacheEntry<T> = { value: T; updatedAt: number };
 
 const L1_CACHE = new Map<string, CacheEntry<unknown>>();
-const L1_MAX_ENTRIES = 650;
+const IS_WORKERS_ISOLATE =
+  typeof (globalThis as { WebSocketPair?: unknown }).WebSocketPair !== "undefined";
+const L1_MAX_ENTRIES = IS_WORKERS_ISOLATE ? 40 : 650;
 let d1TableReady = false;
 
 export function clearMarketDataCache() {
@@ -500,13 +502,22 @@ async function ensureD1CacheTable(): Promise<boolean> {
   }
 }
 
-async function readCacheBatch<T>(keys: readonly string[]): Promise<Map<string, CacheEntry<T>>> {
+async function readCacheBatch<T>(
+  keys: readonly string[],
+  options: { skipL1?: boolean } = {},
+): Promise<Map<string, CacheEntry<T>>> {
+  const skipL1 = options.skipL1 === true || (IS_WORKERS_ISOLATE && keys.length > 30);
   const out = new Map<string, CacheEntry<T>>();
   const missing: string[] = [];
   for (const key of keys) {
-    const mem = L1_CACHE.get(key) as CacheEntry<T> | undefined;
-    if (mem) out.set(key, mem);
-    else missing.push(key);
+    if (!skipL1) {
+      const mem = L1_CACHE.get(key) as CacheEntry<T> | undefined;
+      if (mem) {
+        out.set(key, mem);
+        continue;
+      }
+    }
+    missing.push(key);
   }
   if (!missing.length) return out;
   try {
@@ -522,7 +533,7 @@ async function readCacheBatch<T>(keys: readonly string[]): Promise<Map<string, C
       for (const row of results ?? []) {
         try {
           const parsed = JSON.parse(row.payload) as T;
-          l1Set(row.cache_key, parsed, row.updated_at);
+          if (!skipL1) l1Set(row.cache_key, parsed, row.updated_at);
           out.set(row.cache_key, { value: parsed, updatedAt: row.updated_at });
         } catch {
           // ignore corrupted row
@@ -559,8 +570,9 @@ async function writeCache<T>(
   symbol: string,
   value: T,
   updatedAt: number,
+  options: { skipL1?: boolean } = {},
 ): Promise<void> {
-  l1Set(key, value, updatedAt);
+  if (!options.skipL1) l1Set(key, value, updatedAt);
   try {
     if (!(await ensureD1CacheTable())) return;
     await database()
@@ -1432,6 +1444,7 @@ export async function warmNifty500DailyBatch(options: {
 
   let warmed = 0;
   const failedSymbols: string[] = [];
+  const warmedPayloads = new Map<string, OHLCVBar[]>();
   const perTimeout = Math.max(1_800, Math.min(5_500, options.timeoutMs ?? 4_000));
 
   await mapWithConcurrency(picked, Math.min(8, options.concurrency ?? 6), async (id) => {
@@ -1498,13 +1511,18 @@ export async function warmNifty500DailyBatch(options: {
       stale: false,
       source: "Yahoo Finance",
     };
-    await writeCache(`ohlcv:v2:${entry.id}:1d`, "ohlcv", entry.id, payload, nowMs);
+    await writeCache(`ohlcv:v2:${entry.id}:1d`, "ohlcv", entry.id, payload, nowMs, { skipL1: true });
+    warmedPayloads.set(entry.id, bars);
     warmed++;
   });
 
+  if (warmedPayloads.size > 0) {
+    await mergeSymbolsIntoNifty500Packs(warmedPayloads, nowMs).catch(() => {});
+  }
+
   const nextCursor = (cursorBefore + picked.length) % NIFTY_500_IDS.length;
   // Store meta:* entries under allowed D1 CHECK kind='ohlcv' (key prefix 'meta:' stays disjoint from 'ohlcv:v2:...').
-  await writeCache(WARM_CURSOR_KEY, "ohlcv", "NIFTY500_CURSOR", { cursor: nextCursor }, nowMs);
+  await writeCache(WARM_CURSOR_KEY, "ohlcv", "NIFTY500_CURSOR", { cursor: nextCursor }, nowMs, { skipL1: true });
   const statusAfter = await getNifty500CacheStatus(nowMs);
 
   return {
@@ -1531,6 +1549,188 @@ export async function readMetaCache<T>(key: string): Promise<{ value: T; updated
 export async function writeMetaCache<T>(key: string, symbol: string, value: T, updatedAt = Date.now()): Promise<void> {
   // Persisted under allowed D1 CHECK kind='ohlcv'; callers use 'meta:*' cache_key prefix so OHLCV queries stay disjoint.
   await writeCache(key, "ohlcv", symbol, value, updatedAt);
+}
+
+// ---------------------------------------------------------------------------
+// Compact Packed Columnar Nifty 500 Daily OHLCV Shards (Worker 1102 Prevention)
+// - short tier: 5 shards x 100 stocks x last 80 bars (~380 KB/shard) for rules <=60 bars
+// - full tier:  10 shards x 50 stocks x ~255 bars (~660 KB/shard) for rules >60 bars (SMA 200 / 52W)
+// Stored under allowed D1 CHECK kind='ohlcv' with disjoint 'meta:nifty500_pack_*' keys; never cached in L1.
+// ---------------------------------------------------------------------------
+
+export const NIFTY500_SHORT_SHARDS = 5;
+export const NIFTY500_SHORT_SHARD_SIZE = 100;
+export const NIFTY500_SHORT_BARS = 80;
+export const NIFTY500_FULL_SHARDS = 10;
+export const NIFTY500_FULL_SHARD_SIZE = 50;
+
+export type PackedBarTuple = [
+  date: string,
+  open: number,
+  high: number,
+  low: number,
+  close: number,
+  volume: number | null,
+];
+
+export type PackedNifty500Tier = "short" | "full";
+
+export type PackedNifty500Shard = {
+  v: 1;
+  tier: PackedNifty500Tier;
+  shard: number;
+  updatedAt: number;
+  stocks: Record<string, PackedBarTuple[]>;
+};
+
+export function nifty500PackKey(tier: PackedNifty500Tier, shard: number): string {
+  return `meta:nifty500_pack_${tier}:${shard}`;
+}
+
+export function packBarsToTuples(
+  bars: readonly OHLCVBar[],
+  maxBars?: number,
+): PackedBarTuple[] {
+  const slice = typeof maxBars === "number" && bars.length > maxBars ? bars.slice(-maxBars) : bars;
+  return slice.map((b) => [
+    b.date,
+    roundPrice(b.open),
+    roundPrice(b.high),
+    roundPrice(b.low),
+    roundPrice(b.close),
+    b.volume !== null && Number.isFinite(b.volume) ? Math.round(b.volume) : null,
+  ]);
+}
+
+export async function readNifty500PackShard(
+  tier: PackedNifty500Tier,
+  shard: number,
+): Promise<PackedNifty500Shard | null> {
+  try {
+    if (!(await ensureD1CacheTable())) return null;
+    const key = nifty500PackKey(tier, shard);
+    const row = await database()
+      .prepare("SELECT payload, updated_at FROM market_data_cache WHERE cache_key = ?")
+      .bind(key)
+      .first<{ payload: string; updated_at: number }>();
+    if (!row) return null;
+    const parsed = JSON.parse(row.payload) as PackedNifty500Shard;
+    if (!parsed || typeof parsed.stocks !== "object") return null;
+    return { ...parsed, updatedAt: parsed.updatedAt || row.updated_at };
+  } catch {
+    return null;
+  }
+}
+
+export async function writeNifty500PackShard(
+  shardData: PackedNifty500Shard,
+): Promise<number> {
+  const key = nifty500PackKey(shardData.tier, shardData.shard);
+  const serialized = JSON.stringify(shardData);
+  const bytes = new TextEncoder().encode(serialized).byteLength;
+  try {
+    if (!(await ensureD1CacheTable())) return bytes;
+    await database()
+      .prepare(
+        `INSERT OR REPLACE INTO market_data_cache (cache_key, kind, symbol, payload, updated_at)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        key,
+        "ohlcv",
+        `NIFTY500_PACK_${shardData.tier.toUpperCase()}_${shardData.shard}`,
+        serialized,
+        shardData.updatedAt,
+      )
+      .run();
+  } catch {
+    // D1 optional in unit environments
+  }
+  return bytes;
+}
+
+const NIFTY500_INDEX_BY_ID = new Map<string, number>(
+  NIFTY_500_IDS.map((id, idx) => [id, idx]),
+);
+
+async function mergeSymbolsIntoNifty500Packs(
+  barsById: Map<string, OHLCVBar[]>,
+  nowMs: number,
+): Promise<void> {
+  const shortGroups = new Map<number, Map<string, PackedBarTuple[]>>();
+  const fullGroups = new Map<number, Map<string, PackedBarTuple[]>>();
+
+  for (const [id, bars] of barsById.entries()) {
+    const idx = NIFTY500_INDEX_BY_ID.get(id);
+    if (idx === undefined || bars.length === 0) continue;
+    const sIdx = Math.floor(idx / NIFTY500_SHORT_SHARD_SIZE);
+    const fIdx = Math.floor(idx / NIFTY500_FULL_SHARD_SIZE);
+    let sMap = shortGroups.get(sIdx);
+    if (!sMap) {
+      sMap = new Map();
+      shortGroups.set(sIdx, sMap);
+    }
+    sMap.set(id, packBarsToTuples(bars, NIFTY500_SHORT_BARS));
+
+    let fMap = fullGroups.get(fIdx);
+    if (!fMap) {
+      fMap = new Map();
+      fullGroups.set(fIdx, fMap);
+    }
+    fMap.set(id, packBarsToTuples(bars));
+  }
+
+  for (const [shard, updates] of shortGroups.entries()) {
+    const existing = await readNifty500PackShard("short", shard);
+    const stocks: Record<string, PackedBarTuple[]> = existing ? { ...existing.stocks } : {};
+    for (const [id, tuples] of updates.entries()) stocks[id] = tuples;
+    await writeNifty500PackShard({ v: 1, tier: "short", shard, updatedAt: nowMs, stocks });
+  }
+
+  for (const [shard, updates] of fullGroups.entries()) {
+    const existing = await readNifty500PackShard("full", shard);
+    const stocks: Record<string, PackedBarTuple[]> = existing ? { ...existing.stocks } : {};
+    for (const [id, tuples] of updates.entries()) stocks[id] = tuples;
+    await writeNifty500PackShard({ v: 1, tier: "full", shard, updatedAt: nowMs, stocks });
+  }
+}
+
+export async function rebuildNifty500PackShard(
+  tier: PackedNifty500Tier,
+  shard: number,
+  nowMs = Date.now(),
+): Promise<{ tier: PackedNifty500Tier; shard: number; stockCount: number; bytes: number }> {
+  const maxShards = tier === "short" ? NIFTY500_SHORT_SHARDS : NIFTY500_FULL_SHARDS;
+  const shardSize = tier === "short" ? NIFTY500_SHORT_SHARD_SIZE : NIFTY500_FULL_SHARD_SIZE;
+  const clampedShard = Math.max(0, Math.min(maxShards - 1, Math.floor(shard)));
+  const ids = NIFTY_500_IDS.slice(clampedShard * shardSize, (clampedShard + 1) * shardSize);
+  const stocks: Record<string, PackedBarTuple[]> = {};
+
+  // Read in <=25-key chunks with skipL1=true so rebuilding 100 stocks stays well under Worker RAM/CPU limits.
+  const subChunkSize = 25;
+  for (let i = 0; i < ids.length; i += subChunkSize) {
+    const slice = ids.slice(i, i + subChunkSize);
+    const keys = slice.map((id) => `ohlcv:v2:${id}:1d`);
+    const rows = await readCacheBatch<MarketHistoryResult>(keys, { skipL1: true });
+    for (const id of slice) {
+      const hit = rows.get(`ohlcv:v2:${id}:1d`);
+      if (hit && hit.value.bars.length > 0) {
+        stocks[id] = packBarsToTuples(
+          hit.value.bars,
+          tier === "short" ? NIFTY500_SHORT_BARS : undefined,
+        );
+      }
+    }
+  }
+
+  const bytes = await writeNifty500PackShard({
+    v: 1,
+    tier,
+    shard: clampedShard,
+    updatedAt: nowMs,
+    stocks,
+  });
+  return { tier, shard: clampedShard, stockCount: Object.keys(stocks).length, bytes };
 }
 
 export const clearMarketDataMemoryCacheForTests = clearMarketDataCache;
