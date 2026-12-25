@@ -1622,14 +1622,26 @@ dialog.x1-dialog::backdrop {
   min-width: 0;
   flex: 1 1 auto;
 }
+.x1-app .ve-session-pill {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
 .x1-app .ve-pulse-chip {
-  gap: 7px;
-  padding: 4px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 11px;
   border-radius: 8px;
   border: 1px solid #262c36;
   background: #171a21;
   font-size: 13px;
   line-height: 1.25;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.x1-app .ve-pulse-chip > * {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .x1-app .ve-pulse-label {
   color: #9ba3ae;
@@ -1642,7 +1654,7 @@ dialog.x1-dialog::backdrop {
   color: #f8fafc;
   font-weight: 600;
 }
-@media (min-width: 1180px) {
+@media (min-width: 1380px) {
   .x1-app .ve-market-pulse-bar {
     flex-wrap: nowrap;
     gap: 12px 16px;
@@ -2679,9 +2691,9 @@ dialog.x1-dialog::backdrop {
 @media (max-width: 520px) {
   .x1-app[data-section="strategy"] .ve-featured-chip {
     min-height: 44px;
-    padding: 7px 10px;
-    font-size: 0.8rem;
-    gap: 6px;
+    padding: 7px 8px;
+    font-size: 0.75rem;
+    gap: 5px;
   }
   .x1-app[data-section="strategy"] .ss-v3-strategy-card {
     gap: 10px !important;

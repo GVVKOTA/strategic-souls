@@ -1076,10 +1076,60 @@ export function computeScanMetrics(
     barsEvaluated: n,
   };
 }
+export type EvaluateScanOptions = {
+  skipMetrics?: boolean;
+  lightweightFailMetrics?: boolean;
+};
+function computeLightweightFailMetrics(observations: ScanObservation[]): ScanResultMetrics {
+  const n = observations.length;
+  const last = n > 0 ? observations[n - 1] : null;
+  const prev = n >= 2 ? observations[n - 2] : null;
+  const close = last && typeof last.close === "number" && Number.isFinite(last.close) ? last.close : null;
+  const prevClose = prev && typeof prev.close === "number" && Number.isFinite(prev.close) ? prev.close : null;
+  const changePct =
+    close !== null && prevClose !== null && prevClose > 0
+      ? Math.round(((close - prevClose) / prevClose) * 10000) / 100
+      : null;
+  const changeDirection: -1 | 0 | 1 | null =
+    close !== null && prevClose !== null
+      ? close > prevClose
+        ? 1
+        : close < prevClose
+          ? -1
+          : 0
+      : null;
+  return {
+    open: last && typeof last.open === "number" && Number.isFinite(last.open) ? last.open : null,
+    high: last && typeof last.high === "number" && Number.isFinite(last.high) ? last.high : null,
+    low: last && typeof last.low === "number" && Number.isFinite(last.low) ? last.low : null,
+    close,
+    prevClose,
+    changePct,
+    changeDirection,
+    volume: last && typeof last.volume === "number" && Number.isFinite(last.volume) ? last.volume : null,
+    volRatio: null,
+    rsi14: null,
+    sma20: null,
+    ema20: null,
+    aboveEma20: null,
+    distEma20Pct: null,
+    ema50: null,
+    aboveEma50: null,
+    sma50: null,
+    distSma50Pct: null,
+    atr14: null,
+    atrPct: null,
+    high20: null,
+    low20: null,
+    rangePosPct: null,
+    barsEvaluated: n,
+  };
+}
 export function evaluateScan(
   rule: CanonicalRule,
   datasets: ScanDataset[],
   asOf: string,
+  options?: EvaluateScanOptions,
 ): ScanReport;
 export function evaluateScan(
   rule: CanonicalDrawRule,
@@ -1090,6 +1140,7 @@ export function evaluateScan(
   rule: CanonicalRule | CanonicalDrawRule,
   datasets: ScanDataset[],
   asOf: string,
+  options?: EvaluateScanOptions,
 ): ScanReport | DrawScanReport {
   if (rule && typeof rule === "object" && "kind" in rule) {
     if (rule.version !== RULE_VERSION || rule.kind !== "draw" || rule.ast?.kind !== "draw-pattern")
@@ -1148,10 +1199,19 @@ export function evaluateScan(
           "Dataset exceeds the supported observation limit.",
         );
       let previous = -Infinity;
+      let lastKnownStr = "";
+      let lastKnownMs = NaN;
       const observations: ScanObservation[] = [];
       for (const o of dataset.observations) {
-        const t = timestamp(o.eventAt),
+        const t = timestamp(o.eventAt);
+        let k: number;
+        if (o.knownAt === lastKnownStr) {
+          k = lastKnownMs;
+        } else {
           k = timestamp(o.knownAt);
+          lastKnownStr = o.knownAt;
+          lastKnownMs = k;
+        }
         if (
           !Number.isFinite(t) ||
           !Number.isFinite(k) ||
@@ -1178,7 +1238,9 @@ export function evaluateScan(
         throw new MissingData(
           "The latest observation exceeds this dataset’s freshness budget.",
         );
-      result.metrics = computeScanMetrics(observations);
+      if (!options?.skipMetrics && !options?.lightweightFailMetrics) {
+        result.metrics = computeScanMetrics(observations);
+      }
       let budget = LIMITS.steps;
       const memo = new Map<string, Value>(),
         comparisons: string[] = [];
@@ -1710,6 +1772,11 @@ export function evaluateScan(
       const index = observations.length - 1,
         pass = boolean(ev(rule.ast, index));
       result.status = pass ? "PASS" : "FAIL";
+      if (!options?.skipMetrics && options?.lightweightFailMetrics) {
+        result.metrics = pass
+          ? computeScanMetrics(observations)
+          : computeLightweightFailMetrics(observations);
+      }
       result.reasons = [
         `${pass ? "Matched" : "Did not match"} ${renderFormula(rule.ast)} using ${observations.length} eligible observations.`,
         ...comparisons,

@@ -87,12 +87,11 @@ export async function evaluateNifty500PackedScan(
   const memberIds: string[] = [];
   let loadedStocks = 0;
 
-  for (let s = 0; s < shardCount; s++) {
-    const shard = await readNifty500PackShard(tier, s);
-    if (!shard) continue;
+  const processShard = (shard: Awaited<ReturnType<typeof readNifty500PackShard>>) => {
+    if (!shard) return;
     const knownAtIso = new Date(shard.updatedAt || Date.now()).toISOString();
     const entries = Object.entries(shard.stocks);
-    if (entries.length === 0) continue;
+    if (entries.length === 0) return;
 
     const shardDatasets: ScanDataset[] = [];
     for (const [id, tuples] of entries) {
@@ -101,10 +100,13 @@ export async function evaluateNifty500PackedScan(
       loadedStocks++;
       shardDatasets.push(unpackTuplesToDataset(id, tuples, knownAtIso));
     }
-    if (shardDatasets.length === 0) continue;
+    if (shardDatasets.length === 0) return;
 
     for (let rIdx = 0; rIdx < rules.length; rIdx++) {
-      const sub = evaluateScan(rules[rIdx], shardDatasets, asOf);
+      const sub = evaluateScan(rules[rIdx], shardDatasets, asOf, {
+        skipMetrics: !keepRows,
+        lightweightFailMetrics: keepRows,
+      });
       const acc = accumulators[rIdx];
       acc.total += sub.total;
       acc.eligible += sub.eligible;
@@ -114,6 +116,22 @@ export async function evaluateNifty500PackedScan(
       if (keepRows) {
         for (const row of sub.results) acc.results.push(row);
       }
+    }
+  };
+
+  // Short tier (5 x ~375 KB = ~1.87 MB): fetch all 5 in parallel (1 D1 RTT) to keep live latency <1s.
+  // Full tier (10 x ~580 KB): fetch in pairs of 2 (5 D1 RTTs) to keep peak Worker RAM well under limit.
+  const parallelGroupSize = tier === "short" ? shardCount : 2;
+  for (let start = 0; start < shardCount; start += parallelGroupSize) {
+    const batchIndices: number[] = [];
+    for (let s = start; s < Math.min(shardCount, start + parallelGroupSize); s++) {
+      batchIndices.push(s);
+    }
+    const shards = await Promise.all(
+      batchIndices.map((s) => readNifty500PackShard(tier, s)),
+    );
+    for (const shard of shards) {
+      processShard(shard);
     }
   }
 

@@ -251,6 +251,9 @@ test("Sections 1, 2, 4 & 5 UI & CSS contracts: Classic jargon stripped, 2x2 mobi
   // Section 5 Bug 1 & Bug 2: Market Pulse spacing & Portfolio P&L specificity override
   assert.match(pulseSrc, /ve-pulse-label/);
   assert.match(pulseSrc, /ve-primary-emerald ve-pulse-cta/);
+  assert.match(veCss, /\.x1-app \.ve-pulse-chip\s*\{[^}]*flex-shrink:\s*0;[^}]*white-space:\s*nowrap;/s);
+  assert.match(veCss, /\.x1-app \.ve-pulse-chip > \*\s*\{[^}]*flex-shrink:\s*0;/s);
+  assert.match(veCss, /@media \(min-width:\s*1380px\)/);
   assert.match(veCss, /\.x1-app \.x1-data-grid \.x1-data-card dd\.is-pos\s*\{\s*color:\s*#22c55e;/s);
   assert.match(veCss, /\.x1-app \.x1-data-grid \.x1-data-card dd\.is-neg\s*\{\s*color:\s*#ef4444;/s);
 

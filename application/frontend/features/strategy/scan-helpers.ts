@@ -311,6 +311,7 @@ export function extractFormulaParameters(formula: string): FormulaParamToken[] {
     else if (/bb(?:upper|lower)\([^)]*,\s*$/.test(before)) label = "BB param";
     else if (/macd\([^)]*,\s*$/.test(before)) label = "MACD period";
     else if (/change\([^)]*,\s*$/.test(before)) label = "Lookback";
+    else if (/lag\([^)]*,\s*$/.test(before)) label = "Lag Bars";
     else if (/[<>!=]=?\s*$/.test(before)) label = "Threshold";
     else if (/[*/+-]\s*$/.test(before)) label = "Multiplier";
     out.push({
