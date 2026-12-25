@@ -27,6 +27,7 @@ async function handle(request: Request) {
           createdAt,
           readAt,
           label: notificationLabel(kind),
+          actorName: actorDisplayName,
           actorDisplayName,
           actorHandle,
           preview: snippet,

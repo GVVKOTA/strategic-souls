@@ -105,7 +105,9 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
     .trim();
   // Split on logical connectors while keeping clauses readable
   const segments = stripped
-    .split(/\s*(?:,|;|\band\b|\bwhile\b|\bwith\b|\bthen\b|\bon\b(?=\s+(?:more\s+than\s+)?\d+(?:\.\d+)?\s*x?\s*vol))\s*/i)
+    .split(
+      /\s*(?:,|;|\band\b|\bwhile\b|\bwith\b|\bthen\b|\bon\b(?=\s+(?:(?:more\s+than\s+)?\d+(?:\.\d+)?\s*x?\s*vol|(?:high|strong|heavy|elevated|rising|above[\s-]*average|surging|unusual|relative)\s+vol|vol(?:ume)?\s+(?:surge|spike|expansion|breakout))))\s*/i,
+    )
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
   const clauses: DiscoverClause[] = [];
@@ -202,6 +204,23 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
         explanation: `Non-zero volume exceeds ${mult}x the prior 20-bar average volume`,
         assumptions: [
           `Volume baseline uses the trailing 20 closed bars excluding the current bar.`,
+        ],
+      });
+      matched = true;
+    }
+    // 3b. Qualitative volume / relative-volume phrases (e.g. "high volume", "volume surge", "above average volume")
+    if (
+      !matched &&
+      /(?:\b(?:high|strong|heavy|elevated|rising|surging|above[\s-]*average|unusual|big|large)\s+(?:trading\s+)?volume\b|\bvolume\s+(?:surge|spike|breakout|expansion|is\s+(?:high|strong|elevated|above\s+average|surging))\b|\brelative\s+volume\s+(?:surge|high|above\s+average)\b)/i.test(
+        s,
+      )
+    ) {
+      clauses.push({
+        matchedText: s,
+        formula: "volume > sma(volume, 20) * 1.5",
+        explanation: "Volume exceeds 1.5x its 20-bar average volume",
+        assumptions: [
+          `Interpreted "${s}" as volume > sma(volume, 20) * 1.5 (1.5x 20-bar average volume).`,
         ],
       });
       matched = true;
@@ -319,16 +338,15 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
       });
       matched = true;
     }
-    // 7. Close above/below SMA/EMA
+    // 7. Close above/below SMA/EMA (supports "close above EMA 50", "above 50 EMA", "below 200-day SMA")
     const closeMa =
-      /(?:close|price)\s*(?:is\s+)?(above|below|over|under|>|<)\s*(sma|ema)\s*\(?\s*(\d{1,3})\s*\)?/i.exec(
+      /(?:(?:close|price)\s*(?:is\s+)?)?(above|below|over|under|>|<)\s*(?:the\s+)?(?:(sma|ema)\s*\(?\s*(\d{1,3})\s*\)?|(\d{1,3})[\s-]*(?:day|bar|period)?\s*(sma|ema))/i.exec(
         s,
       );
     if (!matched && closeMa) {
-      const op =
-        /above|over|>/i.test(closeMa[1]) ? ">" : "<";
-      const fn = closeMa[2].toLowerCase();
-      const p = clampInt(Number(closeMa[3]), 2, 250);
+      const op = /above|over|>/i.test(closeMa[1]) ? ">" : "<";
+      const fn = (closeMa[2] || closeMa[5]).toLowerCase();
+      const p = clampInt(Number(closeMa[3] || closeMa[4]), 2, 250);
       clauses.push({
         matchedText: s,
         formula: `close ${op} ${fn}(close, ${p})`,

@@ -76,17 +76,22 @@ export async function GET(request: Request): Promise<Response> {
         throw new HttpError(400, "Choose a valid instrument.");
       if (!subject && !historyId.startsWith("ECB:"))
         throw new HttpError(401, "Sign in with workspace consent to use exchange history.");
-      const asset = await series(historyId, subject);
       const from = params.get("from") ?? "";
       const to = params.get("to") ?? "";
       if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from >= to)
         throw new HttpError(400, "Enter a start date before the end date.");
+      const asset = await series(historyId, subject, from);
       const observations = asset.series.filter((row) => row.date >= from && row.date <= to && row.close > 0);
       const first = observations.at(0), last = observations.at(-1);
       if (!first || !last || first.date === last.date)
         throw new HttpError(422, "At least two completed observations are required in this period.");
+      const availableStartDate = asset.series[0]?.date ?? first.date;
+      const truncatedStart =
+        Boolean(availableStartDate && availableStartDate > from) &&
+        Date.parse(`${first.date}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`) > 4 * 86_400_000;
       return Response.json({
         label: asset.label, basis: asset.basis, source: asset.source, currency: asset.currency,
+        requestedFrom: from, requestedTo: to, availableStartDate, truncatedStart,
         from: first.date, to: last.date, startPrice: first.close, endPrice: last.close,
         returnPct: (last.close / first.close - 1) * 100,
       }, { headers });

@@ -174,7 +174,7 @@ export default function SettingsProfileSection({
               <div>
                 <h2>{displayName || profile.displayName}</h2>
                 <p className="x1-caption">
-                  {handle ? `@${handle}` : "No Body ID set yet"} ·{" "}
+                  {handle ? `@${handle}` : "No @handle set yet"} ·{" "}
                   {currentPreset.name} · {activeBanner.name}
                 </p>
               </div>
@@ -226,7 +226,7 @@ export default function SettingsProfileSection({
             />
           </label>
           <label>
-            Body ID
+            @handle
             <input
               type="text"
               value={handle}
@@ -398,7 +398,7 @@ export default function SettingsProfileSection({
               checked={showAge}
               onChange={(e) => setShowAge(e.target.checked)}
             />
-            <span>Show my age on my public Body ID profile</span>
+            <span>Show my age on my public @handle profile</span>
           </label>
         </fieldset>
         <div className="x1-actions">
@@ -449,7 +449,7 @@ export default function SettingsProfileSection({
                   </div>
                   <div className="x56-banner-live-text">
                     <strong>{displayName || profile.displayName}</strong>
-                    <span>{handle ? `@${handle}` : "No Body ID set yet"}</span>
+                    <span>{handle ? `@${handle}` : "No @handle set yet"}</span>
                   </div>
                 </div>
                 {activeState && (
@@ -590,7 +590,7 @@ export default function SettingsProfileSection({
                       {showAge && age ? ` · ${age}y` : ""}
                     </h3>
                     <p className="x1-caption" style={{ color: "var(--ss-section-accent, var(--x1-title-blue))" }}>
-                      {handle ? `@${handle}` : "No Body ID yet"}
+                      {handle ? `@${handle}` : "No @handle yet"}
                     </p>
                   </div>
                   {activeState && (

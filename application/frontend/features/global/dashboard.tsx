@@ -212,11 +212,11 @@ export function AssetDialog({
         aria-label={`${assetName(id, data)} research`}
         tabIndex={-1}
       >
-        {showAlertControl && <div className="x1-actions x1-asset-actions">
-          <button type="button" className="x1-secondary" aria-expanded={alertPanel} onClick={() => setAlertPanel((visible) => !visible)}>
-            <Bell size={16} aria-hidden="true" /> {alertPanel ? "Back to chart" : "Price alerts"}
+        {showAlertControl && alertPanel && <div className="x1-actions x1-asset-actions">
+          <button type="button" className="x1-secondary" aria-expanded={alertPanel} onClick={() => setAlertPanel(false)}>
+            <Bell size={16} aria-hidden="true" /> Back to chart
           </button>
-          {alertPanel && <button type="button" className="x1-icon-button" aria-label="Close asset research" onClick={onClose}><X size={16} /></button>}
+          <button type="button" className="x1-icon-button" aria-label="Close asset research" onClick={onClose}><X size={16} /></button>
         </div>}
         <Suspense
           fallback={
@@ -233,6 +233,7 @@ export function AssetDialog({
             inWatchlist={inWatchlist}
             watchlistBusy={watchlistBusy}
             onToggleWatchlist={onToggleWatchlist}
+            onOpenAlerts={showAlertControl ? () => setAlertPanel(true) : undefined}
             eventContext={eventContext}
             onSelectAsset={onSelectAsset}
             onRequireAuth={onRequireAuth}
@@ -490,6 +491,25 @@ export default function Global({
     [registry, search],
   );
   const [txDefaultKind, setTxDefaultKind] = useState<string>("BUY");
+  const [txQuantity, setTxQuantity] = useState<string>("");
+  const [txPrice, setTxPrice] = useState<string>("");
+  const [txFees, setTxFees] = useState<string>("0");
+  const [txDate, setTxDate] = useState<string>("");
+  const [txErrors, setTxErrors] = useState<Record<string, string>>({});
+  const [txPickerOpen, setTxPickerOpen] = useState(false);
+  const formatIstSlash = (iso: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+    const [y, m, d] = iso.split("-");
+    return `${d}/${m}/${y}`;
+  };
+  const todayIstIso = () =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+  const txSymbolMatches = useMemo(() => {
+    const q = txSymbol.trim();
+    return catalog.length > 0
+      ? searchCanonicalInstruments(q, catalog, { limit: 8 })
+      : searchCanonicalInstruments(q, X2_INSTRUMENTS, { limit: 8 });
+  }, [txSymbol, catalog]);
   const [welcomeDismissed, setWelcomeDismissed] = useState<boolean>(() => {
     try {
       return typeof window !== "undefined" && window.localStorage.getItem("ss-v3-welcome-dismissed") === "1";
@@ -510,6 +530,12 @@ export default function Global({
       setTxDefaultKind(defaultTxKind);
       setEditingTransaction(null);
       setTxSymbol("");
+      setTxQuantity(defaultTxKind === "DEPOSIT" || defaultTxKind === "WITHDRAWAL" ? "0" : "");
+      setTxPrice("");
+      setTxFees("0");
+      setTxDate(todayIstIso());
+      setTxErrors({});
+      setTxPickerOpen(false);
     }
     setEdit(kind);
   };
@@ -590,17 +616,19 @@ export default function Global({
             <h1 className="x53-focused-title">{focusedHeaderTitle[globalView]}</h1>
           </div>
           <div className="x1-actions" style={{ gap: 6 }}>
-            <button
-              type="button"
-              className="x1-secondary"
-              style={{ minHeight: 38, fontSize: "0.82rem" }}
-              onClick={refreshData}
-              disabled={refreshing}
-              aria-busy={refreshing}
-            >
-              <RefreshCw size={14} />
-              <span>{refreshing ? "Refreshing…" : "Refresh"}</span>
-            </button>
+            {!(globalView === "MARKET_EXPLORER" && authenticated && isOwner) && (
+              <button
+                type="button"
+                className="x1-secondary"
+                style={{ minHeight: 38, fontSize: "0.82rem" }}
+                onClick={refreshData}
+                disabled={refreshing}
+                aria-busy={refreshing}
+              >
+                <RefreshCw size={14} />
+                <span>{refreshing ? "Refreshing…" : "Refresh"}</span>
+              </button>
+            )}
             {globalView === "MARKET_EXPLORER" && onNavigate && (
               <button
                 type="button"
@@ -983,7 +1011,7 @@ export default function Global({
       {(globalView === "HEATMAP" || globalView === "COMPARE") && (
         <div className="x53-focused-stack">
           <SectorExplorer key={(authenticated ? "member" : "guest") + globalView} data={data} onOpenAsset={openAsset}
-            initialCompare={globalView === "COMPARE"} onCloseInitialCompare={() => onGlobalViewChange("HEATMAP")} />
+            initialCompare={globalView === "COMPARE"} onCloseInitialCompare={() => onGlobalViewChange("DASHBOARD")} />
         </div>
       )}
       {globalView === "MOVERS" && <Suspense fallback={<p role="status">Loading market breadth…</p>}>
@@ -1046,7 +1074,10 @@ export default function Global({
               <>
                 <div className="x1-panel-head">
                   <p>
-                    {activeList.payload.items?.length || 0} saved instruments
+                    {activeList.payload.items?.length || 0} saved{" "}
+                    {(activeList.payload.items?.length || 0) === 1
+                      ? "instrument"
+                      : "instruments"}
                   </p>
                   <div className="x1-actions">
                     <button type="button" className="x1-secondary" disabled={!activeList.payload.items?.length}
@@ -1054,13 +1085,15 @@ export default function Global({
                       Scan this watchlist
                     </button>
                     <button
-                      className="x1-text-button"
+                      type="button"
+                      className="x1-secondary ve-ghost-btn"
                       onClick={() => setEdit("rename")}
                     >
                       Rename
                     </button>
                     <button
-                      className="x1-text-button"
+                      type="button"
+                      className="x1-secondary ve-ghost-btn"
                       onClick={() =>
                         mutate({
                           action: "archive-record",
@@ -1082,7 +1115,19 @@ export default function Global({
                         onClick={() => openAsset(id)}
                       >
                         <strong>{quotes.get(id)?.name ?? catalog.find((candidate) => candidate.id === id)?.name ?? assetName(id, data)}</strong>
-                        <span>{id} · {quotes.has(id) ? `${number(quotes.get(id)?.value)} ${quotes.get(id)?.currency} · ${quotes.get(id)?.latestDate}` : "Quote unavailable"}</span>
+                        <span>
+                          {id} ·{" "}
+                          {quotes.has(id) ? (
+                            <>
+                              {number(quotes.get(id)?.value)} {quotes.get(id)?.currency} ·{" "}
+                              <span style={{ whiteSpace: "nowrap" }}>
+                                {formatIstSlash(quotes.get(id)?.latestDate ?? "")}
+                              </span>
+                            </>
+                          ) : (
+                            "Quote unavailable"
+                          )}
+                        </span>
                       </button>
                       <div className="x1-actions">
                         {id.startsWith("NSE:") && <button className="x1-icon-button" type="button" aria-label={"Price alerts for " + id}
@@ -1175,7 +1220,7 @@ export default function Global({
                 aria-label="Search instruments"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search FX, yields, indices…"
+                placeholder="Search stocks, indices, commodities, FX…"
               />
             </label>
             <div className="x1-search-results">
@@ -1471,7 +1516,7 @@ export default function Global({
                 </div>
                 <div className="x1-data-card">
                   <span>Recorded cash</span>
-                  <strong>
+                  <strong className={portfolio.summary.cash < 0 ? "ve-wrap-value" : undefined}>
                     {portfolio.summary.cash < 0
                       ? "Funding not recorded"
                       : formatCurrency(
@@ -1487,7 +1532,16 @@ export default function Global({
                 </div>
                 <div className="x1-data-card">
                   <span>Realized P/L</span>
-                  <strong>
+                  <strong
+                    className={
+                      portfolio.summary.realized > 0
+                        ? "is-pos"
+                        : portfolio.summary.realized < 0
+                          ? "is-neg"
+                          : undefined
+                    }
+                  >
+                    {portfolio.summary.realized > 0 ? "+" : ""}
                     {formatCurrency(
                       portfolio.summary.realized,
                       portfolio.payload.currency,
@@ -1559,8 +1613,28 @@ export default function Global({
                 <p className="x1-caption">Moving average cost includes trade fees. Returns use same-currency cash flows and latest live or closing marks.</p>
                 <dl className="x1-data-grid">
                   <div className="x1-data-card"><dt>Value including cash</dt><dd>{terminalValue === null ? (marks.size > 0 ? formatCurrency(markedValue, portfolio.payload.currency) : "—") : formatCurrency(terminalValue, portfolio.payload.currency)}</dd></div>
-                  <div className="x1-data-card"><dt>Net gain on contributions</dt><dd>{eligiblePerformance && funded > 0 ? `${terminalValue! - funded >= 0 ? "+" : ""}${number(((terminalValue! - funded) / funded) * 100)}%` : marks.size > 0 && markedBasis > 0 ? `${markedValue - markedBasis >= 0 ? "+" : ""}${number(((markedValue - markedBasis) / markedBasis) * 100)}%` : "—"}</dd></div>
-                  <div className="x1-data-card"><dt>Annualized return</dt><dd>{annualized === null ? "—" : `${annualized >= 0 ? "+" : ""}${number(annualized)}%`}</dd></div>
+                  <div className="x1-data-card">
+                    <dt>Net gain on contributions</dt>
+                    {(() => {
+                      const gainPct =
+                        eligiblePerformance && funded > 0
+                          ? ((terminalValue! - funded) / funded) * 100
+                          : marks.size > 0 && markedBasis > 0
+                            ? ((markedValue - markedBasis) / markedBasis) * 100
+                            : null;
+                      return (
+                        <dd className={gainPct !== null ? (gainPct > 0 ? "is-pos" : gainPct < 0 ? "is-neg" : undefined) : undefined}>
+                          {gainPct !== null ? `${gainPct >= 0 ? "+" : ""}${number(gainPct)}%` : "—"}
+                        </dd>
+                      );
+                    })()}
+                  </div>
+                  <div className="x1-data-card">
+                    <dt>Annualized return</dt>
+                    <dd className={annualized !== null ? (annualized > 0 ? "is-pos" : annualized < 0 ? "is-neg" : undefined) : undefined}>
+                      {annualized === null ? "—" : `${annualized >= 0 ? "+" : ""}${number(annualized)}%`}
+                    </dd>
+                  </div>
                 </dl>
               </Panel>
               <Panel
@@ -1633,7 +1707,7 @@ export default function Global({
                         .filter((t) => t.portfolio_id === portfolio.id)
                         .map((t) => (
                           <tr key={t.id}>
-                            <td>{t.payload.date}</td>
+                            <td style={{ whiteSpace: "nowrap" }}>{formatIstSlash(t.payload.date)}</td>
                             <td>{t.payload.kind}</td>
                             <td>{t.payload.symbol || "Cash"}</td>
                             <td>{formatQuantity(t.payload.quantity, 4)}</td>
@@ -1642,7 +1716,16 @@ export default function Global({
                             <td><div className="x1-actions">
                               <button className="x1-icon-button" type="button" disabled={busy} aria-label="Edit transaction"
                                 onClick={() => {
-                                  setEditingTransaction(t); setTxSymbol(t.payload.symbol); setTxDefaultKind(t.payload.kind); setEdit("transaction");
+                                  setEditingTransaction(t);
+                                  setTxSymbol(t.payload.symbol);
+                                  setTxDefaultKind(t.payload.kind);
+                                  setTxQuantity(String(t.payload.quantity));
+                                  setTxPrice(String(t.payload.price));
+                                  setTxFees(String(t.payload.fees));
+                                  setTxDate(t.payload.date);
+                                  setTxErrors({});
+                                  setTxPickerOpen(false);
+                                  setEdit("transaction");
                                 }}><Edit3 size={16} /></button>
                               <button className="x1-icon-button" type="button" disabled={busy} aria-label="Delete transaction"
                                 onClick={() => setRemoveTransaction(t)}><Trash2 size={16} /></button>
@@ -1717,30 +1800,80 @@ export default function Global({
                 ? "Create a manual portfolio"
                 : edit === "rename"
                   ? "Rename watchlist"
-                  : editingTransaction ? "Edit transaction" : "Record a transaction"
+                  : editingTransaction
+                    ? "Edit transaction"
+                    : txDefaultKind === "DEPOSIT"
+                      ? "Record a deposit"
+                      : txDefaultKind === "WITHDRAWAL"
+                        ? "Record a withdrawal"
+                        : "Record a transaction"
           }
           onClose={() => setEdit(null)}
         >
           <form
             className="x1-form"
+            noValidate
             onSubmit={(e) => {
               e.preventDefault();
               const f = new FormData(e.currentTarget);
-              if (edit === "list" || edit === "portfolio")
+              if (edit === "list" || edit === "portfolio") {
+                const nm = String(f.get("name") ?? "").trim();
+                if (!nm) {
+                  setTxErrors({ name: "Enter a name." });
+                  return;
+                }
+                setTxErrors({});
                 mutate({
                   action: edit === "list" ? "create-list" : "create-portfolio",
-                  name: f.get("name"),
+                  name: nm,
                   currency: f.get("currency"),
                   requestId: crypto.randomUUID(),
                 });
-              else if (edit === "rename" && activeList)
+              } else if (edit === "rename" && activeList) {
+                const nm = String(f.get("name") ?? "").trim();
+                if (!nm) {
+                  setTxErrors({ name: "Enter a watchlist name." });
+                  return;
+                }
+                setTxErrors({});
                 mutate({
                   action: "rename",
                   id: activeList.id,
                   version: activeList.version,
-                  name: f.get("name"),
+                  name: nm,
                 });
-              else if (portfolio)
+              } else if (portfolio) {
+                const isCashFlow =
+                  txDefaultKind === "DEPOSIT" || txDefaultKind === "WITHDRAWAL";
+                const errs: Record<string, string> = {};
+                const cleanSym = isCashFlow ? "" : txSymbol.trim();
+                const qtyNum = isCashFlow ? 0 : Number(txQuantity);
+                const priceNum = Number(txPrice);
+                const feesNum = isCashFlow ? 0 : Number(txFees || 0);
+                if (!isCashFlow && !cleanSym) {
+                  errs.symbol = "Instrument is required";
+                }
+                if (
+                  !isCashFlow &&
+                  txDefaultKind !== "DIVIDEND" &&
+                  (!txQuantity.trim() || !Number.isFinite(qtyNum) || qtyNum <= 0)
+                ) {
+                  errs.quantity = "Enter a valid quantity";
+                }
+                if (!txPrice.trim() || !Number.isFinite(priceNum) || priceNum <= 0) {
+                  errs.price = "Enter a valid amount";
+                }
+                if (!isCashFlow && (!Number.isFinite(feesNum) || feesNum < 0)) {
+                  errs.fees = "Fees cannot be negative";
+                }
+                if (!txDate || !/^\d{4}-\d{2}-\d{2}$/.test(txDate)) {
+                  errs.date = "Enter a valid transaction date";
+                }
+                if (Object.keys(errs).length > 0) {
+                  setTxErrors(errs);
+                  return;
+                }
+                setTxErrors({});
                 mutate({
                   action: editingTransaction ? "correct-transaction" : "transaction",
                   transactionId: editingTransaction?.id,
@@ -1748,15 +1881,16 @@ export default function Global({
                   version: portfolio.version,
                   requestId: crypto.randomUUID(),
                   transaction: {
-                    kind: f.get("kind"),
-                    symbol: f.get("symbol") || "",
-                    quantity: Number(f.get("quantity")),
-                    price: Number(f.get("price")),
-                    fees: Number(f.get("fees")),
+                    kind: txDefaultKind,
+                    symbol: cleanSym,
+                    quantity: Number.isFinite(qtyNum) ? qtyNum : 0,
+                    price: priceNum,
+                    fees: Number.isFinite(feesNum) ? feesNum : 0,
                     currency: portfolio.payload.currency,
-                    date: f.get("date"),
+                    date: txDate,
                   },
                 });
+              }
             }}
           >
             {edit !== "transaction" ? (
@@ -1774,6 +1908,11 @@ export default function Global({
                         : "My research list"
                     }
                   />
+                  {txErrors.name && (
+                    <span className="ve-field-error" role="alert">
+                      {txErrors.name}
+                    </span>
+                  )}
                 </label>
                 {edit === "portfolio" && (
                   <label>
@@ -1786,94 +1925,221 @@ export default function Global({
                   </label>
                 )}
               </>
-            ) : (
-              <>
-                <p className="x1-callout">
-                  {portfolio?.name} · {portfolio?.payload.currency}.
-                  Verify the transaction against your records before saving.
-                </p>
-                <label>
-                  Transaction type
-                  <select name="kind" defaultValue={txDefaultKind}>
-                    {["BUY", "SELL", "DIVIDEND", "DEPOSIT", "WITHDRAWAL"].map(
-                      (k) => (
-                        <option key={k}>{k}</option>
-                      ),
+            ) : (() => {
+              const isCashFlow =
+                txDefaultKind === "DEPOSIT" || txDefaultKind === "WITHDRAWAL";
+              const currencySymbol =
+                portfolio?.payload.currency === "USD"
+                  ? "$"
+                  : portfolio?.payload.currency === "EUR"
+                    ? "€"
+                    : "₹";
+              return (
+                <>
+                  <p className="x1-callout">
+                    {portfolio?.name} · {portfolio?.payload.currency}.
+                    Verify the transaction against your records before saving.
+                  </p>
+                  <label>
+                    Transaction type
+                    <select
+                      name="kind"
+                      value={txDefaultKind}
+                      onChange={(event) => {
+                        const nextKind = event.target.value;
+                        setTxDefaultKind(nextKind);
+                        setTxErrors({});
+                        if (nextKind === "DEPOSIT" || nextKind === "WITHDRAWAL") {
+                          setTxSymbol("");
+                          setTxQuantity("0");
+                          setTxFees("0");
+                          setTxPickerOpen(false);
+                        }
+                      }}
+                    >
+                      {["BUY", "SELL", "DIVIDEND", "DEPOSIT", "WITHDRAWAL"].map(
+                        (k) => (
+                          <option key={k} value={k}>{k}</option>
+                        ),
+                      )}
+                    </select>
+                  </label>
+                  {!isCashFlow && (
+                    <div className="ve-tx-autocomplete" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                      <label htmlFor="ss-tx-symbol-input">
+                        Instrument / symbol
+                        <input
+                          id="ss-tx-symbol-input"
+                          name="symbol"
+                          maxLength={50}
+                          autoComplete="off"
+                          value={txSymbol}
+                          aria-invalid={txErrors.symbol ? "true" : undefined}
+                          onFocus={() => setTxPickerOpen(true)}
+                          onChange={(event) => {
+                            setTxSymbol(event.target.value);
+                            setTxPickerOpen(true);
+                            setTxErrors((prev) => {
+                              if (!prev.symbol) return prev;
+                              const next = { ...prev };
+                              delete next.symbol;
+                              return next;
+                            });
+                          }}
+                          placeholder="Search NSE/BSE stock, e.g. SBIN, RELIANCE"
+                        />
+                      </label>
+                      {txErrors.symbol && (
+                        <span className="ve-field-error" role="alert">
+                          {txErrors.symbol}
+                        </span>
+                      )}
+                      {txPickerOpen && txSymbolMatches.length > 0 && (
+                        <div className="ve-tx-autocomplete-menu ve-dark-scroll" role="listbox" aria-label="Matching symbols">
+                          {txSymbolMatches.map((entry) => (
+                            <button
+                              key={entry.id}
+                              type="button"
+                              role="option"
+                              aria-selected={txSymbol === entry.id}
+                              className="ve-tx-autocomplete-item"
+                              onClick={() => {
+                                setTxSymbol(entry.id);
+                                setTxPickerOpen(false);
+                                setTxErrors((prev) => {
+                                  if (!prev.symbol) return prev;
+                                  const next = { ...prev };
+                                  delete next.symbol;
+                                  return next;
+                                });
+                              }}
+                            >
+                              <strong>{entry.name}</strong>
+                              <small>{entry.id} · {entry.market}</small>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  <div className="x1-form-grid">
+                    {!isCashFlow && (
+                      <label>
+                        Quantity
+                        <input
+                          name="quantity"
+                          type="number"
+                          step="any"
+                          min="0"
+                          value={txQuantity}
+                          aria-invalid={txErrors.quantity ? "true" : undefined}
+                          onChange={(e) => {
+                            setTxQuantity(e.target.value);
+                            setTxErrors((prev) => {
+                              if (!prev.quantity) return prev;
+                              const next = { ...prev };
+                              delete next.quantity;
+                              return next;
+                            });
+                          }}
+                          placeholder="e.g. 10"
+                        />
+                        {txErrors.quantity && (
+                          <span className="ve-field-error" role="alert">
+                            {txErrors.quantity}
+                          </span>
+                        )}
+                      </label>
                     )}
-                  </select>
-                </label>
-                <label>
-                  Instrument / symbol
-                  <input
-                    name="symbol"
-                    maxLength={50}
-                    list="ss-transaction-instruments"
-                    value={txSymbol}
-                    onChange={(event) => setTxSymbol(event.target.value)}
-                    placeholder="Example: NSE:SBIN (manual identity)"
-                  />
-                </label>
-                <datalist id="ss-transaction-instruments">
-                  {catalog.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-                </datalist>
-                <div className="x1-form-grid">
-                  <label>
-                    Quantity
-                    <input
-                      name="quantity"
-                      type="number"
-                      step="any"
-                      min="0"
-                      defaultValue={editingTransaction?.payload.quantity ?? 0}
-                      required
-                    />
-                  </label>
-                  <label>
-                    Unit price / cash amount
-                    <input
-                      name="price"
-                      type="number"
-                      step="any"
-                      min="0"
-                      defaultValue={editingTransaction?.payload.price}
-                      required
-                    />
-                  </label>
-                  <label>
-                    Fees
-                    <input
-                      name="fees"
-                      type="number"
-                      step="any"
-                      min="0"
-                      defaultValue={editingTransaction?.payload.fees ?? 0}
-                      required
-                    />
-                  </label>
-                  <label>
-                    Transaction date (IST)
-                    <input
-                      name="date"
-                      type="date"
-                      min="1900-01-01"
-                      required
-                      defaultValue={
-                        editingTransaction?.payload.date ||
-                        new Intl.DateTimeFormat("en-CA", {
-                          timeZone: "Asia/Kolkata",
-                        }).format(new Date())
-                      }
-                      max={new Intl.DateTimeFormat("en-CA", {
-                        timeZone: "Asia/Kolkata",
-                      }).format(new Date())}
-                    />
-                  </label>
-                </div>
-                <p className="x1-caption">
-                  For a cash movement or dividend, enter zero quantity and put the amount in the price field.
-                </p>
-              </>
-            )}
+                    <label>
+                      {isCashFlow
+                        ? `Cash amount (${currencySymbol})`
+                        : `Unit price (${currencySymbol})`}
+                      <input
+                        name="price"
+                        type="number"
+                        step="any"
+                        min="0"
+                        value={txPrice}
+                        aria-invalid={txErrors.price ? "true" : undefined}
+                        onChange={(e) => {
+                          setTxPrice(e.target.value);
+                          setTxErrors((prev) => {
+                            if (!prev.price) return prev;
+                            const next = { ...prev };
+                            delete next.price;
+                            return next;
+                          });
+                        }}
+                        placeholder={isCashFlow ? "e.g. 50000" : "e.g. 1420.50"}
+                      />
+                      {txErrors.price && (
+                        <span className="ve-field-error" role="alert">
+                          {txErrors.price}
+                        </span>
+                      )}
+                    </label>
+                    {!isCashFlow && (
+                      <label>
+                        Fees ({currencySymbol})
+                        <input
+                          name="fees"
+                          type="number"
+                          step="any"
+                          min="0"
+                          value={txFees}
+                          aria-invalid={txErrors.fees ? "true" : undefined}
+                          onChange={(e) => {
+                            setTxFees(e.target.value);
+                            setTxErrors((prev) => {
+                              if (!prev.fees) return prev;
+                              const next = { ...prev };
+                              delete next.fees;
+                              return next;
+                            });
+                          }}
+                        />
+                        {txErrors.fees && (
+                          <span className="ve-field-error" role="alert">
+                            {txErrors.fees}
+                          </span>
+                        )}
+                      </label>
+                    )}
+                    <label>
+                      Transaction date ({formatIstSlash(txDate || todayIstIso())} IST)
+                      <input
+                        name="date"
+                        type="date"
+                        min="1900-01-01"
+                        value={txDate}
+                        aria-invalid={txErrors.date ? "true" : undefined}
+                        onChange={(e) => {
+                          setTxDate(e.target.value);
+                          setTxErrors((prev) => {
+                            if (!prev.date) return prev;
+                            const next = { ...prev };
+                            delete next.date;
+                            return next;
+                          });
+                        }}
+                        max={todayIstIso()}
+                      />
+                      {txErrors.date && (
+                        <span className="ve-field-error" role="alert">
+                          {txErrors.date}
+                        </span>
+                      )}
+                    </label>
+                  </div>
+                  {!isCashFlow && (
+                    <p className="x1-caption">
+                      For a dividend, enter zero quantity and put the payout amount in the price field.
+                    </p>
+                  )}
+                </>
+              );
+            })()}
             <button className="x1-primary x1-motion-button" disabled={busy}>
               {busy ? "Saving…" : "Save privately"}
               <ArrowRight size={16} />

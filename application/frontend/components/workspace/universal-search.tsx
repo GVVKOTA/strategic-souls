@@ -766,8 +766,8 @@ export default function UniversalSearch({
                 onClick={() => openCommunityResult("QUERY", q, q)}
               >
                 <span>
-                  <strong>Create a Body ID to search private Rooms</strong>
-                  <small>Choose a Body ID in Profile settings.</small>
+                  <strong>Choose a @handle to search private Rooms</strong>
+                  <small>Set your @handle in Edit Profile settings.</small>
                 </span>
                 <UserPlus size={14} />
               </button>

@@ -61,22 +61,42 @@ export default function NiftyMarketTable({ movers = false, openAsset, onScan }: 
         {ranked.length} of {rows.length} starter NSE stocks · {statusPrefix}{session ? " · " + session : ""}.
       </p>
       {movers && !!ranked.length && <p className="x1-callout">{rises} advances · {falls} declines · {ranked.length - rises - falls} unchanged</p>}
-      <div className="x1-actions">
-        <label>Search<input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setMax(30); }} /></label>
-        <label>Rank by<select value={sort} onChange={(event) => { setSort(event.target.value as typeof sort); setMax(30); }}>
-          {!movers && <option value="name">Company name</option>}
-          <option value="gainers">Gainers</option><option value="losers">Losers</option><option value="volume">Volume</option>
-        </select></label>
+      <div className="x1-actions ve-movers-controls">
+        <label className="ve-movers-field">
+          <span>Search</span>
+          <input
+            type="search"
+            value={query}
+            placeholder="Search NSE stock or sector…"
+            onChange={(event) => { setQuery(event.target.value); setMax(30); }}
+          />
+        </label>
+        <label className="ve-movers-field">
+          <span>Rank by</span>
+          <select
+            className="ss-v32-sort-select"
+            value={sort}
+            onChange={(event) => { setSort(event.target.value as typeof sort); setMax(30); }}
+          >
+            {!movers && <option value="name">Company name</option>}
+            <option value="gainers">Gainers</option><option value="losers">Losers</option><option value="volume">Volume</option>
+          </select>
+        </label>
       </div>
-      {result.length ? <div className="x1-table-wrap"><table>
+      {result.length ? <div className="x1-table-wrap ve-dark-scroll"><table>
         <thead><tr><th>Stock</th><th>Sector</th><th>Price</th><th>Change</th><th>Volume</th><th>Status</th><th>Research</th></tr></thead>
         <tbody>{result.slice(0, max).map(({ id, name, symbol, industry, quote }) => <tr key={id}>
           <td style={{ whiteSpace: "nowrap" }}><button className="x1-text-button" onClick={() => openAsset(id)}>{symbol}</button><br /><small>{name}</small></td>
           <td>{industry}</td><td style={{ fontVariantNumeric: "tabular-nums" }}>{quote ? number(quote.value) : "Unavailable"}</td>
-          <td style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{quote?.pctChange == null ? "—" : `${quote.pctChange > 0 ? "+" : ""}${number(quote.pctChange)}%`}</td>
+          <td
+            className={quote?.pctChange != null ? (quote.pctChange > 0 ? "is-pos" : quote.pctChange < 0 ? "is-neg" : undefined) : undefined}
+            style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}
+          >
+            {quote?.pctChange == null ? "—" : `${quote.pctChange > 0 ? "+" : ""}${number(quote.pctChange)}%`}
+          </td>
           <td style={{ fontVariantNumeric: "tabular-nums" }}>{quote?.volume == null ? "—" : number(quote.volume, 0)}</td>
           <td style={{ whiteSpace: "nowrap" }}>{quote?.qualityLabel ?? (quote?.quality === "LIVE" ? "Live" : quote?.quality === "STALE" ? "Stale" : quote?.latestDate ?? "—")}</td>
-          <td><button className="x1-text-button" onClick={() => onScan(id)}>Scan</button></td>
+          <td><button type="button" className="ve-pill-scan-btn" onClick={() => onScan(id)}>Scan</button></td>
         </tr>)}</tbody>
       </table></div> : <Empty title={query ? "No results found" : "Comparable prices are unavailable"}>{null}</Empty>}
       {max < result.length && <button type="button" className="x1-secondary" onClick={() => setMax(max + 30)}>Show more ({result.length - max})</button>}

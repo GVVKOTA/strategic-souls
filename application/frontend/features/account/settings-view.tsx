@@ -70,7 +70,7 @@ const SETTINGS_GROUPS: readonly {
       {
         id: "profile",
         label: "Edit Profile",
-        desc: "Avatar, Body ID, profile banner, bio & focus chips",
+        desc: "Avatar, @handle, profile banner, bio & focus chips",
         icon: UserRound,
       },
       {

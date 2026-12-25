@@ -136,7 +136,6 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
   const [showIndustries, setShowIndustries] = useState(false);
   const groups = showIndustries && industryGroups.length ? industryGroups : NSE_SECTOR_INDICES;
   const [quoteStatus, setQuoteStatus] = useState("Loading sector quotes…");
-  const [revision, refreshQuotes] = useState(0);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("performance");
   const [heatPeriod, setHeatPeriod] = useState("1D");
@@ -172,7 +171,7 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
       document.removeEventListener("visibilitychange", onVisibility);
       window.clearInterval(timer);
     };
-  }, [revision]);
+  }, [data?.asOf]);
   useEffect(() => {
     if (!expandedSectorId || heatPeriod === "1D") return;
     const controller = new AbortController();
@@ -284,7 +283,6 @@ export default function SectorExplorer({ data, onOpenAsset, initialCompare, onCl
           }}>{showIndustries ? "Show index groups" : "Show starter sectors"}</button>}
           <input type="search" aria-label="Search sectors or stocks" placeholder="Search sectors or stocks"
             value={query} onChange={(event) => setQuery(event.target.value)} />
-          <button type="button" className="x1-secondary" onClick={() => refreshQuotes((value) => value + 1)}>Refresh</button>
           <button
             type="button"
             className="x1-secondary"

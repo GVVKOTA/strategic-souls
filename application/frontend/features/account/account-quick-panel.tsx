@@ -131,7 +131,7 @@ export default function AccountQuickPanel({
                   {genderSymbol === "MALE" ? " ♂" : genderSymbol === "FEMALE" ? " ♀" : ""}
                 </strong>
                 <span className="x6-quick-handle">
-                  {handle ? `@${handle}` : "No Body ID set yet"}
+                  {handle ? `@${handle}` : "No @handle set yet"}
                 </span>
                 <span className="x6-quick-status">
                   {discoverable ? "Discoverable profile" : "Private profile"} · Portfolio hidden
@@ -188,7 +188,7 @@ export default function AccountQuickPanel({
                 }}
               >
                 <Bookmark size={15} />
-                <span>Saved Research</span>
+                <span style={{ whiteSpace: "nowrap" }}>Saved Research</span>
               </button>
             </div>
             <div className="x6-quick-list" role="menu">

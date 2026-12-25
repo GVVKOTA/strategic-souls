@@ -1,8 +1,8 @@
 import type { PriceObservation } from "../../engines/analytics";
 import { assetResearch } from "./data-service";
 import { getIndianExchangeSession } from "./exchange-calendar";
-export async function completedResearchPrices(id: string, subject: string) {
-  const asset = await assetResearch(id, subject, "1d", false);
+export async function completedResearchPrices(id: string, subject: string, fromDate?: string) {
+  const asset = await assetResearch(id, subject, "1d", false, fromDate);
   const market = asset.instrument?.market;
   const exchange = market === "NSE" || market === "BSE" || market === "MCX" ? market : null;
   const now = Date.now();

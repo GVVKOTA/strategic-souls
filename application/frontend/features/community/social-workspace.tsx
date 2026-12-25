@@ -589,7 +589,7 @@ export function SocialWorkspace({
     handle: string,
   ): Promise<{ ok: boolean; error?: string }> {
     const clean = handle.trim().replace(/^@+/, "");
-    if (!clean) return { ok: false, error: "Enter a Body ID." };
+    if (!clean) return { ok: false, error: "Enter a @handle." };
     if (lock.current) return { ok: false, error: "Please wait for the current action to finish." };
     lock.current = true;
     setBusy(true);
@@ -609,7 +609,7 @@ export function SocialWorkspace({
         onView("Messages");
         return { ok: true };
       }
-      return { ok: false, error: "Unable to open chat with that Body ID." };
+      return { ok: false, error: "Unable to open chat with that @handle." };
     } catch (e) {
       const message = (e as Error).message;
       setError(message);
@@ -708,17 +708,25 @@ export function SocialWorkspace({
         </div>
       )}
       {loading && !home ? (
-        <Panel title="Loading chats…">
+        <Panel
+          title={
+            view === "Saved"
+              ? "Loading saved rooms…"
+              : view === "Discover"
+                ? "Loading community directory…"
+                : "Loading chats…"
+          }
+        >
           <div className="x55-feed-skeleton" aria-busy="true">
             <div className="x55-skel-card" style={{ height: 64 }} />
             <div className="x55-skel-card" style={{ height: 64 }} />
           </div>
         </Panel>
       ) : !home?.body ? (
-        <Panel title="Create a Body ID to start chatting">
-          <Empty title="Create a Body ID to message researchers">
-            Your Body ID is your unique public identity. Create Souls, publish
-            research, and connect with other researchers in Account &amp; Preferences.
+        <Panel title="Choose a @handle to start chatting">
+          <Empty title="Choose a @handle to message researchers">
+            Your @handle is your unique public identity. Create Souls, publish
+            research, and connect with other researchers in Edit Profile settings.
           </Empty>
         </Panel>
       ) : (
@@ -923,7 +931,7 @@ export function SocialWorkspace({
                   onChange={(e) => setSearch(e.target.value)}
                   maxLength={80}
                   aria-label="Search public profiles, rooms and shared Souls"
-                  placeholder="Search Body ID or Rooms"
+                  placeholder="Search @handle or Rooms"
                 />
                 <select
                   aria-label="Directory category"
@@ -1025,7 +1033,7 @@ export function SocialWorkspace({
                     !results.groups.length &&
                     !results.souls.length && (
                       <Empty title="No matching results">
-                        Try another Body ID or Room name.
+                        Try another @handle or Room name.
                       </Empty>
                     )}
                 </div>
@@ -1094,9 +1102,11 @@ export function SocialWorkspace({
                   </article>
                 ))}
                 {!home.bookmarks.length && (
-                  <Empty title="Nothing saved yet">
-                    Save researchers or shared Souls to return to them quickly.
-                  </Empty>
+                  <div className="ve-centered-empty">
+                    <Empty title="Nothing saved yet">
+                      Save researchers or shared Souls to return to them quickly.
+                    </Empty>
+                  </div>
                 )}
               </div>
             </Panel>

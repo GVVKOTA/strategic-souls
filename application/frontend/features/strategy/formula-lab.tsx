@@ -45,6 +45,22 @@ function formatLabDataState(raw: string): string {
   if (upper === "STALE" || upper === "LAST_AVAILABLE") return "Cached close";
   return raw.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
 }
+function formatIndianDateLong(iso: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+  const d = new Date(`${iso}T00:00:00Z`);
+  if (!Number.isFinite(d.getTime())) return iso;
+  return new Intl.DateTimeFormat("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(d);
+}
+function formatIndianDateSlash(iso: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+  const [y, m, d] = iso.split("-");
+  return `${d}/${m}/${y}`;
+}
 export default function FormulaLab({ notify }: { notify: Notice }) {
   const [calculator, setCalculator] = useState<string>("Correlation Lab"),
     [option, setOption] = useState<OptionInput>({
@@ -72,37 +88,87 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
   const request = useRef<AbortController | null>(null);
   const { instruments, error: catalogError } = useAssetCatalog(calculator === "Correlation Lab" || calculator === "Historical Investment");
   const [historicalAsset, setHistoricalAsset] = useState("");
-  const [historicalFrom, setHistoricalFrom] = useState("");
-  const [historicalTo, setHistoricalTo] = useState("");
+  const [histAmount, setHistAmount] = useState("10000");
+  const [histBuyPrice, setHistBuyPrice] = useState("250");
+  const [histSellPrice, setHistSellPrice] = useState("425");
+  const [histFees, setHistFees] = useState("25");
+  const [histBuyDate, setHistBuyDate] = useState("2025-01-01");
+  const [histSellDate, setHistSellDate] = useState("2026-12-24");
+  const [historicalLoading, setHistoricalLoading] = useState(false);
   const [historicalStatus, setHistoricalStatus] = useState("");
   const [historicalResult, setHistoricalResult] = useState<{
-    label: string; basis: string; source: string; currency: string;
-    from: string; to: string; returnPct: number;
+    label: string;
+    basis: string;
+    source: string;
+    currency: string;
+    requestedFrom?: string;
+    requestedTo?: string;
+    availableStartDate?: string;
+    truncatedStart?: boolean;
+    from: string;
+    to: string;
+    startPrice?: number;
+    endPrice?: number;
+    returnPct: number;
   } | null>(null);
+  const [tabSwitching, setTabSwitching] = useState(false);
   const historyRequest = useRef<AbortController | null>(null);
-  useEffect(() => () => { request.current?.abort(); historyRequest.current?.abort(); }, []);
+  const tabTimerRef = useRef<number | null>(null);
+  useEffect(() => () => {
+    request.current?.abort();
+    historyRequest.current?.abort();
+    if (tabTimerRef.current) window.clearTimeout(tabTimerRef.current);
+  }, []);
   function clearHistorical() {
     historyRequest.current?.abort();
+    setHistoricalLoading(false);
     setHistoricalStatus("");
     setHistoricalResult(null);
   }
   async function loadHistorical() {
     clearHistorical();
-    if (!historicalAsset || !historicalFrom || historicalFrom >= historicalTo) {
-      setHistoricalStatus("Choose an instrument and enter a start date before the end date.");
+    if (!historicalAsset || !histBuyDate || !histSellDate || histBuyDate >= histSellDate) {
+      setHistoricalStatus("Choose an instrument and enter a buy date before the sell / ending date.");
       return;
     }
     const controller = new AbortController();
     historyRequest.current = controller;
+    setHistoricalLoading(true);
     setHistoricalStatus("Loading completed history…");
     try {
-      const params = new URLSearchParams({ history: historicalAsset, from: historicalFrom, to: historicalTo });
+      const params = new URLSearchParams({ history: historicalAsset, from: histBuyDate, to: histSellDate });
       const value = await api<NonNullable<typeof historicalResult>>("/api/compare?" + params, undefined, { signal: controller.signal });
       if (controller.signal.aborted) return;
       setHistoricalResult(value);
       setHistoricalStatus("");
+      const nextBuy = typeof value.startPrice === "number" && value.startPrice > 0 ? String(Number(value.startPrice.toFixed(4))) : histBuyPrice;
+      const nextSell = typeof value.endPrice === "number" && value.endPrice > 0 ? String(Number(value.endPrice.toFixed(4))) : histSellPrice;
+      setHistBuyPrice(nextBuy);
+      setHistSellPrice(nextSell);
+      setHistBuyDate(value.from);
+      setHistSellDate(value.to);
+      try {
+        const amt = Number(histAmount);
+        const feesVal = Number(histFees || 0);
+        if (Number.isFinite(amt) && amt > 0 && Number(nextBuy) > 0 && Number(nextSell) >= 0) {
+          const computed = manualHistoricalInvestment({
+            amount: amt,
+            buyPrice: Number(nextBuy),
+            sellPrice: Number(nextSell),
+            buyDate: value.from,
+            sellDate: value.to,
+            fees: Number.isFinite(feesVal) && feesVal >= 0 ? feesVal : 0,
+          });
+          setManualHist(computed);
+          setGrowth(null);
+        }
+      } catch {
+        // Keep inputs updated even if user entered invalid amount/fees
+      }
     } catch (error) {
       if (!controller.signal.aborted) setHistoricalStatus((error as Error).message);
+    } finally {
+      if (!controller.signal.aborted) setHistoricalLoading(false);
     }
   }
   function clearCorrelation() {
@@ -174,16 +240,16 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
           });
         const r = xirr(flows);
         setGrowth(
-          `${number(r.rate * 100, 4)}% annual XIRR. ${r.warning || r.method}`,
+          `${number(r.rate * 100, 4)}% annual XIRR — ${r.warning || r.method}`,
         );
       } else {
         const res = manualHistoricalInvestment({
-          amount: Number(f.get("amount")),
-          buyPrice: Number(f.get("buyPrice")),
-          sellPrice: Number(f.get("sellPrice")),
-          buyDate: String(f.get("buyDate") || ""),
-          sellDate: String(f.get("sellDate") || ""),
-          fees: Number(f.get("fees") || 0),
+          amount: Number(histAmount),
+          buyPrice: Number(histBuyPrice),
+          sellPrice: Number(histSellPrice),
+          buyDate: histBuyDate,
+          sellDate: histSellDate,
+          fees: Number(histFees || 0),
         });
         setManualHist(res);
         setGrowth(null);
@@ -206,12 +272,16 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
               className="x52-formula-tab"
               aria-selected={calculator === c}
               onClick={() => {
+                if (calculator === c) return;
                 clearCorrelation();
                 clearHistorical();
                 setCalculator(c);
                 setGrowth(null);
                 setResult(null);
                 setManualHist(null);
+                setTabSwitching(true);
+                if (tabTimerRef.current) window.clearTimeout(tabTimerRef.current);
+                tabTimerRef.current = window.setTimeout(() => setTabSwitching(false), 180);
               }}
             >
               {c}
@@ -368,20 +438,56 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
                 <AssetPicker label="Historical instrument" value={historicalAsset} instruments={instruments}
                   onChange={(id) => { clearHistorical(); setHistoricalAsset(id); }} />
                 <div className="x1-form-grid">
-                  <label>From<input type="date" value={historicalFrom} onChange={(event) => {
-                    clearHistorical(); setHistoricalFrom(event.target.value);
-                  }} /></label>
-                  <label>To<input type="date" value={historicalTo} onChange={(event) => {
-                    clearHistorical(); setHistoricalTo(event.target.value);
-                  }} /></label>
+                  <label>
+                    Buy date ({formatIndianDateSlash(histBuyDate)})
+                    <input
+                      type="date"
+                      name="buyDate"
+                      value={histBuyDate}
+                      onChange={(event) => {
+                        clearHistorical();
+                        setHistBuyDate(event.target.value);
+                      }}
+                      required
+                    />
+                  </label>
+                  <label>
+                    Sell / ending date ({formatIndianDateSlash(histSellDate)})
+                    <input
+                      type="date"
+                      name="sellDate"
+                      value={histSellDate}
+                      onChange={(event) => {
+                        clearHistorical();
+                        setHistSellDate(event.target.value);
+                      }}
+                      required
+                    />
+                  </label>
                 </div>
-                <button className="x1-secondary" type="button" onClick={() => void loadHistorical()}>Load historical return</button>
+                <button
+                  className="x1-secondary"
+                  type="button"
+                  disabled={historicalLoading}
+                  onClick={() => void loadHistorical()}
+                >
+                  {historicalLoading ? "Loading historical return…" : "Load historical return"}
+                </button>
                 {historicalStatus && <p role="status">{historicalStatus}</p>}
-                {historicalResult && <p role="status">
-                  {historicalResult.label} · {number(historicalResult.returnPct, 2)}% · {historicalResult.from} to {historicalResult.to}.
-                  {" "}{historicalResult.basis} in {historicalResult.currency}. Source {historicalResult.source}.
-                  {" "}Price performance excludes fees, taxes, and investor-specific FX conversion.
-                </p>}
+                {historicalResult?.truncatedStart && (
+                  <div className="ve-amber-notice" role="status">
+                    Available data starts on {formatIndianDateLong(historicalResult.from)} — return calculated from{" "}
+                    {formatIndianDateLong(historicalResult.from)} to {formatIndianDateLong(historicalResult.to)}
+                  </div>
+                )}
+                {historicalResult && (
+                  <p role="status" className="x1-caption" style={{ margin: 0, color: "#CAD3DC" }}>
+                    {historicalResult.label} · {historicalResult.returnPct >= 0 ? "+" : ""}{number(historicalResult.returnPct, 2)}% ·{" "}
+                    {formatIndianDateLong(historicalResult.from)} to {formatIndianDateLong(historicalResult.to)}.
+                    {" "}{historicalResult.basis} in {historicalResult.currency}. Source {historicalResult.source}.
+                    {" "}Price performance excludes fees, taxes, and investor-specific FX conversion.
+                  </p>
+                )}
               </fieldset>
               <p className="x1-caption" style={{ marginTop: 0 }}>
                 Enter your own buy/sell prices, dates, and fees. Does not infer
@@ -395,7 +501,8 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
                     name="amount"
                     step="any"
                     min="0.01"
-                    defaultValue="10000"
+                    value={histAmount}
+                    onChange={(e) => setHistAmount(e.target.value)}
                     required
                   />
                 </label>
@@ -406,7 +513,8 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
                     name="buyPrice"
                     step="any"
                     min="0.0001"
-                    defaultValue="250"
+                    value={histBuyPrice}
+                    onChange={(e) => setHistBuyPrice(e.target.value)}
                     required
                   />
                 </label>
@@ -417,7 +525,8 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
                     name="sellPrice"
                     step="any"
                     min="0"
-                    defaultValue="425"
+                    value={histSellPrice}
+                    onChange={(e) => setHistSellPrice(e.target.value)}
                     required
                   />
                 </label>
@@ -428,25 +537,8 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
                     name="fees"
                     step="any"
                     min="0"
-                    defaultValue="25"
-                  />
-                </label>
-                <label>
-                  Buy date
-                  <input
-                    type="date"
-                    name="buyDate"
-                    defaultValue="2023-01-02"
-                    required
-                  />
-                </label>
-                <label>
-                  Sell / ending date
-                  <input
-                    type="date"
-                    name="sellDate"
-                    defaultValue="2026-01-02"
-                    required
+                    value={histFees}
+                    onChange={(e) => setHistFees(e.target.value)}
                   />
                 </label>
               </div>
@@ -460,7 +552,15 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
         )}
       </Panel>
       <Panel title="Calculation result" kicker="Educational mathematics">
-        {calculator === "Correlation Lab" ? (
+        {tabSwitching || historicalLoading ? (
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }} role="status" aria-live="polite">
+            <div className="ve-skel" style={{ height: 64, borderRadius: 10 }} />
+            <div className="ve-skel" style={{ height: 140, borderRadius: 10 }} />
+            <p className="x1-caption" style={{ margin: 0 }}>
+              {historicalLoading ? "Loading historical prices and calculating return…" : `Preparing ${calculator}…`}
+            </p>
+          </div>
+        ) : calculator === "Correlation Lab" ? (
           corrBusy ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }} role="status" aria-live="polite">
               <div className="ve-skel" style={{ height: 64, borderRadius: 10 }} />
@@ -469,14 +569,14 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
             </div>
           ) : corrError ? <p role="alert" className="x1-callout">{corrError}</p> : corrData?.correlation.status === "OK" && corrData.correlation.value ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <div className="x1-result-summary">
+              <div className="x1-result-summary ve-corr-kpi-grid">
                 <div>
                   <strong>{corrData.correlation.value.pearsonRho.toFixed(4)}</strong>
-                  <span>Full-sample Pearson ρ ({corrData.correlation.value.pairedReturnCount} pairs)</span>
+                  <span>Full-sample ρ ({corrData.correlation.value.pairedReturnCount} pairs)</span>
                 </div>
                 <div>
                   <strong>{corrData.correlation.value.rollingSeries.at(-1)?.rho?.toFixed(4) ?? "—"}</strong>
-                  <span>Latest rolling Pearson ρ ({corrWindow} pairs)</span>
+                  <span>Rolling ρ ({corrWindow} pairs)</span>
                 </div>
                 <div>
                   <strong>{(corrData.correlation.value.rSquared * 100).toFixed(1)}%</strong>

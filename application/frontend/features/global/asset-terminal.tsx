@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
+  Bell,
   Bookmark,
   Info,
   Maximize2,
@@ -11,6 +12,7 @@ import {
   Save,
   SlidersHorizontal,
   Sparkles,
+  X,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -44,6 +46,7 @@ type Props = {
   eventContext?: EconomicEventChartContext | null;
   onRequireAuth?: () => void;
   onClose?: () => void;
+  onOpenAlerts?: () => void;
   onSelectAsset?: (nextId: string) => void;
   onAnalyze?: (formula?: string, instrumentId?: string) => void;
   notify?: (text: string, error?: boolean) => void;
@@ -181,7 +184,7 @@ function formatStatusSummary(
       return timePart ? `Delayed · ${timePart}` : "Delayed";
     }
     if (ownerQuote.quality === "VERIFIED_LAST_AVAILABLE") {
-      return timePart ? `Last available · ${timePart}` : "Last available";
+      return timePart ? `Cached close · ${timePart}` : "Cached close";
     }
     if (ownerQuote.quality === "REAL_BUT_STALE") {
       return timePart ? `Stale · ${timePart}` : "Stale";
@@ -210,24 +213,32 @@ function venueSubtitle(
   asset: AssetResearch | null,
   ownerQuote: NormalizedMarketQuote | null,
 ): string {
-  const venue = asset?.instrument?.market ?? id.split(":")[0] ?? "MARKET";
-  const type = asset?.instrument?.type
-    ? asset.instrument.type === "EQUITY"
-      ? "Equity"
-      : asset.instrument.type === "INDEX"
-        ? "Index"
-        : asset.instrument.type === "FUTURE"
-          ? "Futures"
-          : asset.instrument.type === "FX"
-            ? "FX Reference"
-            : "Yield"
-    : id.startsWith("ECB:")
-      ? "Daily Reference FX"
-      : id.startsWith("MCX:")
-        ? "Commodity Futures"
-        : isIndexInstrument(id, asset)
-          ? "Index"
-          : "Market";
+  const idUpper = id.toUpperCase();
+  const venue = idUpper.startsWith("COMEX:")
+    ? "COMEX"
+    : idUpper.startsWith("NYMEX:") || idUpper === "GLOBAL:CL"
+      ? "NYMEX"
+      : asset?.instrument?.market ?? id.split(":")[0] ?? "MARKET";
+  const type =
+    idUpper.startsWith("COMEX:") || idUpper.startsWith("NYMEX:") || idUpper === "GLOBAL:CL"
+      ? "Futures"
+      : asset?.instrument?.type
+        ? asset.instrument.type === "EQUITY"
+          ? "Equity"
+          : asset.instrument.type === "INDEX"
+            ? "Index"
+            : asset.instrument.type === "FUTURE"
+              ? "Futures"
+              : asset.instrument.type === "FX"
+                ? "FX Reference"
+                : "Yield"
+        : idUpper.startsWith("ECB:")
+          ? "Daily Reference FX"
+          : idUpper.startsWith("MCX:")
+            ? "Commodity Futures"
+            : isIndexInstrument(id, asset)
+              ? "Index"
+              : "Market";
   const expiry = ownerQuote?.expiry ?? asset?.instrument?.expiry;
   if (expiry) {
     const expLabel = formatShortDate(expiry, false);
@@ -265,12 +276,14 @@ export default function AssetTerminal({
   eventContext = null,
   onRequireAuth,
   onClose,
+  onOpenAlerts,
   onSelectAsset,
   onAnalyze,
   notify,
 }: Props) {
   const [assetEntry, setAssetEntry] = useState<{
     requestedId: string;
+    requestedInterval: Interval;
     data: AssetResearch;
   } | null>(null);
   const [ownerQuote, setOwnerQuote] = useState<NormalizedMarketQuote | null>(null);
@@ -307,10 +320,15 @@ export default function AssetTerminal({
     const timer = window.setInterval(() => setClockMs(Date.now()), 15_000);
     return () => window.clearInterval(timer);
   }, []);
-  const asset = assetEntry?.requestedId === id ? assetEntry.data : null;
+  const asset =
+    assetEntry?.requestedId === id && assetEntry?.requestedInterval === interval
+      ? assetEntry.data
+      : null;
+  const headerAsset = assetEntry?.requestedId === id ? assetEntry.data : null;
   const surface = useRef<HTMLElement>(null);
   const chartBoxRef = useRef<HTMLDivElement>(null);
   const activeIdRef = useRef(id);
+  const userChangedIntervalRef = useRef(false);
   const saveRef = useRef(false);
   const peerRef = useRef(false);
   const requestKey = useRef<string | null>(null);
@@ -318,6 +336,7 @@ export default function AssetTerminal({
   const clipId = useId().replaceAll(":", "");
   useEffect(() => {
     activeIdRef.current = id;
+    userChangedIntervalRef.current = false;
   }, [id]);
   // Measure chart container responsively for crisp rendering across 320px–1440px
   useEffect(() => {
@@ -363,12 +382,12 @@ export default function AssetTerminal({
     )
       .then((v) => {
         if (!alive || activeIdRef.current !== reqId) return;
-        setAssetEntry({ requestedId: reqId, data: v.asset });
+        setAssetEntry({ requestedId: reqId, requestedInterval: interval, data: v.asset });
         if (loadedId.current !== reqId) {
           loadedId.current = reqId;
           setLayout(v.layout);
           const savedIv = v.layout.payload.interval;
-          if (savedIv && savedIv !== interval) {
+          if (savedIv && savedIv !== interval && !userChangedIntervalRef.current) {
             const isSavedIntraday =
               savedIv === "30m" || savedIv === "1h" || savedIv === "3h" || savedIv === "6h";
             const allowSavedIntraday =
@@ -719,6 +738,7 @@ export default function AssetTerminal({
   const point = shown[hover ?? shown.length - 1];
   const currentCandle = point ? candleMap.get(point.date) : null;
   function selectRangePreset(preset: RangePreset) {
+    userChangedIntervalRef.current = true;
     setRange(preset);
     setOffset(0);
     setWindowSize(200);
@@ -766,18 +786,19 @@ export default function AssetTerminal({
     });
   }
   const displayTitle =
-    asset?.name ??
+    headerAsset?.name ??
     X2_INSTRUMENTS.find((x) => x.id === id)?.name ??
     id;
   return (
     <section ref={surface} className="ss-v31-asset-page" aria-busy={loading}>
-      {/* Compact Sticky Top Navigation Bar (Back + Watchlist Bookmark + Consolidated Info) */}
+      {/* Compact Sticky Top Navigation Bar (Back + Consolidated Info + Close ×) */}
       <header className="ss-v31-asset-topbar">
         {onClose ? (
           <button
             type="button"
             className="ss-v31-icon-btn"
             aria-label="Back to workspace"
+            title="Back to workspace"
             onClick={onClose}
           >
             <ArrowLeft size={20} aria-hidden="true" />
@@ -785,7 +806,7 @@ export default function AssetTerminal({
         ) : (
           <span />
         )}
-        <div className="ss-v31-asset-topbar-right">
+        <div className="ss-v31-asset-topbar-right" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
           <button
             type="button"
             className={"ss-v31-icon-btn" + (infoOpen ? " is-teal-active" : "")}
@@ -796,6 +817,17 @@ export default function AssetTerminal({
           >
             <Info size={18} aria-hidden="true" />
           </button>
+          {onClose && (
+            <button
+              type="button"
+              className="ss-v31-icon-btn"
+              aria-label="Close asset detail"
+              title="Close"
+              onClick={onClose}
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          )}
         </div>
       </header>
       {/* Consolidated Source & Attribution Disclosure (keeps first screen clean) */}
@@ -904,8 +936,10 @@ export default function AssetTerminal({
         }
       >
         {loading && !asset ? (
-          <div className="ss-v31-chart-empty" role="status">
-            Loading chart observations…
+          <div className="ss-v31-chart-empty" role="status" style={{ display: "flex", flexDirection: "column", gap: 10, padding: "18px 16px" }}>
+            <div className="ve-skel" style={{ height: 18, width: "42%" }} />
+            <div className="ve-skel" style={{ height: 196, width: "100%", borderRadius: 10 }} />
+            <span className="x1-caption">Loading {range} observations…</span>
           </div>
         ) : shown.length > 0 ? (
           <>
@@ -1391,7 +1425,7 @@ export default function AssetTerminal({
           </div>
         )}
       </div>
-      {/* Primary Action Strip: Blue Scan Asset + Teal Watchlist + Save Layout */}
+      {/* Primary Action Strip: Blue Scan Asset + Teal Watchlist + Price alerts + Save Layout */}
       <div className="ss-v31-asset-cta-row">
         <button
           type="button"
@@ -1409,6 +1443,11 @@ export default function AssetTerminal({
               "ss-v31-teal-outline-btn" + (inWatchlist ? " is-active" : "")
             }
             disabled={watchlistBusy}
+            title={
+              inWatchlist
+                ? "Remove this symbol from your Watchlist"
+                : "Track this symbol in your Watchlist"
+            }
             onClick={() => onToggleWatchlist(id)}
           >
             <Bookmark
@@ -1416,7 +1455,18 @@ export default function AssetTerminal({
               fill={inWatchlist ? "currentColor" : "none"}
               aria-hidden="true"
             />
-            <span>{inWatchlist ? "Saved" : "Watchlist"}</span>
+            <span>{inWatchlist ? "In Watchlist" : "Watchlist"}</span>
+          </button>
+        )}
+        {onOpenAlerts && (
+          <button
+            type="button"
+            className="x1-secondary ss-v31-save-layout-btn"
+            title="Create or manage price alerts for this symbol"
+            onClick={onOpenAlerts}
+          >
+            <Bell size={15} aria-hidden="true" />
+            <span>Price alerts</span>
           </button>
         )}
         <button
@@ -1425,7 +1475,7 @@ export default function AssetTerminal({
           disabled={saving || loading || !asset}
           aria-busy={saving}
           onClick={save}
-          title="Save chart indicators and drawings"
+          title="Save chart layout, indicators & drawings for this symbol"
         >
           <Save size={15} aria-hidden="true" />
           <span>{saving ? "Saving…" : "Save"}</span>
@@ -1576,7 +1626,14 @@ export default function AssetTerminal({
                       : !isIdx && rawVol !== null
                         ? { label: "Volume", value: rawVol }
                         : null;
-                if (!displayVol) return null;
+                if (!displayVol) {
+                  return (
+                    <div className="ss-v31-stat-box">
+                      <span>{isIntraday ? "Intraday Bars" : "Volume"}</span>
+                      <strong>{isIntraday ? `${shown.length}` : "—"}</strong>
+                    </div>
+                  );
+                }
                 return (
                   <div className="ss-v31-stat-box">
                     <span>{displayVol.label}</span>

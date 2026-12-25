@@ -869,7 +869,7 @@ export default function X1Workspace() {
                   id="ss-v31-community-search"
                   name="communitySearch"
                   type="search"
-                  aria-label="Search Body ID or Souls"
+                  aria-label="Search @handle or Souls"
                   value={communitySearch}
                   onChange={(e) => setCommunitySearch(e.target.value)}
                   placeholder="Search @handle…"
@@ -1553,7 +1553,27 @@ export default function X1Workspace() {
         </>
       )}
       {settingsOpen && authenticated !== null && (
-        <Modal title="All Settings" className="x11-settings-sheet" onClose={() => closeSettings(false)}>
+        <Modal
+          title={
+            settingsSection === "profile"
+              ? "Edit Profile"
+              : settingsSection === "notifications"
+                ? "Notifications"
+                : settingsSection === "security"
+                  ? "Password & Security"
+                  : settingsSection === "privacy"
+                    ? "Privacy"
+                    : settingsSection === "sessions"
+                      ? "Active Sessions"
+                      : settingsSection === "help"
+                        ? "Help & Support"
+                        : settingsSection === "about"
+                          ? "About Strategic Souls"
+                          : "All Settings"
+          }
+          className="x11-settings-sheet"
+          onClose={() => closeSettings(false)}
+        >
           {isSignedIn ? (
             <Suspense fallback={<WorkspaceSkeleton label="Opening settings…" kind="panel" />}>
               <SettingsView

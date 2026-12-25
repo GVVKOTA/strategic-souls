@@ -11,7 +11,7 @@ export const X3_TIMEFRAME_OPTIONS: readonly {
   { value: "1h", label: "1H", windowHint: "14 days" },
   { value: "3h", label: "3H", windowHint: "1 month" },
   { value: "6h", label: "6H", windowHint: "2 months" },
-  { value: "1d", label: "24H", windowHint: "12 months" },
+  { value: "1d", label: "1D", windowHint: "12 months" },
 ];
 type WatchlistSummary = {
   id: string;
@@ -150,7 +150,7 @@ export default function StrategyScopeBar({
           <span>Timeframe</span>
           <span className="x1-caption">
             {dailyOnlyScope
-              ? "24H daily bars only for current feed"
+              ? "1D daily bars only for current feed"
               : `${activeTfMeta.label} · ${activeTfMeta.windowHint} lookback`}
           </span>
         </div>

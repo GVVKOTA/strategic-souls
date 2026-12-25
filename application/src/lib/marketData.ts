@@ -1187,6 +1187,20 @@ function mapIntervalToYahoo(interval: string): {
   }
 }
 
+export type DailyRangeOverride = "1y" | "2y" | "5y" | "10y" | "max";
+
+export function yahooRangeForStartDate(fromDate?: string, nowMs = Date.now()): DailyRangeOverride {
+  if (!fromDate || !/^\d{4}-\d{2}-\d{2}$/.test(fromDate)) return "1y";
+  const fromMs = Date.parse(`${fromDate}T00:00:00Z`);
+  if (!Number.isFinite(fromMs)) return "1y";
+  const daysAgo = (nowMs - fromMs) / 86_400_000;
+  if (daysAgo <= 350) return "1y";
+  if (daysAgo <= 720) return "2y";
+  if (daysAgo <= 1810) return "5y";
+  if (daysAgo <= 3640) return "10y";
+  return "max";
+}
+
 export async function getHistoricalOHLCV(
   idOrSymbol: string,
   interval: string = "1d",
@@ -1195,14 +1209,24 @@ export async function getHistoricalOHLCV(
     timeoutMs?: number;
     fetchImpl?: typeof fetch;
     nowMs?: number;
+    rangeOverride?: DailyRangeOverride;
   } = {},
 ): Promise<MarketHistoryResult | null> {
   const entry = resolveMarketSymbol(idOrSymbol);
   if (!entry) return null;
 
   const nowMs = options.nowMs ?? Date.now();
-  const spec = mapIntervalToYahoo(interval);
-  const cacheBucket = spec.isIntraday ? interval : interval === "1mo" ? "1mo" : "1d";
+  const baseSpec = mapIntervalToYahoo(interval);
+  const effectiveRange =
+    !baseSpec.isIntraday && options.rangeOverride && options.rangeOverride !== "1y"
+      ? options.rangeOverride
+      : baseSpec.range;
+  const spec = { ...baseSpec, range: effectiveRange };
+  const baseBucket = spec.isIntraday ? interval : interval === "1mo" ? "1mo" : "1d";
+  const cacheBucket =
+    !spec.isIntraday && options.rangeOverride && options.rangeOverride !== "1y"
+      ? `${baseBucket}:${options.rangeOverride}`
+      : baseBucket;
   const cacheKey = `ohlcv:v2:${entry.id}:${cacheBucket}`;
   let cached = await readCache<MarketHistoryResult>(cacheKey);
   if (!cached && entry.id === "COMEX:GOLD") {

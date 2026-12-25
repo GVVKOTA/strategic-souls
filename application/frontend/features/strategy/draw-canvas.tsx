@@ -707,17 +707,17 @@ export default function PatternDrawCanvas({
           toggleFullscreen(false);
         } : undefined}
       >
-        <div className="ss-v31-canvas-toolbar" style={{ flexWrap: "nowrap", overflowX: "auto", gap: 6 }}>
-          <div className="ss-v31-canvas-tools" style={{ flexWrap: "nowrap", gap: 5 }}>
+        <div className="ss-v31-canvas-toolbar" style={{ flexWrap: "wrap", gap: 6 }}>
+          <div className="ss-v31-canvas-tools" style={{ flexWrap: "wrap", gap: 6 }}>
             <button type="button" className={"ss-v31-tool-btn" + (!eraseMode ? " is-teal-active" : "")}
-              style={{ padding: "0 9px", minHeight: 36 }}
+              style={{ padding: "0 10px", minHeight: 36, whiteSpace: "nowrap", flexShrink: 0 }}
               aria-pressed={!eraseMode} onClick={() => setEraseMode(false)}>
               <PenTool size={14} aria-hidden="true" /><span>Draw</span>
             </button>
             <button
               type="button"
               className="ss-v31-tool-btn"
-              style={{ padding: "0 8px", minHeight: 36 }}
+              style={{ padding: "0 8px", minHeight: 36, whiteSpace: "nowrap", flexShrink: 0 }}
               disabled={history.length === 0}
               onClick={handleUndo}
               title="Undo"
@@ -728,7 +728,7 @@ export default function PatternDrawCanvas({
             <button
               type="button"
               className="ss-v31-tool-btn"
-              style={{ padding: "0 8px", minHeight: 36 }}
+              style={{ padding: "0 8px", minHeight: 36, whiteSpace: "nowrap", flexShrink: 0 }}
               disabled={!redo.length}
               onClick={handleRedo}
               title="Redo"
@@ -741,7 +741,7 @@ export default function PatternDrawCanvas({
               className={
                 "ss-v31-tool-btn" + (eraseMode ? " is-teal-active" : "")
               }
-              style={{ padding: "0 9px", minHeight: 36 }}
+              style={{ padding: "0 10px", minHeight: 36, whiteSpace: "nowrap", flexShrink: 0 }}
               aria-pressed={eraseMode}
               onClick={() => setEraseMode((v) => !v)}
             >
@@ -751,7 +751,7 @@ export default function PatternDrawCanvas({
             <button
               type="button"
               className="ss-v31-tool-btn"
-              style={{ padding: "0 9px", minHeight: 36 }}
+              style={{ padding: "0 10px", minHeight: 36, whiteSpace: "nowrap", flexShrink: 0 }}
               disabled={points.length === 0}
               onClick={handleClear}
             >
@@ -759,11 +759,11 @@ export default function PatternDrawCanvas({
               <span>Clear</span>
             </button>
           </div>
-          <div className="ss-v31-canvas-tools" style={{ flexWrap: "nowrap", gap: 5, flexShrink: 0 }}>
+          <div className="ss-v31-canvas-tools" style={{ flexWrap: "nowrap", gap: 6, flexShrink: 0 }}>
             <button
               type="button"
               className="ss-v31-tool-btn"
-              style={{ padding: "0 9px", minHeight: 36 }}
+              style={{ padding: "0 10px", minHeight: 36, whiteSpace: "nowrap", flexShrink: 0 }}
               disabled={savingPattern || points.length < 2}
               onClick={() => void saveCustomPattern()}
               title="Save pattern privately"
@@ -775,7 +775,7 @@ export default function PatternDrawCanvas({
               ref={fullscreenToggleRef}
               type="button"
               className="ss-v31-tool-btn"
-              style={{ padding: "0 8px", minHeight: 36 }}
+              style={{ padding: "0 8px", minHeight: 36, whiteSpace: "nowrap", flexShrink: 0 }}
               aria-label={fullscreen ? "Exit fullscreen drawing" : "Expand drawing canvas"}
               onClick={() => toggleFullscreen(!fullscreen)}
             >

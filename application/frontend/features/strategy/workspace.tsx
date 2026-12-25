@@ -14,6 +14,7 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Share2,
   SlidersHorizontal,
   Sparkles,
   X,
@@ -134,7 +135,7 @@ const TIMEFRAME_LABEL: Record<string, string> = {
   "1h": "1H",
   "3h": "3H",
   "6h": "6H",
-  "1d": "24H",
+  "1d": "1D",
   "1wk": "Weekly",
   "1mo": "Monthly",
 };
@@ -217,12 +218,20 @@ export default function Strategy({
   );
   const [pinningId, setPinningId] = useState<string | null>(null);
   const [name, setName] = useState("");
-  // Advanced rule tree + formula
+  const nameManualRef = useRef(false);
+  // Advanced rule tree + formula (single source of truth)
   const [tree, setTree] = useState<RuleTree>(DEFAULT_ADVANCED_TREE);
   const [advancedFormula, setAdvancedFormula] = useState<string>(DEFAULT_ADVANCED_FORMULA);
+  const [dslTreeSynced, setDslTreeSynced] = useState<boolean>(true);
   const [discoverQuery, setDiscoverQuery] = useState("");
   const [discoverBlueprint, setDiscoverBlueprint] = useState<DiscoverBlueprint | null>(null);
   const [discoverLoading, setDiscoverLoading] = useState(false);
+  const [publishDraft, setPublishDraft] = useState<{
+    scan: ScanRun;
+    title: string;
+    audience: "PUBLIC" | "FOLLOWERS";
+  } | null>(null);
+  const workspaceTopRef = useRef<HTMLDivElement>(null);
   const [scopedInstrument, setScopedInstrument] = useState<string>(
     initialInstrument?.trim() ?? "",
   );
@@ -279,6 +288,13 @@ export default function Strategy({
         }
         if (typeof parsed.advancedFormula === "string" && parsed.advancedFormula.trim()) {
           setAdvancedFormula(parsed.advancedFormula);
+          const parsedTree = treeFromFormula(parsed.advancedFormula);
+          if (parsedTree) {
+            setTree(parsedTree);
+            setDslTreeSynced(true);
+          } else {
+            setDslTreeSynced(false);
+          }
         }
         if (parsed.chosenScope === "MARKET") {
           setScanSource("MARKET");
@@ -605,20 +621,65 @@ export default function Strategy({
       setScanPhase("CANCELED");
     }
   }
+  function scrollStrategyTop() {
+    const el = workspaceTopRef.current;
+    if (!el) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  }
   function selectMode(nextTier: ScanTierMode) {
     setScanTier(nextTier);
     setScanError("");
+    setNameError("");
+    if (nextTier === "ADVANCED") {
+      const parsed = treeFromFormula(advancedFormula);
+      if (parsed) {
+        setTree(parsed);
+        setDslTreeSynced(true);
+      } else {
+        setDslTreeSynced(false);
+      }
+      if (!nameManualRef.current) {
+        setName("");
+      }
+    } else if (!nameManualRef.current) {
+      setName("");
+    }
+    scrollStrategyTop();
+  }
+  function selectAdvancedEntry(nextEntry: AdvancedEntryMode) {
+    setAdvancedEntry(nextEntry);
+    setScanError("");
+    if (nextEntry === "BUILD") {
+      const parsed = treeFromFormula(advancedFormula);
+      if (parsed) {
+        setTree(parsed);
+        setDslTreeSynced(true);
+      } else {
+        setDslTreeSynced(false);
+      }
+    }
+    scrollStrategyTop();
   }
   function applyClassicPreset(preset: ClassicPreset) {
     if (scanTier === "ADVANCED") {
       setAdvancedFormula(preset.formula);
-      setTree(treeFromFormula(preset.formula) ?? DEFAULT_ADVANCED_TREE);
+      const parsed = treeFromFormula(preset.formula);
+      if (parsed) {
+        setTree(parsed);
+        setDslTreeSynced(true);
+      } else {
+        setDslTreeSynced(false);
+      }
+      if (!nameManualRef.current) setName("");
       setAdvancedEntry("BUILD");
       setScanError("");
       return;
     }
     setClassicPresetId(preset.id);
+    setClassicCustomLabel(null);
     setClassicFormula(preset.formula);
+    if (!nameManualRef.current) setName("");
     setScanError("");
   }
   function handleScopeChange(nextScope: "MARKET" | "MY_WATCHLIST") {
@@ -723,7 +784,16 @@ export default function Strategy({
       if (res.blueprint.formula) {
         setAdvancedFormula(res.blueprint.formula);
         const parsed = treeFromFormula(res.blueprint.formula);
-        if (parsed) setTree(parsed);
+        if (parsed) {
+          setTree(parsed);
+          setDslTreeSynced(true);
+        } else {
+          setDslTreeSynced(false);
+        }
+        if (!nameManualRef.current) {
+          const suggested = discoverQuery.trim().slice(0, 64);
+          if (suggested.length >= 3) setName(suggested);
+        }
       }
     } catch (err) {
       notify(
@@ -1036,6 +1106,7 @@ export default function Strategy({
   async function publishScanToCommunity(
     scan: ScanRun,
     audience: "PUBLIC" | "FOLLOWERS" = "PUBLIC",
+    customTitle?: string,
   ) {
     if (!authenticated) {
       onRequireAuth?.();
@@ -1055,12 +1126,13 @@ export default function Strategy({
         {
           action: "publish-soul",
           scanId: scan.id,
-          title: scan.name,
+          title: (customTitle ?? scan.name).trim() || scan.name,
           audience,
           idempotencyKey,
         },
       );
       publishKeyRef.current.delete(cacheKey);
+      setPublishDraft(null);
       triggerGoFeedback(
         res.replayed ? "Soul already published" : "Soul published",
         `publish-${scan.id}-${crypto.randomUUID()}`,
@@ -1098,17 +1170,38 @@ export default function Strategy({
     });
   }, [scans, graveyardFilter, graveyardQuery]);
   const quota = workspace?.scanQuota;
+  const quotaLoading = authenticated && workspace === null;
   const classicAllowance = !authenticated
     ? "Free Classic preview · Sign in to save (20/day)"
     : quota
       ? `${quota.classic.remaining} of ${quota.classic.limit} scans left today`
-      : "Scan allowance unavailable";
+      : "20 scans/day allowance";
   const advancedAllowance = !authenticated
     ? "1 Advanced scan per rolling 60 minutes · Sign in to run"
     : quota
       ? `${quota.advanced.remaining} of ${quota.advanced.limit} Advanced scans available this hour`
-      : "Scan allowance unavailable";
+      : "1 Advanced scan per rolling 60 minutes";
+  const watchlistEmptyBlocked =
+    authenticated && scanSource === "MY_WATCHLIST" && watchlistItems.length === 0;
   const isDrawMode = scanTier === "ADVANCED" && advancedEntry === "DRAW";
+  const activeScanStale = useMemo(() => {
+    if (!activeScan || busy) return false;
+    const scanModeTier: ScanTierMode = activeScan.mode === "SIMPLE" ? "CLASSIC" : "ADVANCED";
+    const researchMeta = (
+      activeScan.payload as {
+        research?: { universePreset?: string; interval?: string };
+      }
+    ).research;
+    const scanPresetRaw = researchMeta?.universePreset;
+    const scanSourceNorm: "MARKET" | "MY_WATCHLIST" =
+      scanPresetRaw === "MY_WATCHLIST" ? "MY_WATCHLIST" : "MARKET";
+    const scanTf = researchMeta?.interval ?? activeScan.payload.interval ?? "1d";
+    return (
+      scanModeTier !== scanTier ||
+      scanSourceNorm !== scanSource ||
+      scanTf !== interval
+    );
+  }, [activeScan, busy, scanTier, scanSource, interval]);
   const scopeAndTimeframeControls = (
     <StrategyScopeBar
       scanSource={scanSource}
@@ -1130,7 +1223,7 @@ export default function Strategy({
     />
   );
   return (
-    <div className="x53-focused-stack ss-strategy-workspace">
+    <div ref={workspaceTopRef} className="x53-focused-stack ss-strategy-workspace">
       {/* Top Strategy Section Switcher: Soul Scan vs Formula Lab */}
       <div
         className="x52-full-tabs-2"
@@ -1181,6 +1274,7 @@ export default function Strategy({
                 if (matchedPreset) setClassicPresetId(matchedPreset.id);
                 setClassicCustomLabel(chip.label);
                 setClassicFormula(chip.formula);
+                nameManualRef.current = false;
                 setName(chip.label);
                 setScanError("");
                 void executeScan({ formula: chip.formula, label: chip.label, presetId: chip.presetId });
@@ -1188,7 +1282,15 @@ export default function Strategy({
             >
               <span>{chip.label}</span>
               <span className="ve-featured-count">
-                {chip.matched >= 0 ? `${chip.matched}/${chip.eligible}` : "…"}
+                {chip.matched >= 0 ? (
+                  `${chip.matched}/${chip.eligible}`
+                ) : (
+                  <span
+                    className="ve-skel"
+                    style={{ display: "inline-block", width: 34, height: 14, borderRadius: 999, verticalAlign: "middle" }}
+                    aria-label="Loading count"
+                  />
+                )}
               </span>
             </button>
           ))}
@@ -1208,7 +1310,17 @@ export default function Strategy({
                     Soul Scan
                   </h2>
                   <p className="ss-v31-quota-inline" aria-live="polite">
-                    {scanTier === "CLASSIC" ? classicAllowance : advancedAllowance}
+                    {quotaLoading ? (
+                      <span
+                        className="ve-skel"
+                        style={{ display: "inline-block", width: 170, height: 14, verticalAlign: "middle" }}
+                        aria-label="Loading daily scan allowance"
+                      />
+                    ) : scanTier === "CLASSIC" ? (
+                      classicAllowance
+                    ) : (
+                      advancedAllowance
+                    )}
                   </p>
                 </div>
               </div>
@@ -1230,6 +1342,7 @@ export default function Strategy({
               <button
                 type="button"
                 aria-pressed={scanTier === "CLASSIC"}
+                title="Classic: 50 ready-to-run technical setups with quick parameter editing."
                 className={
                   "ss-v3-seg-btn" + (scanTier === "CLASSIC" ? " is-active" : "")
                 }
@@ -1240,6 +1353,7 @@ export default function Strategy({
               <button
                 type="button"
                 aria-pressed={scanTier === "ADVANCED"}
+                title="Advanced: combine multi-condition rules, natural-language Discover, or Draw price shapes."
                 className={
                   "ss-v3-seg-btn" + (scanTier === "ADVANCED" ? " is-active" : "")
                 }
@@ -1456,7 +1570,7 @@ export default function Strategy({
                       "x52-full-tab" +
                       (advancedEntry === "BUILD" ? " is-active" : "")
                     }
-                    onClick={() => setAdvancedEntry("BUILD")}
+                    onClick={() => selectAdvancedEntry("BUILD")}
                   >
                     <SlidersHorizontal size={15} aria-hidden="true" />
                     <span>Rule Builder</span>
@@ -1468,7 +1582,7 @@ export default function Strategy({
                       "x52-full-tab" +
                       (advancedEntry === "DISCOVER" ? " is-active" : "")
                     }
-                    onClick={() => setAdvancedEntry("DISCOVER")}
+                    onClick={() => selectAdvancedEntry("DISCOVER")}
                   >
                     <Compass size={15} aria-hidden="true" />
                     <span>Discover</span>
@@ -1480,7 +1594,7 @@ export default function Strategy({
                       "x52-full-tab" +
                       (advancedEntry === "DRAW" ? " is-active" : "")
                     }
-                    onClick={() => setAdvancedEntry("DRAW")}
+                    onClick={() => selectAdvancedEntry("DRAW")}
                   >
                     <PenTool size={15} aria-hidden="true" />
                     <span>Draw</span>
@@ -1526,11 +1640,33 @@ export default function Strategy({
                       ))}
                     </div>
                     {discoverBlueprint && (
-                      <div className="x56-formula-drawer">
-                        <strong>Generated formula</strong>
-                        <code className="x56-formula-drawer-code">
-                          {discoverBlueprint.formula}
-                        </code>
+                      <div className="x56-formula-drawer" style={{ display: "grid", gap: 8 }}>
+                        {discoverBlueprint.formula ? (
+                          <>
+                            <strong>Generated formula</strong>
+                            <code className="x56-formula-drawer-code">
+                              {discoverBlueprint.formula}
+                            </code>
+                            {discoverBlueprint.clauses.length > 0 && (
+                              <ul className="x1-caption" style={{ margin: 0, paddingLeft: 18 }}>
+                                {discoverBlueprint.clauses.map((c, idx) => (
+                                  <li key={idx}>{c.explanation}</li>
+                                ))}
+                              </ul>
+                            )}
+                          </>
+                        ) : (
+                          <strong>Could not translate query into a scan rule</strong>
+                        )}
+                        {discoverBlueprint.unsupportedPhrases.length > 0 && (
+                          <div className="ve-amber-notice" role="alert">
+                            <strong>Unmapped terms:</strong>{" "}
+                            {discoverBlueprint.unsupportedPhrases.join("; ")}.{" "}
+                            {discoverBlueprint.formula
+                              ? "These phrases were not included in the generated formula — edit the rule expression directly or rephrase using supported indicators (RSI, SMA/EMA, MACD, ADX, Bollinger squeeze, breakout, volume)."
+                              : "Rephrase using supported indicators (RSI, SMA/EMA, MACD, ADX, Bollinger squeeze, breakout, high volume)."}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -1556,7 +1692,7 @@ export default function Strategy({
                         instrumentIds={scopedInstrument ? [scopedInstrument] : undefined}
                         savedPatterns={workspace?.savedPatterns ?? []}
                         onPatternSaved={reload}
-                        busy={busy || sessionPending || (authenticated && exchangeScopeUnavailable)}
+                        busy={busy || sessionPending || (authenticated && exchangeScopeUnavailable) || watchlistEmptyBlocked}
                         onScanComplete={async (res) => {
                           await reload();
                           setSelectedScanId(res.id);
@@ -1576,13 +1712,23 @@ export default function Strategy({
                         Browse formulas
                       </button>
                       <button type="button" className="x1-secondary" onClick={() => {
-                        setTree(DEFAULT_ADVANCED_TREE); setAdvancedFormula(DEFAULT_ADVANCED_FORMULA); setScanError("");
+                        setTree(DEFAULT_ADVANCED_TREE);
+                        setAdvancedFormula(DEFAULT_ADVANCED_FORMULA);
+                        setDslTreeSynced(true);
+                        if (!nameManualRef.current) setName("");
+                        setScanError("");
                       }}>Reset rules</button>
                     </div>
+                    {!dslTreeSynced && (
+                      <div className="ve-amber-notice" role="status">
+                        Custom formula active — the Rule expression below is the active rule. Visual Rule Builder updates automatically for standard threshold rules.
+                      </div>
+                    )}
                     <RuleEditor
                       tree={tree}
                       onChange={(nextTree) => {
                         setTree(nextTree);
+                        setDslTreeSynced(true);
                         setScanError("");
                         try {
                           setAdvancedFormula(compileTree(nextTree).formula);
@@ -1618,8 +1764,16 @@ export default function Strategy({
                         className="x54-name-input ss-v31-mono-input"
                         value={advancedFormula}
                         onChange={(e) => {
-                          setAdvancedFormula(e.target.value);
+                          const nextFormula = e.target.value;
+                          setAdvancedFormula(nextFormula);
                           setScanError("");
+                          const parsedTree = treeFromFormula(nextFormula);
+                          if (parsedTree) {
+                            setTree(parsedTree);
+                            setDslTreeSynced(true);
+                          } else {
+                            setDslTreeSynced(false);
+                          }
                         }}
                       />
                       <span className="x1-caption" style={{ fontSize: "0.78rem" }}>
@@ -1650,7 +1804,9 @@ export default function Strategy({
                 aria-invalid={nameError ? true : undefined}
                 aria-describedby={nameError ? "ss-v3-soul-name-error" : undefined}
                 onChange={(e) => {
-                  setName(e.target.value);
+                  const nextVal = e.target.value;
+                  nameManualRef.current = nextVal.trim().length > 0;
+                  setName(nextVal);
                   setNameError("");
                 }}
                 placeholder="Name your Soul scan"
@@ -1687,7 +1843,17 @@ export default function Strategy({
                 <button
                   type="button"
                   className={"ss-v3-run-cta" + (busy ? " is-running" : "")}
-                  disabled={sessionPending || busy || (authenticated && exchangeScopeUnavailable)}
+                  disabled={
+                    sessionPending ||
+                    busy ||
+                    (authenticated && exchangeScopeUnavailable) ||
+                    watchlistEmptyBlocked
+                  }
+                  title={
+                    watchlistEmptyBlocked
+                      ? "Add at least one instrument to your Watchlist or switch Source to Markets"
+                      : undefined
+                  }
                   aria-busy={sessionPending || busy}
                   onClick={() => void executeScan()}
                 >
@@ -1903,6 +2069,20 @@ export default function Strategy({
                   universeTableOpen ?? (sortedMatched.length === 0 && sortedEvaluated.length > 0);
                 return (
                   <>
+                    {activeScanStale && (
+                      <div className="ve-amber-notice" role="status" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+                        <span>Showing previous scan — click Run Scan to update for your current Source, Mode, or Timeframe.</span>
+                        <button
+                          type="button"
+                          className="ss-v31-tool-btn"
+                          disabled={busy || sessionPending || watchlistEmptyBlocked || (authenticated && exchangeScopeUnavailable)}
+                          onClick={() => void executeScan()}
+                        >
+                          <RefreshCw size={13} aria-hidden="true" />
+                          <span>Run Scan</span>
+                        </button>
+                      </div>
+                    )}
                     <div className="ss-v32-results-headline">
                       <div className="ss-v3-results-count">
                         {outcomesWithheld ? "Match totals withheld" : res?.eligible === 0 ? "No eligible instruments"
@@ -1939,6 +2119,27 @@ export default function Strategy({
                             <Download size={14} aria-hidden="true" />
                             <span>Export CSV</span>
                           </button>
+                          {authenticated && activeScan.digest !== "preview" && (
+                            <button
+                              type="button"
+                              className="ss-v31-tool-btn is-teal-active"
+                              disabled={publishingId === activeScan.id}
+                              onClick={() =>
+                                setPublishDraft({
+                                  scan: activeScan,
+                                  title: activeScan.name,
+                                  audience: "PUBLIC",
+                                })
+                              }
+                            >
+                              <Share2 size={14} aria-hidden="true" />
+                              <span>
+                                {publishingId === activeScan.id
+                                  ? "Publishing…"
+                                  : "Publish to Community"}
+                              </span>
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -2076,7 +2277,8 @@ export default function Strategy({
                                     {soulMemoryEnabled && soulScoreById.has(item.instrumentId) && (
                                       <span
                                         className="x51-pill x51-pill-blue"
-                                        title="SOUL MEMORY same-day research ranking index (0–100)"
+                                        style={{ cursor: "help" }}
+                                        title="Soul Match Score (0–100): same-day research ranking combining momentum, volume & prior rule confirmation."
                                       >
                                         SM {Math.round(soulScoreById.get(item.instrumentId)!)}
                                       </span>
@@ -2386,6 +2588,90 @@ export default function Strategy({
               </div>
             ))}
           </div>
+        </Modal>
+      )}
+      {/* 1-Click Publish Scan to Community Modal */}
+      {publishDraft && (
+        <Modal
+          title="Publish Soul to Community"
+          onClose={() => setPublishDraft(null)}
+        >
+          <form
+            className="x1-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void publishScanToCommunity(
+                publishDraft.scan,
+                publishDraft.audience,
+                publishDraft.title,
+              );
+            }}
+          >
+            <label>
+              Soul title
+              <input
+                type="text"
+                value={publishDraft.title}
+                maxLength={100}
+                required
+                onChange={(e) =>
+                  setPublishDraft((prev) =>
+                    prev ? { ...prev, title: e.target.value } : null,
+                  )
+                }
+              />
+            </label>
+            <div className="x56-formula-drawer" style={{ display: "grid", gap: 6 }}>
+              <div className="x1-caption">
+                <strong>Universe:</strong>{" "}
+                {sourceBadgeLabel(
+                  (publishDraft.scan.payload as { research?: { universePreset?: string } }).research?.universePreset,
+                  (publishDraft.scan.payload as { source?: string }).source,
+                )}{" "}
+                · <strong>Matches:</strong>{" "}
+                {publishDraft.scan.payload.results?.matches ??
+                  (publishDraft.scan.payload.results?.results ?? []).filter((r) => r.status === "PASS").length}
+              </div>
+              {publishDraft.scan.payload.rule?.formula && (
+                <code className="x56-formula-drawer-code">
+                  {publishDraft.scan.payload.rule.formula}
+                </code>
+              )}
+            </div>
+            <label>
+              Audience
+              <select
+                value={publishDraft.audience}
+                onChange={(e) =>
+                  setPublishDraft((prev) =>
+                    prev
+                      ? { ...prev, audience: e.target.value as "PUBLIC" | "FOLLOWERS" }
+                      : null,
+                  )
+                }
+              >
+                <option value="PUBLIC">Public (Soul Feed)</option>
+                <option value="FOLLOWERS">Followers only</option>
+              </select>
+            </label>
+            <div className="x1-actions">
+              <button
+                type="submit"
+                className="x1-primary"
+                disabled={publishingId === publishDraft.scan.id || publishDraft.title.trim().length < 3}
+              >
+                <Share2 size={15} aria-hidden="true" />
+                <span>{publishingId === publishDraft.scan.id ? "Publishing…" : "Publish Soul"}</span>
+              </button>
+              <button
+                type="button"
+                className="x1-secondary"
+                onClick={() => setPublishDraft(null)}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
         </Modal>
       )}
       {/* GRAVEYARD Review Scan Modal */}

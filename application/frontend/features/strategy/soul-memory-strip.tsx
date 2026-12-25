@@ -178,13 +178,18 @@ export default function SoulMemoryStrip({
       <div className="ve-memory-left">
         <SoulMemoryConstellation status={currentStatus} activeNodes={activeNodeCount} />
         <div className="ss-x3-soul-memory-meta">
-          <strong style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <strong
+            style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "help" }}
+            title="SOUL MEMORY tracks today's scans privately and ranks matching stocks (0–100) by momentum, volume & same-day follow-through. Resets at 00:00 IST."
+          >
             <span className="ss-x3-memory-dot" aria-hidden="true" />
             <Sparkles size={14} aria-hidden="true" className="ss-research-evidence-mark" />
             <span>SOUL MEMORY · {statusLabel}</span>
           </strong>
           <span>
-            {evidence
+            {currentStatus === "LOADING" ? (
+              <span className="ve-skel" style={{ display: "inline-block", width: 180, height: 14, verticalAlign: "middle" }} aria-label="Loading daily scan memory" />
+            ) : evidence
               ? (() => {
                   const evaluatedToday =
                     evidence.evaluatedOutcomes > 0
@@ -209,6 +214,7 @@ export default function SoulMemoryStrip({
         type="button"
         className={"x51-chip" + (enabled ? " is-active" : "")}
         aria-pressed={enabled}
+        title="When On, matching stocks are ordered by their Soul Match Score (0–100) without changing which stocks matched your rule."
         onClick={() => onToggle(!enabled)}
       >
         {enabled ? "Ranking order: On" : "Ranking order: Off"}

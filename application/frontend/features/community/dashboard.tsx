@@ -10,7 +10,6 @@ import {
   Flag,
   Heart,
   History,
-  Mail,
   MessageSquare,
   Pencil,
   Pin,
@@ -189,8 +188,9 @@ export default function Community({
   onOpenProfile?: (handle: string) => void;
 }) {
   const [tab, setTab] = useState<CommunityTab>(
-    initialTab || (authenticated ? "rooms" : "explore"),
+    initialTab || (initialRoom ? "rooms" : "explore"),
   );
+  const userSelectedRoomsTab = useRef(Boolean(initialTab || initialRoom));
   const [roomSection, setRoomSection] = useState<"research" | "discussion">(
     initialRoom && initialAnchor ? "discussion" : "research",
   );
@@ -360,6 +360,9 @@ export default function Community({
         if (alive) {
           setData(s);
           if (!groupId && s.groups.length) setGroupId(s.groups[0].id);
+          if (!userSelectedRoomsTab.current && s.groups.length > 0) {
+            setTab("rooms");
+          }
           setError("");
         }
       })
@@ -541,26 +544,16 @@ export default function Community({
             <span>Create Room</span>
           </button>
           {authenticated && (
-            <>
-              <button
-                type="button"
-                className="x1-secondary"
-                onClick={() => setInboxOpen(true)}
-              >
-                <Mail size={15} />
-                <span>Messages</span>
-              </button>
-              <button
-                type="button"
-                className="x1-secondary"
-                onClick={() =>
-                  onOpenSettings ? onOpenSettings("profile") : setModal("profile")
-                }
-              >
-                <Settings size={15} />
-                <span>{body ? `@${body.handle}` : "Set @handle"}</span>
-              </button>
-            </>
+            <button
+              type="button"
+              className="x1-secondary"
+              onClick={() =>
+                onOpenSettings ? onOpenSettings("profile") : setModal("profile")
+              }
+            >
+              <Settings size={15} />
+              <span>{body ? `@${body.handle}` : "Set @handle"}</span>
+            </button>
           )}
         </div>
       </header>
@@ -578,6 +571,7 @@ export default function Community({
             type="button"
             aria-pressed={tab === id}
             onClick={() => {
+              userSelectedRoomsTab.current = true;
               setTab(id);
               window.scrollTo({ top: 0, behavior: "instant" });
             }}
@@ -686,7 +680,7 @@ export default function Community({
                 action={
                   <button
                     type="button"
-                    className="x1-primary x1-motion-button"
+                    className="x1-primary x1-motion-button ve-room-cta-contrast"
                     onClick={openCreateRoomFlow}
                   >
                     <Plus size={15} />
@@ -1390,7 +1384,7 @@ export default function Community({
                           : "Choose your @handle to start collaborating"
                       }
                       action={
-                        <div className="x1-actions">
+                        <div className="x1-actions" style={{ justifyContent: "center" }}>
                           {!body && (
                             <button
                               type="button"
@@ -1914,7 +1908,7 @@ export default function Community({
                     />
                   </label>
                   <p className="x1-caption" style={{ margin: 0 }}>
-                    Your Body ID is your unique public identity. Create Souls,
+                    Your @handle is your unique public identity. Create Souls,
                     publish research, and connect with other researchers. Direct
                     messages, portfolios, drafts, and email stay strictly private.
                   </p>

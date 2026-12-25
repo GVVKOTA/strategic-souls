@@ -19,6 +19,7 @@ import {
   resolveMarketSymbol,
   STARTER_SCAN_UNIVERSE,
   clearMarketDataCache,
+  yahooRangeForStartDate,
 } from "../../../src/lib/marketData";
 import { DEFAULT_EIGHT_CARD_IDS } from "./nine-card-types";
 import { isIntradayInterval } from "./timeframes";
@@ -151,6 +152,7 @@ export async function assetResearch(
   _subject: string,
   interval: Interval = "1d",
   _includeDetails = true,
+  fromDate?: string,
 ): Promise<AssetResearch> {
   void _subject;
   void _includeDetails;
@@ -202,8 +204,14 @@ export async function assetResearch(
   const resolved = resolveMarketSymbol(id);
   if (!resolved) return emptyAsset(id, interval);
 
+  const rangeOverride =
+    interval === "1d" && fromDate ? yahooRangeForStartDate(fromDate) : undefined;
   const [history, quote] = await Promise.all([
-    getHistoricalOHLCV(resolved.id, interval).catch(() => null),
+    getHistoricalOHLCV(
+      resolved.id,
+      interval,
+      rangeOverride && rangeOverride !== "1y" ? { rangeOverride } : undefined,
+    ).catch(() => null),
     getMarketQuote(resolved.id).catch(() => null),
   ]);
   if (!history || history.bars.length === 0) {

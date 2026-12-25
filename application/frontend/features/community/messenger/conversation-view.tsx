@@ -222,7 +222,7 @@ export default function ConversationView({
           <span>
             {loadingThread
               ? "Preparing your conversation."
-              : "Pick a chat from the inbox or start one using a Body ID."}
+              : "Pick a chat from the inbox or start one using a @handle."}
           </span>
         </div>
       </div>

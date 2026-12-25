@@ -57,7 +57,7 @@ function formatFeedTimeframe(tf: string): string {
   if (lower === "1h") return "1H";
   if (lower === "3h") return "3H";
   if (lower === "6h") return "6H";
-  if (lower === "1d" || lower === "24h") return "24H";
+  if (lower === "1d" || lower === "24h") return "1D";
   if (lower === "1wk") return "Weekly";
   if (lower === "1mo") return "Monthly";
   return tf;
@@ -191,6 +191,33 @@ export default function ResearchNetworkShell({
   onSelectTab,
 }: Props) {
   const [tab, setTab] = useState<PrimaryCommunityTab>(initialTab);
+  const [tabTransitioning, setTabTransitioning] = useState(false);
+  const tabTransitionTimer = useRef<number | null>(null);
+  const [niftySetups, setNiftySetups] = useState<
+    { id: string; label: string; formula: string; matched: number; eligible: number }[]
+  >([]);
+  const [niftySetupsLoading, setNiftySetupsLoading] = useState(true);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    void api<{
+      featured?: {
+        items?: { id: string; label: string; formula: string; matched: number; eligible: number }[];
+      };
+    }>("/api/strategy/scan?featured=1", undefined, { signal: ctrl.signal })
+      .then((res) => {
+        if (!ctrl.signal.aborted && Array.isArray(res.featured?.items)) {
+          setNiftySetups(res.featured.items);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!ctrl.signal.aborted) setNiftySetupsLoading(false);
+      });
+    return () => {
+      ctrl.abort();
+      if (tabTransitionTimer.current) window.clearTimeout(tabTransitionTimer.current);
+    };
+  }, []);
   const [chatUnreadCount, setChatUnreadCount] = useState(0);
   const [chatView, setChatView] = useState<SocialView>("Messages");
   const [pendingThreadId, setPendingThreadId] = useState("");
@@ -222,6 +249,11 @@ export default function ResearchNetworkShell({
     groups: null,
   });
   const selectCommunityTab = useCallback((nextTab: PrimaryCommunityTab) => {
+    if (nextTab !== tab) {
+      setTabTransitioning(true);
+      if (tabTransitionTimer.current) window.clearTimeout(tabTransitionTimer.current);
+      tabTransitionTimer.current = window.setTimeout(() => setTabTransitioning(false), 160);
+    }
     setTab(nextTab);
     onSelectTab?.(nextTab);
     try { localStorage.setItem("ss-community-tab", nextTab); } catch { /* URL still records the choice. */ }
@@ -231,7 +263,7 @@ export default function ResearchNetworkShell({
     if (nextTab !== "web") url.searchParams.delete("saved");
     window.history.replaceState(window.history.state, "", url);
     window.scrollTo({ top: 0, behavior: "instant" });
-  }, [onSelectTab]);
+  }, [onSelectTab, tab]);
   // Compact researcher search results
   const [researchers, setResearchers] = useState<PublicResearcherSearchItem[]>(
     [],
@@ -767,6 +799,13 @@ export default function ResearchNetworkShell({
       completed = true;
     }
     if (!completed) return;
+    const prevShareCount = post.shareCount;
+    setPosts((prev) =>
+      prev.map((p) =>
+        p.id === post.id ? { ...p, shareCount: prevShareCount + 1 } : p,
+      ),
+    );
+    notify(channel === "NATIVE" ? "Soul shared." : "Share link copied.");
     try {
       const res = await api<{ shareCount?: number }>("/api/community/network", {
         action: "record-share",
@@ -780,9 +819,12 @@ export default function ResearchNetworkShell({
           ),
         );
       }
-      notify(channel === "NATIVE" ? "Soul shared." : "Share link copied.");
     } catch {
-      notify(channel === "NATIVE" ? "Soul shared." : "Share link copied.");
+      setPosts((prev) =>
+        prev.map((p) =>
+          p.id === post.id ? { ...p, shareCount: prevShareCount } : p,
+        ),
+      );
     }
   }
   async function openPostInsights(post: PublishedSoulCard) {
@@ -925,7 +967,7 @@ export default function ResearchNetworkShell({
                 <span className="x54-my-strip-sub">
                   {handle
                     ? `@${handle} · ${counts.publishedSouls} ${counts.publishedSouls === 1 ? "Soul" : "Souls"} · ${counts.followers} ${counts.followers === 1 ? "Follower" : "Followers"}`
-                    : "Create your Body ID"}
+                    : "Choose your @handle"}
                 </span>
               </span>
             </button>
@@ -933,11 +975,11 @@ export default function ResearchNetworkShell({
               <button
                 type="button"
                 className="x54-strip-btn"
-                aria-label={handle ? "Edit profile" : "Choose Body ID"}
+                aria-label={handle ? "Edit profile" : "Choose @handle"}
                 onClick={() => onOpenSettings("profile")}
               >
                 <Pencil size={13} aria-hidden="true" />
-                <span>{handle ? "Edit" : "Choose Body ID"}</span>
+                <span>{handle ? "Edit" : "Choose @handle"}</span>
               </button>
             </div>
           </>
@@ -946,7 +988,7 @@ export default function ResearchNetworkShell({
             <div className="x54-my-strip-text">
               <span className="x54-my-strip-name">Soul Network</span>
               <span className="x54-my-strip-sub">
-                Explore Souls · Sign in for Body ID
+                Explore Souls · Sign in to claim @handle
               </span>
             </div>
             {tab === "web" && (
@@ -1116,8 +1158,14 @@ export default function ResearchNetworkShell({
           </button>
         </div>
       </div>
+      {tabTransitioning && (
+        <div className="x55-feed-skeleton" aria-busy="true" aria-label="Switching community tab">
+          <div className="x55-skel-card" style={{ height: 96 }} />
+          <div className="x55-skel-card" style={{ height: 148 }} />
+        </div>
+      )}
       {/* TAB 1: SOUL FEED — Published Souls Discovery Feed */}
-      {tab === "web" && (
+      {!tabTransitioning && tab === "web" && (
         <section
           aria-label="Souls"
           onTouchStart={(e) => {
@@ -1196,7 +1244,7 @@ export default function ResearchNetworkShell({
                     <option value="1h">1H</option>
                     <option value="3h">3H</option>
                     <option value="6h">6H</option>
-                    <option value="1d">24H</option>
+                    <option value="1d">1D</option>
                     <option value="1wk">Weekly (Archive)</option>
                     <option value="1mo">Monthly (Archive)</option>
                   </select>
@@ -1241,6 +1289,53 @@ export default function ResearchNetworkShell({
               <span>{refreshingFeed ? "Refreshing…" : "Refresh"}</span>
             </button>
           </div>
+          {/* Day-1 Alive Community Card: Today's Top Nifty 50 Setups */}
+          {!savedOnly && (niftySetupsLoading || niftySetups.length > 0) && (
+            <section className="ve-nifty-setups-card" aria-label="Today's Top Nifty 50 Setups">
+              <div className="ve-nifty-setups-head">
+                <div>
+                  <h2 style={{ margin: 0, fontSize: "0.98rem", color: "#F0EFEA" }}>
+                    Today&apos;s Top Nifty 50 Setups
+                  </h2>
+                  <p className="x1-caption" style={{ margin: "2px 0 0" }}>
+                    Live daily NSE scan matches across liquid Nifty 50 stocks · tap any setup to inspect in Strategy
+                  </p>
+                </div>
+                <span className="x51-pill x51-pill-green">1D · NSE</span>
+              </div>
+              {niftySetupsLoading ? (
+                <div className="ve-nifty-setups-grid">
+                  <div className="ve-skel" style={{ height: 52, borderRadius: 10 }} />
+                  <div className="ve-skel" style={{ height: 52, borderRadius: 10 }} />
+                  <div className="ve-skel" style={{ height: 52, borderRadius: 10 }} />
+                  <div className="ve-skel" style={{ height: 52, borderRadius: 10 }} />
+                </div>
+              ) : (
+                <div className="ve-nifty-setups-grid">
+                  {niftySetups.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className="ve-nifty-setup-item"
+                      onClick={() => {
+                        notify(`Loaded "${item.label}" into Strategy Builder.`);
+                        onCopyToStrategy(item.formula);
+                      }}
+                    >
+                      <span className="ve-nifty-setup-meta">
+                        <strong>{item.label}</strong>
+                        <small>{item.matched} of {item.eligible} Nifty 50 matched</small>
+                      </span>
+                      <span className="ve-nifty-setup-badge">
+                        <Play size={11} aria-hidden="true" />
+                        <span>{item.matched}/{item.eligible}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
           {loadingFeed ? (
             <div className="x55-feed-skeleton" aria-busy="true" aria-label="Loading Souls">
               <div className="x55-skel-card" />
@@ -1349,12 +1444,19 @@ export default function ResearchNetworkShell({
                     </div>
                   </div>
                   <div>
-                    <h3 style={{ margin: "0 0 4px", fontSize: "1rem" }}>
-                      {post.title}
-                    </h3>
-                    <p className="x1-caption" style={{ margin: 0 }}>
-                      {post.summary}
-                    </p>
+                    <button
+                      type="button"
+                      className="ve-soul-card-open-btn"
+                      onClick={() => void openComments(post)}
+                      aria-label={`Open discussion for ${post.title}`}
+                    >
+                      <h3 style={{ margin: "0 0 4px", fontSize: "1rem" }}>
+                        {post.title}
+                      </h3>
+                      <p className="x1-caption" style={{ margin: 0 }}>
+                        {post.summary}
+                      </p>
+                    </button>
                   </div>
                   <code className="x51-soul-formula">{post.formula}</code>
                   {post.matchedSymbols.length > 0 && (
@@ -1490,7 +1592,7 @@ export default function ResearchNetworkShell({
         </section>
       )}
       {/* TAB 2: CHATS — Lazy-loaded Direct Messenger */}
-      {tab === "chats" && (
+      {!tabTransitioning && tab === "chats" && (
         <section aria-label="Direct Chats">
           {authenticated ? (
             <Suspense
@@ -1524,7 +1626,7 @@ export default function ResearchNetworkShell({
         </section>
       )}
       {/* TAB 3: ROOMS — Lazy-loaded Private Research Rooms */}
-      {tab === "groups" && (
+      {!tabTransitioning && tab === "groups" && (
         <Suspense
           fallback={<WorkspaceSkeleton label="Loading Rooms…" kind="workspace" />}
         >
@@ -1537,7 +1639,7 @@ export default function ResearchNetworkShell({
             currentUserAvatarId={avatarId}
             currentUserDisplayName={displayName}
             profileRevision={profileRevision}
-            initialTab="rooms"
+            initialTab={initialRoom ? "rooms" : undefined}
             initialRoom={initialRoom}
             initialAnchor={initialAnchor}
             onOpenSettings={onOpenSettings}
@@ -1730,6 +1832,16 @@ export default function ResearchNetworkShell({
           onCopyToStrategy={(f) => {
             closeResearcherProfile();
             onCopyToStrategy(f);
+          }}
+          onSoulBookmarkChanged={(postId, savedByMe, saveCount) => {
+            setPosts((prev) => {
+              const updated = prev.map((p) =>
+                p.id === postId ? { ...p, savedByMe, saveCount } : p,
+              );
+              return savedOnly && !savedByMe
+                ? updated.filter((p) => p.id !== postId)
+                : updated;
+            });
           }}
           onRequireAuth={onRequireAuth}
           onProfileMutated={() => {

@@ -73,7 +73,7 @@ export default function SettingsPrivacySection({
               <div>
                 <strong>Public researcher profile (@{profile.handle})</strong>
                 <p className="x1-caption">
-                  Your Body ID and published Souls are discoverable. Direct
+                  Your @handle and published Souls are discoverable. Direct
                   messages, portfolios, GRAVEYARD scans, and email stay strictly
                   private.
                 </p>

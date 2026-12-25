@@ -17,15 +17,17 @@ export function useAssetCatalog(enabled: boolean) {
   }, [enabled]);
   return { instruments, error };
 }
-export function AssetPicker({ label, value, onChange, instruments, onlySectors = false }: {
+export function AssetPicker({ label, value, onChange, instruments, onlySectors = false, placeholder = "Choose or type to search instrument…" }: {
   label: string; value: string; onChange: (id: string) => void;
-  instruments: CatalogInstrument[]; onlySectors?: boolean;
+  instruments: CatalogInstrument[]; onlySectors?: boolean; placeholder?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [triggerDraft, setTriggerDraft] = useState("");
   const [category, setCategory] = useState("All");
   const [visible, setVisible] = useState(30);
   const queryId = useId();
+  const triggerId = useId();
   const selected = instruments.find((item) => item.id === value);
   const source = useMemo(() => instruments.filter((item) => !onlySectors || item.category === "Sectors"), [instruments, onlySectors]);
   const results = useMemo(() => source
@@ -35,35 +37,70 @@ export function AssetPicker({ label, value, onChange, instruments, onlySectors =
     .sort((a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name)), [source, query, category]);
   const categories = CATEGORIES.filter((item) => item === "All" || source.some((row) =>
     item === "Watchlist" ? row.inWatchlist : row.category === item));
+  const openWithQuery = (initialQuery: string) => {
+    setQuery(initialQuery);
+    setCategory("All");
+    setVisible(30);
+    setOpen(true);
+  };
   return (
     <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
-      <span className="x1-caption" style={{ fontSize: "0.84rem", fontWeight: 500, color: "#9BA3AE", lineHeight: 1.3 }}>{label}</span>
-      <button type="button" className="x1-secondary" aria-label={label + ": " + (selected?.name ?? value ?? "")}
-        aria-haspopup="dialog" onClick={() => { setQuery(""); setCategory("All"); setVisible(30); setOpen(true); }}
-        style={{ width: "100%", height: 44, minHeight: 44, justifyContent: "flex-start", textAlign: "left", paddingInline: 12, overflow: "hidden" }}>
-        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "block", width: "100%" }}>
-          {selected?.name || value.split(":").at(-1) || "Choose an instrument"}
-        </span>
-      </button>
-      {open && <Modal title={label} onClose={() => setOpen(false)}>
+      <label htmlFor={triggerId} className="x1-caption" style={{ fontSize: "0.84rem", fontWeight: 500, color: "#9BA3AE", lineHeight: 1.3 }}>{label}</label>
+      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+        <input
+          id={triggerId}
+          type="text"
+          aria-haspopup="dialog"
+          aria-label={label + ": " + (selected?.name ?? value ?? "")}
+          placeholder={selected?.name || value.split(":").at(-1) || placeholder}
+          value={open ? query : triggerDraft}
+          onChange={(event) => {
+            const next = event.target.value;
+            setTriggerDraft(next);
+            openWithQuery(next);
+          }}
+          onFocus={() => {
+            if (!open && triggerDraft.trim()) {
+              openWithQuery(triggerDraft);
+            }
+          }}
+          onClick={() => openWithQuery(triggerDraft)}
+          style={{
+            width: "100%",
+            height: 44,
+            minHeight: 44,
+            paddingInline: 12,
+            borderRadius: 8,
+            border: "1px solid #22262c",
+            background: "#131518",
+            color: "#f0efea",
+            cursor: "text",
+          }}
+        />
+      </div>
+      {open && <Modal title={label} onClose={() => { setOpen(false); setTriggerDraft(""); }}>
         <div className="x1-form">
           <label htmlFor={queryId}>Search ticker, name or exchange</label>
           <input id={queryId} type="search" autoFocus value={query}
+            placeholder="Search ticker, company name, or exchange…"
             onKeyDown={(event) => {
               if (event.key !== "Escape") return;
               event.preventDefault();
               event.stopPropagation();
               setOpen(false);
+              setTriggerDraft("");
             }}
-            onChange={(event) => { setQuery(event.target.value); setVisible(30); }} />
+            onChange={(event) => { setQuery(event.target.value); setTriggerDraft(event.target.value); setVisible(30); }} />
           {!onlySectors && <div className="x1-actions" aria-label="Asset categories">{categories.map((item) =>
             <button key={item} type="button" className="x1-secondary" aria-pressed={category === item}
               onClick={() => { setCategory(item); setVisible(30); }}>{item}</button>)}</div>}
-          <p className="x1-caption" role="status">{results.length} instruments</p>
-          <div className="x1-form" style={{ maxHeight: "48dvh", overflowY: "auto" }}>
+          <p className="x1-caption" role="status">
+            {results.length} {results.length === 1 ? "instrument" : "instruments"}
+          </p>
+          <div className="x1-form ve-dark-scroll" style={{ maxHeight: "48dvh", overflowY: "auto" }}>
             {results.slice(0, visible).map(({ item }) => <button key={item.id} type="button" className="x1-secondary"
               aria-pressed={value === item.id} style={{ minHeight: 44, textAlign: "left", display: "grid", justifyContent: "start" }}
-              onClick={() => { onChange(item.id); setOpen(false); }}>
+              onClick={() => { onChange(item.id); setTriggerDraft(""); setQuery(""); setOpen(false); }}>
               <strong>{item.name}</strong>
               <small>{[item.label ?? item.id.split(":").at(-1), item.market, item.currency,
                 item.expiry, item.availabilityState === "ENTITLEMENT_REQUIRED" ? "History access required" : null].filter(Boolean).join(" · ")}</small>

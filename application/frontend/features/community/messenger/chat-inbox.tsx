@@ -53,7 +53,7 @@ export default function ChatInbox({
       setNewChatError("");
       setNewChatOpen(false);
     } else {
-      setNewChatError(result?.error || "Unable to start chat. Check the Body ID and try again.");
+      setNewChatError(result?.error || "Unable to start chat. Check the @handle and try again.");
     }
   }
   return (
@@ -74,7 +74,7 @@ export default function ChatInbox({
             <button
               type="button"
               className="x54-inbox-icon-btn"
-              aria-label="Start new chat by Body ID"
+              aria-label="Start new chat by @handle"
               aria-expanded={newChatOpen}
               onClick={() => setNewChatOpen((v) => !v)}
             >
@@ -106,8 +106,8 @@ export default function ChatInbox({
                   setNewHandle(e.target.value);
                   if (newChatError) setNewChatError("");
                 }}
-                placeholder="Enter a Body ID (e.g. @market_explorer)"
-                aria-label="Start chat with Body ID"
+                placeholder="Enter a @handle (e.g. @market_explorer)"
+                aria-label="Start chat with @handle"
                 autoFocus
               />
               <button
@@ -234,7 +234,7 @@ export default function ChatInbox({
             {items.length === 0 ? (
               <>
                 <strong>No direct messages yet</strong>
-                <p>Start a chat using a Body ID.</p>
+                <p>Start a chat using a @handle.</p>
               </>
             ) : (
               <>

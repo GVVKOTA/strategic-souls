@@ -4,7 +4,8 @@
  * synchronously against real cached daily/intraday OHLCV from src/lib/marketData.ts.
  */
 import { getAuthenticatedUser } from "../../../../backend/auth/session";
-import { account, rate } from "../../../../database/queries/repository";
+import { account, database, rate } from "../../../../database/queries/repository";
+import { istCalendarDay } from "../../../../backend/services/research/scan-quota";
 import {
   assertAdultConsent,
   body,
@@ -98,6 +99,41 @@ async function computeFeaturedDailyCounts() {
   return { asOf, universeCount: data.datasets.length, items };
 }
 
+async function buildReconciledSoulMemory(userId: string) {
+  await runLiveSoulMemoryEvaluation(userId).catch(() => null);
+  const nowMs = Date.now();
+  const istDay = istCalendarDay(nowMs);
+  const [mem, completedRow] = await Promise.all([
+    captureFrozenSoulMemory(userId, nowMs),
+    database()
+      .prepare(
+        `SELECT count(*) AS n FROM x51_scan_reservations
+         WHERE subject=? AND state='COMPLETED' AND ist_day=?`,
+      )
+      .bind(userId, istDay)
+      .first<{ n: number }>()
+      .catch(() => null),
+  ]);
+  const completedToday = Number(completedRow?.n ?? 0);
+  const reconciledScans = Math.max(mem.scansAnalyzed, completedToday);
+  const reconciledStatus =
+    mem.status === "BASELINE" && reconciledScans > 0 ? "LEARNING" : mem.status;
+  return {
+    version: mem.scoreVersion,
+    istDay: mem.istDay,
+    stateVersion: mem.stateVersion,
+    status: reconciledStatus,
+    scansAnalyzed: reconciledScans,
+    distinctSignals: mem.distinctSignals,
+    evaluatedOutcomes: mem.evaluatedOutcomes,
+    instrumentsEvaluated: mem.instrumentsEvaluated ?? 0,
+    asOfCutoff: mem.asOfCutoff,
+    resetsAtUtc: mem.resetsAtUtc,
+    resetLabel: "Resets 00:00 IST",
+    note: "Point-in-time bounded 0–100 daily research ranking (no look-ahead). Resets at 00:00 IST without modifying your Scan History archive.",
+  };
+}
+
 async function handle(request: Request): Promise<Response> {
   const traceId = crypto.randomUUID();
   const started = Date.now();
@@ -173,53 +209,14 @@ async function handle(request: Request): Promise<Response> {
         return Response.json(await getScanLineage(user.userId, lineageScanId), { headers });
       }
       if (searchParams.get("soulMemory") === "1") {
-        await runLiveSoulMemoryEvaluation(user.userId).catch(() => null);
-        const mem = await captureFrozenSoulMemory(user.userId, Date.now());
-        return Response.json(
-          {
-            soulMemory: {
-              version: mem.scoreVersion,
-              istDay: mem.istDay,
-              stateVersion: mem.stateVersion,
-              status: mem.status,
-              scansAnalyzed: mem.scansAnalyzed,
-              distinctSignals: mem.distinctSignals,
-              evaluatedOutcomes: mem.evaluatedOutcomes,
-              instrumentsEvaluated: mem.instrumentsEvaluated ?? 0,
-              asOfCutoff: mem.asOfCutoff,
-              resetsAtUtc: mem.resetsAtUtc,
-              resetLabel: "Resets 00:00 IST",
-              note: "Point-in-time bounded 0–100 daily research ranking (no look-ahead). Resets at 00:00 IST without modifying your Scan History archive.",
-            },
-          },
-          { headers },
-        );
+        const soulMemory = await buildReconciledSoulMemory(user.userId);
+        return Response.json({ soulMemory }, { headers });
       }
-      await runLiveSoulMemoryEvaluation(user.userId).catch(() => null);
-      const [jobs, mem] = await Promise.all([
+      const [jobs, soulMemory] = await Promise.all([
         listActiveMarketScans(user.userId),
-        captureFrozenSoulMemory(user.userId, Date.now()),
+        buildReconciledSoulMemory(user.userId),
       ]);
-      return Response.json(
-        {
-          jobs,
-          soulMemory: {
-            version: mem.scoreVersion,
-            istDay: mem.istDay,
-            stateVersion: mem.stateVersion,
-            status: mem.status,
-            scansAnalyzed: mem.scansAnalyzed,
-            distinctSignals: mem.distinctSignals,
-            evaluatedOutcomes: mem.evaluatedOutcomes,
-            instrumentsEvaluated: mem.instrumentsEvaluated ?? 0,
-            asOfCutoff: mem.asOfCutoff,
-            resetsAtUtc: mem.resetsAtUtc,
-            resetLabel: "Resets 00:00 IST",
-            note: "Point-in-time bounded 0–100 daily research ranking (no look-ahead). Resets at 00:00 IST without modifying your Scan History archive.",
-          },
-        },
-        { headers },
-      );
+      return Response.json({ jobs, soulMemory }, { headers });
     }
 
     protectMutation(request, MAX_SCAN_BODY_BYTES);

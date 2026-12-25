@@ -13,6 +13,7 @@ import {
   MoreHorizontal,
   Pencil,
   Pin,
+  Play,
   QrCode,
   RefreshCw,
   Settings,
@@ -100,6 +101,7 @@ type Props = {
   onMessageUser: (handle: string) => Promise<void> | void;
   onOpenSettings?: () => void;
   onCopyToStrategy?: (formula: string) => void;
+  onSoulBookmarkChanged?: (postId: string, savedByMe: boolean, saveCount: number) => void;
   onRequireAuth?: () => void;
   onProfileMutated?: () => void;
   notify: Notice;
@@ -108,6 +110,17 @@ function genderGlyph(g?: "MALE" | "FEMALE" | "HIDDEN"): string {
   if (g === "MALE") return "♂";
   if (g === "FEMALE") return "♀";
   return "";
+}
+function formatProfileTimeframe(tf: string): string {
+  const lower = tf.toLowerCase();
+  if (lower === "30m") return "30m";
+  if (lower === "1h") return "1H";
+  if (lower === "3h") return "3H";
+  if (lower === "6h") return "6H";
+  if (lower === "1d" || lower === "24h") return "1D";
+  if (lower === "1wk") return "Weekly";
+  if (lower === "1mo") return "Monthly";
+  return tf;
 }
 function displayDomain(url: string): string {
   try {
@@ -129,6 +142,7 @@ export default function PublicProfileSheet({
   onMessageUser,
   onOpenSettings,
   onCopyToStrategy,
+  onSoulBookmarkChanged,
   onRequireAuth,
   onProfileMutated,
   notify,
@@ -410,23 +424,17 @@ export default function PublicProfileSheet({
       onRequireAuth?.();
       return;
     }
-    try {
-      const next = !post.savedByMe;
-      await api("/api/community/network", {
-        action: "save-soul",
-        postId: post.id,
-        active: next,
-      });
+    const prevSaved = post.savedByMe;
+    const prevCount = post.saveCount;
+    const next = !prevSaved;
+    const nextCount = Math.max(0, prevCount + (next ? 1 : -1));
+    const applyPatch = (savedVal: boolean, countVal: number) => {
       setProfile((prev) => {
         if (!prev) return prev;
         const patch = (list: PublicSoulItem[]) =>
           list.map((p) =>
             p.id === post.id
-              ? {
-                  ...p,
-                  savedByMe: next,
-                  saveCount: Math.max(0, p.saveCount + (next ? 1 : -1)),
-                }
+              ? { ...p, savedByMe: savedVal, saveCount: countVal }
               : p,
           );
         return {
@@ -435,8 +443,18 @@ export default function PublicProfileSheet({
           pinnedSouls: patch(prev.pinnedSouls),
         };
       });
+      onSoulBookmarkChanged?.(post.id, savedVal, countVal);
+    };
+    applyPatch(next, nextCount);
+    try {
+      await api("/api/community/network", {
+        action: "save-soul",
+        postId: post.id,
+        active: next,
+      });
       notify(next ? "Saved to your Community bookmarks." : "Removed bookmark.");
     } catch (err) {
+      applyPatch(prevSaved, prevCount);
       notify(err instanceof Error ? err.message : "Could not update save.", true);
     }
   }
@@ -996,7 +1014,8 @@ export default function PublicProfileSheet({
                                 <span className="x54-mini-pill is-blue">Pinned</span>
                               )}
                               <span className="x54-mini-pill">
-                                {post.mode} · {post.timeframe}
+                                {post.mode === "CLASSIC" ? "Classic" : "Advanced"} · {formatProfileTimeframe(post.timeframe)} · {post.matchedSymbols.length}{" "}
+                                {post.matchedSymbols.length === 1 ? "match" : "matches"}
                               </span>
                             </div>
                           </div>
@@ -1020,15 +1039,17 @@ export default function PublicProfileSheet({
                           )}
                           <div className="x54-profile-soul-foot">
                             <span className="x1-caption">
-                              {moment(post.createdAt)} · {post.universeLabel} · {post.matchedSymbols.length} matched
+                              {moment(post.createdAt)} · {post.universeLabel} · {post.matchedSymbols.length}{" "}
+                              {post.matchedSymbols.length === 1 ? "match" : "matches"}
                             </span>
                             <div className="x54-profile-soul-actions">
                               <button
                                 type="button"
-                                className="x54-tiny-btn"
+                                className={"x54-tiny-btn" + (post.savedByMe ? " is-active" : "")}
+                                aria-pressed={post.savedByMe}
                                 onClick={() => void toggleSaveSoul(post)}
                               >
-                                <Bookmark size={13} />
+                                <Bookmark size={13} fill={post.savedByMe ? "currentColor" : "none"} />
                                 <span>{post.savedByMe ? "Saved" : "Save"} ({post.saveCount})</span>
                               </button>
                               <button
@@ -1036,7 +1057,7 @@ export default function PublicProfileSheet({
                                 className="x54-tiny-btn"
                                 onClick={() => trySoulFormula(post)}
                               >
-                                <Copy size={13} />
+                                <Play size={13} />
                                 <span>Try this formula</span>
                               </button>
                               {post.isMine && (

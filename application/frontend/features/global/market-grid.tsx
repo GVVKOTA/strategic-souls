@@ -17,6 +17,7 @@ import {
   type MarketOverviewCard,
 } from "../../../backend/services/market-data/nine-card-types";
 import { registryInstrument } from "../../../backend/services/market-data/instrument-registry";
+import { getIndianExchangeSession } from "../../../backend/services/market-data/exchange-calendar";
 import type { MarketSnapshot } from "../../../backend/services/market-data/market-data";
 import { api, Modal, number, type Notice } from "../../components/workspace/shared";
 type OverviewResponse = {
@@ -198,7 +199,6 @@ function formatCompactObservation(
 }
 function MiniSpark({
   values,
-  windowReturnPct,
 }: {
   values: number[];
   windowReturnPct: number | null;
@@ -216,12 +216,8 @@ function MiniSpark({
       return `${px.toFixed(1)},${py.toFixed(1)}`;
     })
     .join(" ");
-  const delta =
-    windowReturnPct !== null
-      ? windowReturnPct
-      : clean[clean.length - 1] - clean[0];
-  const stroke =
-    delta > 1e-9 ? "#42CF91" : delta < -1e-9 ? "#EF666A" : "#929CA7";
+  // Calm neutral slate-indigo sparkline for 30D trend so 1D emerald/coral % badges never clash visually.
+  const stroke = "#8496B6";
   return (
     <svg
       className="x51-mcard-spark ss-v3-colored-svg"
@@ -477,79 +473,112 @@ export default function MarketOverviewGrid({
         const sensex = cards.find((c) => c.canonicalId === "BSE:SENSEX");
         const bankNifty = cards.find((c) => c.canonicalId === "NSE:BANKNIFTY");
         const usdInr = cards.find((c) => c.canonicalId === "ECB:USDINR");
-        const istNow = new Date(quoteClock);
-        const istParts = new Intl.DateTimeFormat("en-GB", {
-          timeZone: "Asia/Kolkata",
-          weekday: "short",
-          hour: "2-digit",
-          minute: "2-digit",
-          hour12: false,
-        }).formatToParts(istNow);
-        const wd = istParts.find((p) => p.type === "weekday")?.value ?? "";
-        const hh = Number(istParts.find((p) => p.type === "hour")?.value ?? "0");
-        const mm = Number(istParts.find((p) => p.type === "minute")?.value ?? "0");
-        const mins = hh * 60 + mm;
-        const isWeekend = wd === "Sat" || wd === "Sun";
-        const sessionText = isWeekend
-          ? "Closed IST"
-          : mins >= 9 * 60 && mins < 9 * 60 + 15
-            ? "Pre-Open IST"
-            : mins >= 9 * 60 + 15 && mins <= 15 * 60 + 30
-              ? "Live IST"
-              : "Closed IST";
-        const isLiveSession = sessionText === "Live IST";
+        const hydratingPulse = loading && cards.length === 0;
+        const effectiveNowMs =
+          quoteClock > 0
+            ? quoteClock
+            : asOfUTC && Number.isFinite(Date.parse(asOfUTC))
+              ? Date.parse(asOfUTC)
+              : 0;
+        const sessionHydrating = hydratingPulse || effectiveNowMs === 0;
+        const nseSession =
+          effectiveNowMs > 0 ? getIndianExchangeSession("NSE", effectiveNowMs) : null;
+        const sessionText =
+          nseSession?.state === "OPEN"
+            ? "Live IST"
+            : nseSession?.state === "PRE_OPEN"
+              ? "Pre-Open IST"
+              : nseSession?.state === "HOLIDAY"
+                ? "Closed (Holiday) · IST"
+                : "Closed IST";
+        const isLiveSession = nseSession?.state === "OPEN";
+        const deltaColor = (v: number) => (v > 0 ? "#42CF91" : v < 0 ? "#EF666A" : undefined);
         return (
           <div className="ve-market-pulse-bar" role="region" aria-label="Today's Market Pulse">
             <div className="ve-pulse-metrics">
-              <span className={"ve-session-pill" + (isLiveSession ? "" : " is-closed")}>
-                <span aria-hidden="true">{isLiveSession ? "●" : "○"}</span>
-                <span>{sessionText}</span>
-              </span>
-              {nifty?.value != null && (
-                <span className="ve-pulse-chip">
-                  <span style={{ color: "#9BA3AE" }}>NIFTY 50</span>
-                  <strong>{number(nifty.value, 2)}</strong>
-                  {nifty.percentChange != null && (
-                    <span className={nifty.percentChange >= 0 ? "is-pos" : "is-neg"}>
-                      {nifty.percentChange >= 0 ? "+" : ""}{nifty.percentChange.toFixed(2)}%
-                    </span>
-                  )}
+              {sessionHydrating ? (
+                <span
+                  className="ve-skel"
+                  style={{ display: "inline-block", width: 112, height: 26, borderRadius: 999 }}
+                  aria-label="Checking market session"
+                />
+              ) : (
+                <span
+                  className={"ve-session-pill" + (isLiveSession ? "" : " is-closed")}
+                  title={
+                    nseSession?.holidayName
+                      ? `${nseSession.holidayName} (NSE/BSE Holiday)`
+                      : nseSession?.reason
+                  }
+                >
+                  <span aria-hidden="true">{isLiveSession ? "●" : "○"}</span>
+                  <span>{sessionText}</span>
                 </span>
               )}
-              {sensex?.value != null && (
-                <span className="ve-pulse-chip">
-                  <span style={{ color: "#9BA3AE" }}>SENSEX</span>
-                  <strong>{number(sensex.value, 2)}</strong>
-                  {sensex.percentChange != null && (
-                    <span className={sensex.percentChange >= 0 ? "is-pos" : "is-neg"}>
-                      {sensex.percentChange >= 0 ? "+" : ""}{sensex.percentChange.toFixed(2)}%
+              {hydratingPulse ? (
+                <>
+                  <span className="ve-skel" style={{ display: "inline-block", width: 120, height: 20, borderRadius: 6 }} />
+                  <span className="ve-skel" style={{ display: "inline-block", width: 110, height: 20, borderRadius: 6 }} />
+                  <span className="ve-skel" style={{ display: "inline-block", width: 115, height: 20, borderRadius: 6 }} />
+                </>
+              ) : (
+                <>
+                  {nifty?.value != null && (
+                    <span className="ve-pulse-chip">
+                      <span style={{ color: "#9BA3AE" }}>NIFTY 50</span>
+                      <strong>{number(nifty.value, 2)}</strong>
+                      {nifty.percentChange != null && (
+                        <span
+                          className={nifty.percentChange >= 0 ? "is-pos" : "is-neg"}
+                          style={{ color: deltaColor(nifty.percentChange) }}
+                        >
+                          {nifty.percentChange >= 0 ? "+" : ""}{nifty.percentChange.toFixed(2)}%
+                        </span>
+                      )}
                     </span>
                   )}
-                </span>
-              )}
-              {bankNifty?.value != null && (
-                <span className="ve-pulse-chip">
-                  <span style={{ color: "#9BA3AE" }}>BANK NIFTY</span>
-                  <strong>{number(bankNifty.value, 2)}</strong>
-                  {bankNifty.percentChange != null && (
-                    <span className={bankNifty.percentChange >= 0 ? "is-pos" : "is-neg"}>
-                      {bankNifty.percentChange >= 0 ? "+" : ""}{bankNifty.percentChange.toFixed(2)}%
+                  {sensex?.value != null && (
+                    <span className="ve-pulse-chip">
+                      <span style={{ color: "#9BA3AE" }}>SENSEX</span>
+                      <strong>{number(sensex.value, 2)}</strong>
+                      {sensex.percentChange != null && (
+                        <span
+                          className={sensex.percentChange >= 0 ? "is-pos" : "is-neg"}
+                          style={{ color: deltaColor(sensex.percentChange) }}
+                        >
+                          {sensex.percentChange >= 0 ? "+" : ""}{sensex.percentChange.toFixed(2)}%
+                        </span>
+                      )}
                     </span>
                   )}
-                </span>
-              )}
-              {usdInr?.value != null && (
-                <span className="ve-pulse-chip">
-                  <span style={{ color: "#9BA3AE" }}>USD/INR</span>
-                  <strong>₹{number(usdInr.value, 4)}</strong>
-                </span>
+                  {bankNifty?.value != null && (
+                    <span className="ve-pulse-chip">
+                      <span style={{ color: "#9BA3AE" }}>BANK NIFTY</span>
+                      <strong>{number(bankNifty.value, 2)}</strong>
+                      {bankNifty.percentChange != null && (
+                        <span
+                          className={bankNifty.percentChange >= 0 ? "is-pos" : "is-neg"}
+                          style={{ color: deltaColor(bankNifty.percentChange) }}
+                        >
+                          {bankNifty.percentChange >= 0 ? "+" : ""}{bankNifty.percentChange.toFixed(2)}%
+                        </span>
+                      )}
+                    </span>
+                  )}
+                  {usdInr?.value != null && (
+                    <span className="ve-pulse-chip">
+                      <span style={{ color: "#9BA3AE" }}>USD/INR</span>
+                      <strong>₹{number(usdInr.value, 4)}</strong>
+                    </span>
+                  )}
+                </>
               )}
             </div>
             {onOpenStrategyScan && (
               <button
                 type="button"
-                className="x1-secondary"
-                style={{ minHeight: 36, padding: "5px 12px", fontSize: "0.84rem" }}
+                className="x1-secondary ve-pulse-cta"
+                style={{ minHeight: 36, padding: "5px 12px", fontSize: "0.84rem", flexShrink: 0 }}
                 onClick={onOpenStrategyScan}
               >
                 Run Today&apos;s Scans →
@@ -709,9 +738,9 @@ export default function MarketOverviewGrid({
                   </div>
                   <div className="ss-v31-mcard-foot">
                     <span className="ss-v31-mcard-time">{obs.text}</span>
-                    {card.sparklinePeriodLabel && card.sparkline && card.sparkline.length >= 2 && (
-                      <span className="ss-v31-spark-period" aria-label={`${card.sparklinePeriodLabel} trend`}>
-                        {card.sparklinePeriodLabel} trend
+                    {card.sparkline && card.sparkline.length >= 2 && (
+                      <span className="ss-v31-spark-period" aria-label={`${card.sparklinePeriodLabel ?? "30D"} trend`}>
+                        {card.sparklinePeriodLabel ?? "30D"} trend
                       </span>
                     )}
                   </div>

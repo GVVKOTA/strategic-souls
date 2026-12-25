@@ -563,8 +563,8 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
-    position: sticky;
-    top: 72px;
+    position: static;
+    top: auto;
   }
 }
 /* Remove nested border fatigue inside Strategy cards */
@@ -940,10 +940,23 @@ html[data-motion="minimal"] .ve-scan-fill.is-indeterminate,
   width: 60%;
   transform: none !important;
 }
-/* Launch Polish: contain search focus rings, prevent mid-number/mid-ticker wraps */
+/* Launch Polish: allow omnisearch dropdowns to render unclipped while removing double focus rings */
+.x1-app .x1-topbar.x11-header {
+  overflow: visible;
+  z-index: 60;
+}
 .x1-app .x51-body-search,
 .x1-app .x2-omnisearch {
-  overflow: hidden;
+  overflow: visible;
+  position: relative;
+  z-index: 65;
+}
+.x1-app .x2-search-results {
+  z-index: 95;
+  background: #131518;
+  border: 1px solid #2b313a;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65);
+  max-height: min(65dvh, 460px);
 }
 .x1-app .x51-body-search input:focus,
 .x1-app .x51-body-search input:focus-visible,
@@ -1128,14 +1141,34 @@ html[data-motion="minimal"] .ve-scan-fill.is-indeterminate,
 .x1-app .ss-v31-mcard-price,
 .x1-app .x51-mcard-price,
 .x1-app .x1-data-card strong,
-.x1-app .ss-v32-metric-val,
-.x1-app .ss-v32-metric-sub {
+.x1-app .ss-v32-metric-val {
   font-family: "IBM Plex Mono", ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.x1-app .ss-v32-metric-sub {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
 
-/* 9C. Custom Dark Scrollbars Inside Modals & Chat Panes */
+/* 9C. Custom Dark Scrollbars Inside All Dark Modals, Drawers, Lists & Panels */
+.x1-app .x1-dialog,
+.x1-app .x1-modal-body,
+.x1-app .x1-dialog.x11-settings-sheet,
+.x1-app .x54-inbox-list,
+.x1-app .x54-chat-scroll,
+.x1-app .x51-bell-dropdown,
+.x1-app .x2-search-results,
+.x1-app .ss-v31-asset-sheet,
+.x1-app .x54-profile-scroll,
+.x1-app .ss-v32-table-scroll,
+.x1-app .x1-table-wrap,
+.x1-app .x6-quick-panel,
+.x1-app .x51-drawer,
+.x1-app .ve-dark-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #2a2f38 transparent;
+}
 .x1-app .x1-dialog,
 .x1-app .x1-modal-body,
 .x1-app .x1-dialog.x11-settings-sheet,
@@ -1143,14 +1176,20 @@ html[data-motion="minimal"] .ve-scan-fill.is-indeterminate,
 .x1-app .x54-chat-scroll,
 .x1-app .x51-bell-dropdown {
   overflow-x: hidden;
-  scrollbar-width: thin;
-  scrollbar-color: #2d333d transparent;
 }
 .x1-app .x1-dialog::-webkit-scrollbar,
 .x1-app .x1-modal-body::-webkit-scrollbar,
 .x1-app .x54-inbox-list::-webkit-scrollbar,
 .x1-app .x54-chat-scroll::-webkit-scrollbar,
-.x1-app .x51-bell-dropdown::-webkit-scrollbar {
+.x1-app .x51-bell-dropdown::-webkit-scrollbar,
+.x1-app .x2-search-results::-webkit-scrollbar,
+.x1-app .ss-v31-asset-sheet::-webkit-scrollbar,
+.x1-app .x54-profile-scroll::-webkit-scrollbar,
+.x1-app .ss-v32-table-scroll::-webkit-scrollbar,
+.x1-app .x1-table-wrap::-webkit-scrollbar,
+.x1-app .x6-quick-panel::-webkit-scrollbar,
+.x1-app .x51-drawer::-webkit-scrollbar,
+.x1-app .ve-dark-scroll::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
@@ -1158,20 +1197,51 @@ html[data-motion="minimal"] .ve-scan-fill.is-indeterminate,
 .x1-app .x1-modal-body::-webkit-scrollbar-track,
 .x1-app .x54-inbox-list::-webkit-scrollbar-track,
 .x1-app .x54-chat-scroll::-webkit-scrollbar-track,
-.x1-app .x51-bell-dropdown::-webkit-scrollbar-track {
+.x1-app .x51-bell-dropdown::-webkit-scrollbar-track,
+.x1-app .x2-search-results::-webkit-scrollbar-track,
+.x1-app .ss-v31-asset-sheet::-webkit-scrollbar-track,
+.x1-app .x54-profile-scroll::-webkit-scrollbar-track,
+.x1-app .ss-v32-table-scroll::-webkit-scrollbar-track,
+.x1-app .x1-table-wrap::-webkit-scrollbar-track,
+.x1-app .x6-quick-panel::-webkit-scrollbar-track,
+.x1-app .x51-drawer::-webkit-scrollbar-track,
+.x1-app .ve-dark-scroll::-webkit-scrollbar-track {
   background: transparent;
 }
 .x1-app .x1-dialog::-webkit-scrollbar-thumb,
 .x1-app .x1-modal-body::-webkit-scrollbar-thumb,
 .x1-app .x54-inbox-list::-webkit-scrollbar-thumb,
 .x1-app .x54-chat-scroll::-webkit-scrollbar-thumb,
-.x1-app .x51-bell-dropdown::-webkit-scrollbar-thumb {
-  background: #2d333d;
+.x1-app .x51-bell-dropdown::-webkit-scrollbar-thumb,
+.x1-app .x2-search-results::-webkit-scrollbar-thumb,
+.x1-app .ss-v31-asset-sheet::-webkit-scrollbar-thumb,
+.x1-app .x54-profile-scroll::-webkit-scrollbar-thumb,
+.x1-app .ss-v32-table-scroll::-webkit-scrollbar-thumb,
+.x1-app .x1-table-wrap::-webkit-scrollbar-thumb,
+.x1-app .x6-quick-panel::-webkit-scrollbar-thumb,
+.x1-app .x51-drawer::-webkit-scrollbar-thumb,
+.x1-app .ve-dark-scroll::-webkit-scrollbar-thumb {
+  background: #2a2f38;
   border-radius: 999px;
 }
 .x1-app .x1-dialog::-webkit-scrollbar-thumb:hover,
-.x1-app .x1-modal-body::-webkit-scrollbar-thumb:hover {
+.x1-app .x1-modal-body::-webkit-scrollbar-thumb:hover,
+.x1-app .x2-search-results::-webkit-scrollbar-thumb:hover,
+.x1-app .ss-v31-asset-sheet::-webkit-scrollbar-thumb:hover,
+.x1-app .ve-dark-scroll::-webkit-scrollbar-thumb:hover {
   background: #424a57;
+}
+/* Translucent Obsidian Glass Dialog Backdrop (Create Room & Modals) */
+.x1-app .x1-dialog::backdrop,
+dialog.x1-dialog::backdrop {
+  background: rgba(7, 8, 9, 0.72);
+  backdrop-filter: blur(6px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .x1-app .x1-dialog::backdrop,
+  dialog.x1-dialog::backdrop {
+    backdrop-filter: none;
+  }
 }
 
 /* 9D. Compact Horizontal 3-Column Portfolio Valuation KPI Row */
@@ -1219,10 +1289,10 @@ html[data-motion="minimal"] .ve-scan-fill.is-indeterminate,
   }
 }
 
-/* 9E. Strategy Metrics Non-Truncation, Sticky Builder & Full-Width Scan History */
+/* 9E. Strategy Metrics Non-Truncation, Natural Flow Builder (Zero Sticky Trap) & Full-Width Scan History */
 .x1-app .ss-v32-metrics-grid {
   display: grid !important;
-  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)) !important;
+  grid-template-columns: repeat(auto-fit, minmax(156px, 1fr)) !important;
   gap: 10px !important;
 }
 .x1-app .ss-v32-metric-cell {
@@ -1233,19 +1303,34 @@ html[data-motion="minimal"] .ve-scan-fill.is-indeterminate,
   background: #0b0c0e;
 }
 .x1-app .ss-v32-metric-sub {
-  white-space: nowrap !important;
+  white-space: normal !important;
   overflow: visible !important;
   text-overflow: clip !important;
-  font-size: 12.5px !important;
+  overflow-wrap: anywhere;
+  line-height: 1.32;
+  font-size: 12px !important;
+}
+.x1-app .ss-v32-proof-strip {
+  overflow-x: visible !important;
+  padding: 8px 11px;
+}
+.x1-app .ss-v32-proof-strip code {
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere !important;
+  word-break: break-word !important;
+  line-height: 1.45;
+  display: block;
 }
 @media (min-width: 1120px) {
   .x1-app[data-section="strategy"] .ss-v3-strategy-card {
-    position: sticky;
-    top: 72px;
+    position: static;
+    top: auto;
   }
   .x1-app[data-section="strategy"] .ve-graveyard-fullwidth {
     grid-column: 1 / -1;
     width: 100%;
+    position: relative;
+    z-index: 1;
   }
 }
 
@@ -1512,4 +1597,411 @@ html[data-motion="minimal"] .ve-scan-fill.is-indeterminate,
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px 14px;
+}
+
+/* ============================================================================
+   10. LAUNCH POLISH P0–P2 (Pulse 1-Row, Asset Tabs, Community Pills, Clipping, Mobile)
+   ============================================================================ */
+
+/* 10A. Today's Market Pulse — Strictly 1 Horizontal Row on Desktop, Clean Stack on Mobile */
+@media (min-width: 960px) {
+  .x1-app .ve-market-pulse-bar {
+    flex-wrap: nowrap;
+    gap: 10px 12px;
+    padding: 9px 14px;
+  }
+  .x1-app .ve-pulse-metrics {
+    flex-wrap: nowrap;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 8px 14px;
+  }
+  .x1-app .ve-pulse-metrics::-webkit-scrollbar {
+    display: none;
+  }
+  .x1-app .ve-market-pulse-bar > .x1-secondary {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 767px) {
+  .x1-app .ve-market-pulse-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px;
+  }
+  .x1-app .ve-pulse-metrics {
+    gap: 6px 12px;
+  }
+  .x1-app .ve-market-pulse-bar > .x1-secondary {
+    width: 100%;
+    justify-content: center;
+    min-height: 44px;
+  }
+}
+
+/* 10B. Asset Detail Modal — Crisp Exclusive Active Tab & Range Button States */
+.x1-app .ss-v31-underline-tab:not(.is-active),
+.x1-app .ss-v31-underline-tab[aria-selected="false"] {
+  border-bottom-color: transparent !important;
+  box-shadow: none !important;
+  color: var(--ss-text-muted);
+}
+.x1-app .ss-v31-underline-tab.is-active,
+.x1-app .ss-v31-underline-tab[aria-selected="true"] {
+  color: var(--ss-text-strong);
+  border-bottom-color: var(--ss-teal) !important;
+}
+.x1-app .ss-v31-range-btn:not(.is-active),
+.x1-app .ss-v31-range-btn[aria-pressed="false"] {
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  background: var(--ss-bg) !important;
+  color: var(--ss-text-muted) !important;
+  box-shadow: none !important;
+}
+.x1-app .ss-v31-range-btn.is-active,
+.x1-app .ss-v31-range-btn[aria-pressed="true"] {
+  border-color: var(--ss-teal) !important;
+  background: var(--ss-teal-tint) !important;
+  color: var(--ss-teal-text) !important;
+}
+.x1-app .ve-asset-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  border-radius: 10px;
+  border: 1px solid #22262c;
+  background: #131518;
+  color: #f0efea;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background var(--ve-dur-micro) var(--ve-ease-micro), border-color var(--ve-dur-micro) var(--ve-ease-micro);
+}
+.x1-app .ve-asset-close-btn:hover {
+  background: #1e232b;
+  border-color: #3a4250;
+}
+
+/* 10C. Global Market Cards & Sector Heatmap Zero Clipping */
+.x1-app .ss-v31-mcard-foot {
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  align-items: center;
+}
+.x1-app .ss-v31-mcard-time {
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  line-height: 1.25;
+  font-size: 0.72rem;
+}
+.x1-app .x52-hm-tile {
+  padding: 5px 5px;
+  gap: 2px;
+}
+.x1-app .x52-hm-tile span {
+  font-size: 0.67rem;
+  letter-spacing: -0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 10D. Formula Lab & Strategy Notices + 3-Col Correlation Lab KPIs */
+.x1-app .ve-amber-notice {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  background: rgba(245, 158, 11, 0.1);
+  color: #fde68a;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  margin-top: 8px;
+}
+.x1-app .ve-corr-kpi-grid {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+  margin-top: 12px;
+}
+@media (max-width: 720px) {
+  .x1-app .ve-corr-kpi-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* 10E. Portfolio Autocomplete, Ghost Buttons, Value Wrapping & Market Movers */
+.x1-app .ve-wrap-value {
+  white-space: normal !important;
+  font-size: 1rem !important;
+  line-height: 1.3 !important;
+  overflow-wrap: break-word;
+}
+.x1-app .ve-tx-autocomplete {
+  position: relative;
+}
+.x1-app .ve-tx-autocomplete-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 45;
+  max-height: 220px;
+  overflow-y: auto;
+  border-radius: 10px;
+  border: 1px solid #2b313a;
+  background: #131518;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.x1-app .ve-tx-autocomplete-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 0;
+  background: transparent;
+  color: #f0efea;
+  text-align: left;
+  cursor: pointer;
+  font-size: 0.86rem;
+}
+.x1-app .ve-tx-autocomplete-item:hover,
+.x1-app .ve-tx-autocomplete-item:focus-visible {
+  background: #1e232b;
+}
+.x1-app .ve-tx-autocomplete-item small {
+  color: #9ba3ae;
+  font-size: 0.76rem;
+  white-space: nowrap;
+}
+.x1-app .ve-field-error {
+  display: block;
+  margin-top: 4px;
+  color: #f87171;
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+.x1-app .ve-ghost-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #2b313a;
+  background: transparent;
+  color: #cad3dc;
+  font-size: 0.84rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--ve-dur-micro) var(--ve-ease-micro), border-color var(--ve-dur-micro) var(--ve-ease-micro), color var(--ve-dur-micro) var(--ve-ease-micro);
+}
+.x1-app .ve-ghost-btn:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: #464f5e;
+  color: #f0efea;
+}
+.x1-app .ve-movers-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.x1-app .ve-movers-controls input[type="search"],
+.x1-app .ve-movers-controls select {
+  min-height: 40px;
+  padding: 7px 12px;
+  border-radius: 9px;
+  border: 1px solid #2b313a;
+  background: #131518;
+  color: #f0efea;
+  font-size: 0.88rem;
+}
+.x1-app .ve-pill-scan-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(110, 231, 183, 0.42);
+  background: rgba(110, 231, 183, 0.12);
+  color: #6ee7b7;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--ve-dur-micro) var(--ve-ease-micro), border-color var(--ve-dur-micro) var(--ve-ease-micro);
+}
+.x1-app .ve-pill-scan-btn:hover {
+  background: rgba(110, 231, 183, 0.22);
+  border-color: rgba(110, 231, 183, 0.7);
+}
+
+/* 10F. Community Filter Pills, Contrast CTA, Clickable Souls & Today's Top Nifty 50 Setups */
+.x1-app .x6-comm-chip-rail {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 14px;
+}
+.x1-app .x6-map-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid #2a303a;
+  background: #131518;
+  color: #b9c3ce;
+  font-size: 0.84rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--ve-dur-micro) var(--ve-ease-micro), border-color var(--ve-dur-micro) var(--ve-ease-micro), color var(--ve-dur-micro) var(--ve-ease-micro);
+}
+.x1-app .x6-map-chip:hover {
+  border-color: rgba(196, 181, 253, 0.45);
+  color: #f0efea;
+  background: #1a1e26;
+}
+.x1-app .x6-map-chip[aria-pressed="true"] {
+  border-color: rgba(196, 181, 253, 0.72);
+  background: rgba(196, 181, 253, 0.18);
+  color: #ede9fe;
+  font-weight: 600;
+}
+.x1-app .ve-room-cta-contrast {
+  border-color: rgba(196, 181, 253, 0.65) !important;
+  background: rgba(196, 181, 253, 0.18) !important;
+  color: #f5f3ff !important;
+  font-weight: 600 !important;
+}
+.x1-app .ve-room-cta-contrast:hover {
+  border-color: rgba(196, 181, 253, 0.9) !important;
+  background: rgba(196, 181, 253, 0.28) !important;
+}
+.x1-app .ve-centered-empty,
+.x1-app .ve-centered-empty .x1-empty {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.x1-app .ve-centered-empty .x1-empty p {
+  text-align: center;
+  margin-inline: auto;
+  max-width: 44ch;
+}
+.x1-app .ve-soul-card-open-btn {
+  display: block;
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.x1-app .ve-soul-card-open-btn:hover h3,
+.x1-app .ve-soul-card-open-btn:focus-visible h3 {
+  color: #c4b5fd;
+}
+.x1-app .ve-nifty-setups-card {
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(196, 181, 253, 0.28);
+  background: linear-gradient(135deg, rgba(196, 181, 253, 0.08) 0%, #131518 100%);
+}
+.x1-app .ve-nifty-setups-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.x1-app .ve-nifty-setups-head h2 {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: #f0efea;
+}
+.x1-app .ve-nifty-setups-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 640px) {
+  .x1-app .ve-nifty-setups-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.x1-app .ve-nifty-setup-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid #242932;
+  background: #0b0c0e;
+  color: #f0efea;
+  text-align: left;
+  cursor: pointer;
+  min-height: 44px;
+  transition: border-color var(--ve-dur-micro) var(--ve-ease-micro), background var(--ve-dur-micro) var(--ve-ease-micro);
+}
+.x1-app .ve-nifty-setup-item:hover {
+  border-color: rgba(196, 181, 253, 0.52);
+  background: #171a22;
+}
+
+/* 10G. Mobile (390x844) Zero Overflow, >=44px Tap Targets & Bottom Nav Clearance */
+@media (max-width: 900px) {
+  .x1-app .x1-main {
+    padding-bottom: calc(108px + env(safe-area-inset-bottom, 0px));
+  }
+  .x1-app[data-section="community"] .x54-chat-composer,
+  .x1-app[data-section="community"] .x54-dm-composer {
+    margin-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+}
+@media (max-width: 480px) {
+  .x1-app .ss-v3-seg-btn,
+  .x1-app .x6-comm-tabs button,
+  .x1-app .x6-map-chip,
+  .x1-app .ve-ghost-btn,
+  .x1-app .ve-pill-scan-btn {
+    min-height: 44px;
+  }
+  .x1-app .x1-main,
+  .x1-app .ve-strategy-workstation,
+  .x1-app .x53-dashboard-stack {
+    max-width: 100%;
+    overflow-x: clip;
+  }
 }

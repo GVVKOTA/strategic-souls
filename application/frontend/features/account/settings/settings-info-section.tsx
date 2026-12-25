@@ -83,26 +83,48 @@ export function SettingsNotificationsSection({
       )}
       <div className="x6-notif-list">
         {profile.notifications.length ? (
-          profile.notifications.map((n) => (
-            <div
-              key={n.id}
-              className={"x6-notif-item" + (n.readAt ? "" : " is-unread")}
-            >
-              <strong>{notificationLabel(n.kind)}</strong>
-              <span className="x1-caption">
-                {moment(n.createdAt)} · {n.readAt ? "Read" : "Unread"}
-              </span>
-              {onOpenNotification && (
-                <button
-                  type="button"
-                  className="x1-text-button"
-                  onClick={() => onOpenNotification(n.id)}
-                >
-                  Open
-                </button>
-              )}
-            </div>
-          ))
+          profile.notifications.map((n) => {
+            const enriched = n as typeof n & {
+              actorDisplayName?: string | null;
+              actorName?: string | null;
+              actorHandle?: string | null;
+              preview?: string | null;
+            };
+            const displayActor = enriched.actorDisplayName ?? enriched.actorName ?? null;
+            const actorLine = displayActor
+              ? `${displayActor}${enriched.actorHandle ? ` @${enriched.actorHandle}` : ""}`
+              : enriched.actorHandle
+                ? `@${enriched.actorHandle}`
+                : null;
+            return (
+              <div
+                key={n.id}
+                className={"x6-notif-item" + (n.readAt ? "" : " is-unread")}
+              >
+                <div style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0, flex: "1 1 auto" }}>
+                  <strong>{actorLine ?? notificationLabel(n.kind)}</strong>
+                  {enriched.preview && (
+                    <span className="x1-caption" style={{ color: "#CAD3DC" }}>
+                      {enriched.preview}
+                    </span>
+                  )}
+                  <span className="x1-caption">
+                    {actorLine ? `${notificationLabel(n.kind)} · ` : ""}
+                    {moment(n.createdAt)} · {n.readAt ? "Read" : "Unread"}
+                  </span>
+                </div>
+                {onOpenNotification && (
+                  <button
+                    type="button"
+                    className="x1-text-button"
+                    onClick={() => onOpenNotification(n.id)}
+                  >
+                    Open
+                  </button>
+                )}
+              </div>
+            );
+          })
         ) : (
           <p className="x1-caption">
             No notifications yet. Real room, Soul, scan, and chat events appear here.
@@ -155,7 +177,7 @@ export function SettingsHelpSection({ notify }: { notify: Notice }) {
       </div>
       <dl className="x1-details" style={{ marginTop: 14 }}>
         <div>
-          <dt>Body ID (@handle)</dt>
+          <dt>Researcher Handle (@handle)</dt>
           <dd>
             Your unique public researcher identifier in Community Souls, Rooms, and
             direct chats.
@@ -165,7 +187,7 @@ export function SettingsHelpSection({ notify }: { notify: Notice }) {
           <dt>Soul &amp; SoulScan</dt>
           <dd>
             A reproducible formula or rule tree scanned against completed bars on
-            Markets or Watchlist across 30m, 1H, 3H, 6H, and 24H timeframes.
+            Markets or Watchlist across 30m, 1H, 3H, 6H, and 1D timeframes.
           </dd>
         </div>
         <div>

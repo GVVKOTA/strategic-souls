@@ -11,13 +11,32 @@ export async function visibleNotices(subject: string, limit: 40 | 50) {
     `SELECT n.id, n.kind, n.target_id AS targetId, n.event_key AS eventKey,
             n.created_at AS createdAt, n.read_at AS readAt,
             count(*) FILTER (WHERE n.read_at IS NULL) OVER () AS unread,
-            COALESCE(mb.display_name, cb.display_name, fb.display_name, sb.display_name) AS actorDisplayName,
-            COALESCE(mb.handle, cb.handle, fb.handle, sb.handle) AS actorHandle,
+            COALESCE(mb.display_name, cb.display_name, fb.display_name, wscb.display_name, slb.display_name, sb.display_name, gb.display_name) AS actorDisplayName,
+            COALESCE(mb.handle, cb.handle, fb.handle, wscb.handle, slb.handle, sb.handle, gb.handle) AS actorHandle,
             COALESCE(
               CASE
                 WHEN m.id IS NOT NULL AND m.retracted_at IS NOT NULL THEN 'Message removed'
                 WHEN m.id IS NOT NULL AND length(trim(m.content)) > 0 THEN substr(trim(m.content), 1, 96)
                 WHEN m.id IS NOT NULL AND m.reference_soul IS NOT NULL THEN 'Shared a Soul research note'
+                ELSE NULL
+              END,
+              CASE
+                WHEN c.id IS NOT NULL THEN (
+                  SELECT CASE
+                    WHEN lm.retracted_at IS NOT NULL THEN 'Message removed'
+                    WHEN length(trim(lm.content)) > 0 THEN substr(trim(lm.content), 1, 96)
+                    WHEN lm.reference_soul IS NOT NULL THEN 'Shared a Soul research note'
+                    ELSE NULL
+                  END
+                  FROM x2_messages lm
+                  WHERE lm.conversation_id = c.id AND lm.sender != n.subject
+                  ORDER BY lm.created_at DESC
+                  LIMIT 1
+                )
+                ELSE NULL
+              END,
+              CASE
+                WHEN wsc.id IS NOT NULL AND wsc.deleted_at IS NULL AND length(trim(wsc.content)) > 0 THEN substr(trim(wsc.content), 1, 96)
                 ELSE NULL
               END,
               ws.title,
@@ -27,19 +46,30 @@ export async function visibleNotices(subject: string, limit: 40 | 50) {
             ) AS preview
      FROM x1_visible_notices n
      LEFT JOIN x2_messages m
-       ON n.kind = 'DIRECT_MESSAGE' AND n.event_key = ('message:' || m.id)
+       ON n.kind IN ('MESSAGE', 'MESSAGE_REPLY', 'MESSAGE_REQUEST', 'DIRECT_MESSAGE', 'CHAT_REQUEST', 'CHAT_ACCEPTED')
+       AND (n.event_key = ('message:' || m.id) OR n.event_key = ('reply:' || m.id) OR n.event_key = ('msg:' || m.id))
      LEFT JOIN x1_bodies mb ON mb.subject = m.sender
      LEFT JOIN x2_conversations c
-       ON n.kind IN ('DIRECT_MESSAGE', 'CHAT_REQUEST', 'CHAT_ACCEPTED') AND c.id = n.target_id
+       ON n.kind IN ('MESSAGE', 'MESSAGE_REPLY', 'MESSAGE_REQUEST', 'DIRECT_MESSAGE', 'CHAT_REQUEST', 'CHAT_ACCEPTED')
+       AND c.id = n.target_id
      LEFT JOIN x1_bodies cb
        ON cb.subject = CASE WHEN c.first_subject = n.subject THEN c.second_subject ELSE c.first_subject END
      LEFT JOIN x1_bodies fb
-       ON n.kind = 'FOLLOW' AND (lower(fb.handle) = lower(n.target_id) OR fb.subject = n.target_id)
+       ON n.kind IN ('FOLLOW', 'NEW_FOLLOWER', 'FOLLOW_REQUEST', 'FOLLOW_APPROVED')
+       AND (lower(fb.handle) = lower(n.target_id) OR fb.subject = n.target_id)
+     LEFT JOIN x51_web_soul_comments wsc
+       ON n.kind = 'SOUL_COMMENT' AND n.event_key = ('soul-comment:' || wsc.id)
+     LEFT JOIN x1_bodies wscb ON wscb.subject = wsc.author_subject
      LEFT JOIN x51_web_souls ws
-       ON n.kind IN ('SOUL_COMMENT', 'SOUL_LIKE', 'SOUL_FORK') AND ws.id = n.target_id
-     LEFT JOIN x1_bodies sb ON sb.subject = ws.author_subject
+       ON n.kind IN ('SOUL_COMMENT', 'SOUL_LIKE', 'SOUL_FORK', 'SOUL_MENTION') AND ws.id = n.target_id
+     LEFT JOIN x1_bodies slb
+       ON n.kind = 'SOUL_LIKE' AND n.event_key = ('like:' || n.target_id || ':' || slb.subject)
+     LEFT JOIN x1_bodies sb
+       ON sb.subject = ws.author_subject AND ws.author_subject != n.subject
      LEFT JOIN x1_groups g
        ON n.kind IN ('ROOM_INVITE', 'JOIN_DECISION', 'ROOM_MESSAGE', 'JOIN_REQUEST') AND g.id = n.target_id
+     LEFT JOIN x1_bodies gb
+       ON gb.subject = g.owner_subject AND g.owner_subject != n.subject
      LEFT JOIN x1_scans sc
        ON n.kind = 'SCAN_COMPLETE' AND sc.id = n.target_id
      LEFT JOIN x1_price_alerts pa
@@ -66,6 +96,7 @@ export async function visibleNotices(subject: string, limit: 40 | 50) {
         targetId,
         createdAt,
         readAt,
+        actorName: actorDisplayName ?? null,
         actorDisplayName: actorDisplayName ?? null,
         actorHandle: actorHandle ?? null,
         preview: preview ?? null,
