@@ -5,7 +5,7 @@ import type {
   ExchangeCode,
   InstrumentMasterEntry,
   MarketQuoteResponse,
-} from "../../../backend/services/market-data/angelone/types";
+} from "../../../backend/services/market-data/data-types";
 import { Empty, Panel } from "../../components/workspace/shared";
 import {
   fetchMarketInstruments,

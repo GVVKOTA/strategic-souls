@@ -111,7 +111,7 @@ const worker = {
     if (isApi) {
       secured.headers.set("Server-Timing", `app;dur=${durationMs}`);
       if (
-        !url.pathname.startsWith("/api/markets/public") &&
+        !url.pathname.startsWith("/api/market/public") &&
         !url.pathname.startsWith("/api/community/public") &&
         !url.pathname.startsWith("/api/earth/conflicts")
       ) {

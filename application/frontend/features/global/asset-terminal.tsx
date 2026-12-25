@@ -34,7 +34,7 @@ import { computeEventWindowReturn } from "../../../backend/engines/analytics";
 import { computeAssetTechnicalSnapshot } from "../../../backend/engines/signal-score";
 import { getCompanyEcosystem } from "../../../backend/services/market-data/sectors-and-ecosystem";
 import type { PublishedSoulCard } from "../../../backend/services/community/research-network";
-import type { NormalizedMarketQuote } from "../../../backend/services/market-data/angelone/types";
+import type { NormalizedMarketQuote } from "../../../backend/services/market-data/data-types";
 import { fetchMarketQuotes } from "./private-market-client";
 import type { EconomicEventChartContext } from "./economic-calendar";
 type Props = {
@@ -376,7 +376,7 @@ export default function AssetTerminal({
       setError("");
     });
     const timeout = setTimeout(() => ctrl.abort(), 12000);
-    const endpoint = authenticated ? "/api/x2/data" : "/api/markets/public";
+    const endpoint = authenticated ? "/api/x2/data" : "/api/market/public";
     json<{ asset: AssetResearch; layout: ChartLayout }>(
       `${endpoint}?id=${encodeURIComponent(reqId)}&interval=${interval}`,
       { signal: ctrl.signal },
@@ -543,7 +543,7 @@ export default function AssetTerminal({
     setPeerBusy(true);
     setError("");
     try {
-      const endpoint = authenticated ? "/api/x2/data" : "/api/markets/public";
+      const endpoint = authenticated ? "/api/x2/data" : "/api/market/public";
       const v = await json<{ asset: AssetResearch }>(
         `${endpoint}?id=${encodeURIComponent(peerId)}&interval=${interval}`,
       );
@@ -561,7 +561,10 @@ export default function AssetTerminal({
     interval === "3h" ||
     interval === "6h";
   const supportsIntraday =
-    !id.startsWith("ECB:") && !id.startsWith("UST:") && !id.startsWith("TREASURY:");
+    !id.startsWith("ECB:") &&
+    !id.startsWith("UST:") &&
+    !id.startsWith("TREASURY:") &&
+    asset?.capabilities.candles === true;
   // Reconcile the rightmost chart point with the fresher live quote so header price and latest candle stay in sync.
   const rows = useMemo(() => {
     const base = asset?.references ?? [];
@@ -618,6 +621,8 @@ export default function AssetTerminal({
         : [],
     [rows, peer, interval, derivedAllowed],
   );
+  const effectiveChartMode =
+    asset?.capabilities.candles ? layout.payload.mode : "line";
   const candleMap = useMemo(() => {
     const list = asset?.candles ?? [];
     const map = new Map(list.map((c) => [c.date, c]));
@@ -1307,7 +1312,7 @@ export default function AssetTerminal({
                 aria-pressed={range === preset}
                 title={
                   disabled
-                    ? "1D intraday bars are unavailable for daily-only feeds"
+                    ? "Daily (1D) on current plan"
                     : `Show ${preset}`
                 }
                 className={
@@ -1325,21 +1330,21 @@ export default function AssetTerminal({
           <div className="ss-v31-mini-seg" role="group" aria-label="Chart style">
             <button
               type="button"
-              aria-pressed={layout.payload.mode === "line"}
-              className={layout.payload.mode === "line" ? "is-active" : ""}
+              aria-pressed={effectiveChartMode === "line"}
+              className={effectiveChartMode === "line" ? "is-active" : ""}
               onClick={() => change({ mode: "line" })}
             >
-              Line
+              {asset?.capabilities.candles ? "Line" : "Daily Close"}
             </button>
             <button
               type="button"
               disabled={!asset?.capabilities.candles}
-              aria-pressed={layout.payload.mode === "candles"}
-              className={layout.payload.mode === "candles" ? "is-active" : ""}
+              aria-pressed={effectiveChartMode === "candles"}
+              className={effectiveChartMode === "candles" ? "is-active" : ""}
               title={
                 asset?.capabilities.candles
                   ? "Candlestick chart"
-                  : "Candles require OHLC source data"
+                  : "Requires OHLC data"
               }
               onClick={() => change({ mode: "candles" })}
             >
@@ -1454,19 +1459,23 @@ export default function AssetTerminal({
             <strong className={`ve-tech-pill-v is-${techSnapshot.volume.tone}`}>
               {techSnapshot.volume.label}
             </strong>
-            <small className="ve-tech-pill-sub">vs 20D avg</small>
+            <small className="ve-tech-pill-sub">
+              {techSnapshot.volume.ratio !== null ? "vs 20D avg" : "Volume unavailable"}
+            </small>
           </div>
           <div className="ve-tech-pill">
-            <span className="ve-tech-pill-k">20D Range</span>
+            <span className="ve-tech-pill-k">{techSnapshot.range20d.title}</span>
             <strong className="ve-tech-pill-v is-neutral">
               {techSnapshot.range20d.supportPct !== null && techSnapshot.range20d.resistancePct !== null
-                ? `S -${techSnapshot.range20d.supportPct.toFixed(1)}% · R +${techSnapshot.range20d.resistancePct.toFixed(1)}%`
+                ? `Low -${techSnapshot.range20d.supportPct.toFixed(1)}% · High +${techSnapshot.range20d.resistancePct.toFixed(1)}%`
                 : "Warm-up"}
             </strong>
             <small className="ve-tech-pill-sub">
               {techSnapshot.range20d.low20 !== null && techSnapshot.range20d.high20 !== null
                 ? `${formatDisplayPrice(techSnapshot.range20d.low20, id, asset)} – ${formatDisplayPrice(techSnapshot.range20d.high20, id, asset)}`
-                : "Support / Resistance"}
+                : techSnapshot.range20d.hasOhlc
+                  ? "Support / Resistance"
+                  : "20-session close range"}
             </small>
           </div>
         </section>

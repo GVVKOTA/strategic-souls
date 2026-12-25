@@ -15,8 +15,8 @@ import {
   validateHolding,
   holdingKey,
   TIMEFRAMES,
-} from "../../../backend/services/legacy/research";
-import { RELEASE_GATES } from "../../../backend/services/legacy/gates";
+} from "../../../backend/services/research/formula-helpers";
+import { RELEASE_GATES } from "../../../backend/services/release-gates";
 import {
   notebookArchive,
   createNotebook,

@@ -1,9 +1,11 @@
-import { gatewaySessionStatus } from "../../../../backend/services/market-data/angelone/gateway";
+import { getExchangeSessionStatusPayload } from "../../../../backend/services/market-data/exchange-calendar";
+
 export const dynamic = "force-dynamic";
 const HEADERS = {
   "Cache-Control": "private, no-store",
   "X-Content-Type-Options": "nosniff",
 };
+
 export function GET(): Response {
-  return Response.json(gatewaySessionStatus(), { status: 200, headers: HEADERS });
+  return Response.json(getExchangeSessionStatusPayload(), { status: 200, headers: HEADERS });
 }

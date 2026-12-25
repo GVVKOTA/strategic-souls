@@ -10,7 +10,7 @@ jobs:
         working-directory: application
     steps:
       - uses: actions/checkout@v4
-      - name: Verify six-folder root layout and tracked hygiene
+      - name: Verify five-folder root layout and tracked hygiene
         working-directory: .
         run: node operations/scripts/check-repo-layout.mjs
       - name: Setup Node, pnpm, and dependencies

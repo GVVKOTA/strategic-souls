@@ -8,6 +8,16 @@ export type HeartbeatTaskStatus = {
   maxAgeMinutes: number;
   stale: boolean;
 };
+export type MarketDataHealthStatus = {
+  provider: "IndianAPI";
+  configured: boolean;
+  host: string;
+  cachedNifty500: number;
+  freshNifty500: number;
+  totalNifty500: number;
+  circuitOpen: boolean;
+  estimatedRemainingCredits: number;
+};
 export type HealthCheckPayload = {
   status: "ok" | "degraded";
   service: "strategic-souls";
@@ -25,6 +35,7 @@ export type HealthCheckPayload = {
       staleCount: number;
       tasks: HeartbeatTaskStatus[];
     };
+    marketData?: MarketDataHealthStatus;
   };
 };
 type MinimalD1Statement = {
@@ -104,6 +115,7 @@ export async function evaluateHealthReadiness(input: {
   buildCommit: string | null;
   workerVersionId: string | null;
   includeHeartbeats?: boolean;
+  marketData?: MarketDataHealthStatus;
   now?: Date;
 }): Promise<{ statusCode: 200 | 503; body: HealthCheckPayload }> {
   const nowDate = input.now ?? new Date();
@@ -159,6 +171,7 @@ export async function evaluateHealthReadiness(input: {
         worker: { ok: true },
         database: { checked: true, ok: dbOk, latencyMs },
         ...(heartbeats ? { heartbeats } : {}),
+        ...(input.marketData ? { marketData: input.marketData } : {}),
       },
     },
   };

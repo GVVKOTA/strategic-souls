@@ -302,7 +302,7 @@ export async function getSocialCounts(subject: string): Promise<{
 /**
  * Inspects a stored scan payload to determine whether publishing to Web/Followers/Group
  * is permitted and constructs a strictly redacted share-safe summary.
- * - Blocks raw private broker quote redistribution (ANGELONE_SMARTAPI).
+ * - Blocks non-redistributable private market data feeds when restricted.
  * - Strips raw private CSV OHLCV price rows and non-display licensed payloads.
  */
 export function buildShareSafeSoulSummary(

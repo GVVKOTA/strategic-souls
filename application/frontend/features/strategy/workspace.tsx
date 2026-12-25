@@ -19,7 +19,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { compileFormula, requiredScanBars } from "../../../backend/engines/scan";
+import { compileFormula, formulaRequiresOhlc, requiredScanBars } from "../../../backend/engines/scan";
 import { computeSignalAnalysis } from "../../../backend/engines/signal-score";
 import { NIFTY_500_BY_ID } from "../../../src/lib/nifty500-universe";
 import {
@@ -254,8 +254,10 @@ export default function Strategy({
   const [scanErrorRetryable, setScanErrorRetryable] = useState(false);
   const [soulMemoryEnabled, setSoulMemoryEnabled] = useState(true);
   const [soulMemoryRefreshNonce, setSoulMemoryRefreshNonce] = useState(0);
-  const niftyReady = universeReadiness?.status === "READY";
-  const exchangeAvailable = (workspace?.marketScanAvailable ?? false) || niftyReady || isOwner;
+  const niftyReady =
+    universeReadiness?.status === "READY" || universeReadiness?.status === "PARTIAL";
+  const exchangeAvailable =
+    niftyReady || (universeReadiness === null && ((workspace?.marketScanAvailable ?? false) || isOwner));
   const scanSource = chosenScope;
   const exchangeScopeUnavailable = !exchangeAvailable && scanSource === "MARKET";
   const [watchlistId, setWatchlistId] = useState<string>(initialWatchlistId ?? "");
@@ -594,7 +596,12 @@ export default function Strategy({
       return { ok: false as const, error: (e as Error).message };
     }
   }, [effectiveFormula]);
-  const dailyOnlyScope = false;
+  const activeFormulaNeedsOhlc = useMemo(
+    () => formulaRequiresOhlc(effectiveFormula),
+    [effectiveFormula],
+  );
+  const dailyOnlyScope =
+    !(universeReadiness?.eligibleTimeframes?.some((t) => t !== "1d") ?? false);
   useEffect(() => {
     if (dailyOnlyScope && interval !== "1d") {
       queueMicrotask(() => setInterval("1d"));
@@ -655,19 +662,29 @@ export default function Strategy({
     el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
   }
   function selectMode(nextTier: ScanTierMode) {
+    const switchingFromClassic = scanTier === "CLASSIC" && nextTier === "ADVANCED";
     setScanTier(nextTier);
     setScanError("");
     setNameError("");
     if (nextTier === "ADVANCED") {
-      const parsed = treeFromFormula(advancedFormula);
+      const targetFormula = switchingFromClassic && classicFormula.trim()
+        ? classicFormula.trim()
+        : advancedFormula;
+      if (switchingFromClassic && targetFormula) {
+        setAdvancedFormula(targetFormula);
+      }
+      const parsed = treeFromFormula(targetFormula);
       if (parsed) {
         setTree(parsed);
         setDslTreeSynced(true);
       } else {
         setDslTreeSynced(false);
       }
-      if (!nameManualRef.current) {
-        setName(deriveSoulNameFromFormula(advancedFormula));
+      if (switchingFromClassic) {
+        nameManualRef.current = false;
+        setName(deriveSoulNameFromFormula(targetFormula, displayClassicTitle));
+      } else if (!nameManualRef.current) {
+        setName(deriveSoulNameFromFormula(targetFormula));
       }
     } else {
       if (interval === "3h" || interval === "6h") {
@@ -1549,6 +1566,11 @@ export default function Strategy({
                     </p>
                   </div>
                 )}
+                {activeFormulaNeedsOhlc && (
+                  <div className="ve-amber-notice" role="status" style={{ marginTop: 8 }}>
+                    Requires OHLC data — IndianAPI daily history provides Close + Volume only. Select a Close/Volume rule for live scans on the current plan.
+                  </div>
+                )}
               </div>
             ) : (
               <div className="x54-advanced-pane">
@@ -1787,6 +1809,11 @@ export default function Strategy({
                         <p className="x54-inline-error" role="alert">
                           {formulaCompile.error}
                         </p>
+                      )}
+                      {formulaCompile.ok && activeFormulaNeedsOhlc && (
+                        <div className="ve-amber-notice" role="status" style={{ marginTop: 6 }}>
+                          Requires OHLC data — IndianAPI daily history supplies Close + Volume only, so OHLC indicators (ATR, ADX, Stochastic, Supertrend, MFI) evaluate as unavailable on exchange feeds.
+                        </div>
                       )}
                     </div>
                   </>
@@ -2288,7 +2315,9 @@ export default function Strategy({
                                 : analysis.score >= 55
                                   ? "is-mid"
                                   : "is-cautious";
-                            const breakdownTooltip = `Signal Strength ${analysis.score}/100 · Trigger ${analysis.breakdown.triggerStrength}/30 · Volume ${analysis.breakdown.volumeConfirmation}/25 · Trend ${analysis.breakdown.trendAlignment}/25 · Overhead Room ${analysis.breakdown.overheadRoom}/20`;
+                            const breakdownTooltip = analysis.breakdown.volumeRenormalized
+                              ? `Signal Strength ${analysis.score}/100 (re-normalized without Volume) · Trigger ${analysis.breakdown.triggerStrength}/30 · Vol: N/A · Trend ${analysis.breakdown.trendAlignment}/25 · Overhead Room ${analysis.breakdown.overheadRoom}/20`
+                              : `Signal Strength ${analysis.score}/100 · Trigger ${analysis.breakdown.triggerStrength}/30 · Volume ${analysis.breakdown.volumeConfirmation}/25 · Trend ${analysis.breakdown.trendAlignment}/25 · Overhead Room ${analysis.breakdown.overheadRoom}/20`;
                             return (
                               <article
                                 key={item.instrumentId}
@@ -2361,7 +2390,12 @@ export default function Strategy({
                                       Trigger <strong>{analysis.breakdown.triggerStrength}/30</strong>
                                     </span>
                                     <span>
-                                      Volume <strong>{analysis.breakdown.volumeConfirmation}/25</strong>
+                                      Volume{" "}
+                                      <strong>
+                                        {analysis.breakdown.volumeRenormalized
+                                          ? "N/A (re-normalized)"
+                                          : `${analysis.breakdown.volumeConfirmation}/25`}
+                                      </strong>
                                     </span>
                                     <span>
                                       Trend <strong>{analysis.breakdown.trendAlignment}/25</strong>
@@ -2383,13 +2417,15 @@ export default function Strategy({
                                       <div className="ve-range-check">
                                         <div className="ve-range-labels">
                                           <span>
-                                            20D Support <strong>{formatScanPrice(item.instrumentId, m.low20)}</strong>
+                                            {!analysis.hasOhlc ? "20D Close Low" : "20D Support"}{" "}
+                                            <strong>{formatScanPrice(item.instrumentId, m.low20)}</strong>
                                           </span>
                                           <span>
                                             Now <strong>{formatScanPrice(item.instrumentId, m.close)}</strong>
                                           </span>
                                           <span>
-                                            20D Resistance <strong>{formatScanPrice(item.instrumentId, m.high20)}</strong>
+                                            {!analysis.hasOhlc ? "20D Close High" : "20D Resistance"}{" "}
+                                            <strong>{formatScanPrice(item.instrumentId, m.high20)}</strong>
                                           </span>
                                         </div>
                                         <div className="ve-range-track" aria-hidden="true">

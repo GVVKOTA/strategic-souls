@@ -1,4 +1,4 @@
-import type { LegalDoc } from "../legacy/content";
+import type { LegalDoc } from "../content";
 /**
  * Strategic Souls X 3.0 — Authoritative Privacy Policy and Terms of Use.
  * Truthfully reflects first-party Cloudflare D1 accounts, explicit public Soul publishing,
@@ -28,7 +28,7 @@ export const V3_LEGAL: Record<string, LegalDoc> = {
       },
       {
         title: "Market data rights and availability",
-        body: "Official public references (ECB daily FX, US Treasury yields, USGS earthquakes, NASA EONET events) and cached market quotes and historical OHLCV bars are displayed with source attribution and graceful fallback to the last cached close when markets are closed. Optional TradingView embeds are a separate human-viewing display layer and never supply numeric scan inputs.",
+        body: "Official public references (ECB daily FX, US Treasury yields, USGS earthquakes, NASA EONET events) remain publicly accessible. Exchange market data (NSE daily close + volume history and MCX INR commodities) is supplied exclusively via IndianAPI with server-side caching and graceful fallback to the last cached close when markets are closed; unsupported indices, intraday intervals, or OHLC-only indicators fail closed honestly. Optional TradingView embeds are a separate human-viewing display layer and never supply numeric scan inputs.",
       },
       {
         title: "No active billing or commercial guarantees",

@@ -20,30 +20,25 @@ const RULES = [
   ["GITHUB_PAT", /\b(?:ghp_|github_pat_)[A-Za-z0-9_]{30,}\b/],
   ["SUPABASE_SECRET", /\bsb_secret_[A-Za-z0-9_-]{20,}\b/],
   ["JWT_LITERAL", /\beyJ[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b/],
-  [
-    "ANGELONE_CREDENTIAL_LITERAL",
-    /(?:ANGELONE_API_KEY|ANGELONE_CLIENT_ID|ANGELONE_MPIN|ANGELONE_TOTP_SECRET|MARKET_ADAPTER_AUTH_TOKEN)[ \t]*[:=][ \t]*["']?(?!REPLACE|YOUR_|CHANGEME|EXAMPLE|DEMO|TEST_|FAKE_|MOCK_|REDACTED|\[REDACTED|local-adapter-service-token)[A-Za-z0-9_+=/:-]{4,}/,
-  ],
+  ["INDIANAPI_LIVE_KEY", /\bsk-live-[A-Za-z0-9_-]{16,}\b/],
   [
     "COMMERCIAL_TOKEN_LITERAL",
-    /(?:MARKET_DATA_API_KEY|X2_EODHD_API_TOKEN|X2_TRUEDATA_BEARER_TOKEN|CF_ACCESS_CLIENT_SECRET)[ \t]*[:=][ \t]*["']?(?!REPLACE|YOUR_|CHANGEME|EXAMPLE|DEMO|TEST_|FAKE_|MOCK_|FIXTURE_|ROTATED_|REDACTED|aaaaaaaaaaaaaaaaaaaaaaaa)[A-Za-z0-9_.-]{12,}/,
+    /(?:INDIA_API_KEY|MARKET_DATA_API_KEY|CF_ACCESS_CLIENT_SECRET)[ \t]*[:=][ \t]*["']?(?!REPLACE|YOUR_|CHANGEME|EXAMPLE|DEMO|TEST_|FAKE_|MOCK_|FIXTURE_|ROTATED_|REDACTED|aaaaaaaaaaaaaaaaaaaaaaaa)[A-Za-z0-9_.-]{12,}/,
   ],
 ];
 // Dynamically load any local gitignored secret values so we verify ZERO leakage of actual local creds into repo or dist!
 function loadLocalSecretValuesForLeakCheck() {
   const secretValues = [];
   for (const rel of [
-    resolve(appRoot, ".secrets/angelone.env"),
     resolve(appRoot, ".dev.vars"),
     resolve(appRoot, ".env"),
     resolve(appRoot, ".env.local"),
-    resolve(root, ".secrets/angelone.env"),
     resolve(root, ".dev.vars"),
   ]) {
     const abs = rel;
     if (!existsSync(abs)) continue;
     for (const line of readFileSync(abs, "utf8").split(/\r?\n/)) {
-      const m = /^\s*(ANGELONE_[A-Z0-9_]+|MARKET_ADAPTER_AUTH_TOKEN|MARKET_DATA_API_KEY|X2_EODHD_API_TOKEN|X2_TRUEDATA_BEARER_TOKEN)\s*=\s*(.+)\s*$/.exec(line);
+      const m = /^\s*(INDIA_API_KEY|SS_NEWS_API_KEY|UCDP_ACCESS_TOKEN)\s*=\s*(.+)\s*$/.exec(line);
       if (!m) continue;
       const val = m[2].trim().replace(/^["']|["']$/g, "");
       if (val.length >= 6 && !/^(REPLACE|YOUR_|EXAMPLE|DEMO)/i.test(val)) {
@@ -103,7 +98,7 @@ for (const absPath of allTargets) {
       findings.push({
         file: rel,
         rule,
-        remediation: "Remove credential literal immediately; move to gitignored .secrets/angelone.env or Cloudflare Worker Secrets.",
+        remediation: "Remove credential literal immediately; move to gitignored .dev.vars or Cloudflare Worker Secrets.",
       });
     }
   }

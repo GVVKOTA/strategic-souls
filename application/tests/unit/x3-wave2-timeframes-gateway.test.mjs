@@ -164,53 +164,37 @@ test("X3-131 Contract E: session-anchored 3H and 6H OHLCV aggregation drops stub
   assert.equal(warmFail.sufficient, false);
   assert.match(warmFail.reason ?? "", /requires 20 completed 3H bars/);
 });
-test("X3-129 Contract C / R02: canonical MARKET_DATA_API_KEY rotation takes precedence when MARKET_DATA_PROVIDER matches", () => {
-  // Canonical MARKET_DATA_API_KEY takes precedence over legacy provider-specific secret
-  // when MARKET_DATA_PROVIDER explicitly targets the provider (one-key rotation).
+test("X3-129 Contract C / R02: IndianAPI-only secret resolution reads INDIA_API_KEY exclusively and rejects retired providers", () => {
   assert.equal(
-    secretFrom("BHARATSTOCK", {
-      BHARATSTOCK_API_KEY: "legacy_specific_key_1234",
-      MARKET_DATA_API_KEY: "FIXTURE_CANONICAL_ROTATED_KEY_9999",
-      MARKET_DATA_PROVIDER: "BHARATSTOCK",
+    secretFrom("INDIANAPI", {
+      INDIA_API_KEY: "FIXTURE_INDIANAPI_KEY_9999",
     }),
-    "FIXTURE_CANONICAL_ROTATED_KEY_9999",
+    "FIXTURE_INDIANAPI_KEY_9999",
   );
-  // Legacy provider-specific secret remains active fallback when canonical targets another provider or is unset
+  // Ignores retired provider keys and never falls back to deprecated aliases
   assert.equal(
-    secretFrom("BHARATSTOCK", {
-      BHARATSTOCK_API_KEY: "legacy_specific_key_1234",
-      MARKET_DATA_API_KEY: "FIXTURE_CANONICAL_TRUEDATA_9999",
-      MARKET_DATA_PROVIDER: "TRUEDATA",
-    }),
-    "legacy_specific_key_1234",
-  );
-  // Canonical MARKET_DATA_API_KEY works when MARKET_DATA_PROVIDER matches without any legacy key
-  assert.equal(
-    secretFrom("BHARATSTOCK", {
-      MARKET_DATA_API_KEY: "FIXTURE_CANONICAL_KEY_9999",
-      MARKET_DATA_PROVIDER: "BHARATSTOCK",
-    }),
-    "FIXTURE_CANONICAL_KEY_9999",
-  );
-  // Does NOT leak to a different provider or guess provider from key format
-  assert.equal(
-    secretFrom("EODHD", {
-      MARKET_DATA_API_KEY: "FIXTURE_CANONICAL_KEY_9999",
-      MARKET_DATA_PROVIDER: "BHARATSTOCK",
+    secretFrom("INDIANAPI", {
+      MARKET_DATA_API_KEY: "FIXTURE_LEGACY_ALIAS_9999",
     }),
     null,
   );
+  // Rejects retired provider identifiers
   assert.equal(
-    secretFrom("TRUEDATA", {
-      MARKET_DATA_API_KEY: "FIXTURE_CANONICAL_KEY_9999",
+    secretFrom("BHARATSTOCK", {
+      INDIA_API_KEY: "FIXTURE_INDIANAPI_KEY_9999",
     }),
     null,
   );
   // Rejects demo/short placeholders
   assert.equal(
-    secretFrom("BHARATSTOCK", {
-      MARKET_DATA_API_KEY: "demo",
-      MARKET_DATA_PROVIDER: "BHARATSTOCK",
+    secretFrom("INDIANAPI", {
+      INDIA_API_KEY: "demo",
+    }),
+    null,
+  );
+  assert.equal(
+    secretFrom("INDIANAPI", {
+      INDIA_API_KEY: "short",
     }),
     null,
   );

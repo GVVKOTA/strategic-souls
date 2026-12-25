@@ -1,8 +1,8 @@
 import test from 'node:test';import assert from 'node:assert/strict';import ts from 'typescript';import {readFileSync,readdirSync,mkdtempSync,rmSync} from 'node:fs';import {DatabaseSync} from 'node:sqlite';import {tmpdir} from 'node:os';import {join} from 'node:path';import {d1MigrationsDir} from '../helpers/paths.mjs';
 const compile=path=>ts.transpileModule(readFileSync(path,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
 const asModule=source=>'data:text/javascript;base64,'+Buffer.from(source).toString('base64');
-const security=asModule(compile('backend/middleware/security.ts')),research=asModule(compile('backend/services/legacy/research.ts'));
-const notebook=await import(asModule(compile('backend/services/legacy/notebook.ts').replace("'../../middleware/security'",JSON.stringify(security)).replace("'./research'",JSON.stringify(research))));
+const security=asModule(compile('backend/middleware/security.ts')),research=asModule(compile('backend/services/research/formula-helpers.ts'));
+const notebook=await import(asModule(compile('backend/services/research/notebook.ts').replace("'../../middleware/security'",JSON.stringify(security)).replace("'./formula-helpers'",JSON.stringify(research))));
 const {normalizeQuote}=await import(asModule(compile('backend/services/market-data/quotes.ts')));
 const now=Date.parse('2026-11-07T00:00:00Z');
 const contract={id:'TEST',provider:'test-fixture',nativeSymbol:'TEST',venue:'TEST',currency:'USD',units:'points',timeZone:'America/New_York',maxAgeMs:10000};

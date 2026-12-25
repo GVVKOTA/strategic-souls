@@ -92,8 +92,15 @@ function formatCompactObservation(
   clockMs: number,
 ): { text: string; statusKind: "live" | "closed" | "delayed" | "reference" | "stale" | "unavailable"; statusText: string } {
   if (card.value === null || card.quality === "UNAVAILABLE" || card.quality === "NOT_CONNECTED" || card.quality === "RESTRICTED") {
+    const shortReason = card.reasonCode
+      ? /sign in/i.test(card.reasonCode)
+        ? "Sign in to view quote"
+        : /index quotes are unavailable/i.test(card.reasonCode)
+          ? "Unavailable on current IndianAPI plan"
+          : card.reasonCode
+      : "Quote unavailable";
     return {
-      text: "Quote unavailable",
+      text: shortReason,
       statusKind: "unavailable",
       statusText: "Unavailable",
     };
@@ -295,7 +302,7 @@ export default function MarketOverviewGrid({
     setError("");
     const guestIds = authenticated ? null : guestMarketIds();
     try {
-      const res = await api<OverviewResponse>("/api/markets/overview", undefined, {
+      const res = await api<OverviewResponse>("/api/market/overview", undefined, {
         signal: ctrl.signal,
         timeoutMs: OVERVIEW_TIMEOUT_MS,
       });
@@ -389,7 +396,7 @@ export default function MarketOverviewGrid({
         layout: MarketLayoutRecord;
         cards: MarketOverviewCard[];
         asOf: string;
-      }>("/api/markets/overview", {
+      }>("/api/market/overview", {
         action: isReset ? "reset" : "save",
         ids: cleanIds,
         expectedVersion: layout.version,
@@ -472,6 +479,8 @@ export default function MarketOverviewGrid({
         const nifty = cards.find((c) => c.canonicalId === "NSE:NIFTY");
         const sensex = cards.find((c) => c.canonicalId === "BSE:SENSEX");
         const bankNifty = cards.find((c) => c.canonicalId === "NSE:BANKNIFTY");
+        const mcxGold = cards.find((c) => c.canonicalId === "MCX:GOLD");
+        const mcxCrude = cards.find((c) => c.canonicalId === "MCX:CRUDEOIL");
         const usdInr = cards.find((c) => c.canonicalId === "ECB:USDINR");
         const hydratingPulse = loading && cards.length === 0;
         const effectiveNowMs =
@@ -569,6 +578,40 @@ export default function MarketOverviewGrid({
                             style={{ color: deltaColor(bankNifty.percentChange) }}
                           >
                             {bankNifty.percentChange >= 0 ? "+" : ""}{bankNifty.percentChange.toFixed(2)}%
+                          </span>
+                        </>
+                      )}
+                    </span>
+                  )}
+                  {mcxGold?.value != null && nifty?.value == null && (
+                    <span className="ve-pulse-chip">
+                      <span className="ve-pulse-label">GOLD MCX</span>{" "}
+                      <strong className="ve-pulse-val">₹{number(mcxGold.value, 2)}</strong>
+                      {mcxGold.percentChange != null && (
+                        <>
+                          {" "}
+                          <span
+                            className={mcxGold.percentChange >= 0 ? "is-pos" : "is-neg"}
+                            style={{ color: deltaColor(mcxGold.percentChange) }}
+                          >
+                            {mcxGold.percentChange >= 0 ? "+" : ""}{mcxGold.percentChange.toFixed(2)}%
+                          </span>
+                        </>
+                      )}
+                    </span>
+                  )}
+                  {mcxCrude?.value != null && sensex?.value == null && (
+                    <span className="ve-pulse-chip">
+                      <span className="ve-pulse-label">CRUDE MCX</span>{" "}
+                      <strong className="ve-pulse-val">₹{number(mcxCrude.value, 2)}</strong>
+                      {mcxCrude.percentChange != null && (
+                        <>
+                          {" "}
+                          <span
+                            className={mcxCrude.percentChange >= 0 ? "is-pos" : "is-neg"}
+                            style={{ color: deltaColor(mcxCrude.percentChange) }}
+                          >
+                            {mcxCrude.percentChange >= 0 ? "+" : ""}{mcxCrude.percentChange.toFixed(2)}%
                           </span>
                         </>
                       )}

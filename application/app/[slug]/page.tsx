@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { safeRelativeReturnPath } from "../../backend/auth/session";
-import { documents } from "../../backend/services/legacy/content";
+import { documents } from "../../backend/services/content";
 import AuthPanel from "../../frontend/features/auth/auth-panel";
 const pages: Record<string, string> = {
   product: "about",

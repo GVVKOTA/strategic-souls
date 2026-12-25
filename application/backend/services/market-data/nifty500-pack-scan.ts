@@ -1,7 +1,7 @@
 /**
- * Strategic Souls — Worker-Safe Streaming Nifty 500 Packed Shard Evaluator.
- * Streams compact columnar daily OHLCV shards (1 shard in RAM at a time) so peak
- * Cloudflare Worker memory stays well under 25 MB and never hits Error 1102.
+ * Strategic Souls — Worker-Safe Streaming Nifty 500 Packed Shard Evaluator (IndianAPI-Only).
+ * Streams compact columnar daily Close+Volume shards (`indianapi:nifty500_pack_*`)
+ * so peak Cloudflare Worker RAM stays <20 MB and never fabricates OHLC bars.
  */
 import {
   compileFormula,
@@ -15,13 +15,13 @@ import {
   NIFTY500_FULL_SHARDS,
   NIFTY500_SHORT_SHARDS,
   readNifty500PackShard,
-  type PackedBarTuple,
+  type PackedCloseTuple,
   type PackedNifty500Tier,
 } from "../../../src/lib/marketData";
 
 function unpackTuplesToDataset(
   instrumentId: string,
-  tuples: readonly PackedBarTuple[],
+  tuples: readonly PackedCloseTuple[],
   knownAtIso: string,
 ): ScanDataset {
   const observations: ScanObservation[] = new Array(tuples.length);
@@ -30,28 +30,21 @@ function unpackTuplesToDataset(
     observations[i] = {
       eventAt: `${t[0]}T10:00:00.000Z`,
       knownAt: knownAtIso,
-      open: t[1],
-      high: t[2],
-      low: t[3],
-      close: t[4],
-      ...(t[5] !== null ? { volume: t[5] } : {}),
+      close: t[1],
+      ...(t[2] !== null ? { volume: t[2] } : {}),
     };
   }
   return {
     instrumentId,
     currency: "INR",
-    source: "Yahoo Finance · Nifty 500",
-    frequency: "DAILY",
+    source: "IndianAPI · NSE Daily Close & Volume",
+    frequency: "DAILY_CLOSE",
     permitted: true,
     observations,
     maxAgeMs: 14 * 86_400_000,
   };
 }
 
-/**
- * Evaluates 1 or more compiled formulas in a single streaming pass over packed D1 shards.
- * Returns null if no packed shards exist yet so callers seamlessly fall back to researchUniverse().
- */
 export async function evaluateNifty500PackedScan(
   rules: readonly ReturnType<typeof compileFormula>[],
   options: {
@@ -62,6 +55,7 @@ export async function evaluateNifty500PackedScan(
 ): Promise<{
   tier: PackedNifty500Tier;
   asOf: string;
+  latestDate: string | null;
   universeCount: number;
   memberIds: string[];
   reports: ScanReport[];
@@ -86,6 +80,7 @@ export async function evaluateNifty500PackedScan(
 
   const memberIds: string[] = [];
   let loadedStocks = 0;
+  let latestDate: string | null = null;
 
   const processShard = (shard: Awaited<ReturnType<typeof readNifty500PackShard>>) => {
     if (!shard) return;
@@ -98,6 +93,8 @@ export async function evaluateNifty500PackedScan(
       if (!Array.isArray(tuples) || tuples.length === 0) continue;
       memberIds.push(id);
       loadedStocks++;
+      const lastDay = tuples[tuples.length - 1]?.[0];
+      if (lastDay && (!latestDate || lastDay > latestDate)) latestDate = lastDay;
       shardDatasets.push(unpackTuplesToDataset(id, tuples, knownAtIso));
     }
     if (shardDatasets.length === 0) return;
@@ -119,8 +116,6 @@ export async function evaluateNifty500PackedScan(
     }
   };
 
-  // Short tier (5 x ~375 KB = ~1.87 MB): fetch all 5 in parallel (1 D1 RTT) to keep live latency <1s.
-  // Full tier (10 x ~580 KB): fetch in pairs of 2 (5 D1 RTTs) to keep peak Worker RAM well under limit.
   const parallelGroupSize = tier === "short" ? shardCount : 2;
   for (let start = 0; start < shardCount; start += parallelGroupSize) {
     const batchIndices: number[] = [];
@@ -139,6 +134,7 @@ export async function evaluateNifty500PackedScan(
   return {
     tier,
     asOf,
+    latestDate,
     universeCount: loadedStocks,
     memberIds,
     reports: accumulators,

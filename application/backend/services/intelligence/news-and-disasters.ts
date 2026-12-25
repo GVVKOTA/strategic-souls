@@ -163,13 +163,13 @@ export const PROVIDER_READINESS_MATRIX: readonly ProviderReadinessEntry[] = Obje
   },
   {
     id: "india-market-feed",
-    provider: "Licensed Indian Exchange Feed (NSE/BSE/MCX)",
-    features: "Live NSE, BSE & MCX Quotes, Historical Candles & Sector Breadth",
-    secretVars: ["X2_TRUEDATA_BEARER_TOKEN", "X2_EODHD_API_TOKEN"],
+    provider: "IndianAPI (NSE Daily Close + Volume & MCX Commodities)",
+    features: "NSE Nifty 500 Daily Close + Volume History & MCX INR Commodity Quotes",
+    secretVars: ["INDIA_API_KEY"],
     requiresPaidOrCommercialLicense: true,
     requiresStaticIp: false,
     currentStatus: "READY_AWAITING_SECRETS",
-    notes: "Public NSE, BSE, and MCX quotes and historical scans require an approved commercial redistribution and analysis license.",
+    notes: "IndianAPI powers authenticated NSE daily close + volume history and MCX INR commodities; public exchange redistribution requires an approved plan.",
   },
   {
     id: "global-quotes",

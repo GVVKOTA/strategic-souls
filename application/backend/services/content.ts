@@ -29,7 +29,7 @@ export const releaseGates = [
     area: "Market-data feeds and attribution",
     status: "ACTIVE",
     evidence:
-      "Official daily ECB FX, US Treasury yields, USGS earthquakes, NASA EONET natural events, and cached market quotes/OHLCV for core indices, commodities, and NSE equities are active with source attribution and graceful fallback to the last cached close when markets are closed.",
+      "Official daily ECB FX, US Treasury yields, USGS earthquakes, NASA EONET natural events, and cached IndianAPI NSE daily close + volume and MCX INR commodities are active with source attribution and graceful fallback to the last cached close when markets are closed.",
   },
   {
     area: "Educational research boundary",
@@ -154,8 +154,8 @@ export const documents: Record<string, LegalDoc> = {
         body: "Daily ECB FX reference rates, US Treasury par yields, USGS M4.5+ earthquakes, NASA EONET natural hazard events, and NASA Blue/Black Marble 3D Earth textures are retrieved with attribution and cached safely.",
       },
       {
-        title: "Universal exchange gateway and rights gating",
-        body: "Commercial exchange OHLCV bars and quotes flow through the provider-neutral Universal Market Data Gateway using configured server-side secrets. Every displayed price carries explicit attribution, exchange session state, and rights flags (FULL_DISPLAY vs DERIVED_ONLY). Unentitled or stale symbols never fall back to fabricated prices.",
+        title: "IndianAPI exchange feed and rights gating",
+        body: "Authenticated NSE equity daily close + volume history and MCX INR commodity quotes flow exclusively through IndianAPI using configured server-side credentials. Every displayed price carries explicit attribution, exchange session state, and rights flags. Unavailable indices, OHLC-only rules, intraday intervals, or unentitled guest views fail closed honestly without fabricating prices.",
       },
       {
         title: "Optional TradingView viewing widgets",
@@ -169,8 +169,8 @@ export const documents: Record<string, LegalDoc> = {
       "Five canonical timeframes, safe AST formula execution, immutable GRAVEYARD lineage, and daily point-in-time SOUL MEMORY.",
     sections: [
       {
-        title: "Five canonical scan timeframes",
-        body: "Strategic Souls X 3.0 evaluates new scans across five exact timeframes: 30m (7-day window), 1H (14-day window), 3H (1-month calendar-clamped window), 6H (2-month calendar-clamped window), and 24H / Daily (12-month calendar-clamped window). 3H and 6H candles are session-anchored to native exchange open hours (e.g. NSE 09:15 IST, MCX 09:00 IST) with incomplete stubs dropped and null volumes preserved honestly. Archived weekly and monthly scans remain readable in GRAVEYARD.",
+        title: "Daily scan timeframe and honest degradation",
+        body: "On the current IndianAPI plan, exchange scans evaluate completed Daily (1D) Close + Volume sessions across the Nifty 500 universe. Intraday intervals (30m, 1H, 3H, 6H) and OHLC-only indicators (such as ATR, ADX, Stochastic, Supertrend, and MFI) remain disabled or marked as requiring OHLC data until an OHLC/intraday plan is connected. Archived scans remain readable in GRAVEYARD.",
       },
       {
         title: "Safe deterministic AST and reproducible lineage",

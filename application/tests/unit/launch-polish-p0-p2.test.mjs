@@ -80,14 +80,13 @@ test("Discover NL parser: maps qualitative volume phrases and flags unmapped phr
   );
 });
 
-test("Historical range selection: yahooRangeForStartDate extends past 1y for older start dates", () => {
-  const src = readFileSync(resolve("src/lib/marketData.ts"), "utf8");
-  assert.ok(src.includes("export function yahooRangeForStartDate("));
-  assert.ok(src.includes("if (daysAgo <= 350) return \"1y\""));
-  assert.ok(src.includes("if (daysAgo <= 720) return \"2y\""));
-  assert.ok(src.includes("if (daysAgo <= 1810) return \"5y\""));
-  assert.ok(src.includes("if (daysAgo <= 3640) return \"10y\""));
-  assert.ok(src.includes("return \"max\""));
+test("Historical range selection: indianApiPeriodForStartDate extends past 1yr for older start dates", () => {
+  const src = readFileSync(resolve("backend/services/market-data/providers.ts"), "utf8");
+  assert.ok(src.includes("export function indianApiPeriodForStartDate("));
+  assert.ok(src.includes("\"1yr\""));
+  assert.ok(src.includes("\"3yr\""));
+  assert.ok(src.includes("\"5yr\""));
+  assert.ok(src.includes("\"max\""));
 
   const compareSrc = readFileSync(resolve("app/api/compare/route.ts"), "utf8");
   assert.ok(compareSrc.includes("truncatedStart"));

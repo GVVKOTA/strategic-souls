@@ -101,13 +101,25 @@ export default function StrategyScopeBar({
             {isWatchlist && watchlistItemCount > 0 ? ` (${watchlistItemCount})` : ""}
           </button>
         </div>
-        {!isWatchlist && exchangeScopeUnavailable && authenticated && (
+        {!isWatchlist && authenticated && (exchangeScopeUnavailable || universeReadiness?.planBlocker) && (
           <div className="x1-callout" role="status">
             <span>
-              {universeReadiness?.reason ||
-                "Nifty 500 market cache is warming. Retry in a moment."}
+              {universeReadiness?.planBlocker ||
+                universeReadiness?.reason ||
+                "IndianAPI Nifty 500 cache is warming. Retry in a moment."}
             </span>
           </div>
+        )}
+        {!isWatchlist && universeReadiness?.coverage && (
+          <p className="x1-caption" style={{ margin: "4px 0 0", fontSize: "0.75rem" }}>
+            {universeReadiness.source || "IndianAPI"} ·{" "}
+            {universeReadiness.coverage.loaded ?? universeReadiness.coverage.fetched}/
+            {universeReadiness.coverage.mapped} NSE stocks cached
+            {universeReadiness.coverage.latestDate
+              ? ` · Latest ${universeReadiness.coverage.latestDate}`
+              : ""}
+            {" · Daily Close + Volume"}
+          </p>
         )}
         {isWatchlist && watchlists.length > 1 && (
           <select
@@ -170,7 +182,7 @@ export default function StrategyScopeBar({
                 aria-pressed={interval === tf.value}
                 title={
                   disabled
-                    ? `${tf.label} requires an intraday feed`
+                    ? "Daily (1D) on current plan"
                     : `${tf.label} (${tf.windowHint})`
                 }
                 className={"ss-v3-seg-btn" + (interval === tf.value ? " is-active" : "")}
@@ -181,6 +193,11 @@ export default function StrategyScopeBar({
             );
           })}
         </div>
+        {dailyOnlyScope && (
+          <p className="x1-caption" style={{ margin: "4px 0 0", fontSize: "0.74rem" }}>
+            Daily (1D) on current plan
+          </p>
+        )}
       </div>
     </div>
   );

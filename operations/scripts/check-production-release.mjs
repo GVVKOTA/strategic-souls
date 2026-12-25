@@ -8,7 +8,6 @@ const origin = `https://${worker}.vishnukota20071005.workers.dev`;
 const configFile = resolve(appRoot, "dist/server/wrangler.json");
 const wranglerBin = resolve(appRoot, "node_modules/wrangler/bin/wrangler.js");
 const databaseId = "1cda2b05-6b99-4d04-896f-b3542ad2ce7f";
-const adapterId = "01a2095b-f466-7c90-a813-4fad03735504";
 const indiaApiHost = "stock.indianapi.in";
 const shaPattern = /^[\da-f]{40}$/;
 const versionPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/;
@@ -34,12 +33,9 @@ function checkArtifact(expectedSha) {
   verify(config.name === worker, "Unexpected Worker target.");
   const db = config.d1_databases?.find((entry) => entry.binding === "DB");
   verify(db?.database_name === "ss" && db.database_id === databaseId, "Production D1 binding is missing or mismatched.");
-  verify(config.vpc_services?.some((entry) => entry.binding === "MARKET_DATA_ADAPTER" && entry.service_id === adapterId),
-    "Production private adapter binding is missing or mismatched.");
   verify(config.version_metadata?.binding === "CF_VERSION_METADATA", "Worker version metadata is missing.");
   verify(
     config.vars?.INDIA_API_HOST === indiaApiHost &&
-      config.vars.ENABLE_PRIVATE_BROKER_DATA === "true" &&
       config.vars.MARKET_DATA_MODE === "private" &&
       config.vars.ENABLE_PUBLIC_EXCHANGE_QUOTES === "false",
     "Required production configuration is missing.",
@@ -57,13 +53,11 @@ function checkVersion(version) {
   const bindings = row.resources?.bindings ?? [];
   const binding = (name, type) => bindings.find((item) => item.name === name && item.type === type);
   verify(binding("DB", "d1")?.database_id === databaseId, "Uploaded Worker has a mismatched production D1 binding.");
-  verify(binding("MARKET_DATA_ADAPTER", "vpc_service")?.service_id === adapterId, "Uploaded Worker has a mismatched private adapter binding.");
   verify(binding("INDIA_API_HOST", "plain_text")?.text === indiaApiHost, "Uploaded Worker is missing the Indian API host.");
-  verify(binding("ENABLE_PRIVATE_BROKER_DATA", "plain_text")?.text === "true", "Uploaded Worker is missing private market data configuration.");
-  verify(binding("MARKET_DATA_MODE", "plain_text")?.text === "private", "Uploaded Worker must keep MARKET_DATA_MODE=private until broker redistribution is licensed.");
+  verify(binding("MARKET_DATA_MODE", "plain_text")?.text === "private", "Uploaded Worker must keep MARKET_DATA_MODE=private until exchange redistribution is licensed.");
   verify(binding("ENABLE_PUBLIC_EXCHANGE_QUOTES", "plain_text")?.text === "false", "Uploaded Worker must keep ENABLE_PUBLIC_EXCHANGE_QUOTES=false.");
   verify(binding("CF_VERSION_METADATA", "version_metadata"), "Uploaded Worker is missing version metadata.");
-  for (const name of ["X2_OWNER_SUBJECT", "MARKET_ADAPTER_AUTH_TOKEN", "BHARATSTOCK_API_KEY", "INDIA_API_KEY"]) {
+  for (const name of ["X2_OWNER_SUBJECT", "INDIA_API_KEY"]) {
     verify(binding(name, "secret_text"), `Uploaded Worker is missing the ${name} binding.`);
   }
   return { number: row.number, uploadedAtUtc: row.metadata?.created_on, tag: row.annotations?.["workers/tag"],
@@ -85,7 +79,7 @@ async function smoke(version, sha, override) {
     verify(attempt < 4, "The public hostname returned a different commit or Worker version after propagation checks.");
     await new Promise((done) => setTimeout(done, 2_000));
   }
-  const [overview, home] = await Promise.all([get("/api/markets/overview?source=public-cache"), get("/")]);
+  const [overview, home] = await Promise.all([get("/api/market/overview?source=public-cache"), get("/")]);
   verify(overview.ok && home.ok, "Overview or homepage smoke test failed.");
   const { cards } = await overview.json();
   verify(Array.isArray(cards) && cards.length === 8 && new Set(cards.map((card) => card.canonicalId)).size === 8,

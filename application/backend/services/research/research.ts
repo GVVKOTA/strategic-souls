@@ -362,7 +362,11 @@ export function treeFromFormula(formula: string): RuleTree | null {
       ? { kind: "condition", rule: simple.blocks[0] }
       : null;
   }
-  return convert(compileFormula(formula).ast);
+  try {
+    return convert(compileFormula(formula).ast);
+  } catch {
+    return null;
+  }
 }
 export type ScanUniverseAccounting = {
   requested: number;

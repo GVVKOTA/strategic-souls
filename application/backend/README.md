@@ -21,8 +21,8 @@
 | `backend/engines/scan.ts` | **Canonical Soul Scan Engine:** Deterministic DSL/AST parser, compiler, and 3-valued evaluator (`TRUE` / `FALSE` / `UNKNOWN`). Both Classic (50 presets) and Advanced (`Discover` / `Build` / `Draw`) execute through this single AST. |
 | `backend/engines/evidence-stats.ts` & `backtest.ts` | Coverage %, Match %, empirical probability, Wilson 95% confidence interval, Brier score, zero-division `N/A` guards, and next-open backtest evaluation. |
 | `backend/engines/math.ts` & `analytics.ts` | Formula Lab Black-Scholes-Merton (BSM) option pricing/Greeks, Implied Volatility, CAGR, XIRR, returns-based Pearson correlation, and portfolio allocation math. |
-| `backend/services/market-data/providers.ts` | Unified `validateFeedBatchContract` & `evaluateFeedEntitlement` contracts enforcing canonical symbol/MIC/IANA timezone/OHLCV/futures/staleness/quota checks and fail-closed redistribution rights (`HTTP 200 != display/redistribution`). |
-| `backend/services/market-data/` | ECB FX & US Treasury parsers (`market-data.ts`), 9-card overview & D1 layouts (`nine-card-markets.ts`), Market Vox NIFTY/Gold polling (`daily-pulse.ts`), statutory Economic Calendar (`economic-calendar.ts`), 24 exchange clocks (`exchanges.ts`), 3D perspective Globe camera & UTC solar math (`globe.ts`), NSE sector heatmaps (`sectors-and-ecosystem.ts`), and owner-gated Angel One SmartAPI adapter (`angelone/`). |
+| `backend/services/market-data/providers.ts` | Sole canonical IndianAPI provider client (`stock.indianapi.in`: `/historical_data`, `/stock`, `/commodities`, `/usage`), strict host allowlist, finite timeouts, and `INDIA_API_KEY` server-secret resolution. |
+| `backend/services/market-data/` | Official ECB FX & US Treasury parsers (`market-data.ts`), 8-card overview & D1 layouts (`nine-card-markets.ts`), Market Vox NIFTY/Gold polling (`daily-pulse.ts`), statutory Economic Calendar (`economic-calendar.ts`), 24 exchange clocks (`exchanges.ts`), 3D perspective Globe camera & UTC solar math (`globe.ts`), NSE sector heatmaps (`sectors-and-ecosystem.ts`), and NSE/BSE/MCX exchange session calendar (`exchange-calendar.ts`). |
 | `backend/services/intelligence/` & `earth/` | Keyless USGS M4.5+ & NASA EONET natural hazard parsers, Daily World Briefing, Country Profiles, Provider Readiness Matrix, `SS_NEWS_API_KEY` Marketaux adapter (`news-and-disasters.ts`), and optional UCDP/ACLED conflict normalizers (`conflicts.ts`). |
 | `backend/services/research/` | Ranked Classic 50 presets (`classic-presets.ts`: 14 Moving Averages, 8 RSI, 6 MACD, 11 Volatility & Breakouts, 11 Trend & Volume + legacy alias resolver), Discover NL blueprint parser (`discover-parser.ts`), scan quotas (`scan-quota.ts`), calibration gates (`research.ts`), and D1 workspace persistence (`workspace.ts`). |
 | `backend/services/community/` & `profile/` | Soul Network (`research-network.ts` with O(1) `getAuthorizedWebSoulById`, public researcher search, and visibility-enforced connection lists), direct messages & notifications (`social.ts` with ordered message snapshots and unread totals across all visible notifications), Rooms (`community.ts`), 60 avatar presets with cryptographically random first assignment (`avatars.ts`), 30 banners (`banners.ts`), 36 Indian States & Union Territories registry (`indian-states.ts`), and profile settings (`profile.ts`). |
@@ -31,10 +31,10 @@
 1. **One canonical Soul Scan AST:** Classic and Advanced modes must compile through `backend/engines/scan.ts`.
 2. **Preserve timestamp precision:** Never append synthetic wall-clock times (such as `T16:00:00.000Z`) onto date-only ECB/Treasury observations or unannounced Economic Calendar dates.
 3. **Server-enforced Market Vox windows & authorization:** Reject votes outside `opensAtUtc <= serverNow < closesAtUtc` (`HTTP 409`); enforce single-row authorization (`getAuthorizedWebSoulById`) and block/consent checks on every read and mutation.
-4. **Fail-closed entitlements & secret isolation:** Secrets never leave Worker `env` or gitignored `.secrets/angelone.env`; owner broker data is never redistributed publicly.
+4. **Fail-closed entitlements & secret isolation:** `INDIA_API_KEY` stays strictly in Cloudflare Worker Secrets (never in D1, browser bundles, logs, or Git); public exchange redistribution stays disabled unless explicitly enabled (`ENABLE_PUBLIC_EXCHANGE_QUOTES=true` + `MARKET_DATA_MODE=public_licensed`).
 ## 4. How to Verify Changes (from `application/`)
 ```powershell
-node tooling/check-x2-release.mjs
+pnpm run verify
 uv run --project backend/quant pytest backend/quant/tests -q
 node ../operations/scripts/scan-secrets.mjs
 ```

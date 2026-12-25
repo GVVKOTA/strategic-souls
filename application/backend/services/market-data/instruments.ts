@@ -1,4 +1,4 @@
-import {WATCHLIST} from '../legacy/research';
+import {WATCHLIST} from '../research/formula-helpers';
 export const COVERAGE_REVIEW_DATE='2026-11-14';
 type Mapping={symbol:string;venue:string;contractType:'INDEX'|'SOVEREIGN_YIELD'|'SPOT_SELECTED_DISPLAY_VENUE';currency:string|null;unit:string;timeZone:string;sourceUrl:string};
 // Official symbol-page identity evidence. A symbol page does not prove widget availability.

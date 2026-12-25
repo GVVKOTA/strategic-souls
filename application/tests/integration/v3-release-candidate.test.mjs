@@ -69,142 +69,48 @@ const DB = {
 };
 const env = {
   DB,
+  INDIA_API_KEY: "FIXTURE_INDIANAPI_V3_SECRET_1234",
+  INDIA_API_HOST: "stock.indianapi.in",
   MARKET_DATA_MODE: "private",
-  ENABLE_PRIVATE_BROKER_DATA: "false",
   ENABLE_PUBLIC_EXCHANGE_QUOTES: "false",
   MARKET_DATA_OWNER_SUBJECT: "owner_v3",
-  ["X2_TRUEDATA_" + "BEARER_TOKEN"]: ["mock", "fixture", randomUUID()].join("-"),
 };
 const fetchCalls = [];
-let yahooFixtureEnabled = false;
+let indianApiFixtureEnabled = false;
 async function mockFetch(url, init) {
   const href = String(url);
   fetchCalls.push({ url: href, method: init?.method ?? "GET" });
-  if (href.includes("finance.yahoo.com/v8/finance/chart/")) {
-    if (!yahooFixtureEnabled) {
+  if (href.includes("stock.indianapi.in/historical_data")) {
+    if (!indianApiFixtureEnabled) {
       return new Response(JSON.stringify({ error: "upstream unavailable" }), { status: 503 });
     }
     const parsed = new URL(href);
-    const sym = decodeURIComponent(parsed.pathname.split("/").pop() || "RELIANCE.NS");
-    const intervalParam = parsed.searchParams.get("interval") || "1d";
-    const isIntraday = intervalParam === "60m" || intervalParam === "1h" || intervalParam === "30m";
-    const isMcx = sym === "GC=F" || sym === "SI=F";
-    const timestamps = [];
-    const open = [];
-    const high = [];
-    const low = [];
-    const close = [];
-    const volume = [];
-    if (isIntraday) {
-      const baseDays = [
-        "2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13",
-        "2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20",
-        "2026-11-23",
-      ];
-      let price = isMcx ? 2600 : 1200;
-      for (const d of baseDays) {
-        const hoursIst = ["09:15", "10:15", "11:15", "12:15", "13:15", "14:15", "15:15"];
-        for (const hm of hoursIst) {
-          price += isMcx ? 4 : 2.5;
-          timestamps.push(Math.floor(Date.parse(`${d}T${hm}:00+05:30`) / 1000));
-          open.push(price - 1);
-          high.push(price + 2);
-          low.push(price - 2);
-          close.push(price);
-          volume.push(150000);
-        }
-      }
-    } else {
-      let price = isMcx ? 2400 : 1000;
-      let dt = new Date("2025-11-10T10:00:00Z");
-      for (let i = 0; i < 275; i++) {
-        while (dt.getUTCDay() === 0 || dt.getUTCDay() === 6) {
-          dt = new Date(dt.getTime() + 86400_000);
-        }
-        const iso = dt.toISOString().slice(0, 10);
-        if (iso > "2026-11-23") break;
-        price += isMcx ? 2.5 : 1.4;
-        timestamps.push(Math.floor(dt.getTime() / 1000));
-        open.push(price - 2);
-        high.push(price + 3);
-        low.push(price - 3);
-        close.push(price);
-        volume.push(500000);
-        dt = new Date(dt.getTime() + 86400_000);
-      }
-    }
-    return new Response(
-      JSON.stringify({
-        chart: {
-          result: [
-            {
-              meta: {
-                symbol: sym,
-                currency: isMcx ? "USD" : "INR",
-                regularMarketPrice: close.at(-1),
-                previousClose: close.at(-2),
-                chartPreviousClose: close[0],
-                regularMarketTime: timestamps.at(-1),
-                regularMarketDayHigh: high.at(-1),
-                regularMarketDayLow: low.at(-1),
-                regularMarketVolume: volume.at(-1),
-              },
-              timestamp: timestamps,
-              indicators: { quote: [{ open, high, low, close, volume }] },
-            },
-          ],
-          error: null,
-        },
-      }),
-      { status: 200, headers: { "content-type": "application/json" } },
-    );
-  }
-  // Shared commercial TrueData intraday (60min) and daily (eod) across NSE, BSE & active MCX futures
-  if (href.includes("history.truedata.in/getbars")) {
-    const parsed = new URL(href);
-    const intervalParam = parsed.searchParams.get("interval") || "eod";
-    const sym = parsed.searchParams.get("symbol") || "";
-    const isMcx = sym.includes("GOLD") || sym.includes("SILVER");
-    if (intervalParam === "60min") {
-      const records = [["timestamp", "open", "high", "low", "close", "volume", "oi"]];
-      const baseDays = [
-        "2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13",
-        "2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20",
-        "2026-11-23",
-      ];
-      let price = isMcx ? 76000 : 1200;
-      for (const d of baseDays) {
-        const hoursIst = isMcx
-          ? ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00"]
-          : ["09:15", "10:15", "11:15", "12:15", "13:15", "14:15", "15:15"];
-        for (const hm of hoursIst) {
-          price += isMcx ? 18 : 2.5;
-          records.push([`${d}T${hm}:00+05:30`, price - 1, price + 2, price - 2, price, 150000, isMcx ? 8400 : 0]);
-        }
-      }
-      return new Response(JSON.stringify({ status: "Success", records }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
-    }
-    // Daily (eod) bars: 260 completed trading days up to 2026-11-23
-    const records = [["timestamp", "open", "high", "low", "close", "volume", "oi"]];
-    let close = isMcx ? 70000 : 1000;
-    let dt = new Date("2025-11-10T00:00:00Z");
+    const sym = (parsed.searchParams.get("stock_name") || "RELIANCE").toUpperCase();
+    const priceValues = [];
+    const volumeValues = [];
+    let price = 1000;
+    let dt = new Date("2025-11-10T10:00:00Z");
     for (let i = 0; i < 275; i++) {
       while (dt.getUTCDay() === 0 || dt.getUTCDay() === 6) {
         dt = new Date(dt.getTime() + 86400_000);
       }
       const iso = dt.toISOString().slice(0, 10);
       if (iso > "2026-11-23") break;
-      close += isMcx ? 25 : 1.4;
-      records.push([`${iso}T00:00:00`, close - 2, close + 3, close - 3, close, 500000, isMcx ? 9200 : 0]);
+      price += 1.4;
+      priceValues.push([iso, price.toFixed(2)]);
+      volumeValues.push([iso, 500000]);
       dt = new Date(dt.getTime() + 86400_000);
     }
-    return new Response(JSON.stringify({ status: "Success", records }), {
-      status: 200,
-      headers: { "content-type": "application/json" },
-    });
+    return new Response(
+      JSON.stringify({
+        symbol: sym,
+        datasets: [
+          { metric: "Price", label: "Price on NSE", values: priceValues, meta: { is_weekly: false } },
+          { metric: "Volume", label: "Volume", values: volumeValues, meta: { is_weekly: false } },
+        ],
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
   }
   return new Response(JSON.stringify({ error: "unexpected fetch " + href }), { status: 404 });
 }
@@ -367,11 +273,11 @@ const imp = async (p) => (await loadModule(p)).namespace;
 const authRoute = await imp("app/api/auth/[...action]/route.ts");
 const emailTransport = await imp("backend/auth/email-transport.ts");
 const releaseRoute = await imp("app/api/release/route.ts");
-const overviewRoute = await imp("app/api/markets/overview/route.ts");
+const overviewRoute = await imp("app/api/market/overview/route.ts");
 const networkRoute = await imp("app/api/community/network/route.ts");
 const workspaceMod = await imp("backend/services/research/workspace.ts");
 const profileMod = await imp("backend/services/profile/profile.ts");
-const scanHistoryMod = await imp("backend/services/market-data/angelone/scan-history.ts");
+const calendarMod = await imp("backend/services/market-data/exchange-calendar.ts");
 const scanEngineMod = await imp("backend/engines/scan.ts");
 const nineCardMod = await imp("backend/services/market-data/nine-card-markets.ts");
 const classicPresetsMod = await imp("backend/services/research/classic-presets.ts");
@@ -408,9 +314,9 @@ async function registerUser(email, password, displayName, ua = "Mozilla/5.0 (Win
   const row = sql.prepare("SELECT id FROM auth_users WHERE email = ?").get(email);
   return { userId: row.id, cookie, email, password };
 }
-// 1. V3 S01–S09: Ordinary Users, Unified Market + Watchlist, Genuine 1h Candles
-test("V3 S01/S05/S07: Unavailable upstream Market scan & 30m ECB reject cleanly without charging quota", async () => {
-  yahooFixtureEnabled = false;
+// 1. V3 S01–S09: Ordinary Users, IndianAPI Market + Watchlist, Honest Intraday Gate
+test("V3 S01/S05/S07: Unavailable upstream Market scan & intraday scans reject cleanly without charging quota", async () => {
+  indianApiFixtureEnabled = false;
   const alice = await registerUser("alice_v3@example.test", "StrongPass123!", "Alice V3");
   const bob = await registerUser("bob_v3@example.test", "StrongPass456!", "Bob V3");
   // Unavailable upstream with empty cache -> fails closed cleanly, zero quota charged, zero Angel One leak
@@ -421,7 +327,7 @@ test("V3 S01/S05/S07: Unavailable upstream Market scan & 30m ECB reject cleanly 
         scanRequestVersion: 2,
         scanTier: "CLASSIC",
         name: "RSI Oversold Test",
-        description: "Ordinary user test when upstream market feed returns 503.",
+        description: "Ordinary user test when upstream IndianAPI feed returns 503.",
         formula: "rsi(close, 14) < 35",
         mode: "SIMPLE",
         universe: "CONNECTED_MARKETS",
@@ -433,7 +339,7 @@ test("V3 S01/S05/S07: Unavailable upstream Market scan & 30m ECB reject cleanly 
       }),
     (err) => {
       assert.doesNotMatch(err.message, /angel\s*one|smartapi/i);
-      assert.match(err.message, /market|eligible|unavailable|quota/i);
+      assert.match(err.message, /market|eligible|unavailable|quota|indianapi/i);
       return true;
     },
   );
@@ -441,7 +347,7 @@ test("V3 S01/S05/S07: Unavailable upstream Market scan & 30m ECB reject cleanly 
   const quotaA = await scanQuotaMod.getScanQuotaSummary(DB, alice.userId);
   assert.equal(quotaA.classic.used, 0);
   assert.equal(quotaA.classic.remaining, 20);
-  // 30m on daily-only ECB is rejected cleanly with zero quota consumed
+  // 30m on daily-only ECB and 1h on daily-only IndianAPI are rejected cleanly with zero quota consumed
   await assert.rejects(
     () =>
       workspaceMod.mutateWorkspace(bob.userId, {
@@ -459,45 +365,64 @@ test("V3 S01/S05/S07: Unavailable upstream Market scan & 30m ECB reject cleanly 
         outcome: { family: "POSITIVE_RETURN", horizon: 10, threshold: 0, target: 5, stop: 3, costBps: 0 },
         requestId: randomUUID(),
       }),
-    /30m|30-minute/i,
+    /30m|30-minute|intraday/i,
   );
   const quotaB = await scanQuotaMod.getScanQuotaSummary(DB, bob.userId);
   assert.equal(quotaB.classic.used, 0);
 });
-test("V3 S02/S03/S04/S06: Unified marketData adapter serves ordinary users A & B on Market & Watchlist across 1h, 1d, 1wk, 1mo", async (t) => {
+test("V3 S02/S03/S04/S06: IndianAPI marketData adapter serves ordinary users A & B on Daily, Weekly, and Monthly while rejecting intraday 1h honestly", async (t) => {
   const systemDate = context.Date;
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-23T18:45:00Z") });
   context.Date = Date;
-  yahooFixtureEnabled = true;
+  indianApiFixtureEnabled = true;
   t.after(() => {
     context.Date = systemDate;
-    yahooFixtureEnabled = false;
+    indianApiFixtureEnabled = false;
   });
   const alice = await registerUser("alice_shared@example.test", "StrongPass123!", "Alice Shared");
   const bob = await registerUser("bob_shared@example.test", "StrongPass456!", "Bob Shared");
-  // Ordinary User A runs unified MARKET scan on 1 Hour (1h) across NSE, BSE, and MCX symbols
-  const hourlyScanA = await workspaceMod.mutateWorkspace(alice.userId, {
+  // Intraday 1h is honestly rejected on the current daily-only IndianAPI plan
+  await assert.rejects(
+    () =>
+      workspaceMod.mutateWorkspace(alice.userId, {
+        action: "run-scan",
+        scanRequestVersion: 2,
+        scanTier: "CLASSIC",
+        name: "Hourly Rejected",
+        description: "Intraday 1h is unavailable on current daily-only IndianAPI plan.",
+        formula: "close > sma(close, 20)",
+        mode: "SIMPLE",
+        universe: "CONNECTED_MARKETS",
+        universePreset: "MARKET",
+        instrumentIds: ["NSE:RELIANCE"],
+        interval: "1h",
+        partialPolicy: "ALLOW_UNKNOWN",
+        outcome: { family: "POSITIVE_RETURN", horizon: 10, threshold: 0, target: 5, stop: 3, costBps: 0 },
+        requestId: randomUUID(),
+      }),
+    /intraday|daily/i,
+  );
+  // Ordinary User A runs unified MARKET daily scan across NSE equities
+  const dailyScanA = await workspaceMod.mutateWorkspace(alice.userId, {
     action: "run-scan",
     scanRequestVersion: 2,
     scanTier: "CLASSIC",
-    name: "Hourly Uptrend Check",
-    description: "Classic 1h Market scan across NSE, BSE, and commodity instruments.",
+    name: "Daily Uptrend Check",
+    description: "Classic 1d Market scan across NSE equities on IndianAPI.",
     formula: "close > sma(close, 20)",
     mode: "SIMPLE",
     universe: "CONNECTED_MARKETS",
     universePreset: "MARKET",
-    instrumentIds: ["NSE:RELIANCE", "BSE:SENSEX", "MCX:GOLD"],
-    interval: "1h",
+    instrumentIds: ["NSE:RELIANCE", "NSE:TCS", "NSE:INFY"],
+    interval: "1d",
     partialPolicy: "ALLOW_UNKNOWN",
     outcome: { family: "POSITIVE_RETURN", horizon: 10, threshold: 0, target: 5, stop: 3, costBps: 0 },
     requestId: randomUUID(),
   });
-  assert.ok(hourlyScanA.id);
-  assert.equal(hourlyScanA.results.eligible, 3, "All 3 NSE/BSE/MCX instruments must evaluate on 1h");
-  assert.equal(hourlyScanA.results.matches, 3);
-  const hourlyIds = [...hourlyScanA.results.results.map((r) => r.instrumentId)].sort();
-  assert.deepEqual(hourlyIds, ["BSE:SENSEX", "COMEX:GOLD", "NSE:RELIANCE"]);
-  assert.ok(hourlyScanA.results.results.every((r) => r.latestEventAt && r.latestEventAt.includes("T")));
+  assert.ok(dailyScanA.id);
+  assert.equal(dailyScanA.results.eligible, 3, "All 3 NSE equities must evaluate on 1d");
+  assert.equal(dailyScanA.results.matches, 3);
+  assert.deepEqual([...dailyScanA.results.results.map((r) => r.instrumentId)].sort(), ["NSE:INFY", "NSE:RELIANCE", "NSE:TCS"]);
   // Ordinary User B creates a Watchlist with NSE:RELIANCE and scans Watchlist on Daily, Weekly, and Monthly
   const wl = await workspaceMod.mutateWorkspace(bob.userId, {
     action: "create-list",
@@ -533,30 +458,16 @@ test("V3 S02/S03/S04/S06: Unified marketData adapter serves ordinary users A & B
     assert.equal(scanB.results.results[0].instrumentId, "NSE:RELIANCE");
   }
 });
-test("V3 S04/S08: Genuine 1h completed-session boundaries (NSE 15:15–15:30 terminal bar, MCX DST, developing bar exclusion, no daily->1h synthesis) & Classic/Advanced equivalence", () => {
-  // 1. NSE terminal 15:15 IST bar completes cleanly at 15:30 IST (15 minutes)
-  const nse1515 = Date.parse("2026-11-23T15:15:00+05:30");
-  const nseClose = scanHistoryMod.hourlyBarCloseMs("NSE", nse1515);
-  assert.equal(nseClose, Date.parse("2026-11-23T15:30:00+05:30"));
-  // 2. NSE pre-open (09:00 IST) and post-close (15:30 IST) rejected
-  assert.equal(scanHistoryMod.hourlyBarCloseMs("NSE", Date.parse("2026-11-23T09:00:00+05:30")), null);
-  assert.equal(scanHistoryMod.hourlyBarCloseMs("NSE", Date.parse("2026-11-23T15:30:00+05:30")), null);
-  // 3. MCX DST-aware close (Nov winter -> 23:55 IST; Jul summer -> 23:30 IST)
-  const mcxWinter23 = Date.parse("2026-11-23T23:00:00+05:30");
-  assert.equal(scanHistoryMod.hourlyBarCloseMs("MCX", mcxWinter23), Date.parse("2026-11-23T23:55:00+05:30"));
-  const mcxSummer23 = Date.parse("2026-07-15T23:00:00+05:30");
-  assert.equal(scanHistoryMod.hourlyBarCloseMs("MCX", mcxSummer23), Date.parse("2026-07-15T23:30:00+05:30"));
-  // 4. Never synthesizes 1h bars from date-only daily rows AND excludes developing bars
-  const retrievalIso = "2026-11-23T11:30:00+05:30"; // 11:15 bar still developing until 12:15!
-  const mixedCandles = [
-    { date: "2026-11-20", open: 100, high: 105, low: 99, close: 104, volume: 1000 }, // daily-only -> MUST REJECT
-    { date: "2026-11-23T09:15:00+05:30", open: 104, high: 106, low: 103, close: 105, volume: 1000 }, // closed 10:15 -> KEEP
-    { date: "2026-11-23T10:15:00+05:30", open: 105, high: 107, low: 104, close: 106, volume: 1000 }, // closed 11:15 -> KEEP
-    { date: "2026-11-23T11:15:00+05:30", open: 106, high: 108, low: 105, close: 107, volume: 1000 }, // developing -> EXCLUDE
-  ];
-  const obs = scanHistoryMod.completedCommercialIntradayObservations(mixedCandles, "NSE", retrievalIso);
-  assert.equal(obs.length, 2, "Only completed 1h session bars may survive; daily-only and developing bars must be excluded");
-  // 5. Classic vs Advanced rule equivalence & crossing semantics
+test("V3 S04/S08: Exchange calendar session boundaries (NSE/MCX DST & holidays) & Classic/Advanced equivalence", () => {
+  // 1. NSE trading window 09:15–15:30 IST & holiday handling
+  assert.equal(calendarMod.getIndianExchangeSession("NSE", Date.parse("2026-11-23T09:30:00+05:30")).state, "OPEN");
+  assert.equal(calendarMod.getIndianExchangeSession("NSE", Date.parse("2026-11-23T09:05:00+05:30")).state, "PRE_OPEN");
+  assert.equal(calendarMod.getIndianExchangeSession("NSE", Date.parse("2026-11-23T15:35:00+05:30")).state, "CLOSED");
+  assert.equal(calendarMod.getIndianExchangeSession("NSE", Date.parse("2026-12-25T11:00:00+05:30")).state, "HOLIDAY");
+  // 2. MCX DST-aware close (Nov winter -> 23:55 IST; Jul summer -> 23:30 IST)
+  assert.deepEqual({ ...calendarMod.getExchangeSessionWindowMinutes("MCX", "2026-11-23") }, { openMinutes: 540, closeMinutes: 1435 });
+  assert.deepEqual({ ...calendarMod.getExchangeSessionWindowMinutes("MCX", "2026-07-15") }, { openMinutes: 540, closeMinutes: 1410 });
+  // 3. Classic vs Advanced rule equivalence & crossing semantics
   const bars = Array.from({ length: 25 }, (_, i) => ({
     eventAt: `2026-10-${String(i + 1).padStart(2, "0")}T00:00:00.000Z`,
     knownAt: `2026-10-${String(i + 1).padStart(2, "0")}T18:00:00.000Z`,
@@ -608,7 +519,7 @@ test("V2 P01/P03/P05: Strict 8-tile Global allowlist reconciles legacy 9-card la
       nowIso,
       nowIso,
     );
-  const ovRes = await overviewRoute.GET(req("/api/markets/overview", "GET", undefined, userA.cookie));
+  const ovRes = await overviewRoute.GET(req("/api/market/overview", "GET", undefined, userA.cookie));
   assert.equal(ovRes.status, 200);
   const ov = await ovRes.json();
   assert.equal(ov.cards.length, 8, "Legacy 9-card layout must reconcile cleanly into strict 8-tile allowlist");

@@ -11,10 +11,8 @@ const {
   getExchangeSessionWindowMinutes,
   getIndianExchangeSession,
   getNymexGlobexSession,
+  isNseTradingDay,
 } = await import("../../backend/services/market-data/exchange-calendar.ts");
-const {
-  getIndianExchangeSession: getBrokerIndianSession,
-} = await import("../../backend/services/market-data/angelone/calendar.ts");
 const { readFileSync } = await import("node:fs");
 const { resolve } = await import("node:path");
 const {
@@ -89,13 +87,11 @@ test("X3-024: portfolio date validation uses Asia/Kolkata business date at midni
   // 05:30 IST = 00:00 UTC same date
   assert.equal(istCalendarDate("2026-11-28T00:00:00.000Z"), "2026-11-28");
 });
-test("X3-020 & X3-021: unified calendar agrees across exchange-calendar, broker gateway, and daily-pulse for 1 Feb 2026 & 2027", () => {
+test("X3-020 & X3-021: unified calendar agrees across exchange-calendar and daily-pulse for 1 Feb 2026 & 2027", () => {
   const budgetTs = Date.parse("2026-02-01T11:30:00+05:30");
   const nseCore = getIndianExchangeSession("NSE", budgetTs);
-  const nseBroker = getBrokerIndianSession("NSE", budgetTs);
   assert.equal(nseCore.state, "OPEN");
-  assert.equal(nseBroker.state, "OPEN");
-  assert.equal(nseCore.label, nseBroker.label);
+  assert.equal(isNseTradingDay(budgetTs), true);
   assert.deepEqual(getExchangeSessionWindowMinutes("NSE", "2026-02-01"), {
     openMinutes: 555,
     closeMinutes: 930,
@@ -118,13 +114,14 @@ test("X3-020 & X3-021: unified calendar agrees across exchange-calendar, broker 
   assert.equal(getIndianExchangeSession("NSE", Date.parse("2028-02-02T11:00:00+05:30")).state, "SCHEDULE_UNKNOWN");
   assert.equal(getNymexGlobexSession(Date.parse("2028-02-02T12:00:00-05:00")).state, "SCHEDULE_UNKNOWN");
 });
-test("X3-022: generic GLOBAL:CL replaces hardcoded GLOBAL:CLF27 while migrating legacy layouts", () => {
-  assert.ok(DEFAULT_EIGHT_CARD_IDS.includes("GLOBAL:CL"));
+test("X3-022: MCX:CRUDEOIL replaces legacy GLOBAL:CL / GLOBAL:CLF27 while migrating saved layouts", () => {
+  assert.ok(DEFAULT_EIGHT_CARD_IDS.includes("MCX:CRUDEOIL"));
   assert.ok(!DEFAULT_EIGHT_CARD_IDS.includes("GLOBAL:CLF27"));
-  assert.equal(normalizeMarketTileId("GLOBAL:CLF27"), "GLOBAL:CL");
-  assert.equal(normalizeMarketTileId("GLOBAL:CLM28"), "GLOBAL:CL");
+  assert.equal(normalizeMarketTileId("GLOBAL:CL"), "MCX:CRUDEOIL");
+  assert.equal(normalizeMarketTileId("GLOBAL:CLF27"), "MCX:CRUDEOIL");
+  assert.equal(normalizeMarketTileId("GLOBAL:CLM28"), "MCX:CRUDEOIL");
   const reconciled = reconcileGlobalMarketIds(["GLOBAL:CLF27", "NSE:NIFTY"]);
-  assert.equal(reconciled[0], "GLOBAL:CL");
+  assert.equal(reconciled[0], "MCX:CRUDEOIL");
   assert.equal(reconciled.length, 8);
 });
 test("X3-018 & X3-019: heatmap handles case-insensitive lookups, stale prices, and aligned breadth", () => {

@@ -68,16 +68,16 @@ test("Section 3.1: Canonical Nifty 500 registry has exactly 500 unique real NSE 
   assert.equal(list.length, 500, `Expected exactly 500 Nifty 500 constituents, got ${list.length}`);
 
   const seenIds = new Set();
-  const seenYahoo = new Set();
+  const seenSymbols = new Set();
   for (const item of list) {
     assert.match(item.id, /^NSE:[A-Z0-9&-]+$/, `Invalid canonical ID: ${item.id}`);
-    assert.match(item.yahooSymbol, /^[A-Z0-9&-]+\.NS$/, `Invalid Yahoo symbol: ${item.yahooSymbol}`);
+    assert.match(item.providerSymbol, /^[A-Z0-9&-]+$/, `Invalid IndianAPI provider symbol: ${item.providerSymbol}`);
     assert.ok(item.name.trim().length >= 2, `Missing company name for ${item.id}`);
     assert.ok(item.sector.trim().length >= 2, `Missing sector for ${item.id}`);
     assert.ok(!seenIds.has(item.id), `Duplicate ID in Nifty 500: ${item.id}`);
-    assert.ok(!seenYahoo.has(item.yahooSymbol), `Duplicate Yahoo symbol in Nifty 500: ${item.yahooSymbol}`);
+    assert.ok(!seenSymbols.has(item.providerSymbol), `Duplicate provider symbol in Nifty 500: ${item.providerSymbol}`);
     seenIds.add(item.id);
-    seenYahoo.add(item.yahooSymbol);
+    seenSymbols.add(item.providerSymbol);
   }
   assert.equal(nifty500Mod.NIFTY_500_IDS.length, 500);
   assert.equal(nifty500Mod.NIFTY_500_BY_ID.size, 500);
@@ -91,9 +91,9 @@ test("Section 3.2: Cloudflare Worker-safe D1 batching (<100 params), bounded pre
   assert.match(marketDataSrc, /const chunkSize = 50;/, "D1 IN (...) batch reads must stay strictly under 100 SQL bound parameters");
   assert.match(marketDataSrc, /cacheOnly\?: boolean/, "getStarterScanOHLCV must support cacheOnly mode");
   assert.match(marketDataSrc, /export async function warmNifty500DailyBatch/);
+  assert.match(marketDataSrc, /Math\.max\(1,\s*Math\.min\(36,/);
   assert.match(marketDataSrc, /Math\.max\(1,\s*Math\.min\(40,/);
-  assert.match(marketDataSrc, /Math\.max\(1,\s*Math\.min\(44,/);
-  assert.match(marketDataSrc, /meta:nifty500_warm_cursor:1d/);
+  assert.match(marketDataSrc, /indianapi_usage_state/);
 
   const scanRouteSrc = readFileSync(resolve("app/api/strategy/scan/route.ts"), "utf8");
   assert.match(scanRouteSrc, /cacheOnly:\s*true/, "Featured daily counts must read D1 cache only with zero live 500-stock fan-out");
@@ -202,9 +202,11 @@ test("Section 4.3: Asset Chart Modal 4-pill Technical Snapshot computes accurate
     close: 84 + idx * 0.05,
   }));
   const fxSnap = signalScoreMod.computeAssetTechnicalSnapshot(fxBars);
-  assert.equal(fxSnap.volume.label, "N/A");
+  assert.equal(fxSnap.volume.label, "Vol: N/A");
   assert.equal(fxSnap.volume.ratio, null);
   assert.equal(fxSnap.momentum.rsi14, null);
+  assert.equal(fxSnap.range20d.hasOhlc, false);
+  assert.equal(fxSnap.range20d.title, "20D Close Range");
 });
 
 test("Section 5.3: Advanced Mode Soul Name syncs cleanly with active formula (no stale EMA 20 Breakout)", () => {
@@ -291,7 +293,8 @@ test("Phase 2 Audit Hardening: D1 0022 CHECK constraint, Classic Save copy auto-
   const marketDataSrc = readFileSync(resolve("src/lib/marketData.ts"), "utf8");
   assert.doesNotMatch(marketDataSrc, /writeCache\([^)]*,\s*"meta"/, "marketData.ts must never pass disallowed kind='meta'");
   assert.match(marketDataSrc, /CHECK \(kind IN \('quote', 'ohlcv', 'intraday'\)\)/);
-  assert.match(marketDataSrc, /isWorkersRuntime && !options\.fetchImpl && unique\.length > 30/);
+  assert.match(marketDataSrc, /const CACHE_KEY_PREFIX = "indianapi:"/);
+  assert.match(marketDataSrc, /const chunkSize = 50/);
 
   // 2. Classic Mode "Save copy" auto-derives cleanName instead of deadlocking on hidden Soul Name input
   const stratSrc = readFileSync(resolve("frontend/features/strategy/workspace.tsx"), "utf8");
@@ -352,7 +355,7 @@ test("Worker 1102 Prevention: Packed columnar shards round-trip cleanly and stre
       const day = String((idx % 28) + 1).padStart(2, "0");
       const month = String((Math.floor(idx / 28) % 12) + 1).padStart(2, "0");
       const year = idx < 200 ? "2025" : "2026";
-      return [`${year}-${month}-${day}`, close - 0.5, close + 1.5, close - 1.5, close, 150000];
+      return [`${year}-${month}-${day}`, close, 150000];
     });
 
   const insert = db.prepare(
@@ -367,12 +370,12 @@ test("Worker 1102 Prevention: Packed columnar shards round-trip cleanly and stre
       const id = nifty500Mod.NIFTY_500_IDS[idx];
       stocks[id] = makeBars(80, idx % 2 === 0 ? 0.6 : -0.2);
     }
-    const payload = JSON.stringify({ v: 1, tier: "short", shard: s, updatedAt: now, stocks });
+    const payload = JSON.stringify({ v: 2, provider: "indianapi", hasOhlc: false, tier: "short", shard: s, updatedAt: now, stocks });
     assert.ok(
       new TextEncoder().encode(payload).byteLength < 600_000,
       `Short shard ${s} must stay compact (<600 KB), got ${payload.length}`,
     );
-    insert.run(`meta:nifty500_pack_short:${s}`, `NIFTY500_PACK_SHORT_${s}`, payload, now);
+    insert.run(`indianapi:nifty500_pack_short:${s}`, `INDIANAPI_PACK_SHORT_${s}`, payload, now);
   }
   for (let s = 0; s < 10; s++) {
     const stocks = {};
@@ -381,15 +384,15 @@ test("Worker 1102 Prevention: Packed columnar shards round-trip cleanly and stre
       const id = nifty500Mod.NIFTY_500_IDS[idx];
       stocks[id] = makeBars(220, idx % 2 === 0 ? 0.6 : -0.1);
     }
-    const payload = JSON.stringify({ v: 1, tier: "full", shard: s, updatedAt: now, stocks });
+    const payload = JSON.stringify({ v: 2, provider: "indianapi", hasOhlc: false, tier: "full", shard: s, updatedAt: now, stocks });
     assert.ok(
       new TextEncoder().encode(payload).byteLength < 900_000,
       `Full shard ${s} must stay under D1 1MB row limit, got ${payload.length}`,
     );
-    insert.run(`meta:nifty500_pack_full:${s}`, `NIFTY500_PACK_FULL_${s}`, payload, now);
+    insert.run(`indianapi:nifty500_pack_full:${s}`, `INDIANAPI_PACK_FULL_${s}`, payload, now);
   }
 
-  // Stream-evaluate 1 short rule (EMA 20) + 1 full rule (SMA 200) across all 500 packed stocks
+  // Stream-evaluate 1 short rule (EMA 20) + 1 full rule (SMA 200) across all 500 packed IndianAPI close+volume stocks
   const emaRule = scanMod.compileFormula("close > ema(close, 20)");
   const sma200Rule = scanMod.compileFormula("close > sma(close, 200)");
   assert.ok(scanMod.requiredScanBars(emaRule.ast) <= 60);
@@ -400,22 +403,22 @@ test("Worker 1102 Prevention: Packed columnar shards round-trip cleanly and stre
   for (let s = 0; s < 5; s++) {
     const row = db
       .prepare("SELECT payload FROM market_data_cache WHERE cache_key = ?")
-      .get(`meta:nifty500_pack_short:${s}`);
+      .get(`indianapi:nifty500_pack_short:${s}`);
     const parsed = JSON.parse(row.payload);
     const ds = Object.entries(parsed.stocks).map(([instrumentId, tuples]) => ({
       instrumentId,
       currency: "INR",
-      source: "Yahoo Finance · Nifty 500",
+      source: "IndianAPI · Nifty 500",
       frequency: "DAILY",
       permitted: true,
       observations: tuples.map((t) => ({
         eventAt: `${t[0]}T10:00:00.000Z`,
         knownAt: new Date(now).toISOString(),
-        open: t[1],
-        high: t[2],
-        low: t[3],
-        close: t[4],
-        volume: t[5],
+        open: null,
+        high: null,
+        low: null,
+        close: t[1],
+        volume: t[2],
       })),
     }));
     const rep = scanMod.evaluateScan(emaRule, ds, new Date(now).toISOString());
@@ -430,22 +433,22 @@ test("Worker 1102 Prevention: Packed columnar shards round-trip cleanly and stre
   for (let s = 0; s < 10; s++) {
     const row = db
       .prepare("SELECT payload FROM market_data_cache WHERE cache_key = ?")
-      .get(`meta:nifty500_pack_full:${s}`);
+      .get(`indianapi:nifty500_pack_full:${s}`);
     const parsed = JSON.parse(row.payload);
     const ds = Object.entries(parsed.stocks).map(([instrumentId, tuples]) => ({
       instrumentId,
       currency: "INR",
-      source: "Yahoo Finance · Nifty 500",
+      source: "IndianAPI · Nifty 500",
       frequency: "DAILY",
       permitted: true,
       observations: tuples.map((t) => ({
         eventAt: `${t[0]}T10:00:00.000Z`,
         knownAt: new Date(now).toISOString(),
-        open: t[1],
-        high: t[2],
-        low: t[3],
-        close: t[4],
-        volume: t[5],
+        open: null,
+        high: null,
+        low: null,
+        close: t[1],
+        volume: t[2],
       })),
     }));
     const rep = scanMod.evaluateScan(sma200Rule, ds, new Date(now).toISOString());

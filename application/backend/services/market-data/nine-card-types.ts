@@ -1,5 +1,6 @@
 /**
  * Client-safe types and strict 8-instrument allowlist for the Global Markets Overview Grid.
+ * Commodities use verified MCX INR contracts via IndianAPI /commodities; FX uses official ECB.
  * Contains zero server/database imports so browser bundles stay clean.
  */
 export const DEFAULT_EIGHT_CARD_IDS: readonly string[] = Object.freeze([
@@ -7,30 +8,36 @@ export const DEFAULT_EIGHT_CARD_IDS: readonly string[] = Object.freeze([
   "BSE:SENSEX",
   "NSE:BANKNIFTY",
   "NSE:MIDCPNIFTY",
-  "COMEX:GOLD",
-  "COMEX:SILVER",
-  "GLOBAL:CL",
+  "MCX:GOLD",
+  "MCX:SILVER",
+  "MCX:CRUDEOIL",
   "ECB:USDINR",
 ]);
+
 export const ALLOWED_GLOBAL_MARKET_IDS: ReadonlySet<string> = new Set(
   DEFAULT_EIGHT_CARD_IDS,
 );
-/** Backward-compatible alias pointing strictly to the 8 allowed Global dashboard instruments. */
+
 export const DEFAULT_NINE_CARD_IDS: readonly string[] = DEFAULT_EIGHT_CARD_IDS;
-/**
- * Existing dashboard layouts keep their order when an instrument slot is replaced.
- * Normalizes dated NYMEX WTI crude futures IDs (e.g. legacy GLOBAL:CLF27) back to
- * canonical GLOBAL:CL so active front-month contract resolution never freezes on an expired contract.
- */
+
 export function normalizeMarketTileId(raw: string): string {
   const id = raw.trim().toUpperCase();
   if (id === "NSE:NIFTYMIDCAP100") return "NSE:MIDCPNIFTY";
-  if (id === "MCX:GOLD" || id.startsWith("MCX:GOLD")) return "COMEX:GOLD";
-  if (id === "MCX:SILVER" || id.startsWith("MCX:SILVER")) return "COMEX:SILVER";
-  if (/^GLOBAL:CL[FGHJKMNQUVXZ]\d{2}$/.test(id)) return "GLOBAL:CL";
+  if (id === "COMEX:GOLD" || id === "MCX:GOLD" || id.startsWith("MCX:GOLD")) return "MCX:GOLD";
+  if (id === "COMEX:SILVER" || id === "MCX:SILVER" || id.startsWith("MCX:SILVER")) {
+    return "MCX:SILVER";
+  }
+  if (
+    id === "GLOBAL:CL" ||
+    /^GLOBAL:CL[FGHJKMNQUVXZ]\d{2}$/.test(id) ||
+    id === "MCX:CRUDEOIL" ||
+    id.startsWith("MCX:CRUDEOIL")
+  ) {
+    return "MCX:CRUDEOIL";
+  }
   return id;
 }
-/** Reconciles any legacy 9-card or custom layout strictly onto the 8 allowed Global dashboard tiles. */
+
 export function reconcileGlobalMarketIds(raw: unknown): string[] {
   const kept: string[] = [];
   const seen = new Set<string>();
@@ -52,6 +59,7 @@ export function reconcileGlobalMarketIds(raw: unknown): string[] {
   }
   return kept.slice(0, DEFAULT_EIGHT_CARD_IDS.length);
 }
+
 export type QuoteQuality =
   | "REAL_TIME"
   | "DELAYED"
@@ -62,12 +70,14 @@ export type QuoteQuality =
   | "NOT_CONNECTED"
   | "RESTRICTED"
   | "UNAVAILABLE";
+
 export type MarketSessionState =
   | "OPEN"
   | "CLOSED"
   | "PREMARKET"
   | "POSTMARKET"
   | "UNKNOWN";
+
 export type MarketOverviewCard = {
   canonicalId: string;
   shortLabel: string;
@@ -98,6 +108,7 @@ export type MarketOverviewCard = {
   reasonCode: string;
   redistributable: boolean;
 };
+
 export type MarketLayoutRecord = {
   ids: string[];
   version: number;

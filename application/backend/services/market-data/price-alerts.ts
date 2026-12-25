@@ -41,7 +41,7 @@ export async function listPriceAlerts(subject: string) {
       lastSession: row.last_session,
       trigger:
         row.trigger_session && row.trigger_value !== null
-          ? { session: row.trigger_session, value: row.trigger_value, source: "Yahoo Finance" }
+          ? { session: row.trigger_session, value: row.trigger_value, source: "IndianAPI" }
           : null,
     })),
   };

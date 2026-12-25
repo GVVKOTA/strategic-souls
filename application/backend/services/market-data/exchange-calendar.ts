@@ -5,6 +5,15 @@
  * Sunday 1 Feb 2026), and fail-closed SCHEDULE_UNKNOWN outside verified calendar years.
  */
 export type ExchangeCode = "NSE" | "BSE" | "MCX";
+export type SegmentType = "EQUITY" | "INDEX" | "FUTURE";
+export type DataQualityState =
+  | "VERIFIED_REAL_LIVE"
+  | "VERIFIED_REAL_DELAYED"
+  | "VERIFIED_LAST_AVAILABLE"
+  | "REAL_BUT_STALE"
+  | "MARKET_CLOSED_LAST"
+  | "NO_DATA"
+  | "DEMO";
 export type ExchangeSessionState =
   | "OPEN"
   | "PRE_OPEN"
@@ -598,5 +607,141 @@ export function getNymexGlobexSession(nowMs = Date.now()): {
       ? "NYMEX Globex daily 60-minute maintenance break (17:00–18:00 ET)."
       : "NYMEX Globex electronic energy session open (Mon–Fri, 17:00–18:00 ET daily break).",
     verifiedThrough: EXCHANGE_CALENDAR_METADATA.verifiedThrough,
+  };
+}
+
+export function isNseTradingDay(nowMs = Date.now()): boolean {
+  const session = getIndianExchangeSession("NSE", nowMs);
+  if (session.state === "HOLIDAY") return false;
+  if (session.state === "OPEN" || session.state === "PRE_OPEN") return true;
+  return getExchangeSessionWindowMinutes("NSE", session.localDateIST) !== null;
+}
+
+export function qualityDisplayLabel(quality: DataQualityState): string {
+  switch (quality) {
+    case "VERIFIED_REAL_LIVE":
+      return "VERIFIED LIVE";
+    case "VERIFIED_REAL_DELAYED":
+      return "DELAYED REAL";
+    case "VERIFIED_LAST_AVAILABLE":
+      return "CACHED CLOSE";
+    case "REAL_BUT_STALE":
+      return "STALE REAL";
+    case "MARKET_CLOSED_LAST":
+      return "MARKET CLOSED · CACHED";
+    case "DEMO":
+      return "DEMO";
+    case "NO_DATA":
+    default:
+      return "NO DATA";
+  }
+}
+
+export function formatDataQualityBadge(quality: DataQualityState): string {
+  switch (quality) {
+    case "VERIFIED_REAL_LIVE":
+      return "LIVE";
+    case "VERIFIED_REAL_DELAYED":
+      return "DELAYED";
+    case "VERIFIED_LAST_AVAILABLE":
+      return "CACHED";
+    case "MARKET_CLOSED_LAST":
+      return "MARKET CLOSED";
+    case "REAL_BUT_STALE":
+      return "STALE";
+    case "DEMO":
+      return "DEMO";
+    default:
+      return "NO DATA";
+  }
+}
+
+export function classifyQuoteQuality(input: {
+  ltp: number | null;
+  observationTimeMs: number | null;
+  retrievalTimeMs: number;
+  nowMs: number;
+  session: ExchangeSessionInfo;
+  isDemo?: boolean;
+}): { quality: DataQualityState; isLive: boolean; reason: string } {
+  if (input.isDemo) {
+    return {
+      quality: "DEMO",
+      isLive: false,
+      reason: "Explicit demo mode. Not live exchange market data.",
+    };
+  }
+  if (input.ltp === null || !Number.isFinite(input.ltp) || input.ltp <= 0) {
+    return {
+      quality: "NO_DATA",
+      isLive: false,
+      reason: "No valid price returned by IndianAPI.",
+    };
+  }
+  const sessionState: ExchangeSessionState = input.session.state;
+  if (sessionState === "CLOSED" || sessionState === "HOLIDAY") {
+    return {
+      quality: "MARKET_CLOSED_LAST",
+      isLive: false,
+      reason: `${input.session.label}. Price reflects the prior trading session, not a live tick.`,
+    };
+  }
+  if (sessionState === "SCHEDULE_UNKNOWN") {
+    return {
+      quality: "VERIFIED_LAST_AVAILABLE",
+      isLive: false,
+      reason: `${input.session.reason} Quote is shown as cached rather than LIVE.`,
+    };
+  }
+  if (input.observationTimeMs === null || !Number.isFinite(input.observationTimeMs)) {
+    return {
+      quality: "REAL_BUT_STALE",
+      isLive: false,
+      reason: "Provider returned a price without a verified observation timestamp.",
+    };
+  }
+  const ageMs = input.nowMs - input.observationTimeMs;
+  if (ageMs < -120_000) {
+    return {
+      quality: "REAL_BUT_STALE",
+      isLive: false,
+      reason: "Observation timestamp is ahead of server clock (clock skew detected).",
+    };
+  }
+  if (sessionState === "PRE_OPEN") {
+    return {
+      quality: "VERIFIED_LAST_AVAILABLE",
+      isLive: false,
+      reason: "Exchange is in pre-open session; quote reflects prior close indication.",
+    };
+  }
+  if (ageMs <= 60_000) {
+    return {
+      quality: "VERIFIED_REAL_LIVE",
+      isLive: true,
+      reason: "Verified IndianAPI quote observed within 60 seconds during open session.",
+    };
+  }
+  if (ageMs <= 15 * 60_000) {
+    return {
+      quality: "VERIFIED_REAL_DELAYED",
+      isLive: false,
+      reason: `Verified IndianAPI quote delayed by ${Math.round(ageMs / 60_000)} min relative to server time.`,
+    };
+  }
+  return {
+    quality: "REAL_BUT_STALE",
+    isLive: false,
+    reason: "Exchange is open, but latest cached observation is older than 15 minutes.",
+  };
+}
+
+export function getExchangeSessionStatusPayload(nowMs = Date.now()) {
+  const serverTimestampUTC = new Date(nowMs).toISOString();
+  return {
+    serverTimestampUTC,
+    serverTimestampIST: formatIstTimestamp(nowMs) ?? serverTimestampUTC,
+    timezone: "Asia/Kolkata" as const,
+    sessions: getAllIndianExchangeSessions(nowMs),
   };
 }

@@ -1,5 +1,5 @@
 import {HttpError} from '../../middleware/security';
-import {parseFormula, type Ast} from './research';
+import {parseFormula, type Ast} from './formula-helpers';
 export const NOTEBOOK_VERSION = 'notebook-v1';
 export type Evidence = {title:string;url:string;claim:string;stance:'SUPPORTS'|'OPPOSES'|'CONTEXT';publishedAt:string;knownAt:string;verification:'USER_SUPPLIED';rights:'REFERENCE_ONLY'};
 export type Notebook = {name:string;topic:string;thesis:string;counterThesis:string;falsification:string;reviewBy:string;evidence:Evidence[];formula:string|null;formulaAst:Ast|null;parentId:string|null;version:typeof NOTEBOOK_VERSION;mode:'RESEARCH_NOTEBOOK';visibility:'PRIVATE';assessment:'ABSTAIN';gaps:string[]};

@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 import test from "node:test";
 test("X3-089–091 & X3-132: Truthful X 3.0 Privacy/Terms/Contact/Help copy with zero Supabase/beta/BTCUSDT relics", () => {
   const v3Legal = readFileSync(resolve("backend/services/v3/legal.ts"), "utf8");
-  const legacyContent = readFileSync(resolve("backend/services/legacy/content.ts"), "utf8");
+  const legacyContent = readFileSync(resolve("backend/services/content.ts"), "utf8");
   const slugPage = readFileSync(resolve("app/[slug]/page.tsx"), "utf8");
   const legalPage = readFileSync(resolve("app/legal/[slug]/page.tsx"), "utf8");
   const assetPage = readFileSync(resolve("app/asset/[label]/page.tsx"), "utf8");

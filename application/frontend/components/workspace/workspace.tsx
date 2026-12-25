@@ -194,6 +194,25 @@ export default function X1Workspace() {
     setStrategyPanel(panel);
     window.scrollTo({ top: 0, behavior: "instant" });
   }, []);
+  // Reset window and workspace scroll containers to top on every top-level view switch
+  // (e.g., scrolled Strategy -> Community or Global).
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const resetScroll = () => {
+      window.scrollTo(0, 0);
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+      const containers = document.querySelectorAll<HTMLElement>(
+        "#x1-main, .x1-main, .x1-app, main",
+      );
+      containers.forEach((node) => {
+        if (node.scrollTop > 0) node.scrollTop = 0;
+      });
+    };
+    resetScroll();
+    const rafId = window.requestAnimationFrame(resetScroll);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [view, globalView, strategyPanel]);
   useEffect(() => {
     if (!sectionDrawerOpen) return;
     drawerCloseRef.current?.focus();
@@ -255,7 +274,7 @@ export default function X1Workspace() {
   const loadMarket = useCallback(async (usePrivate: boolean) => {
     const endpoint = usePrivate
       ? "/api/x2/data?view=overview"
-      : "/api/markets/public";
+      : "/api/market/public";
     return api<MarketSnapshot>(endpoint);
   }, []);
   const refreshData = useCallback(async () => {

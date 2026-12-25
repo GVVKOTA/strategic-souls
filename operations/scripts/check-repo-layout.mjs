@@ -6,7 +6,6 @@ import { repoRoot } from "./repo-paths.mjs";
 export const EXPECTED_DIRS = [
   ".github",
   "application",
-  "archive",
   "database",
   "documentation",
   "operations",

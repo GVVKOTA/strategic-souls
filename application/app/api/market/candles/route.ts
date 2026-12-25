@@ -1,15 +1,18 @@
+import { getAuthenticatedUser } from "../../../../backend/auth/session";
 import {
-  getHistoricalOHLCV,
+  canAccessExchangeMarketData,
+  getHistoricalDailyPrices,
   resolveMarketSymbol,
 } from "../../../../src/lib/marketData";
 
 export const dynamic = "force-dynamic";
 const HEADERS = {
-  "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
+  "Cache-Control": "private, no-store",
   "X-Content-Type-Options": "nosniff",
 };
 
-const ALLOWED_INTERVALS = new Set(["1d", "1wk", "1mo", "1h", "3h", "6h", "30m", "15m", "5m"]);
+const SUPPORTED_DAILY_INTERVALS = new Set(["1d", "1wk", "1mo"]);
+const INTRADAY_INTERVALS = new Set(["1h", "3h", "6h", "30m", "15m", "5m"]);
 
 export async function GET(request: Request): Promise<Response> {
   try {
@@ -20,14 +23,28 @@ export async function GET(request: Request): Promise<Response> {
 
     if (!rawId) {
       return Response.json(
-        { error: "Instrument id query parameter is required (e.g. id=NSE:TCS or id=NSE:NIFTY)." },
+        { error: "Instrument id query parameter is required (e.g. id=NSE:TCS)." },
         { status: 400, headers: HEADERS },
       );
     }
-    if (!ALLOWED_INTERVALS.has(interval)) {
+    if (INTRADAY_INTERVALS.has(interval)) {
       return Response.json(
-        { error: "Unsupported candle interval. Allowed values: 1d, 1wk, 1mo, 6h, 3h, 1h, 30m, 15m, 5m." },
+        { error: "Intraday intervals are unavailable on the current IndianAPI plan. Use Daily (1d)." },
         { status: 400, headers: HEADERS },
+      );
+    }
+    if (!SUPPORTED_DAILY_INTERVALS.has(interval)) {
+      return Response.json(
+        { error: "Unsupported interval. Allowed values on current plan: 1d, 1wk, 1mo." },
+        { status: 400, headers: HEADERS },
+      );
+    }
+
+    const user = await getAuthenticatedUser(request).catch(() => null);
+    if (!canAccessExchangeMarketData(Boolean(user)).allowed) {
+      return Response.json(
+        { error: "Sign in to access IndianAPI historical daily prices." },
+        { status: 401, headers: HEADERS },
       );
     }
 
@@ -38,12 +55,18 @@ export async function GET(request: Request): Promise<Response> {
         { status: 404, headers: HEADERS },
       );
     }
+    if (!resolved.supportedByIndianApi) {
+      return Response.json(
+        { error: resolved.unsupportedReason ?? `Historical series unavailable for ${resolved.id} on current IndianAPI plan.` },
+        { status: 503, headers: HEADERS },
+      );
+    }
 
-    const history = await getHistoricalOHLCV(resolved.id, interval);
+    const history = await getHistoricalDailyPrices(resolved.id, interval);
     if (!history || history.bars.length === 0) {
       return Response.json(
-        { error: `Historical candles temporarily unavailable for ${resolved.id}.` },
-        { status: 503, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } },
+        { error: `Daily close history is currently unavailable for ${resolved.id}.` },
+        { status: 503, headers: HEADERS },
       );
     }
 
@@ -58,7 +81,7 @@ export async function GET(request: Request): Promise<Response> {
           id: history.entry.id,
           name: history.entry.name,
           symbol: history.entry.symbol,
-          tradingSymbol: history.entry.yahooSymbol,
+          tradingSymbol: history.entry.providerSymbol,
           exchange: history.entry.exchange,
           segment: history.entry.assetClass,
           mic: history.entry.mic,
@@ -68,6 +91,8 @@ export async function GET(request: Request): Promise<Response> {
         },
         interval,
         source: history.source,
+        hasOhlc: false,
+        lineage: history.lineage,
         cached: history.cached,
         stale: history.stale,
         retrievalTimestampUTC: history.retrievedAtUTC,
@@ -87,8 +112,8 @@ export async function GET(request: Request): Promise<Response> {
     );
   } catch {
     return Response.json(
-      { error: "Historical candles temporarily unavailable." },
-      { status: 503, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } },
+      { error: "Historical daily prices temporarily unavailable." },
+      { status: 503, headers: HEADERS },
     );
   }
 }

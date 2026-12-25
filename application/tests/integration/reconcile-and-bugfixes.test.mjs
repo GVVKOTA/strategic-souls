@@ -79,8 +79,8 @@ function createHarness(envOverrides = {}) {
   const env = {
     DB,
     X2_OWNER_SUBJECT: "owner-subj",
+    INDIA_API_KEY: "FIXTURE_INDIANAPI_RECONCILE_KEY",
     MARKET_DATA_MODE: "private",
-    ENABLE_PRIVATE_BROKER_DATA: "false",
     ENABLE_PUBLIC_EXCHANGE_QUOTES: "false",
     ...envOverrides,
   };
@@ -288,21 +288,10 @@ test("Market Data: Workers runtime avoids sharing cross-request inFlight I/O pro
     clearMarketCacheForTests();
   }
 });
-test("Market Data: Angel One normalizes NIFTY MID SELECT to NSE:MIDCPNIFTY and instruments API searches Nifty 100 stocks cleanly", async () => {
+test("Market Data: resolveMarketSymbol normalizes NIFTY MID SELECT to NSE:MIDCPNIFTY and instruments API searches Nifty 500 stocks cleanly", async () => {
   const h = createHarness({ __mockSession: true });
-  const { normalizeScripMasterRow } = await h.load("backend/services/market-data/angelone/instrument-master.ts");
-  const normalized = normalizeScripMasterRow(
-    {
-      token: "99926074",
-      symbol: "NIFTY MID SELECT",
-      name: "NIFTY MID SELECT",
-      exch_seg: "NSE",
-      instrumenttype: "AMXIDX",
-      lotsize: "1",
-      tick_size: "0",
-    },
-    NOW,
-  );
+  const { resolveMarketSymbol } = await h.load("src/lib/marketData.ts");
+  const normalized = resolveMarketSymbol("NIFTY MID SELECT");
   assert.equal(normalized?.id, "NSE:MIDCPNIFTY");
   const route = await h.load("app/api/market/instruments/route.ts");
   h.setUser(null);
@@ -310,7 +299,7 @@ test("Market Data: Angel One normalizes NIFTY MID SELECT to NSE:MIDCPNIFTY and i
   assert.equal(
     guestRes.instruments.some((i) => i.id === "NSE:TCS"),
     true,
-    "Top search bar returns Nifty 100 NSE equities cleanly for guests",
+    "Top search bar returns Nifty 500 NSE equities cleanly for guests",
   );
   h.setUser({ userId: "alice", email: "alice@example.test", displayName: "Alice" });
   const memberRes = await (await route.GET(new Request("https://app.local/api/market/instruments?q=MIDCPNIFTY&exchange=NSE"))).json();
@@ -320,44 +309,41 @@ test("Market Data: Angel One normalizes NIFTY MID SELECT to NSE:MIDCPNIFTY and i
     "Authenticated users can search Nifty Midcap Select cleanly",
   );
 });
-test("Market Data: cached commodity quote (GLOBAL:CL -> CL=F) renders in eight-card overview", async () => {
+test("Market Data: cached IndianAPI MCX Crude Oil quote renders in eight-card overview for signed-in users", async () => {
   const h = createHarness();
   const nowIso = new Date(NOW).toISOString();
   h.sql.prepare(
     `INSERT INTO market_data_cache (cache_key, kind, symbol, payload, updated_at)
-     VALUES ('quote:v2:GLOBAL:CL', 'quote', 'GLOBAL:CL', ?, ?)`,
+     VALUES ('indianapi:commodities:mcx', 'quote', 'MCX:COMMODITIES', ?, ?)`,
   ).run(
     JSON.stringify({
-      id: "GLOBAL:CL",
-      symbol: "CL",
-      yahooSymbol: "CL=F",
-      label: "Crude Oil",
-      name: "WTI Crude Oil Futures",
-      exchange: "NYMEX",
-      assetClass: "FUTURE",
-      currency: "USD",
-      unit: "USD/bbl",
-      timezone: "America/New_York",
-      price: 70.38,
-      previousClose: 69.0,
-      change: 1.38,
-      changePct: 2.0,
-      dayHigh: 70.5,
-      dayLow: 68.8,
-      volume: 14500,
-      marketTimeUTC: nowIso,
-      retrievedAtUTC: nowIso,
-      marketState: "CLOSED",
-      isLive: false,
-      cached: true,
-      stale: false,
-      sparkline: [69.0, 70.38],
-      source: "Yahoo Finance",
+      fetchedAt: nowIso,
+      contracts: [
+        {
+          product: "CRUDEOIL",
+          productMonth: "JAN 2027",
+          expiry: "19 JAN 2027",
+          expiryIso: "2027-01-19",
+          ltp: 6145,
+          open: 6080,
+          high: 6170,
+          low: 6065,
+          prevClose: 6090,
+          change: 55,
+          changePct: 0.9,
+          volume: 32500,
+          openInterest: 14100,
+          unit: "1 BBL",
+          quotationLot: "1",
+          lastTradedTimeIst: "2026-12-04 17:00:00",
+          lastTradedTimeUtc: nowIso,
+        },
+      ],
     }),
     NOW - 30_000,
   );
   const nineCard = await h.load("backend/services/market-data/nine-card-markets.ts");
-  const overview = await nineCard.getMarketOverviewPayload(null, {
+  const overview = await nineCard.getMarketOverviewPayload("owner-subj", {
     asOf: nowIso,
     quotes: [],
     fxHistory: [],
@@ -366,10 +352,11 @@ test("Market Data: cached commodity quote (GLOBAL:CL -> CL=F) renders in eight-c
     disclosure: "",
     nextRefreshAfter: nowIso,
   });
-  const crude = overview.cards.find((c) => c.canonicalId === "GLOBAL:CL");
-  assert.ok(crude, "GLOBAL:CL tile exists");
-  assert.equal(crude.value, 70.38, "Cached GLOBAL:CL quote renders cleanly on dashboard");
-  assert.equal(crude.redistributable, true);
+  const crude = overview.cards.find((c) => c.canonicalId === "MCX:CRUDEOIL");
+  assert.ok(crude, "MCX:CRUDEOIL tile exists");
+  assert.equal(crude.value, 6145, "Cached MCX:CRUDEOIL IndianAPI quote renders cleanly on dashboard");
+  assert.equal(crude.currency, "INR");
+  assert.equal(crude.redistributable, false, "Public exchange redistribution stays disabled by default");
 });
 test("Auth: safeRelativeReturnPath blocks backslash open redirects and /api/auth/register revokes prior session", async () => {
   const h = createHarness();

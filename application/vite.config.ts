@@ -38,18 +38,11 @@ const cloudflareWorkerConfig = {
   },
   triggers: { crons: ["* * * * *", "*/2 * * * *", "30 18 * * *"] },
   vars: {
-    ENABLE_PRIVATE_BROKER_DATA: "true",
     ENABLE_PUBLIC_EXCHANGE_QUOTES: "false",
     MARKET_DATA_MODE: "private",
     INDIA_API_HOST: "stock.indianapi.in",
   },
   version_metadata: { binding: "CF_VERSION_METADATA" },
-  vpc_services: [
-    {
-      binding: "MARKET_DATA_ADAPTER",
-      service_id: "01a2095b-f466-7c90-a813-4fad03735504",
-    },
-  ],
   d1_databases: [
     {
       binding: CLOUDFLARE_D1_BINDING,

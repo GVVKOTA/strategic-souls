@@ -5,7 +5,7 @@ import {
   officialSources,
   releaseGates,
   LEGAL_VERSION,
-} from "../../../backend/services/legacy/content";
+} from "../../../backend/services/content";
 import { V3_LEGAL } from "../../../backend/services/v3/legal";
 export const dynamic = "force-dynamic";
 export default async function LegalPage({

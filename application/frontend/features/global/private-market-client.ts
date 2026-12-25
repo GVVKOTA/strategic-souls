@@ -1,7 +1,7 @@
 "use client";
 /**
  * Single typed client for Strategic Souls read-only /api/market/* endpoints.
- * Never holds broker secrets or calls Angel One directly from the browser.
+ * Never holds API keys or calls exchange providers directly from the browser.
  */
 import type {
   ExchangeCode,
@@ -9,7 +9,7 @@ import type {
   MarketErrorResponse,
   MarketQuoteResponse,
   SegmentType,
-} from "../../../backend/services/market-data/angelone/types";
+} from "../../../backend/services/market-data/data-types";
 export class MarketClientError extends Error {
   constructor(
     public readonly status: number,

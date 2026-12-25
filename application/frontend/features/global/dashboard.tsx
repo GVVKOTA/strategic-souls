@@ -1586,7 +1586,7 @@ export default function Global({
                 <p className="x1-caption">{marks.size} of {openHoldings.length} holdings marked
                   {markDate
                     ? ` · ${markDate}${(() => {
-                        const labels = [...new Set([...marks.values()].map(({ quote }) => quote.attribution?.label ?? (quote as { provider?: string }).provider ?? "Yahoo Finance").filter(Boolean))];
+                        const labels = [...new Set([...marks.values()].map(({ quote }) => quote.attribution?.label ?? (quote as { provider?: string }).provider ?? "IndianAPI").filter(Boolean))];
                         return labels.length ? ` · ${labels.join(", ")}` : "";
                       })()}`
                     : ""}</p>

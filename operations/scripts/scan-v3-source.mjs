@@ -18,6 +18,7 @@ const patterns = [
   ["PRIVATE_KEY", /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/],
   ["GOOGLE_API_KEY", /\bAIza[0-9A-Za-z_-]{30,}\b/],
   ["OPENAI_KEY", /\bsk-(?:proj-|svcacct-)[A-Za-z0-9_-]{24,}\b/],
+  ["INDIANAPI_KEY", /\bsk-live-[A-Za-z0-9_-]{16,}\b/],
   ["GITHUB_TOKEN", /\b(?:ghp_|github_pat_)[A-Za-z0-9_]{30,}\b/],
   ["SUPABASE_SECRET", /\bsb_secret_[A-Za-z0-9_-]{20,}\b/],
   ["SITE_BYPASS_VALUE", /siwc_bypass_bearer_token["']?\s*[:=]\s*["'][A-Za-z0-9_-]{16,}["']/],

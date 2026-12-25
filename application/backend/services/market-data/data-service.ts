@@ -2,7 +2,6 @@ import { env } from "cloudflare:workers";
 import { database, rate } from "../../../database/queries/repository";
 import { HttpError } from "../../middleware/security";
 import {
-  aggregateCandles,
   aggregateReferences,
   calendarPeriodKey,
 } from "../../engines/chart-analytics";
@@ -11,21 +10,24 @@ import type { ScanSourceExclusion, ScanUniversePreset } from "../research/resear
 import type { DataPoint } from "./market-data";
 import { loadOfficialReferences } from "./official-references";
 import {
+  canAccessExchangeMarketData,
+  clearMarketDataCache,
   getHistoricalOHLCV,
+  getIndianApiUsageState,
   getMarketQuote,
   getMarketQuotes,
+  getNifty500CacheStatus,
   getStarterScanOHLCV,
+  INDIANAPI_DOCS_URL,
   MARKET_REGISTRY,
   resolveMarketSymbol,
   STARTER_SCAN_UNIVERSE,
-  clearMarketDataCache,
-  yahooRangeForStartDate,
 } from "../../../src/lib/marketData";
+import { resolveIndianApiConfig } from "./providers";
 import { DEFAULT_EIGHT_CARD_IDS } from "./nine-card-types";
 import { isIntradayInterval } from "./timeframes";
 import type {
   AssetResearch,
-  Candle,
   ChartLayout,
   Drawing,
   Interval,
@@ -37,8 +39,8 @@ function toMarketCode(exchange: string): Market {
   return exchange === "NSE" || exchange === "BSE" || exchange === "MCX" ? exchange : "GLOBAL";
 }
 
-export const PRIVATE_EXCHANGE_FEED_LABEL = "Market Data Feed";
-export const SHARED_EXCHANGE_FEED_LABEL = "Market Data Feed";
+export const PRIVATE_EXCHANGE_FEED_LABEL = "IndianAPI";
+export const SHARED_EXCHANGE_FEED_LABEL = "IndianAPI";
 
 const environment = () => env as unknown as Record<string, unknown>;
 
@@ -59,15 +61,17 @@ export async function providerConfigs(): Promise<ProviderConfig[]> {
   return [];
 }
 
-export async function exchangeScanAvailable(_subject?: string): Promise<boolean> {
-  void _subject;
-  return true;
+export async function exchangeScanAvailable(subject?: string): Promise<boolean> {
+  const access = canAccessExchangeMarketData(Boolean(subject && subject !== "guest"), environment());
+  if (!access.allowed) return false;
+  const cfg = resolveIndianApiConfig(environment());
+  const cache = await getNifty500CacheStatus();
+  return cache.cachedTotal > 0 || cfg.configured;
 }
 
-export async function canScanExchange(_subject?: string, _interval?: Interval): Promise<boolean> {
-  void _subject;
-  void _interval;
-  return true;
+export async function canScanExchange(subject?: string, interval: Interval = "1d"): Promise<boolean> {
+  if (isIntradayInterval(interval)) return false;
+  return exchangeScanAvailable(subject);
 }
 
 export async function scanScopeInstruments(preset: ScanUniversePreset, _interval: Interval) {
@@ -93,11 +97,13 @@ export async function instrumentRegistry(_subject?: string) {
     aliases: [...entry.aliases],
     sourceUrl: entry.sourceUrl,
     mappingStatus: "VERIFIED_REGISTRY",
-    availabilityState: "DATA_CONNECTED" as const,
+    availabilityState: entry.supportedByIndianApi || entry.id.startsWith("ECB:")
+      ? ("DATA_CONNECTED" as const)
+      : ("UNSUPPORTED" as const),
   }));
 }
 
-function emptyAsset(id: string, interval: Interval): AssetResearch {
+function emptyAsset(id: string, interval: Interval, limitation?: string): AssetResearch {
   const entry = resolveMarketSymbol(id);
   return {
     schemaVersion: "x2-data-1",
@@ -108,7 +114,7 @@ function emptyAsset(id: string, interval: Interval): AssetResearch {
           id: entry.id,
           name: entry.name,
           symbol: entry.symbol,
-          providerSymbol: entry.yahooSymbol,
+          providerSymbol: entry.providerSymbol,
           market: toMarketCode(entry.exchange),
           mic: entry.mic,
           type: entry.assetClass,
@@ -117,8 +123,8 @@ function emptyAsset(id: string, interval: Interval): AssetResearch {
           timezone: entry.timezone,
         }
       : null,
-    provider: "Market Data",
-    sourceUrl: entry?.sourceUrl ?? "",
+    provider: "IndianAPI",
+    sourceUrl: entry?.sourceUrl ?? INDIANAPI_DOCS_URL,
     state: "UNAVAILABLE",
     asOf: new Date().toISOString(),
     retrievedAt: null,
@@ -143,24 +149,27 @@ function emptyAsset(id: string, interval: Interval): AssetResearch {
       derivedDisplay: false,
       storage: false,
     },
-    limitations: ["Market data is temporarily unavailable for this instrument."],
+    limitations: [
+      limitation ??
+        entry?.unsupportedReason ??
+        "IndianAPI daily history is unavailable for this instrument.",
+    ],
   };
 }
 
 export async function assetResearch(
   id: string,
-  _subject: string,
+  subject: string,
   interval: Interval = "1d",
   _includeDetails = true,
   fromDate?: string,
 ): Promise<AssetResearch> {
-  void _subject;
   void _includeDetails;
   if (id.startsWith("ECB:") || id.startsWith("UST:") || id.startsWith("TREASURY:")) {
     const m = await loadOfficialReferences();
     const q = [...m.quotes, ...m.yields].find((p) => p.id === id);
     const h = m.fxHistory.find((p) => p.id === id);
-    if (!q) return emptyAsset(id, interval);
+    if (!q) return emptyAsset(id, interval, "Official reference series unavailable.");
     const refInterval = interval === "1wk" || interval === "1mo" ? interval : "1d";
     return {
       schemaVersion: "x2-data-1",
@@ -201,41 +210,112 @@ export async function assetResearch(
     };
   }
 
-  const resolved = resolveMarketSymbol(id);
-  if (!resolved) return emptyAsset(id, interval);
+  const access = canAccessExchangeMarketData(Boolean(subject && subject !== "guest"), environment());
+  if (!access.allowed) {
+    return emptyAsset(id, interval, access.reason ?? "Sign in required for IndianAPI exchange data.");
+  }
 
-  const rangeOverride =
-    interval === "1d" && fromDate ? yahooRangeForStartDate(fromDate) : undefined;
-  const [history, quote] = await Promise.all([
-    getHistoricalOHLCV(
+  const resolved = resolveMarketSymbol(id);
+  if (!resolved) return emptyAsset(id, interval, "Instrument symbol not found in market registry.");
+  if (!resolved.supportedByIndianApi) {
+    return emptyAsset(resolved.id, interval, resolved.unsupportedReason);
+  }
+  if (isIntradayInterval(interval)) {
+    return emptyAsset(
       resolved.id,
       interval,
-      rangeOverride && rangeOverride !== "1y" ? { rangeOverride } : undefined,
-    ).catch(() => null),
+      "Daily (1D) on current plan — intraday intervals (30m, 1H, 3H, 6H) are not provided by IndianAPI.",
+    );
+  }
+
+  // MCX commodities have live/latest contract quotes via /commodities but no daily OHLCV history endpoint on free plan
+  if (resolved.exchange === "MCX" && resolved.assetClass === "FUTURE") {
+    const quote = await getMarketQuote(resolved.id).catch(() => null);
+    if (!quote) {
+      return emptyAsset(
+        resolved.id,
+        interval,
+        "MCX contract quote unavailable from IndianAPI /commodities.",
+      );
+    }
+    return {
+      schemaVersion: "x2-data-1",
+      id: resolved.id,
+      name: quote.name,
+      instrument: {
+        id: resolved.id,
+        name: quote.name,
+        symbol: resolved.symbol,
+        providerSymbol: quote.providerSymbol,
+        market: "MCX",
+        mic: resolved.mic,
+        type: "FUTURE",
+        currency: "INR",
+        unit: resolved.unit,
+        timezone: "Asia/Kolkata",
+        ...(quote.expiry ? { expiry: quote.expiry } : {}),
+      },
+      provider: "IndianAPI",
+      sourceUrl: INDIANAPI_DOCS_URL,
+      state: quote.stale ? "STALE" : quote.isLive ? "LIVE" : "PUBLISHED_EOD",
+      asOf: quote.marketTimeUTC,
+      retrievedAt: quote.retrievedAtUTC,
+      unit: resolved.unit,
+      currency: "INR",
+      interval: "1d",
+      pointInTime: false,
+      references: [
+        {
+          date: quote.marketTimeUTC.slice(0, 10),
+          close: quote.price,
+          volume: quote.volume,
+          knownAt: quote.retrievedAtUTC,
+        },
+      ],
+      candles: [],
+      fundamentals: [],
+      statements: [],
+      events: [],
+      options: [],
+      capabilities: {
+        chart: false,
+        candles: false,
+        volume: quote.volume !== null,
+        fundamentals: false,
+        events: false,
+        options: false,
+        analysis: false,
+        derivedDisplay: true,
+        storage: true,
+      },
+      limitations: [
+        "IndianAPI /commodities provides current MCX futures contract snapshot (INR); multi-day commodity history is not provided on this plan.",
+      ],
+    };
+  }
+
+  const [history, quote] = await Promise.all([
+    getHistoricalOHLCV(resolved.id, interval, { fromDate }).catch(() => null),
     getMarketQuote(resolved.id).catch(() => null),
   ]);
   if (!history || history.bars.length === 0) {
-    return emptyAsset(resolved.id, interval);
+    const usage = await getIndianApiUsageState().catch(() => null);
+    const reason = usage?.circuitOpen
+      ? `IndianAPI temporarily rate-limited/circuit-open (${usage.lastError ?? "retry later"}).`
+      : "IndianAPI daily close history is unavailable for this symbol.";
+    return emptyAsset(resolved.id, interval, reason);
   }
 
-  const intraday = isIntradayInterval(interval);
-  const rawCandles: Candle[] = history.bars.map((bar) => ({
+  const rawRefs = history.bars.map((bar) => ({
     date: bar.date,
-    open: bar.open,
-    high: bar.high,
-    low: bar.low,
     close: bar.close,
-    adjustedClose: null,
     volume: bar.volume,
-    openInterest: null,
     knownAt: history.retrievedAtUTC,
-    adjustment: "RAW",
-    provider: history.source,
   }));
-  const candles =
-    !intraday && (interval === "1wk" || interval === "1mo")
-      ? aggregateCandles(rawCandles, interval)
-      : rawCandles;
+  const references =
+    interval === "1wk" || interval === "1mo"
+      ? aggregateReferences(rawRefs, interval)
+      : rawRefs;
 
   return {
     schemaVersion: "x2-data-1",
@@ -245,7 +325,7 @@ export async function assetResearch(
       id: resolved.id,
       name: resolved.name,
       symbol: resolved.symbol,
-      providerSymbol: resolved.yahooSymbol,
+      providerSymbol: resolved.providerSymbol,
       market: toMarketCode(resolved.exchange),
       mic: resolved.mic,
       type: resolved.assetClass,
@@ -253,8 +333,8 @@ export async function assetResearch(
       unit: resolved.unit,
       timezone: resolved.timezone,
     },
-    provider: history.source,
-    sourceUrl: resolved.sourceUrl,
+    provider: "IndianAPI",
+    sourceUrl: INDIANAPI_DOCS_URL,
     state: history.stale ? "STALE" : quote?.isLive ? "LIVE" : "PUBLISHED_EOD",
     asOf: quote?.marketTimeUTC ?? history.retrievedAtUTC,
     retrievedAt: history.retrievedAtUTC,
@@ -262,49 +342,63 @@ export async function assetResearch(
     currency: resolved.currency,
     interval,
     pointInTime: false,
-    references: candles.map((c) => ({
-      date: c.date,
-      close: c.close,
-      knownAt: c.knownAt,
-    })),
-    candles,
+    references,
+    // Strictly empty when IndianAPI supplies Close + Volume without O/H/L (zero fabricated candles)
+    candles: [],
     fundamentals: [],
     statements: [],
     events: [],
     options: [],
     coverage: {
-      firstDate: candles[0].date.slice(0, 10),
-      lastDate: candles[candles.length - 1].date.slice(0, 10),
-      bars: candles.length,
+      firstDate: references[0].date.slice(0, 10),
+      lastDate: references[references.length - 1].date.slice(0, 10),
+      bars: references.length,
     },
     capabilities: {
-      chart: true,
-      candles: true,
-      volume: candles.some((c) => c.volume !== null && c.volume > 0),
+      chart: references.length > 0,
+      candles: false,
+      volume: history.hasVolume,
       fundamentals: false,
       events: false,
       options: false,
-      analysis: true,
-      derivedDisplay: true,
+      analysis: references.length > 0,
+      derivedDisplay: references.length > 0,
       storage: true,
     },
-    limitations: [],
+    limitations: [
+      history.hasVolume
+        ? "Daily Close + Volume via IndianAPI (OHLC candlesticks and intraday bars are not provided on the active plan)."
+        : "Daily Close only via IndianAPI (OHLC candlesticks, volume, and intraday bars are not provided for this symbol).",
+    ],
   };
 }
 
 export async function currentDisplayRights(
   _instrumentId: string,
-  _provider: string,
+  provider: string,
   _configuration?: Map<string, Promise<ProviderConfig[]>>,
   _version?: number,
 ) {
   void _instrumentId;
-  void _provider;
   void _configuration;
   void _version;
+  const upper = String(provider ?? "").trim().toUpperCase();
+  if (
+    upper === "ECB" ||
+    upper === "CUSTOM_CSV" ||
+    upper === "INDIANAPI" ||
+    upper === "INDIANAPI_DAILY" ||
+    upper.startsWith("INDIANAPI")
+  ) {
+    return {
+      displayAllowed: true,
+      derivedDisplayAllowed: true,
+      rightsExpiresAt: null,
+    };
+  }
   return {
-    displayAllowed: true,
-    derivedDisplayAllowed: true,
+    displayAllowed: false,
+    derivedDisplayAllowed: false,
     rightsExpiresAt: null,
   };
 }
@@ -365,7 +459,7 @@ function selectUniverseIds(options: {
 }
 
 export async function researchUniverse(
-  _subject: string,
+  subject: string,
   options: {
     provider?: string;
     instrumentIds?: string[];
@@ -379,7 +473,6 @@ export async function researchUniverse(
     cacheOnly?: boolean;
   } = {},
 ): Promise<ResearchUniverse> {
-  void _subject;
   if (
     options.interval &&
     !["30m", "1h", "3h", "6h", "1d", "1wk", "1mo"].includes(options.interval)
@@ -488,8 +581,67 @@ export async function researchUniverse(
   }
 
   const targetIds = selectUniverseIds(options);
+  const access = canAccessExchangeMarketData(Boolean(subject && subject !== "guest"), environment());
+  if (!access.allowed) {
+    return {
+      datasets: [],
+      excluded: targetIds.map((id) => ({
+        id,
+        kind: "unavailable",
+        reason: access.reason ?? "Sign in required for IndianAPI exchange scans.",
+      })),
+      discoveredCount: targetIds.length,
+      authorizedCount: 0,
+      source: "IndianAPI · Access Gated",
+      pointInTime: false,
+      adjusted: false,
+      rights: { analysis: false, storage: false },
+      asOf: nowIso,
+      lineage: [],
+      diagnostics: {
+        traceId: options.traceId ?? null,
+        preset: options.universePreset ?? "MARKET",
+        interval,
+        catalogCount: targetIds.length,
+        authorizedCount: 0,
+        historyFetchedCount: 0,
+        excludedCount: targetIds.length,
+        failureCategory: "SHARED_MARKET_DATA_UNCONFIGURED",
+      },
+    };
+  }
+
+  if (intraday) {
+    return {
+      datasets: [],
+      excluded: targetIds.map((id) => ({
+        id,
+        kind: "unavailable",
+        reason: "Daily (1D) on current plan — intraday bars are unavailable from IndianAPI.",
+      })),
+      discoveredCount: targetIds.length,
+      authorizedCount: 0,
+      source: "IndianAPI · Daily (1D) only",
+      pointInTime: false,
+      adjusted: false,
+      rights: { analysis: false, storage: false },
+      asOf: nowIso,
+      lineage: [],
+      diagnostics: {
+        traceId: options.traceId ?? null,
+        preset: options.universePreset ?? "MARKET",
+        interval,
+        catalogCount: targetIds.length,
+        authorizedCount: 0,
+        historyFetchedCount: 0,
+        excludedCount: targetIds.length,
+        failureCategory: "INTRADAY_UNSUPPORTED_FOR_SOURCE",
+      },
+    };
+  }
+
   const histories = await getStarterScanOHLCV(targetIds, interval, {
-    concurrency: 6,
+    concurrency: 4,
     timeoutMs: 8_500,
     ...(options.cacheOnly ? { cacheOnly: true } : {}),
   });
@@ -502,47 +654,50 @@ export async function researchUniverse(
   for (const rawId of targetIds) {
     const resolved = resolveMarketSymbol(rawId);
     const id = resolved?.id ?? rawId;
+    if (resolved && !resolved.supportedByIndianApi) {
+      excluded.push({
+        id,
+        kind: "unavailable",
+        reason: resolved.unsupportedReason ?? "Unsupported on current IndianAPI plan.",
+      });
+      continue;
+    }
     const hist = historyMap.get(id);
     if (!hist || hist.bars.length === 0) {
       excluded.push({
         id,
         kind: "unavailable",
-        reason: "Historical OHLCV is currently unavailable for this symbol.",
+        reason: "Uncached on IndianAPI (awaiting quota-safe daily warm batch).",
       });
       continue;
     }
 
-    const rawCandles: Candle[] = hist.bars.map((b) => ({
+    const rawPoints = hist.bars.map((b) => ({
       date: b.date,
-      open: b.open,
-      high: b.high,
-      low: b.low,
       close: b.close,
-      adjustedClose: null,
       volume: b.volume,
-      openInterest: null,
       knownAt: hist.retrievedAtUTC,
-      adjustment: "RAW",
-      provider: hist.source,
     }));
-
-    const bars =
-      !intraday && (interval === "1wk" || interval === "1mo")
-        ? aggregateCandles(rawCandles, interval)
-        : rawCandles;
+    const series =
+      interval === "1wk" || interval === "1mo"
+        ? aggregateReferences(rawPoints, interval).map((p) => ({
+            date: p.date,
+            close: p.close,
+            volume: null as number | null,
+            knownAt: p.knownAt,
+          }))
+        : rawPoints;
 
     const observations: ScanObservation[] = [];
-    for (const bar of bars) {
+    for (const bar of series) {
       const eventAt = bar.date.includes("T")
         ? bar.date
-        : `${bar.date.slice(0, 10)}T00:00:00.000Z`;
+        : `${bar.date.slice(0, 10)}T10:00:00.000Z`;
       if (options.eventCutoff && Date.parse(eventAt) > cutoffMs) continue;
+      // Strictly close + optional volume — NEVER fabricate open/high/low!
       observations.push({
         eventAt,
         knownAt: hist.retrievedAtUTC,
-        open: bar.open,
-        high: bar.high,
-        low: bar.low,
         close: bar.close,
         ...(bar.volume !== null ? { volume: bar.volume } : {}),
       });
@@ -552,7 +707,7 @@ export async function researchUniverse(
       excluded.push({
         id,
         kind: "unavailable",
-        reason: "No OHLCV observations available within the requested lookback.",
+        reason: "No IndianAPI observations available within the requested lookback.",
       });
       continue;
     }
@@ -560,10 +715,8 @@ export async function researchUniverse(
     datasets.push({
       instrumentId: id,
       currency: hist.entry.currency,
-      source: intraday
-        ? `NSE ${interval.toUpperCase()} Intraday OHLCV (Yahoo Finance)`
-        : "NSE Daily OHLCV (Yahoo Finance)",
-      frequency: intraday ? "INTRADAY_OHLCV" : "DAILY_OHLCV",
+      source: "IndianAPI · NSE Daily Close & Volume",
+      frequency: "DAILY_CLOSE",
       permitted: true,
       observations,
       maxAgeMs:
@@ -571,22 +724,20 @@ export async function researchUniverse(
           ? 45 * 86_400_000
           : interval === "1wk"
             ? 21 * 86_400_000
-            : intraday
-              ? 7 * 86_400_000
-              : 14 * 86_400_000,
+            : 14 * 86_400_000,
     });
     lineage.push({
       instrumentId: id,
-      provider: hist.source,
+      provider: "IndianAPI",
       eventAt: observations.at(-1)!.eventAt,
       retrievedAt: hist.retrievedAtUTC,
       adjustment: "RAW",
       displayAllowed: true,
       derivedDisplayAllowed: true,
       rightsExpiresAt: null,
-      attribution: { label: hist.source, url: hist.entry.sourceUrl },
+      attribution: { label: "IndianAPI", url: INDIANAPI_DOCS_URL },
       interval,
-      periodPolicy: intraday ? "INTRADAY_OHLCV" : "DAILY_OHLCV",
+      periodPolicy: "DAILY_CLOSE_ONLY",
     });
   }
 
@@ -604,7 +755,7 @@ export async function researchUniverse(
     excluded,
     discoveredCount: targetIds.length,
     authorizedCount: datasets.length,
-    source: `Nifty 500 (${datasets.length} NSE stocks · OHLCV)`,
+    source: `Nifty 500 (${datasets.length}/${targetIds.length} loaded · IndianAPI Daily Close)`,
     pointInTime: false,
     adjusted: false,
     rights: { analysis: datasets.length > 0, storage: datasets.length > 0 },
@@ -615,18 +766,15 @@ export async function researchUniverse(
       preset: options.universePreset ?? "MARKET",
       interval,
       catalogCount: targetIds.length,
-      authorizedCount: targetIds.length,
+      authorizedCount: datasets.length,
       historyFetchedCount: datasets.length,
       excludedCount: excluded.length,
-      failureCategory: datasets.length > 0 ? "OK" : "UPSTREAM_UNAVAILABLE",
+      failureCategory: datasets.length > 0 ? "OK" : "NO_ELIGIBLE_HISTORY",
     },
   };
 }
 
-export async function chartLayout(
-  subject: string,
-  id: string,
-): Promise<ChartLayout> {
+export async function chartLayout(subject: string, id: string): Promise<ChartLayout> {
   const r = await database()
     .prepare(
       "SELECT version,payload,updated_at FROM x2_chart_layouts WHERE subject=? AND instrument_id=?",
@@ -641,7 +789,7 @@ export async function chartLayout(
       }
     : {
         version: 0,
-        payload: { mode: "candles", interval: "1d", indicators: [], drawings: [] },
+        payload: { mode: "line", interval: "1d", indicators: [], drawings: [] },
         updatedAt: null,
       };
 }
@@ -655,8 +803,7 @@ export type MarketQuote = Omit<
   frequency: "DAILY_OHLC" | "DAILY_CLOSE";
 };
 
-export async function loadExtendedMarketData(_subject: string, ids?: string[]) {
-  void _subject;
+export async function loadExtendedMarketData(subject: string, ids?: string[]) {
   if (
     ids &&
     (ids.length > 8 ||
@@ -665,9 +812,12 @@ export async function loadExtendedMarketData(_subject: string, ids?: string[]) {
     throw new HttpError(400, "Choose at most eight exact market instruments.");
   }
   const wanted = ids && ids.length > 0 ? ids : [...DEFAULT_EIGHT_CARD_IDS];
+  const access = canAccessExchangeMarketData(Boolean(subject && subject !== "guest"), environment());
   const [reference, quoteMap] = await Promise.all([
     loadOfficialReferences(),
-    getMarketQuotes(wanted, { concurrency: 6, timeoutMs: 6_500 }).catch(() => new Map()),
+    access.allowed
+      ? getMarketQuotes(wanted, { concurrency: 4, timeoutMs: 6_500 }).catch(() => new Map())
+      : Promise.resolve(new Map()),
   ]);
 
   const marketQuotes: MarketQuote[] = [];
@@ -683,19 +833,19 @@ export async function loadExtendedMarketData(_subject: string, ids?: string[]) {
       unit: q.unit,
       currency: q.currency,
       provider: q.source,
-      sourceUrl: resolveMarketSymbol(q.id)?.sourceUrl ?? "",
-      rightsUrl: resolveMarketSymbol(q.id)?.sourceUrl ?? "",
+      sourceUrl: INDIANAPI_DOCS_URL,
+      rightsUrl: "https://indianapi.in/legal/terms",
       eventAt: q.marketTimeUTC,
       sourceDate: q.marketTimeUTC.slice(0, 10),
       eventTimePrecision: "DATE",
       retrievedAt: q.retrievedAtUTC,
       state: q.stale ? "STALE" : "PUBLISHED_EOD",
-      frequency: "DAILY_OHLC",
-      reason: q.stale ? "Last cached market close." : "Latest market quote.",
-      derivation: null,
+      frequency: q.lineage.hasOhlc ? "DAILY_OHLC" : "DAILY_CLOSE",
+      reason: q.stale ? "Last cached IndianAPI close." : "Latest IndianAPI observation.",
+      derivation: q.contractLabel ?? null,
       change: q.changePct,
       changeUnit: "%",
-      canAnalyze: true,
+      canAnalyze: q.assetClass === "EQUITY",
     });
   }
 
@@ -800,43 +950,42 @@ export async function saveChartLayout(
   if (prior ? prior.version !== expected : expected !== 0) {
     throw new HttpError(
       409,
-      "Chart changed in another tab. Reload before saving.",
+      "Chart layout changed in another session. Reload before saving.",
     );
   }
-  if (!prior) {
-    const count = await db
-      .prepare("SELECT count(*) n FROM x2_chart_layouts WHERE subject=?")
-      .bind(subject)
-      .first<{ n: number }>();
-    if ((count?.n ?? 0) >= 100) {
-      throw new HttpError(413, "Chart layout limit reached.");
+  const now = new Date().toISOString();
+  if (prior) {
+    const u = await db
+      .prepare(
+        "UPDATE x2_chart_layouts SET version=version+1,payload=?,last_write=?,updated_at=? WHERE subject=? AND instrument_id=? AND version=?",
+      )
+      .bind(serialized, key, now, subject, id, expected)
+      .run();
+    if (!u.meta.changes) {
+      throw new HttpError(409, "Chart layout updated concurrently.");
     }
-  }
-  await db
-    .prepare(
-      "INSERT INTO x2_chart_layouts (subject,instrument_id,version,payload,last_write,updated_at) SELECT ?,?,?,?,?,? WHERE (SELECT count(*) FROM x2_chart_layouts WHERE subject=?)<100 OR EXISTS(SELECT 1 FROM x2_chart_layouts WHERE subject=? AND instrument_id=?) ON CONFLICT(subject,instrument_id) DO UPDATE SET version=excluded.version,payload=excluded.payload,last_write=excluded.last_write,updated_at=excluded.updated_at WHERE x2_chart_layouts.version=?",
-    )
-    .bind(
-      subject,
-      id,
-      expected + 1,
-      serialized,
-      key,
-      new Date().toISOString(),
-      subject,
-      subject,
-      id,
-      expected,
-    )
-    .run();
-  const saved = await db
-    .prepare(
-      "SELECT last_write,payload FROM x2_chart_layouts WHERE subject=? AND instrument_id=?",
-    )
-    .bind(subject, id)
-    .first<{ last_write: string; payload: string }>();
-  if (saved?.last_write !== key || saved.payload !== serialized) {
-    throw new HttpError(409, "Another layout save won. Reload your chart.");
+  } else {
+    const ins = await db
+      .prepare(
+        "INSERT OR IGNORE INTO x2_chart_layouts (subject,instrument_id,version,payload,last_write,updated_at) VALUES (?,?,1,?,?,?)",
+      )
+      .bind(subject, id, serialized, key, now)
+      .run();
+    if (!ins.meta.changes) {
+      const winner = await db
+        .prepare(
+          "SELECT version,payload,last_write FROM x2_chart_layouts WHERE subject=? AND instrument_id=?",
+        )
+        .bind(subject, id)
+        .first<{ version: number; payload: string; last_write: string }>();
+      if (winner?.last_write === key) {
+        if (winner.payload !== serialized) {
+          throw new HttpError(409, "Request ID reused with another layout.");
+        }
+        return chartLayout(subject, id);
+      }
+      throw new HttpError(409, "Chart layout created concurrently.");
+    }
   }
   return chartLayout(subject, id);
 }

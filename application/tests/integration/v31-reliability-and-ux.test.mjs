@@ -83,20 +83,14 @@ async function loadTs(relOrAbsPath) {
   return (await promise).namespace;
 }
 const {
-  InstrumentMaster,
-  VERIFIED_SEED_INSTRUMENTS,
-  normalizeScripMasterRow,
-} = await loadTs("backend/services/market-data/angelone/instrument-master.ts");
+  MARKET_REGISTRY,
+  NIFTY_500_SCAN_UNIVERSE,
+  resolveMarketSymbol,
+} = await loadTs("src/lib/marketData.ts");
 const {
   getIndianExchangeSession,
   getNymexGlobexSession,
-} = await loadTs("backend/services/market-data/angelone/calendar.ts");
-const {
-  completedBrokerObservations,
-  completedCommercialIntradayObservations,
-  hourlyBarCloseMs,
-  thirtyMinBarCloseMs,
-} = await loadTs("backend/services/market-data/angelone/scan-history.ts");
+} = await loadTs("backend/services/market-data/exchange-calendar.ts");
 const {
   CLASSIC_DAILY_LIMIT,
   ADVANCED_ROLLING_LIMIT,
@@ -108,6 +102,7 @@ const {
   compileFormula,
   computeScanMetrics,
   evaluateScan,
+  formulaRequiresOhlc,
   requiredScanBars,
 } = await loadTs("backend/engines/scan.ts");
 const { CLASSIC_50_PRESETS } = await loadTs("backend/services/research/classic-presets.ts");
@@ -116,7 +111,10 @@ const {
   matchDrawnPattern,
   validateStrokePoints,
 } = await loadTs("backend/engines/pattern-draw.ts");
-const { providerIntradayCandles } = await loadTs("backend/services/market-data/providers.ts");
+const {
+  indianDailyPrices,
+  resolveIndianApiConfig,
+} = await loadTs("backend/services/market-data/providers.ts");
 const { APP_RELEASE } = await loadTs("backend/services/release-meta.ts");
 // Lightweight synchronous D1 adapter backed by in-memory node:sqlite for quota concurrency tests
 function createTestQuotaDb() {
@@ -172,41 +170,23 @@ function createTestQuotaDb() {
     },
   };
 }
-// 1. R03 / R04 / R05: Canonical 8-card tokens & true exchange sessions
-test("V3.1 R03/R04: NSE:NIFTYMIDCAP100 (99926011) and MCX Gold/Silver exact contracts resolve without mini/guinea mismatch", () => {
-  const master = new InstrumentMaster();
-  const midcap = master.resolve("NSE:NIFTYMIDCAP100");
-  assert.ok(midcap, "NSE:NIFTYMIDCAP100 must resolve from verified seed catalog");
-  assert.equal(midcap.token, "99926011");
+// 1. R03 / R04 / R05: Canonical 8-card registry symbols & true exchange sessions
+test("V3.1 R03/R04: NSE:MIDCPNIFTY aliases and MCX Gold/Silver/Crude resolve cleanly via IndianAPI registry", () => {
+  const midcap = resolveMarketSymbol("NSE:MIDCPNIFTY");
+  assert.ok(midcap, "NSE:MIDCPNIFTY must resolve from verified registry");
   assert.equal(midcap.exchange, "NSE");
-  assert.equal(midcap.segment, "INDEX");
-  // Spaced alias resolves identically
-  const midcapSpaced = master.resolve("NSE:NIFTY MIDCAP 100");
-  assert.equal(midcapSpaced?.id, "NSE:NIFTYMIDCAP100");
-  assert.equal(midcapSpaced?.token, "99926011");
-  // Scrip-master normalization strips spaces in NSE AMXIDX IDs
-  const norm = normalizeScripMasterRow({
-    token: "99926011",
-    symbol: "NIFTY MIDCAP 100",
-    name: "NIFTY MIDCAP 100",
-    expiry: "",
-    strike: "-1.000000",
-    lotsize: "1",
-    instrumenttype: "AMXIDX",
-    exch_seg: "NSE",
-    tick_size: "0.05",
-  });
-  assert.equal(norm?.id, "NSE:NIFTYMIDCAP100");
-  // Verified seed catalog includes both MCX Gold and MCX Silver active contracts
-  const goldSeeds = VERIFIED_SEED_INSTRUMENTS.filter(
-    (i) => i.exchange === "MCX" && i.symbol === "GOLD",
-  );
-  const silverSeeds = VERIFIED_SEED_INSTRUMENTS.filter(
-    (i) => i.exchange === "MCX" && i.symbol === "SILVER",
-  );
-  assert.ok(goldSeeds.length >= 2, "Expected active + next MCX GOLD futures seeds");
-  assert.ok(silverSeeds.length >= 2, "Expected active + next MCX SILVER futures seeds");
-  assert.ok(silverSeeds.every((s) => s.symbol === "SILVER" && s.lotSize === 30));
+  assert.equal(midcap.assetClass, "INDEX");
+  // Legacy alias resolves identically
+  const midcapLegacy = resolveMarketSymbol("NSE:NIFTYMIDCAP100");
+  assert.equal(midcapLegacy?.id, "NSE:MIDCPNIFTY");
+  // MCX commodities resolve to INR contracts
+  const gold = resolveMarketSymbol("MCX:GOLD");
+  const silver = resolveMarketSymbol("MCX:SILVER");
+  const crude = resolveMarketSymbol("GLOBAL:CL");
+  assert.equal(gold?.currency, "INR");
+  assert.equal(silver?.currency, "INR");
+  assert.equal(crude?.id, "MCX:CRUDEOIL");
+  assert.equal(crude?.currency, "INR");
 });
 test("V3.1 R05: MCX partial-holiday schedule and NYMEX Globex CL schedule are timezone- and DST-accurate", () => {
   // 2026-11-24 is Guru Nanak Jayanti: NSE closed all day; MCX closed morning (11:00 IST) and open evening (18:00 IST)
@@ -271,99 +251,49 @@ test("V3.1 R09/R19: Classic quota enforces exact 20/day limit, blocks concurrent
   assert.equal(ownerQuota.classic.limit, 20);
   assert.equal(ownerQuota.classic.remaining, 20);
 });
-// 3. R13 & R14: Genuine 30m & 1h intraday session-boundary enforcement
-test("V3.1 R13/R14: 30m and 1h intraday filters enforce exact NSE/MCX session closes and never fabricate bars from daily closes", async () => {
-  // NSE regular day (2026-11-23 Monday): 09:15–15:30 IST
-  // 09:15 IST = 03:45 UTC -> 30m closes at 09:45 IST (04:15 UTC); 1h closes at 10:15 IST (04:45 UTC)
-  const bar0915 = Date.parse("2026-11-23T03:45:00.000Z");
-  assert.equal(
-    new Date(thirtyMinBarCloseMs("NSE", bar0915)).toISOString(),
-    "2026-11-23T04:15:00.000Z",
-  );
-  assert.equal(
-    new Date(hourlyBarCloseMs("NSE", bar0915)).toISOString(),
-    "2026-11-23T04:45:00.000Z",
-  );
-  // Terminal 15:15 IST bar (09:45 UTC) closes cleanly at 15:30 IST (10:00 UTC) for BOTH 30m and 1h
-  const bar1515 = Date.parse("2026-11-23T09:45:00.000Z");
-  assert.equal(
-    new Date(thirtyMinBarCloseMs("NSE", bar1515)).toISOString(),
-    "2026-11-23T10:00:00.000Z",
-  );
-  assert.equal(
-    new Date(hourlyBarCloseMs("NSE", bar1515)).toISOString(),
-    "2026-11-23T10:00:00.000Z",
-  );
-  // Holiday bar (Guru Nanak Jayanti 2026-11-24 10:00 IST) returns null on NSE
-  assert.equal(thirtyMinBarCloseMs("NSE", Date.parse("2026-11-24T04:30:00.000Z")), null);
-  // Developing bar exclusion & date-only rejection on commercial feed
-  const retrievalIso = "2026-11-23T04:30:00.000Z"; // 10:00 IST
-  const commercialCandles = [
-    { date: "2026-11-23", open: 100, high: 105, low: 99, close: 104, adjustedClose: null, volume: 1000, openInterest: null, knownAt: retrievalIso, adjustment: "RAW", provider: "TrueData" }, // date-only -> MUST REJECT
-    { date: "2026-11-23T03:45:00.000Z", open: 100, high: 102, low: 99, close: 101, adjustedClose: null, volume: 500, openInterest: null, knownAt: retrievalIso, adjustment: "RAW", provider: "TrueData" }, // 09:15-09:45 -> COMPLETED
-    { date: "2026-11-23T04:15:00.000Z", open: 101, high: 103, low: 100, close: 102, adjustedClose: null, volume: 300, openInterest: null, knownAt: retrievalIso, adjustment: "RAW", provider: "TrueData" }, // 09:45-10:15 -> DEVELOPING (exclude!)
-  ];
-  const obs30m = completedCommercialIntradayObservations(commercialCandles, "NSE", retrievalIso, "30m");
-  assert.equal(obs30m.length, 1);
-  assert.equal(obs30m[0].eventAt, "2026-11-23T03:45:00.000Z");
-  // Broker series rejects mismatched interval (daily series passed for 30m -> empty)
-  const fakeDailyFor30m = completedBrokerObservations(
-    {
-      instrument: VERIFIED_SEED_INSTRUMENTS[0],
-      interval: "1d",
-      retrievalTimestampUTC: retrievalIso,
-      candles: [],
-    },
-    "30m",
-  );
-  assert.equal(fakeDailyFor30m.length, 0);
-  // providerIntradayCandles requests TrueData `30min` cleanly and rejects EODHD `30m` honestly
+// 3. R13 & R14: IndianAPI daily close + volume parser & OHLC requirement detection
+test("V3.1 R13/R14: indianDailyPrices parses verified NSE daily close + volume and formulaRequiresOhlc detects OHLC-only expressions", async () => {
+  assert.equal(resolveIndianApiConfig({ INDIA_API_KEY: "FIXTURE_VALID_KEY_1234" }).configured, true);
+  assert.equal(resolveIndianApiConfig({ INDIA_API_KEY: "" }).configured, false);
   let capturedUrl = "";
-  const tdCfg = {
-    provider: "TRUEDATA",
-    enabled: true,
-    priority: 1,
-    version: 1,
-    rights: { display: true, analysis: true, storage: true, redistribution: true, verified: true, cacheSeconds: 60, contractReference: "T", expiresAt: "2028-01-01T00:00:00Z" },
-    instruments: [],
-    datasets: ["candles"],
-    dailyCallLimit: 100,
-    lastWrite: "2026-11-23T00:00:00Z",
-  };
-  const inst = { id: "NSE:SBIN", name: "SBI", symbol: "SBIN", providerSymbol: "SBIN", market: "NSE", mic: "XNSE", type: "EQUITY", currency: "INR", unit: "INR", timezone: "Asia/Kolkata" };
-  await providerIntradayCandles(
-    tdCfg,
-    inst,
-    "test_bearer_token_1234",
-    "30m",
-    15,
+  const bars = await indianDailyPrices(
+    "SBIN",
+    "test_indianapi_token_1234",
+    "stock.indianapi.in",
     async (u) => {
       capturedUrl = String(u);
       return new Response(
         JSON.stringify({
-          status: "Success",
-          records: [
-            ["timestamp", "o", "h", "l", "c", "v", "oi"],
-            ["2026-11-23 09:15:00", 800, 808, 798, 806, 12000, 0],
+          datasets: [
+            {
+              metric: "Price",
+              label: "Price on NSE",
+              values: [
+                ["2026-11-20", "801.50"],
+                ["2026-11-23", "806.00"],
+              ],
+            },
+            {
+              metric: "Volume",
+              label: "Volume",
+              values: [
+                ["2026-11-20", 11000],
+                ["2026-11-23", 12000],
+              ],
+            },
           ],
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
     },
-    Date.parse("2026-11-23T06:00:00.000Z"),
   );
-  assert.match(capturedUrl, /interval=30min/);
-  await assert.rejects(
-    () =>
-      providerIntradayCandles(
-        { ...tdCfg, provider: "EODHD" },
-        inst,
-        "test_eodhd_token_1234",
-        "30m",
-        15,
-      ),
-    /30-minute/i,
-  );
+  assert.match(capturedUrl, /stock_name=SBIN/);
+  assert.equal(bars.length, 2);
+  assert.equal(bars[1].close, 806);
+  assert.equal(bars[1].volume, 12000);
+  assert.equal(formulaRequiresOhlc(compileFormula("close > sma(close, 20)").ast), false);
+  assert.equal(formulaRequiresOhlc(compileFormula("atr(14) > 5").ast), true);
+  assert.equal(formulaRequiresOhlc(compileFormula("high > low * 1.02").ast), true);
 });
 // 4. R10 & R16: Independent Differential Math + All 50 Classic Presets
 function refSma(arr, n) {
@@ -564,27 +494,22 @@ test("V3.1 UI & Release Contracts: zero 'Last available', clean chart-first Asse
   assert.match(cssSrc, /100dvh/);
 });
 // 7. Soul Scan Liquid Universe, Deterministic Metrics & Rich Output Contracts
-test("Soul Scan liquid seed catalog covers 30 NSE leaders + 5 core MCX commodities with clean canonical IDs", () => {
-  const nseEq = VERIFIED_SEED_INSTRUMENTS.filter(
-    (i) => i.exchange === "NSE" && i.segment === "EQUITY",
-  );
-  assert.ok(nseEq.length >= 30, `Expected >=30 verified NSE equity seeds, got ${nseEq.length}`);
-  const ids = VERIFIED_SEED_INSTRUMENTS.map((i) => i.id);
-  assert.equal(new Set(ids).size, ids.length, "All seed IDs must be unique");
+test("Soul Scan registry covers 500 unique Nifty 500 NSE equities + 3 core MCX INR commodities with clean canonical IDs", () => {
+  assert.equal(NIFTY_500_SCAN_UNIVERSE.length, 500);
+  const ids = MARKET_REGISTRY.map((i) => i.id);
+  assert.equal(new Set(ids).size, ids.length, "All registry IDs must be unique");
   for (const id of ids) {
     assert.match(
       id,
-      /^[A-Za-z0-9:._-]{3,50}$/,
-      `Seed ID ${id} must stay compatible with watchlist & chart layout regexes`,
+      /^[A-Za-z0-9:._&-]{3,50}$/,
+      `Registry ID ${id} must stay compatible with watchlist & chart layout regexes`,
     );
   }
   const mcxRoots = new Set(
-    VERIFIED_SEED_INSTRUMENTS.filter(
-      (i) => i.exchange === "MCX" && i.segment === "FUTURE",
-    ).map((i) => i.symbol),
+    MARKET_REGISTRY.filter((i) => i.exchange === "MCX" && i.assetClass === "FUTURE").map((i) => i.symbol),
   );
-  for (const root of ["GOLD", "SILVER", "CRUDEOIL", "NATURALGAS", "COPPER"]) {
-    assert.ok(mcxRoots.has(root), `Core MCX commodity ${root} missing from verified seeds`);
+  for (const root of ["GOLD", "SILVER", "CRUDEOIL"]) {
+    assert.ok(mcxRoots.has(root), `Core MCX commodity ${root} missing from registry`);
   }
 });
 test("evaluateScan computes independently verified deterministic metrics, crossover proof, and handles index null volume", () => {
@@ -644,7 +569,8 @@ test("Soul Scan UI exposes trading analysis metrics, breadth, sort, CSV export, 
   assert.match(stratSrc, /Universe Breadth/);
   assert.match(stratSrc, /Export CSV/);
   assert.match(stratSrc, /Evaluated Market Snapshot/);
-  assert.match(stratSrc, /20D Support[\s\S]*20D Resistance/);
+  assert.match(stratSrc, /20D Close Low|20D Support/);
+  assert.match(stratSrc, /20D Close High|20D Resistance/);
   assert.match(stratSrc, /timeoutMs:\s*65_000/);
   assert.doesNotMatch(stratSrc, /angel\s*one|smartapi/i);
   assert.doesNotMatch(stratSrc, /\boptional\b/i);

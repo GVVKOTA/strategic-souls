@@ -19,7 +19,7 @@ type ResultRow = {
   reasons?: string[];
   latestEventAt?: string | null;
   source?: string;
-  metrics?: Record<string, number | null>;
+  metrics?: Record<string, number | boolean | null>;
   patternFit?: number;
 };
 type Snapshot = {

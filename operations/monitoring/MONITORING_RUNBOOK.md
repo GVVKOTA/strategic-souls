@@ -16,9 +16,9 @@ This runbook documents the automated production health monitor and GitHub Issues
 | `homepage-html` | `/`, `/gvv-approved.jpg`, sampled `/_next/static/*` | `critical` (asset failure: `high`) | HTTP 200 HTML with `Strategic Souls`, CSP & HSTS headers, valid static JS/CSS/logo delivery |
 | `release-identity` | `/api/release` | `high` | HTTP 200 `no-store` JSON with `provenance: "IDENTIFIED"`, 40-hex `buildCommit`, `workerVersionId` |
 | `health-readiness` | `/api/health` | `critical` | HTTP 200 `no-store` JSON with `status: "ok"`, `worker.ok: true`, `database.ok: true` (`SELECT 1`) |
-| `public-market-references` | `/api/markets/public` | `medium` | HTTP 200 JSON with valid `asOf` within `7` days (weekend/holiday-tolerant) and non-empty `providers` |
-| `public-market-overview` | `/api/markets/overview?source=public-cache` | `high` (`critical` on rights leak) | HTTP 200 JSON with 8 distinct cards; every guest card `value === null` OR `redistributable === true` |
-| `auth-session-and-isolation` | `/api/auth/session`, `/api/x1/workspace`, `/api/x2/providers` | `critical` | Guest session returns `200` (`authenticated: false`); private endpoints fail closed (`401`/`403`) |
+| `public-market-references` | `/api/market/public` | `medium` | HTTP 200 JSON with valid `asOf` within `7` days (weekend/holiday-tolerant) and non-empty `providers` |
+| `public-market-overview` | `/api/market/overview?source=public-cache` | `high` (`critical` on rights leak) | HTTP 200 JSON with 8 distinct cards; every guest card `value === null` OR `redistributable === true` |
+| `auth-session-and-isolation` | `/api/auth/session`, `/api/x1/workspace`, `/api/profile` | `critical` | Guest session returns `200` (`authenticated: false`); private endpoints fail closed (`401`/`403`) |
 **Retry & Threshold Policy:**
 - **Within a run:** Each probe retries up to `2` times (`3` total attempts; `1s`, `2.5s` backoff) with `15s` request timeout and `512 KiB` body cap.
 - **Latency:** Warning logged above `4000ms` (`SS_MONITOR_WARN_LATENCY_MS`); sustained latency above `8000ms` (`SS_MONITOR_FAIL_LATENCY_MS`) classifies as `HIGH_LATENCY` (`medium`).
@@ -30,7 +30,7 @@ This runbook documents the automated production health monitor and GitHub Issues
 - **Best-Effort Timing:** GitHub Actions `schedule` triggers are best-effort and may run several minutes late during GitHub queue congestion. This is **not** a guaranteed 15-minute SLA or staffed 24/7 NOC.
 - **Explicit Blind Spots:**
   - Client-side browser JavaScript exceptions, WebGL shader errors, and mobile layout regressions are **not** observable by server-side HTTP probes.
-  - Authenticated user flows (login/signup/Soul Scan execution/Chats/Rooms) and the private owner Angel One VPC adapter (`MARKET_DATA_ADAPTER`) are **not** probed continuously in production to avoid synthetic user spam, D1 quota noise, or broker API usage.
+  - Authenticated user flows (login/signup/Soul Scan execution/Chats/Rooms) and live IndianAPI credit-consuming probes are **not** triggered continuously by the public uptime monitor to avoid synthetic user spam, D1 quota noise, or IndianAPI credit burn.
   - Entitlement-blocked markets (`value: null`), market closures, weekends, and public holiday delays are treated as **normal** states, not incidents.
 ## 4. Owner Notification Setup (`GVVKOTA`)
 Automation assigns incident issues to `GVVKOTA` and applies labels `incident`, `production`, `automated`, `severity:*`, `needs-attention`. **GitHub only sends email or mobile push notifications based on the owner's personal GitHub account settings:**

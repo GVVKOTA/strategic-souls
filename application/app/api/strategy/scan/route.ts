@@ -1,7 +1,7 @@
 /**
  * Strategic Souls — Strategy Scan Execution Endpoint.
  * Runs Classic, Advanced (Build / Discover NL-to-AST / Draw), and Watchlist Soul Scans
- * synchronously against real cached daily/intraday OHLCV from src/lib/marketData.ts.
+ * synchronously against real cached IndianAPI Daily Close + Volume data from src/lib/marketData.ts.
  */
 import { getAuthenticatedUser } from "../../../../backend/auth/session";
 import { account, database, rate } from "../../../../database/queries/repository";
@@ -28,11 +28,16 @@ import { compileFormula, evaluateScan, requiredScanBars } from "../../../../back
 import { researchUniverse } from "../../../../backend/services/market-data/data-service";
 import { evaluateNifty500PackedScan } from "../../../../backend/services/market-data/nifty500-pack-scan";
 import type { Interval } from "../../../../backend/services/market-data/data-types";
-import { readMetaCache, writeMetaCache } from "../../../../src/lib/marketData";
+import {
+  canAccessExchangeMarketData,
+  FEATURED_NIFTY500_CACHE_KEY,
+  readMetaCache,
+  writeMetaCache,
+} from "../../../../src/lib/marketData";
 
 export const dynamic = "force-dynamic";
 const MAX_SCAN_BODY_BYTES = 524_288;
-const FEATURED_CACHE_KEY = "meta:featured_nifty500_v2:1d";
+const FEATURED_CACHE_KEY = FEATURED_NIFTY500_CACHE_KEY;
 const FEATURED_CACHE_TTL_MS = 120_000;
 
 const DAILY_FEATURED_SCANS = Object.freeze([
@@ -187,15 +192,28 @@ async function handle(request: Request): Promise<Response> {
     const searchParams = new URL(request.url).searchParams;
     if (request.method === "GET" && searchParams.get("featured") === "1") {
       await rate(guestRateKey(request) + ":featured", 60, 60_000).catch(() => {});
+      const maybeUser = await getAuthenticatedUser(request).catch(() => null);
+      if (!canAccessExchangeMarketData(Boolean(maybeUser)).allowed) {
+        return Response.json(
+          {
+            ok: true,
+            gated: true,
+            featured: {
+              asOf: new Date().toISOString(),
+              universeCount: 0,
+              source: "IndianAPI",
+              gated: true,
+              message: "Sign in to view IndianAPI Nifty 500 daily setups.",
+              items: [],
+            },
+          },
+          { headers },
+        );
+      }
       const featured = await computeFeaturedDailyCounts();
       return Response.json(
-        { ok: true, featured },
-        {
-          headers: {
-            "Cache-Control": "public, max-age=60, stale-while-revalidate=120",
-            "X-Scan-Trace-Id": traceId,
-          },
-        },
+        { ok: true, featured: { ...featured, source: "IndianAPI" } },
+        { headers },
       );
     }
 
@@ -205,25 +223,32 @@ async function handle(request: Request): Promise<Response> {
         protectMutation(request, MAX_SCAN_BODY_BYTES);
         const guestInput = await body(request, MAX_SCAN_BODY_BYTES);
         if (String(guestInput.action ?? "") === "preview-classic") {
+          if (!canAccessExchangeMarketData(false).allowed) {
+            throw new HttpError(
+              401,
+              "Sign in to run IndianAPI Soul Scans (public exchange redistribution is disabled on the current plan).",
+            );
+          }
           await rate(guestRateKey(request) + ":preview", 30, 60_000);
           const rawFormula = String(guestInput.formula ?? "").trim();
           if (!rawFormula || rawFormula.length > 600) {
             throw new HttpError(400, "Enter a valid Classic scan formula.");
           }
           const rawIv = String(guestInput.interval ?? "1d").trim();
-          const interval: Interval = ["30m", "1h", "3h", "6h", "1d"].includes(rawIv)
-            ? (rawIv as Interval)
-            : "1d";
+          if (["30m", "1h", "3h", "6h"].includes(rawIv)) {
+            throw new HttpError(
+              400,
+              "Intraday scan intervals are unavailable on the current IndianAPI plan. Select Daily (1D).",
+            );
+          }
+          const interval: Interval = "1d";
           const rule = compileFormula(rawFormula);
           const minBars = requiredScanBars(rule.ast);
-          const packed =
-            interval === "1d"
-              ? await evaluateNifty500PackedScan([rule], { minimumBars: minBars })
-              : null;
+          const packed = await evaluateNifty500PackedScan([rule], { minimumBars: minBars });
           let report = packed ? packed.reports[0] : null;
           let sourceLabel = packed
-            ? `Nifty 500 (${packed.universeCount} cached NSE stocks)`
-            : "Nifty 500";
+            ? `IndianAPI Nifty 500 (${packed.universeCount} / 500 cached NSE stocks)`
+            : "IndianAPI Nifty 500";
           if (!report) {
             const data = await researchUniverse("guest", {
               interval,

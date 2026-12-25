@@ -1238,6 +1238,12 @@ export async function mutateWorkspace(
     if (!interval) {
       throw new HttpError(400, "Choose a supported timeframe.");
     }
+    if (isIntradayInterval(interval)) {
+      throw new HttpError(
+        400,
+        "Intraday scan intervals (30m, 1H, 3H, 6H) are unavailable on the current IndianAPI plan. Select Daily (1D).",
+      );
+    }
     const definition: ResearchDefinition = {
       name,
       description,
@@ -1374,7 +1380,7 @@ export async function mutateWorkspace(
         ...(isLargeDrawUniverse
           ? {
               sourceLineageSummary: {
-                provider: "Yahoo Finance",
+                provider: "IndianAPI",
                 displayAllowed: true,
                 derivedDisplayAllowed: true,
                 rightsExpiresAt: null,
@@ -1460,6 +1466,16 @@ export async function mutateWorkspace(
   }
   if (action === "run-scan") {
     const definition = researchDefinition(input);
+    const hasCustomCsv =
+      typeof input.customCsv === "string" &&
+      input.customCsv.trim().length > 0 &&
+      (definition.universePreset === undefined || definition.universePreset === "CUSTOM_CSV");
+    if (!hasCustomCsv && isIntradayInterval(definition.interval)) {
+      throw new HttpError(
+        400,
+        "Intraday scan intervals (30m, 1H, 3H, 6H) are unavailable on the current IndianAPI plan. Select Daily (1D).",
+      );
+    }
     const requestId = retryKey(input.requestId),
       mode = definition.mode,
       name = definition.name,
@@ -1507,7 +1523,7 @@ export async function mutateWorkspace(
             discoveredCount: 500,
             authorizedCount: packedRun.universeCount,
             asOf: packedRun.asOf,
-            source: `Nifty 500 (${packedRun.universeCount} cached NSE stocks)`,
+            source: `IndianAPI Nifty 500 (${packedRun.universeCount} / 500 cached NSE stocks)`,
             pointInTime: false,
             lineage: [] as ResearchUniverse["lineage"],
             rights: { storage: false, display: true, derivedDisplay: true },
@@ -1683,7 +1699,7 @@ export async function mutateWorkspace(
       const lineageList = isLargeUniverse ? [] : (data.lineage ?? []);
       const sourceLineageSummary = isLargeUniverse
         ? {
-            provider: "Yahoo Finance",
+            provider: "IndianAPI",
             displayAllowed: true,
             derivedDisplayAllowed: true,
             rightsExpiresAt: null,

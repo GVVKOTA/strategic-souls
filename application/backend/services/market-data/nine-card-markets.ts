@@ -1,8 +1,9 @@
 /**
- * Strategic Souls V3 — Eight-Tile Global Market Overview & D1 Layout Persistence.
+ * Strategic Souls — Eight-Tile Global Market Overview & D1 Layout Persistence.
  * Enforces the strict 8-instrument Global allowlist:
- *   NIFTY 50, SENSEX, BANK NIFTY, Nifty Midcap Select, GOLD, SILVER MCX, CL Jan 2027, USD/INR.
- * Reconciles legacy 9-card stored layouts without destroying user watchlists/holdings/history.
+ *   NIFTY 50, SENSEX, BANK NIFTY, Nifty Midcap Select, MCX Gold, MCX Silver, MCX Crude Oil, USD/INR.
+ * Sole exchange provider: IndianAPI (MCX INR commodities + NSE equities). Official ECB FX remains public.
+ * Indian indices honestly report unavailable on the current IndianAPI plan.
  */
 import { database, rate } from "../../../database/queries/repository";
 import { HttpError } from "../../middleware/security";
@@ -10,18 +11,20 @@ import { registryInstrument } from "./instrument-registry";
 import type { MarketSnapshot } from "./market-data";
 import { loadOfficialReferences } from "./official-references";
 import {
+  canAccessExchangeMarketData,
   getMarketQuotes,
+  isPublicExchangeRedistributionEnabled,
   type MarketQuote,
 } from "../../../src/lib/marketData";
 import {
   getIndianExchangeSession,
   getNymexGlobexSession,
-} from "./angelone/calendar";
+} from "./exchange-calendar";
 import type {
   DataQualityState,
   ExchangeSessionState,
   NormalizedMarketQuote,
-} from "./angelone/types";
+} from "./data-types";
 import {
   ALLOWED_GLOBAL_MARKET_IDS,
   DEFAULT_EIGHT_CARD_IDS,
@@ -64,7 +67,8 @@ const BROKER_SESSIONS: Record<
   SCHEDULE_UNKNOWN: { state: "UNKNOWN", label: "Market hours" },
 };
 function usablePrivateQuote(quote: NormalizedMarketQuote | null): quote is NormalizedMarketQuote {
-  return !!quote && typeof quote.id === "string" && quote.sourceMode === "PRIVATE_OWNER_FEED" &&
+  return !!quote && typeof quote.id === "string" &&
+    (quote.sourceMode === "INDIANAPI_PRIVATE" || quote.sourceMode === "INDIANAPI_PUBLIC") &&
     ["NSE", "BSE", "MCX"].includes(quote.exchange) && typeof quote.currency === "string" && typeof quote.unit === "string" &&
     typeof quote.ltp === "number" && Number.isFinite(quote.ltp) && quote.ltp > 0 &&
     Object.hasOwn(BROKER_SESSIONS, quote.marketState) && Object.hasOwn(BROKER_QUOTE_QUALITY, quote.quality) &&
@@ -323,19 +327,19 @@ function mapMarketQuoteToCard(
     sparkline: spark,
     sparklinePeriodLabel: spark ? `${spark.length}D` : null,
     sparklineReturnPct: sparklineReturn(spark),
-    contractLabel: quote.assetClass === "FUTURE" ? quote.yahooSymbol : null,
+    contractLabel: quote.contractLabel ?? null,
     marketTimezone: quote.timezone,
     isLive: quote.isLive,
     provider: quote.source,
-    sourceUrl: entry?.sourceUrl ?? "",
+    sourceUrl: entry?.sourceUrl ?? "https://indianapi.in/",
     sourceObservedAtUTC: quote.marketTimeUTC,
     sourceObservedPrecision: "TIMESTAMP",
     ingestedAtUTC: quote.retrievedAtUTC,
     quality,
     marketSession: session.state,
     sessionLabel: session.label,
-    reasonCode: quote.stale ? "Last cached close" : quote.isLive ? "Live market quote" : "Latest market quote",
-    redistributable: true,
+    reasonCode: quote.stale ? "Last cached IndianAPI quote" : quote.isLive ? "Live IndianAPI quote" : "Latest IndianAPI quote",
+    redistributable: canonicalId.startsWith("ECB:") || isPublicExchangeRedistributionEnabled(),
   };
 }
 export function buildMarketOverviewCards(
@@ -346,6 +350,7 @@ export function buildMarketOverviewCards(
   privateSparklines: ReadonlyMap<string, number[]> = new Map(),
   sharedSparklines: ReadonlyMap<string, number[]> = new Map(),
   liveQuotes: ReadonlyMap<string, MarketQuote> = new Map(),
+  exchangeAccessPermitted = true,
 ): MarketOverviewCard[] {
   const reconciled = reconcileGlobalMarketIds(ids);
   const allPoints = [...snapshot.quotes, ...snapshot.yields];
@@ -361,7 +366,7 @@ export function buildMarketOverviewCards(
     const resolvedQuoteId = mcxAliasMap.get(canonicalId) ?? canonicalId;
     const privateQuote =
       privateQuoteMap.get(canonicalId) ?? privateQuoteMap.get(resolvedQuoteId);
-    if (privateQuote?.sourceMode === "PRIVATE_OWNER_FEED" && privateQuote.ltp !== null) {
+    if (privateQuote && privateQuote.ltp !== null) {
       const quality = BROKER_QUOTE_QUALITY[privateQuote.quality];
       if (quality) {
         const session = BROKER_SESSIONS[privateQuote.marketState];
@@ -389,8 +394,8 @@ export function buildMarketOverviewCards(
           contractLabel: formatContractMonth(privateQuote.expiry),
           marketTimezone: "Asia/Kolkata",
           isLive: privateQuote.isLive && quality === "REAL_TIME" && session.state === "OPEN",
-          provider: "Exchange data",
-          sourceUrl: entry?.sourceUrl ?? "",
+          provider: "IndianAPI",
+          sourceUrl: entry?.sourceUrl ?? "https://indianapi.in/",
           sourceObservedAtUTC: privateQuote.exchangeTimestampUTC,
           sourceObservedPrecision: privateQuote.exchangeTimestampUTC ? "TIMESTAMP" : "UNAVAILABLE",
           ingestedAtUTC: privateQuote.retrievalTimestampUTC,
@@ -398,9 +403,9 @@ export function buildMarketOverviewCards(
           marketSession: session.state,
           sessionLabel: session.label,
           reasonCode: typeof privateQuote.freshnessReason === "string"
-            ? privateQuote.freshnessReason.replace(/broker|angel\s*one|smartapi/gi, "exchange")
-            : "Exchange observation received.",
-          redistributable: false,
+            ? privateQuote.freshnessReason
+            : "IndianAPI observation received.",
+          redistributable: privateQuote.sourceMode === "INDIANAPI_PUBLIC",
         };
       }
     }
@@ -468,20 +473,51 @@ export function buildMarketOverviewCards(
     if (liveQuote) {
       return mapMarketQuoteToCard(canonicalId, entry, liveQuote);
     }
+    const upper = (entry?.id ?? canonicalId).toUpperCase();
+    const isIndianIndex =
+      upper === "NSE:NIFTY" ||
+      upper === "BSE:SENSEX" ||
+      upper === "NSE:BANKNIFTY" ||
+      upper === "NSE:MIDCPNIFTY";
+    const isMcxCommodity =
+      upper === "MCX:GOLD" ||
+      upper === "MCX:SILVER" ||
+      upper === "MCX:CRUDEOIL";
     const resolvedUnit = (() => {
-      const upper = (entry?.id ?? canonicalId).toUpperCase();
       if (entry?.assetClass === "INDEX") return "pts";
-      if (upper === "GLOBAL:CL" || /^GLOBAL:CL[FGHJKMNQUVXZ]\d{2}$/.test(upper)) return "USD/bbl";
-      if (upper === "COMEX:GOLD" || upper === "COMEX:SILVER" || upper === "MCX:GOLD" || upper === "MCX:SILVER") return "USD/oz";
-      return entry?.currency ?? "pts";
+      if (upper === "MCX:GOLD") return "INR / 10g";
+      if (upper === "MCX:SILVER") return "INR / kg";
+      if (upper === "MCX:CRUDEOIL") return "INR / bbl";
+      return entry?.currency ?? "INR";
     })();
+    const fallbackShortLabel =
+      upper === "MCX:GOLD"
+        ? "GOLD (MCX)"
+        : upper === "MCX:SILVER"
+          ? "SILVER (MCX)"
+          : upper === "MCX:CRUDEOIL"
+            ? "CRUDE OIL (MCX)"
+            : entry?.label ?? canonicalId.split(":")[1] ?? canonicalId;
+    const fallbackName =
+      upper === "MCX:GOLD"
+        ? "MCX Gold Futures (INR)"
+        : upper === "MCX:SILVER"
+          ? "MCX Silver Futures (INR)"
+          : upper === "MCX:CRUDEOIL"
+            ? "MCX Crude Oil Futures (INR)"
+            : entry?.name ?? canonicalId;
+    const reasonCode = isIndianIndex
+      ? "Indian index quotes are unavailable on the current IndianAPI plan."
+      : isMcxCommodity && !exchangeAccessPermitted
+        ? "Sign in to view IndianAPI MCX commodity quotes (public exchange redistribution disabled)."
+        : "Quote temporarily unavailable from IndianAPI.";
     return {
       canonicalId: entry?.id ?? canonicalId,
-      shortLabel: entry?.label ?? canonicalId.split(":")[1] ?? canonicalId,
-      name: entry?.name ?? canonicalId,
-      venue: market,
-      assetClass: entry?.assetClass ?? "INDEX",
-      currency: entry?.currency ?? "USD",
+      shortLabel: fallbackShortLabel,
+      name: fallbackName,
+      venue: isMcxCommodity ? "MCX" : market,
+      assetClass: isMcxCommodity ? "FUTURE" : (entry?.assetClass ?? "INDEX"),
+      currency: isMcxCommodity || isIndianIndex ? "INR" : (entry?.currency ?? "INR"),
       quoteUnit: resolvedUnit,
       value: null,
       absoluteChange: null,
@@ -494,17 +530,15 @@ export function buildMarketOverviewCards(
       contractLabel: null,
       marketTimezone: session.timezone,
       isLive: false,
-      provider: "Market data",
-      sourceUrl: entry?.sourceUrl ?? "",
+      provider: isIndianIndex || isMcxCommodity ? "IndianAPI" : "Market data",
+      sourceUrl: entry?.sourceUrl ?? "https://indianapi.in/",
       sourceObservedAtUTC: null,
       sourceObservedPrecision: "UNAVAILABLE",
       ingestedAtUTC: snapshot.asOf,
       quality: "UNAVAILABLE",
       marketSession: session.state,
       sessionLabel: session.label,
-      reasonCode: entry?.id === "GLOBAL:CL"
-        ? "No authorized NYMEX WTI crude active contract feed is connected."
-        : "Quote feed is currently unavailable for this instrument.",
+      reasonCode,
       redistributable: false,
     };
   });
@@ -516,16 +550,18 @@ export async function getMarketOverviewPayload(
 ) {
   const layoutPromise = getUserMarketLayout(subject);
   const now = new Date().toISOString();
+  const exchangePermitted = canAccessExchangeMarketData(Boolean(subject)).allowed;
   const marketQuotesPromise = layoutPromise.then(async ({ ids }) => {
+    if (!exchangePermitted) return new Map<string, MarketQuote>();
     try {
       return await getMarketQuotes(ids, {
-        includeSparkline: true,
+        includeSparkline: false,
         cacheOnly,
-        concurrency: 8,
+        concurrency: 4,
         timeoutMs: 4_800,
       });
     } catch {
-      console.warn({ event: "market_overview_source_unavailable", source: "marketData" });
+      console.warn({ event: "market_overview_source_unavailable", source: "indianapi" });
       return new Map<string, MarketQuote>();
     }
   });
@@ -541,17 +577,29 @@ export async function getMarketOverviewPayload(
     })(),
     marketQuotesPromise,
   ]);
-  const allowedCatalog = DEFAULT_EIGHT_CARD_IDS.map((id) => registryInstrument(id))
-    .filter((i): i is NonNullable<typeof i> => !!i)
-    .map((i) => ({
-      id: i.id,
-      label: i.label,
-      name: i.name,
-      market: i.market,
-      assetClass: i.assetClass,
-      currency: i.currency ?? "",
-      mappingStatus: i.mappingStatus,
-    }));
+  const allowedCatalog = DEFAULT_EIGHT_CARD_IDS.map((id) => {
+    const i = registryInstrument(id);
+    if (i) {
+      return {
+        id: i.id,
+        label: i.label,
+        name: i.name,
+        market: i.market,
+        assetClass: i.assetClass,
+        currency: i.currency ?? "INR",
+        mappingStatus: i.mappingStatus,
+      };
+    }
+    return {
+      id,
+      label: id.split(":")[1] ?? id,
+      name: id,
+      market: id.split(":")[0] ?? "MCX",
+      assetClass: "FUTURE",
+      currency: "INR",
+      mappingStatus: "VERIFIED_REGISTRY",
+    };
+  });
   return {
     asOf: new Date().toISOString(),
     layout,
@@ -563,9 +611,10 @@ export async function getMarketOverviewPayload(
       new Map(),
       new Map(),
       liveQuotes,
+      exchangePermitted,
     ),
     catalog: allowedCatalog,
     disclosure:
-      "Quotes are cached server-side (2-minute quote TTL, 24-hour daily OHLCV TTL) with fallback to the last cached close when markets are closed.",
+      "Official ECB FX and US Treasury yields remain public. IndianAPI powers MCX INR commodities and NSE daily close + volume history with server-side D1 caching; NSE/BSE index endpoints are unavailable on the current IndianAPI plan.",
   };
 }

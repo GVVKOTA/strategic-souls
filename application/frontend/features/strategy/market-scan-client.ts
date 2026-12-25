@@ -26,9 +26,10 @@ export type MarketScanProgress = {
 export type UniverseReadinessView = {
   universe: string;
   name?: string;
+  source?: string;
   membership: {
     version: string;
-    effectiveDate: string;
+    effectiveDate: string | null;
     expectedCount?: number;
     distinctCount?: number;
     count: number;
@@ -37,19 +38,39 @@ export type UniverseReadinessView = {
   coverage?: {
     expected: number;
     mapped: number;
+    loaded?: number;
     fetched: number;
     ready: number;
+    eligible?: number;
+    fresh?: number;
     stale: number;
+    excluded?: number;
     unavailable: number;
+    latestDate?: string | null;
     pct: number;
   };
   eligibleTimeframes?: string[];
+  capabilities?: {
+    dailyCloseAndVolume: boolean;
+    ohlc: boolean;
+    intraday: boolean;
+  };
   rightsMode?: "DISPLAY_AND_DERIVED" | "DERIVED_ONLY" | "NONE";
-  sourceQuality?: "PUBLISHED_EOD" | "STALE" | "UNAVAILABLE";
+  sourceQuality?: string;
   warming?: boolean;
   lastRefreshAt?: string | null;
   nextRefreshAt?: string | null;
   pausedUntil?: string | null;
+  planBlocker?: string | null;
+  quota?: {
+    callsMade: number;
+    estimatedRemaining: number;
+    safetyFloorRemaining: number;
+    usageEndpointSupported: boolean;
+    circuitOpen: boolean;
+    circuitOpenUntil: string | null;
+    circuitReason: string | null;
+  } | null;
   attribution?: { label: string; url: string } | null;
   status: string;
   reasonCode?: string | null;

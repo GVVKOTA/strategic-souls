@@ -70,14 +70,12 @@ export const COMMON_INSTRUMENT_ALIASES: Readonly<Record<string, readonly string[
   "NSE:MIDCPNIFTY": ["NIFTY MIDCAP SELECT", "NIFTY MID SELECT", "MIDCAP SELECT", "MIDCPNIFTY", "NIFTYMIDSELECT"],
   "NSE:INDIAVIX": ["INDIAVIX", "INDIA VIX", "VIX INDIA"],
   "BSE:SENSEX": ["SENSEX", "BSE SENSEX", "BSE 30", "99919000"],
-  "MCX:GOLD04DEC26FUT": ["GOLD", "MCX GOLD", "GOLD FUTURES", "GOLD04DEC26FUT", "495213"],
-  "MCX:CRUDEOIL18DEC26FUT": ["CRUDE", "CRUDEOIL", "CRUDE OIL", "MCX CRUDE", "CRUDEOIL18DEC26FUT", "576264"],
-  "COMEX:GOLD": ["GOLD", "GOLD CONTRACT", "COMEX GOLD", "GC=F", "MCX:GOLD", "GOLD FUTURES"],
-  "COMEX:SILVER": ["SILVER", "COMEX SILVER", "SI=F", "MCX:SILVER", "SILVER FUTURES"],
-  "MCX:GOLD": ["GOLD", "COMEX GOLD", "MCX GOLD"],
-  "MCX:SILVER": ["SILVER", "COMEX SILVER", "MCX SILVER"],
-  "MCX:CRUDEOIL": ["CRUDE OIL CONTRACT", "MCX CRUDEOIL ROOT"],
-  "GLOBAL:CL": ["CL", "WTI", "WTI CRUDE", "NYMEX CL", "CRUDE", "CRUDEOIL", "CRUDE OIL", "CRUDE OIL FUTURES", "CL1!"],
+  "MCX:GOLD04DEC26FUT": ["GOLD04DEC26FUT", "495213"],
+  "MCX:CRUDEOIL18DEC26FUT": ["CRUDEOIL18DEC26FUT", "576264"],
+  "MCX:GOLD": ["GOLD", "MCX GOLD", "GOLD FUTURES", "COMEX GOLD", "MCX:GOLD"],
+  "MCX:SILVER": ["SILVER", "MCX SILVER", "SILVER FUTURES", "COMEX SILVER", "MCX:SILVER"],
+  "MCX:CRUDEOIL": ["CRUDEOIL", "CRUDE", "CRUDE OIL", "MCX CRUDE", "MCX CRUDEOIL", "CRUDE OIL FUTURES", "CL"],
+  "GLOBAL:CL": ["WTI", "WTI CRUDE", "NYMEX CL", "CL1!"],
   "GLOBAL:CLF27": ["CLF27", "CLF2027", "CL JAN FUT", "CL JAN 2027", "WTI JAN 2027"],
   "GLOBAL:XAUUSD": ["GOLD SPOT", "SPOT GOLD", "XAUUSD", "XAU/USD", "LBMA GOLD"],
   "GLOBAL:XAGUSD": ["SILVER SPOT", "SPOT SILVER", "XAGUSD", "XAG/USD", "LBMA SILVER"],
@@ -352,7 +350,7 @@ export const X2_INSTRUMENTS: readonly CanonicalRegistryEntry[] = [
     currency: "INR",
     sector: "Automobiles",
     aliases: COMMON_INSTRUMENT_ALIASES["NSE:TMPV"],
-    sourceUrl: "https://finance.yahoo.com/quote/TMPV.NS",
+    sourceUrl: "https://www.nseindia.com/get-quote/equity/TMPV/Tata-Motors-Passenger-Vehicles-Limited",
     mappingStatus: "VERIFIED_REGISTRY",
   },
   {
@@ -529,20 +527,42 @@ export const X2_INSTRUMENTS: readonly CanonicalRegistryEntry[] = [
     sourceUrl: "https://www.mcxindia.com/market-data/contract-specifications",
     mappingStatus: "IDENTITY_ONLY",
   },
-  ...[
-    ["COMEX:GOLD", "GOLD", "Gold Futures (COMEX)", "COMEX", "USD"],
-    ["COMEX:SILVER", "SILVER", "Silver Futures (COMEX)", "COMEX", "USD"],
-  ].map(([id, label, fullName, market, currency]) => ({
-    id,
-    label,
-    name: fullName,
-    market,
+  {
+    id: "MCX:GOLD",
+    label: "GOLD (MCX)",
+    name: "MCX Gold Futures (INR)",
+    market: "MCX",
     assetClass: "FUTURE",
-    currency,
-    aliases: COMMON_INSTRUMENT_ALIASES[id] ?? [label, market + " " + label],
-    sourceUrl: "https://www.cmegroup.com/markets/metals.html",
+    currency: "INR",
+    sector: "Precious Metals Futures",
+    aliases: COMMON_INSTRUMENT_ALIASES["MCX:GOLD"],
+    sourceUrl: "https://www.mcxindia.com/market-data/contract-specifications",
     mappingStatus: "VERIFIED_REGISTRY",
-  })),
+  },
+  {
+    id: "MCX:SILVER",
+    label: "SILVER (MCX)",
+    name: "MCX Silver Futures (INR)",
+    market: "MCX",
+    assetClass: "FUTURE",
+    currency: "INR",
+    sector: "Precious Metals Futures",
+    aliases: COMMON_INSTRUMENT_ALIASES["MCX:SILVER"],
+    sourceUrl: "https://www.mcxindia.com/market-data/contract-specifications",
+    mappingStatus: "VERIFIED_REGISTRY",
+  },
+  {
+    id: "MCX:CRUDEOIL",
+    label: "CRUDE OIL (MCX)",
+    name: "MCX Crude Oil Futures (INR)",
+    market: "MCX",
+    assetClass: "FUTURE",
+    currency: "INR",
+    sector: "Energy Futures",
+    aliases: COMMON_INSTRUMENT_ALIASES["MCX:CRUDEOIL"],
+    sourceUrl: "https://www.mcxindia.com/market-data/contract-specifications",
+    mappingStatus: "VERIFIED_REGISTRY",
+  },
   {
     id: "GLOBAL:CL",
     label: "Crude Oil (WTI)",
@@ -715,13 +735,15 @@ export const X2_INSTRUMENTS: readonly CanonicalRegistryEntry[] = [
 export const registryInstrument = (id: string) => {
   const upper = id.trim().toUpperCase();
   const mapped =
-    upper === "MCX:GOLD" || upper.startsWith("MCX:GOLD")
-      ? "COMEX:GOLD"
-      : upper === "MCX:SILVER" || upper.startsWith("MCX:SILVER")
-        ? "COMEX:SILVER"
-        : upper === "NSE:TATAMOTORS"
-          ? "NSE:TMPV"
-          : upper;
+    upper === "COMEX:GOLD" || upper.startsWith("MCX:GOLD")
+      ? "MCX:GOLD"
+      : upper === "COMEX:SILVER" || upper.startsWith("MCX:SILVER")
+        ? "MCX:SILVER"
+        : upper === "GLOBAL:CL" || /^GLOBAL:CL[FGHJKMNQUVXZ]\d{2}$/.test(upper) || upper.startsWith("MCX:CRUDEOIL")
+          ? "MCX:CRUDEOIL"
+          : upper === "NSE:TATAMOTORS"
+            ? "NSE:TMPV"
+            : upper;
   return X2_INSTRUMENTS.find((i) => i.id.toUpperCase() === mapped);
 };
 function cleanToken(text: string): string {

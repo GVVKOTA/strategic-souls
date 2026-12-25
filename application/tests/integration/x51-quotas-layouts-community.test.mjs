@@ -3,7 +3,7 @@
  * - 9-Card Market Grid D1 persistence, optimistic concurrency (409), validation (400), IDOR isolation
  * - Atomic Classic Scan Quota (8/day Asia/Kolkata IST reset) + failed-run release + 0-match counting
  * - Atomic Advanced Scan Quota (1/rolling-60m) + concurrent Promise.all race guard
- * - Community Research Network: One-Click Post Soul, Angel One source-rights redaction (403),
+ * - Community Research Network: One-Click Post Soul, private CSV source-rights redaction (403),
  *   FOLLOWERS visibility + follow-request approval, Save/Comment/Copy/Pin(<=3)/Delete, Block isolation
  * - Secure Media Upload validator: auth (401), CSRF (403), forged SVG/script MIME rejection (400),
  *   honest R2-missing fail-closed (503 OBJECT_STORAGE_NOT_CONFIGURED)
@@ -282,7 +282,7 @@ async function importMod(path) {
   if (m.status === "linked") await m.evaluate();
   return m.namespace;
 }
-const overviewRoute = await importMod("app/api/markets/overview/route.ts");
+const overviewRoute = await importMod("app/api/market/overview/route.ts");
 const strategyScanRoute = await importMod("app/api/strategy/scan/route.ts");
 const networkRoute = await importMod("app/api/community/network/route.ts");
 const mediaUploadRoute = await importMod("app/api/media/upload/route.ts");
@@ -322,36 +322,36 @@ function makeReq(path, method = "GET", jsonBody = undefined, origin = "https://s
 test("8-Tile Global Market Grid persists per user, enforces 409 optimistic concurrency, validates strict 8-tile allowlist, and resists IDOR", async () => {
   currentUser = { userId: "user-a", displayName: "Alice Quant", email: "a@test.local", authProvider: "email" };
   // Default 8 cards strictly matching the V3 allowlist
-  const r0 = await overviewRoute.GET(makeReq("/api/markets/overview"));
+  const r0 = await overviewRoute.GET(makeReq("/api/market/overview"));
   assert.equal(r0.status, 200);
   const d0 = await r0.json();
   assert.equal(d0.cards.length, 8);
   assert.equal(d0.cards[3].canonicalId, "NSE:MIDCPNIFTY");
   assert.equal(d0.cards[3].shortLabel, "Nifty Midcap Select");
-  assert.equal(d0.cards[6].canonicalId, "GLOBAL:CL");
-  assert.equal(d0.cards[6].quoteUnit, "USD/bbl");
+  assert.equal(d0.cards[6].canonicalId, "MCX:CRUDEOIL");
+  assert.equal(d0.cards[6].quoteUnit, "INR / bbl");
   assert.equal(d0.cards[6].value, null);
   assert.equal(d0.layout.version, 0);
   // Reject < 8 cards or duplicates or non-allowlisted IDs (including retired SPX/NDX/N225/BRENT)
   const badLen = await overviewRoute.POST(
-    makeReq("/api/markets/overview", "POST", { expectedVersion: 0, ids: ["NSE:NIFTY", "BSE:SENSEX"] }),
+    makeReq("/api/market/overview", "POST", { expectedVersion: 0, ids: ["NSE:NIFTY", "BSE:SENSEX"] }),
   );
   assert.equal(badLen.status, 400);
   const badDup = await overviewRoute.POST(
-    makeReq("/api/markets/overview", "POST", {
+    makeReq("/api/market/overview", "POST", {
       expectedVersion: 0,
-      ids: ["NSE:NIFTY", "NSE:NIFTY", "NSE:BANKNIFTY", "NSE:NIFTYMIDCAP100", "MCX:GOLD", "MCX:SILVER", "GLOBAL:CL", "ECB:USDINR"],
+      ids: ["NSE:NIFTY", "NSE:NIFTY", "NSE:BANKNIFTY", "NSE:NIFTYMIDCAP100", "MCX:GOLD", "MCX:SILVER", "MCX:CRUDEOIL", "ECB:USDINR"],
     }),
   );
   assert.equal(badDup.status, 400);
   const badRetired = await overviewRoute.POST(
-    makeReq("/api/markets/overview", "POST", {
+    makeReq("/api/market/overview", "POST", {
       expectedVersion: 0,
-      ids: ["GLOBAL:SPX", "BSE:SENSEX", "NSE:BANKNIFTY", "NSE:NIFTYMIDCAP100", "MCX:GOLD", "MCX:SILVER", "GLOBAL:CL", "ECB:USDINR"],
+      ids: ["GLOBAL:SPX", "BSE:SENSEX", "NSE:BANKNIFTY", "NSE:NIFTYMIDCAP100", "MCX:GOLD", "MCX:SILVER", "MCX:CRUDEOIL", "ECB:USDINR"],
     }),
   );
   assert.equal(badRetired.status, 400);
-  // Valid reordered 8-tile save for User A
+  // Valid reordered 8-tile save for User A (including legacy alias normalization GLOBAL:CL -> MCX:CRUDEOIL)
   const customIds = [
     "ECB:USDINR",
     "GLOBAL:CL",
@@ -363,28 +363,28 @@ test("8-Tile Global Market Grid persists per user, enforces 409 optimistic concu
     "NSE:NIFTY",
   ];
   const rSave = await overviewRoute.POST(
-    makeReq("/api/markets/overview", "POST", { expectedVersion: 0, ids: customIds }),
+    makeReq("/api/market/overview", "POST", { expectedVersion: 0, ids: customIds }),
   );
   assert.equal(rSave.status, 200);
   const saved = await rSave.json();
   assert.equal(saved.layout.version, 1);
-  const migratedIds = ["ECB:USDINR", "GLOBAL:CL", "COMEX:SILVER", "COMEX:GOLD", "NSE:MIDCPNIFTY", "NSE:BANKNIFTY", "BSE:SENSEX", "NSE:NIFTY"];
+  const migratedIds = ["ECB:USDINR", "MCX:CRUDEOIL", "MCX:SILVER", "MCX:GOLD", "NSE:MIDCPNIFTY", "NSE:BANKNIFTY", "BSE:SENSEX", "NSE:NIFTY"];
   assert.deepEqual(saved.layout.ids, migratedIds);
   // Stale expectedVersion: 0 must return 409 Conflict
   const rConflict = await overviewRoute.POST(
-    makeReq("/api/markets/overview", "POST", { expectedVersion: 0, ids: customIds }),
+    makeReq("/api/market/overview", "POST", { expectedVersion: 0, ids: customIds }),
   );
   assert.equal(rConflict.status, 409);
   // A record persisted by the old build keeps its slot order and version on read.
   sql.prepare("UPDATE x1_records SET payload=? WHERE id=?")
     .run(JSON.stringify({ ids: customIds }), "market-layout:user-a");
-  const rReload = await overviewRoute.GET(makeReq("/api/markets/overview"));
+  const rReload = await overviewRoute.GET(makeReq("/api/market/overview"));
   const reloaded = await rReload.json();
   assert.deepEqual(reloaded.layout.ids, migratedIds);
   assert.equal(reloaded.layout.version, 1);
   // IDOR check: User B still gets defaults, not User A's layout
   currentUser = { userId: "user-b", displayName: "Bob Macro", email: "b@test.local", authProvider: "email" };
-  const rB = await overviewRoute.GET(makeReq("/api/markets/overview"));
+  const rB = await overviewRoute.GET(makeReq("/api/market/overview"));
   const dB = await rB.json();
   assert.equal(dB.layout.version, 0);
   assert.equal(dB.layout.ids[0], "NSE:NIFTY");
@@ -407,7 +407,7 @@ test("Classic Quota enforces 20 completed scans per IST civil day, counts valid 
       outcome: { family: "POSITIVE_RETURN", horizon: 10, threshold: 0, target: 5, stop: 3, costBps: 0 },
     }),
   );
-  assert.equal(blockedRes.status, 503);
+  assert.equal(blockedRes.status, 400);
   const qAfterFail = await scanQuotaMod.getScanQuotaSummary(DB, "user-a", nowMs);
   assert.equal(qAfterFail.classic.used, 0);
   // Run 20 valid Classic scans (including #20 with impossible threshold -> valid 0-match completed scan!)
@@ -502,7 +502,7 @@ test("Advanced Quota enforces 1 completed scan per rolling 60 minutes even under
   const res62 = await mkAdv("adv_after_62min_test");
   assert.equal(res62.status, 200);
 });
-test("Community Research Network: One-Click Post Soul, Angel One redaction (403), Follow Requests, Save/Comment/Copy/Pin/Delete & Privacy", async () => {
+test("Community Research Network: One-Click Post Soul, private CSV redaction (403), Follow Requests, Save/Comment/Copy/Pin/Delete & Privacy", async () => {
   // Fetch a real completed scan belonging to user-a
   const scanRow = sql
     .prepare("SELECT id FROM x1_scans WHERE subject='user-a' ORDER BY created_at DESC LIMIT 1")

@@ -509,13 +509,13 @@ export async function runProductionMonitor({
   }
   // 4. Official Public Market References
   {
-    const probe = await probeEndpoint({ url: `${origin}/api/markets/public`, fetchImpl, config, delayFn });
+    const probe = await probeEndpoint({ url: `${origin}/api/market/public`, fetchImpl, config, delayFn });
     let result;
     if (!probe.ok || probe.status !== 200) {
       result = makeCheckResult({
         id: "public-market-references",
         label: "Official Public Market References",
-        path: "/api/markets/public",
+        path: "/api/market/public",
         impactedFeature: "ECB FX & US Treasury Reference Feeds",
         severity: "medium",
         ok: false,
@@ -543,7 +543,7 @@ export async function runProductionMonitor({
         result = makeCheckResult({
           id: "public-market-references",
           label: "Official Public Market References",
-          path: "/api/markets/public",
+          path: "/api/market/public",
           impactedFeature: "ECB FX & US Treasury Reference Feeds",
           severity: "medium",
           ok: false,
@@ -559,7 +559,7 @@ export async function runProductionMonitor({
         result = makeCheckResult({
           id: "public-market-references",
           label: "Official Public Market References",
-          path: "/api/markets/public",
+          path: "/api/market/public",
           impactedFeature: "ECB FX & US Treasury Reference Feeds",
           severity: "medium",
           ok: false,
@@ -575,7 +575,7 @@ export async function runProductionMonitor({
         result = makeCheckResult({
           id: "public-market-references",
           label: "Official Public Market References",
-          path: "/api/markets/public",
+          path: "/api/market/public",
           impactedFeature: "ECB FX & US Treasury Reference Feeds",
           severity: "medium",
           ok: true,
@@ -594,7 +594,7 @@ export async function runProductionMonitor({
   // 5. Public Market Overview & Rights Gate
   {
     const probe = await probeEndpoint({
-      url: `${origin}/api/markets/overview?source=public-cache`,
+      url: `${origin}/api/market/overview?source=public-cache`,
       fetchImpl,
       config,
       delayFn,
@@ -604,7 +604,7 @@ export async function runProductionMonitor({
       result = makeCheckResult({
         id: "public-market-overview",
         label: "Public Market Overview & Rights Gate",
-        path: "/api/markets/overview?source=public-cache",
+        path: "/api/market/overview?source=public-cache",
         impactedFeature: "Global Dashboard Cards & Redistribution Rights Gate",
         severity: "high",
         ok: false,
@@ -630,7 +630,7 @@ export async function runProductionMonitor({
         result = makeCheckResult({
           id: "public-market-overview",
           label: "Public Market Overview & Rights Gate",
-          path: "/api/markets/overview?source=public-cache",
+          path: "/api/market/overview?source=public-cache",
           impactedFeature: "Global Dashboard Cards & Redistribution Rights Gate",
           severity: "high",
           ok: false,
@@ -640,13 +640,13 @@ export async function runProductionMonitor({
           attempts: probe.attempts,
           expected: "8 distinct market cards",
           observed: `cardsCount=${cards ? cards.length : "invalid_json"}`,
-          troubleshooting: "Inspect /api/markets/overview route and nine-card-markets.ts.",
+          troubleshooting: "Inspect /api/market/overview route and nine-card-markets.ts.",
         });
       } else if (!rightsSafe) {
         result = makeCheckResult({
           id: "public-market-overview",
           label: "Public Market Overview & Rights Gate",
-          path: "/api/markets/overview?source=public-cache",
+          path: "/api/market/overview?source=public-cache",
           impactedFeature: "Market-Data Redistribution Rights Gate",
           severity: "critical",
           ok: false,
@@ -662,7 +662,7 @@ export async function runProductionMonitor({
         result = makeCheckResult({
           id: "public-market-overview",
           label: "Public Market Overview & Rights Gate",
-          path: "/api/markets/overview?source=public-cache",
+          path: "/api/market/overview?source=public-cache",
           impactedFeature: "Global Dashboard Cards & Redistribution Rights Gate",
           severity: "high",
           ok: true,

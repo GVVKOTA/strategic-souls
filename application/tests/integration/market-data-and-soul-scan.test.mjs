@@ -1,21 +1,21 @@
 /**
- * Launch-Essentials Integration Suite — Unified Market Data Adapter & End-to-End Soul Scan.
+ * Launch-Essentials Integration Suite — IndianAPI-Only Market Data Adapter & End-to-End Soul Scan.
  *
  * Verifies:
- * 1. Static symbol registry (^NSEI, ^BSESN, ^NSEBANK, NIFTY_MID_SELECT.NS, GC=F, SI=F, CL=F, USDINR=X,
- *    Nifty 100 <SYMBOL>.NS, dynamic NSE/BSE fallback) and search ranking.
- * 2. Two-tier caching in D1 (`market_data_cache`):
- *    - 2-minute TTL for quotes
- *    - 24-hour TTL for daily OHLCV
- *    - Graceful fallback to last cached close / OHLCV when markets are closed or upstream fails (503).
- * 3. Live API routes (/api/markets/overview, /api/market/quote, /api/market/instruments,
- *    /api/market/candles, /api/markets/public) return real structured non-empty JSON without
- *    owner-attestation or license walls.
- * 4. End-to-end NL-to-AST Soul Scan (parse-discover -> run-scan) and Classic Soul Scan against
- *    cached daily OHLCV for the starter NSE stock universe return actual matching stocks with
- *    computed indicator values (no mock/empty states).
- * 5. Complete removal of Owner Data Connections UI, /api/x2/providers, /api/market/auth,
- *    REPLACE_WITH_VERIFIED_VENDOR_SYMBOL, INR 3,000 reserve copy, and gated compliance banners.
+ * 1. Canonical IndianAPI symbol registry (500 Nifty 500 NSE equities, MCX INR Gold/Silver/Crude,
+ *    honestly marked Indian indices, and ECB FX) and search ranking with zero synthetic fallback.
+ * 2. Two-tier caching in D1 (`market_data_cache` under `indianapi:*` keys):
+ *    - Quote TTL + graceful fallback to last cached quote when upstream fails (503)
+ *    - 24-hour TTL for daily Close + Volume history (`hasOhlc: false`, `open/high/low = null`)
+ *    - Graceful fallback to last cached daily history past TTL on upstream outage
+ * 3. Live API routes (`/api/market/overview`, `/api/market/quote`, `/api/market/instruments`,
+ *    `/api/market/candles`, `/api/market/public`) honor `ENABLE_PUBLIC_EXCHANGE_QUOTES=false` for
+ *    guests while serving authenticated users real IndianAPI MCX + NSE data.
+ * 4. End-to-end NL-to-AST Soul Scan (`parse-discover` -> `run-scan`) and Classic close-based scans
+ *    run against real cached IndianAPI daily Close + Volume data, while OHLC-only rules (`atr(14)`)
+ *    honestly report `UNKNOWN` ("Requires OHLC data") without fabricating OHLC.
+ * 5. Complete removal of Owner Data Connections UI, retired routes, placeholder symbols, and
+ *    legacy compliance banners.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -27,71 +27,112 @@ import { randomUUID, webcrypto } from "node:crypto";
 import ts from "typescript";
 import { appRoot, d1MigrationsDir } from "../helpers/paths.mjs";
 
-const BASE_NOW = Date.parse("2026-12-23T11:30:00.000Z"); // 17:00 IST post-close
+const BASE_NOW = Date.parse("2026-12-23T11:30:00.000Z"); // Wednesday 17:00 IST (post-close)
 
-function makeYahooChart(symbol, opts = {}) {
+function makeIndianHistoricalPayload(symbol, opts = {}) {
   const {
-    count = 65,
+    count = 75,
     basePrice = 1000,
     step = 2.5,
-    currency = "INR",
     endMs = BASE_NOW - 3_600_000,
-    intervalSec = 86_400,
   } = opts;
-  const timestamps = [];
-  const open = [];
-  const high = [];
-  const low = [];
-  const close = [];
-  const volume = [];
-  const dayTimestamps = [];
+  const days = [];
   let cursorMs = endMs;
-  while (dayTimestamps.length < count) {
+  while (days.length < count) {
     const d = new Date(cursorMs);
-    if (intervalSec < 86_400 || (d.getUTCDay() !== 0 && d.getUTCDay() !== 6)) {
-      dayTimestamps.push(Math.floor(cursorMs / 1000));
+    const wd = d.getUTCDay();
+    if (wd !== 0 && wd !== 6) {
+      days.push(d.toISOString().slice(0, 10));
     }
-    cursorMs -= intervalSec * 1000;
+    cursorMs -= 86_400_000;
   }
-  dayTimestamps.reverse();
-  for (let i = 0; i < dayTimestamps.length; i++) {
+  days.reverse();
+  const priceValues = [];
+  const volumeValues = [];
+  for (let i = 0; i < days.length; i++) {
     const c = Number((basePrice + i * step).toFixed(2));
-    timestamps.push(dayTimestamps[i]);
-    open.push(Number((c - Math.abs(step) * 0.4).toFixed(2)));
-    high.push(Number((c + Math.abs(step) * 0.8 + 4).toFixed(2)));
-    low.push(Number((c - Math.abs(step) * 0.8 - 3).toFixed(2)));
-    close.push(c);
-    volume.push(1_250_000 + i * 15_000);
+    priceValues.push([days[i], c.toFixed(2)]);
+    volumeValues.push([days[i], 1_250_000 + i * 15_000, { delivery: 54.2 }]);
   }
-  const lastClose = close.at(-1);
-  const prevClose = close.length >= 2 ? close.at(-2) : lastClose;
   return {
-    chart: {
-      result: [
-        {
-          meta: {
-            symbol,
-            currency,
-            regularMarketPrice: lastClose,
-            previousClose: prevClose,
-            chartPreviousClose: close[0],
-            regularMarketTime: timestamps.at(-1),
-            regularMarketDayHigh: high.at(-1),
-            regularMarketDayLow: low.at(-1),
-            regularMarketVolume: volume.at(-1),
-          },
-          timestamp: timestamps,
-          indicators: {
-            quote: [{ open, high, low, close, volume }],
-          },
-        },
-      ],
-      error: null,
-    },
+    datasets: [
+      { metric: "Price", label: "Price on NSE", values: priceValues, meta: { is_weekly: false } },
+      { metric: "Volume", label: "Volume", values: volumeValues, meta: { is_weekly: false } },
+    ],
   };
 }
 
-function createLaunchHarness() {
+function makeIndianStockPayload(symbol, spec) {
+  const latest = Number((spec.basePrice + 74 * spec.step).toFixed(2));
+  const prev = Number((spec.basePrice + 73 * spec.step).toFixed(2));
+  const pct = Number((((latest - prev) / prev) * 100).toFixed(2));
+  return {
+    companyName: `${symbol} Limited`,
+    industry: "NSE Equity",
+    currentPrice: { NSE: String(latest), BSE: String(latest) },
+    percentChange: String(pct),
+    yearHigh: String(Number((Math.max(latest, spec.basePrice) * 1.15).toFixed(2))),
+    yearLow: String(Number((Math.min(latest, spec.basePrice) * 0.85).toFixed(2))),
+  };
+}
+
+function makeIndianCommoditiesPayload() {
+  return [
+    {
+      product: "GOLD",
+      product_month: "FEB 2027",
+      expiry: "05 FEB 2027",
+      last_traded_price: 89540,
+      open_price: 89100,
+      high_price: 89800,
+      low_price: 88950,
+      close_price: 88920,
+      change: 620,
+      per_change: 0.7,
+      total_quantity_traded: 11200,
+      open_interest: 15800,
+      price_quotation_unit: "10 GRMS",
+      quotation_lot: "1",
+      last_traded_time: "2026-12-23 16:55:00",
+    },
+    {
+      product: "SILVER",
+      product_month: "MAR 2027",
+      expiry: "05 MAR 2027",
+      last_traded_price: 102450,
+      open_price: 101800,
+      high_price: 102900,
+      low_price: 101500,
+      close_price: 101900,
+      change: 550,
+      per_change: 0.54,
+      total_quantity_traded: 18400,
+      open_interest: 21300,
+      price_quotation_unit: "1 KG",
+      quotation_lot: "1",
+      last_traded_time: "2026-12-23 16:55:00",
+    },
+    {
+      product: "CRUDEOIL",
+      product_month: "JAN 2027",
+      expiry: "19 JAN 2027",
+      last_traded_price: 6145,
+      open_price: 6080,
+      high_price: 6170,
+      low_price: 6065,
+      close_price: 6090,
+      change: 55,
+      per_change: 0.9,
+      total_quantity_traded: 32500,
+      open_interest: 14100,
+      price_quotation_unit: "1 BBL",
+      quotation_lot: "1",
+      last_traded_time: "2026-12-23 16:55:00",
+    },
+  ];
+}
+
+function createLaunchHarness(envOverrides = {}) {
   let clockMs = BASE_NOW;
   class MutableClock extends Date {
     constructor(...args) {
@@ -151,24 +192,23 @@ function createLaunchHarness() {
   };
 
   let activeUser = { userId: "user-launch", displayName: "Launch Trader", email: "launch@example.test" };
-  const env = { DB };
+  const env = {
+    DB,
+    INDIA_API_KEY: "FIXTURE_INDIANAPI_SECRET_987654",
+    INDIA_API_HOST: "stock.indianapi.in",
+    MARKET_DATA_MODE: "private",
+    ENABLE_PUBLIC_EXCHANGE_QUOTES: "false",
+    ...envOverrides,
+  };
   let upstreamMode = "OK";
   const upstreamCalls = [];
 
   const priceBook = {
-    "^NSEI": { basePrice: 24200, step: 15, currency: "INR" },
-    "^BSESN": { basePrice: 79800, step: 45, currency: "INR" },
-    "^NSEBANK": { basePrice: 51500, step: 30, currency: "INR" },
-    "NIFTY_MID_SELECT.NS": { basePrice: 12450, step: 12, currency: "INR" },
-    "GC=F": { basePrice: 2620, step: 2.2, currency: "USD" },
-    "SI=F": { basePrice: 30.4, step: 0.08, currency: "USD" },
-    "CL=F": { basePrice: 70.2, step: 0.15, currency: "USD" },
-    "USDINR=X": { basePrice: 84.8, step: 0.01, currency: "INR" },
-    "TCS.NS": { basePrice: 4100, step: 6.5, currency: "INR" }, // Uptrend -> PASS
-    "INFY.NS": { basePrice: 1850, step: 3.2, currency: "INR" }, // Uptrend -> PASS
-    "RELIANCE.NS": { basePrice: 1240, step: 2.4, currency: "INR" }, // Uptrend -> PASS
-    "HDFCBANK.NS": { basePrice: 1790, step: -2.5, currency: "INR" }, // Downtrend -> FAIL
-    "SBIN.NS": { basePrice: 840, step: -1.6, currency: "INR" }, // Downtrend -> FAIL
+    TCS: { basePrice: 4100, step: 6.5 }, // Uptrend -> PASS
+    INFY: { basePrice: 1850, step: 3.2 }, // Uptrend -> PASS
+    RELIANCE: { basePrice: 1240, step: 2.4 }, // Uptrend -> PASS
+    HDFCBANK: { basePrice: 1790, step: -2.5 }, // Downtrend -> FAIL
+    SBIN: { basePrice: 840, step: -1.6 }, // Downtrend -> FAIL
   };
 
   async function mockFetch(url) {
@@ -177,21 +217,22 @@ function createLaunchHarness() {
     if (upstreamMode === "DOWN") {
       return new Response("upstream unavailable", { status: 503 });
     }
-    if (href.includes("finance.yahoo.com/v8/finance/chart/")) {
+    if (href.includes("stock.indianapi.in/commodities")) {
+      return new Response(JSON.stringify(makeIndianCommoditiesPayload()), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    if (href.includes("stock.indianapi.in/historical_data")) {
       const parsed = new URL(href);
-      const encodedSym = parsed.pathname.split("/").pop() || "";
-      const sym = decodeURIComponent(encodedSym);
+      const sym = (parsed.searchParams.get("stock_name") || "TCS").toUpperCase();
       const spec = priceBook[sym] ?? {
         basePrice: 1000,
         step: sym.charCodeAt(0) % 2 === 0 ? 2.1 : -1.8,
-        currency: sym.endsWith(".NS") || sym.endsWith(".BO") ? "INR" : "USD",
       };
-      const intervalParam = parsed.searchParams.get("interval") || "1d";
-      const isIntraday = intervalParam.endsWith("m") || intervalParam.endsWith("h");
-      const payload = makeYahooChart(sym, {
+      const payload = makeIndianHistoricalPayload(sym, {
         ...spec,
-        count: isIntraday ? 40 : 75,
-        intervalSec: isIntraday ? 3_600 : 86_400,
+        count: 75,
         endMs: clockMs - 1_800_000,
       });
       return new Response(JSON.stringify(payload), {
@@ -199,7 +240,16 @@ function createLaunchHarness() {
         headers: { "content-type": "application/json" },
       });
     }
-    return new Response("not mocked", { status: 404 });
+    if (href.includes("stock.indianapi.in/stock")) {
+      const parsed = new URL(href);
+      const sym = (parsed.searchParams.get("name") || "TCS").toUpperCase();
+      const spec = priceBook[sym] ?? { basePrice: 1000, step: 1.5 };
+      return new Response(JSON.stringify(makeIndianStockPayload(sym, spec)), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    return new Response(JSON.stringify({ detail: "Not found" }), { status: 404 });
   }
 
   const context = vm.createContext({
@@ -266,6 +316,38 @@ function createLaunchHarness() {
       });
     } else if (file.endsWith("/backend/auth/session.ts")) {
       m = synthetic(file, { getAuthenticatedUser: async () => activeUser });
+    } else if (file.endsWith("/backend/services/market-data/official-references.ts")) {
+      m = synthetic(file, {
+        loadOfficialReferences: async () => ({
+          asOf: new Date(clockMs).toISOString(),
+          providers: [],
+          quotes: [
+            {
+              id: "ECB:USDINR",
+              label: "USD/INR",
+              value: 84.85,
+              previous: 84.72,
+              change: 0.15,
+              changeUnit: "%",
+              currency: "INR",
+              unit: "INR per USD",
+              assetClass: "FX",
+              provider: "European Central Bank",
+              sourceUrl: "https://data.ecb.europa.eu/",
+              sourceDate: "2026-12-22",
+              retrievedAt: new Date(clockMs).toISOString(),
+              frequency: "DAILY_REFERENCE",
+              state: "PUBLISHED_EOD",
+              reason: "Official ECB daily reference",
+              redistributable: true,
+            },
+          ],
+          yields: [],
+          fxHistory: [],
+          disclosure: "Official ECB FX reference.",
+          nextRefreshAfter: new Date(clockMs + 3600_000).toISOString(),
+        }),
+      });
     } else {
       const code = ts.transpileModule(readFileSync(file, "utf8"), {
         compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
@@ -301,46 +383,45 @@ function createLaunchHarness() {
   };
 }
 
-test("marketData.ts resolves static registry, caches quotes (2m) & daily OHLCV (24h) in D1, and falls back gracefully when upstream fails", async () => {
+test("marketData.ts resolves IndianAPI registry, caches quotes & close-only daily history under indianapi:* keys, and falls back gracefully on outage", async () => {
   const h = createLaunchHarness();
   const md = await h.load("src/lib/marketData.ts");
 
-  assert.equal(md.resolveMarketSymbol("NSE:NIFTY").yahooSymbol, "^NSEI");
-  assert.equal(md.resolveMarketSymbol("BSE:SENSEX").yahooSymbol, "^BSESN");
-  assert.equal(md.resolveMarketSymbol("NSE:BANKNIFTY").yahooSymbol, "^NSEBANK");
-  assert.equal(md.resolveMarketSymbol("NSE:MIDCPNIFTY").yahooSymbol, "NIFTY_MID_SELECT.NS");
-  assert.equal(md.resolveMarketSymbol("MCX:GOLD").yahooSymbol, "GC=F");
-  assert.equal(md.resolveMarketSymbol("MCX:SILVER").yahooSymbol, "SI=F");
-  assert.equal(md.resolveMarketSymbol("GLOBAL:CL").yahooSymbol, "CL=F");
-  assert.equal(md.resolveMarketSymbol("NSE:TCS").yahooSymbol, "TCS.NS");
-  assert.equal(md.resolveMarketSymbol("NSE:ZOMATO").yahooSymbol, "ETERNAL.NS");
-  assert.equal(md.resolveMarketSymbol("NSE:ANYNEWCO").yahooSymbol, "ANYNEWCO.NS");
-  assert.equal(md.searchMarketSymbols("zzzzzz").length, 0, "Invalid search query must return 0 matches (no synthetic ticker fallback)");
-  assert.equal(md.resolveMarketSymbol("MCX:SILVER").label, "SILVER");
-  assert.equal(md.resolveMarketSymbol("MCX:SILVER").exchange, "COMEX");
-  assert.equal(md.resolveMarketSymbol("GLOBAL:CL").label, "Crude Oil (WTI)");
+  assert.equal(md.resolveMarketSymbol("NSE:NIFTY").supportedByIndianApi, false);
+  assert.equal(md.resolveMarketSymbol("BSE:SENSEX").supportedByIndianApi, false);
+  assert.equal(md.resolveMarketSymbol("NSE:BANKNIFTY").supportedByIndianApi, false);
+  assert.equal(md.resolveMarketSymbol("NSE:MIDCPNIFTY").supportedByIndianApi, false);
+  assert.equal(md.resolveMarketSymbol("MCX:GOLD").providerSymbol, "GOLD");
+  assert.equal(md.resolveMarketSymbol("MCX:SILVER").providerSymbol, "SILVER");
+  assert.equal(md.resolveMarketSymbol("MCX:CRUDEOIL").providerSymbol, "CRUDEOIL");
+  assert.equal(md.resolveMarketSymbol("GLOBAL:CL").id, "MCX:CRUDEOIL");
+  assert.equal(md.resolveMarketSymbol("NSE:TCS").providerSymbol, "TCS");
+  assert.equal(md.resolveMarketSymbol("NSE:ZOMATO").id, "NSE:ETERNAL");
   assert.equal(md.resolveMarketSymbol("NSE:TATAMOTORS").id, "NSE:TMPV");
-  assert.ok(md.STARTER_SCAN_UNIVERSE.length >= 20, "Starter NSE scan universe has >= 20 stocks");
+  assert.equal(md.searchMarketSymbols("zzzzzz").length, 0, "Invalid search query returns 0 matches");
+  assert.equal(md.NIFTY_500_SCAN_UNIVERSE.length, 500, "Full Nifty 500 universe registered");
 
-  // 1. Cold quote fetch populates D1 market_data_cache
+  // 1. Cold quote fetch populates D1 market_data_cache under indianapi:* prefix
   const q1 = await md.getMarketQuote("NSE:TCS");
-  assert.ok(q1 && q1.price > 4000, "TCS quote returned real price");
+  assert.ok(q1 && q1.price > 4000, "TCS quote returned real IndianAPI price");
+  assert.equal(q1.source, "IndianAPI");
   assert.equal(q1.cached, false);
   assert.equal(q1.stale, false);
   const callsAfterQ1 = h.upstreamCalls.length;
   assert.equal(callsAfterQ1, 1);
   const d1QuoteRow = h.sql.prepare("SELECT cache_key, kind FROM market_data_cache WHERE kind='quote'").get();
-  assert.ok(d1QuoteRow, "Quote persisted into D1 market_data_cache");
+  assert.ok(d1QuoteRow && d1QuoteRow.cache_key.startsWith("indianapi:"), "Quote persisted under indianapi:* key");
 
-  // 2. Within 2-minute TTL, repeat quote reads from cache with ZERO upstream fetch
+  // 2. Within TTL, repeat quote reads from cache with ZERO upstream fetch
   h.advanceClockMs(60_000);
   const q2 = await md.getMarketQuote("NSE:TCS");
   assert.equal(q2.price, q1.price);
   assert.equal(q2.cached, true);
-  assert.equal(h.upstreamCalls.length, callsAfterQ1, "Quote within 2m TTL must not call upstream");
+  assert.equal(h.upstreamCalls.length, callsAfterQ1, "Quote within TTL must not call upstream");
 
-  // 3. Past 2-minute TTL when upstream is DOWN (503 / market outage), gracefully falls back to last cached close!
-  h.advanceClockMs(125_000);
+  // 3. Past TTL when upstream is DOWN (503), gracefully falls back to last cached quote
+  md.clearMarketDataCache();
+  h.advanceClockMs(15 * 60_000);
   h.setUpstreamMode("DOWN");
   const qFallback = await md.getMarketQuote("NSE:TCS");
   assert.ok(qFallback, "Graceful fallback returns last cached quote");
@@ -348,103 +429,127 @@ test("marketData.ts resolves static registry, caches quotes (2m) & daily OHLCV (
   assert.equal(qFallback.stale, true);
   assert.equal(qFallback.cached, true);
 
-  // 4. Daily OHLCV caches for 24 hours in D1 and falls back gracefully past 24h on upstream outage
+  // 4. Daily Close + Volume caches for 24 hours in D1 (`hasOhlc: false`, `open/high/low === null`)
   h.setUpstreamMode("OK");
   const h1 = await md.getHistoricalOHLCV("NSE:TCS", "1d");
-  assert.ok(h1 && h1.bars.length >= 60, "Daily OHLCV returns full warmup history");
+  assert.ok(h1 && h1.bars.length >= 60, "Daily history returns full warmup series");
+  assert.equal(h1.hasOhlc, false, "IndianAPI daily history honestly sets hasOhlc: false");
+  assert.ok(h1.bars.every((b) => b.open === null && b.high === null && b.low === null && typeof b.close === "number"));
   const callsAfterH1 = h.upstreamCalls.length;
 
   // Clear L1 isolate cache to prove L2 D1 cache serves within 24h TTL without upstream hit
-  md.clearMarketDataMemoryCacheForTests();
-  h.advanceClockMs(6 * 3_600_000); // +6 hours (< 24h)
+  md.clearMarketDataCache();
+  h.advanceClockMs(6 * 3_600_000);
   const h2 = await md.getHistoricalOHLCV("NSE:TCS", "1d");
   assert.equal(h2.bars.length, h1.bars.length);
   assert.equal(h2.cached, true);
   assert.equal(h2.stale, false);
-  assert.equal(h.upstreamCalls.length, callsAfterH1, "Daily OHLCV within 24h D1 TTL must not call upstream");
+  assert.equal(h.upstreamCalls.length, callsAfterH1, "Daily history within 24h D1 TTL must not call upstream");
 
-  // Past 24h TTL with upstream DOWN -> graceful fallback to last cached OHLCV
-  md.clearMarketDataMemoryCacheForTests();
-  h.advanceClockMs(20 * 3_600_000); // +20h (total 26h > 24h)
+  // Past 24h TTL with upstream DOWN -> graceful fallback to last cached daily history
+  md.clearMarketDataCache();
+  h.advanceClockMs(20 * 3_600_000);
   h.setUpstreamMode("DOWN");
   const hStale = await md.getHistoricalOHLCV("NSE:TCS", "1d");
   assert.ok(hStale && hStale.bars.length === h1.bars.length);
   assert.equal(hStale.stale, true);
 });
 
-test("API routes (/api/markets/overview, /api/market/quote, /api/market/instruments, /api/market/candles, /api/markets/public) return real non-empty JSON for all users", async () => {
+test("API routes (/api/market/*) enforce guest exchange gating and return real IndianAPI MCX + NSE data for signed-in users", async () => {
   const h = createLaunchHarness();
-  h.setUser(null); // Even unauthenticated visitors get live Dashboard, Search & Chart data!
-
-  const overviewRoute = await h.load("app/api/markets/overview/route.ts");
+  const overviewRoute = await h.load("app/api/market/overview/route.ts");
   const quoteRoute = await h.load("app/api/market/quote/route.ts");
   const instRoute = await h.load("app/api/market/instruments/route.ts");
   const candlesRoute = await h.load("app/api/market/candles/route.ts");
-  const publicRoute = await h.load("app/api/markets/public/route.ts");
+  const publicRoute = await h.load("app/api/market/public/route.ts");
 
-  const ovRes = await overviewRoute.GET(new Request("https://app.local/api/markets/overview"));
+  // 1. Guest visitor gets official ECB USD/INR while exchange quotes stay cleanly gated
+  h.setUser(null);
+  const guestOv = await (await overviewRoute.GET(new Request("https://app.local/api/market/overview"))).json();
+  assert.equal(guestOv.cards.length, 8);
+  assert.equal(guestOv.cards.find((c) => c.canonicalId === "ECB:USDINR")?.value, 84.85);
+  assert.equal(guestOv.cards.find((c) => c.canonicalId === "MCX:GOLD")?.value, null);
+  const guestCandles = await candlesRoute.GET(new Request("https://app.local/api/market/candles?id=NSE:TCS&interval=1d"));
+  assert.equal(guestCandles.status, 401);
+
+  // 2. Signed-in user receives live IndianAPI MCX INR commodities, NSE stock quotes, and close-only daily series
+  h.setUser({ userId: "user-launch", displayName: "Launch Trader", email: "launch@example.test" });
+  const ovRes = await overviewRoute.GET(new Request("https://app.local/api/market/overview"));
   assert.equal(ovRes.status, 200);
   const ov = await ovRes.json();
   assert.equal(ov.cards.length, 8);
-  assert.ok(ov.cards.every((c) => typeof c.value === "number" && Number.isFinite(c.value)), "All 8 dashboard cards carry real prices");
-  assert.ok(ov.cards.some((c) => c.canonicalId === "NSE:NIFTY" && c.value > 24000));
-  assert.ok(ov.cards.some((c) => c.canonicalId === "BSE:SENSEX" && c.value > 79000));
-  assert.ok(ov.cards.some((c) => c.canonicalId === "NSE:BANKNIFTY" && c.value > 51000));
-  assert.ok(ov.cards.some((c) => c.canonicalId === "GLOBAL:CL" && c.value > 70));
+  assert.equal(ov.cards.find((c) => c.canonicalId === "MCX:GOLD")?.value, 89540);
+  assert.equal(ov.cards.find((c) => c.canonicalId === "MCX:SILVER")?.value, 102450);
+  assert.equal(ov.cards.find((c) => c.canonicalId === "MCX:CRUDEOIL")?.value, 6145);
+  assert.equal(ov.cards.find((c) => c.canonicalId === "ECB:USDINR")?.value, 84.85);
+  assert.equal(ov.cards.find((c) => c.canonicalId === "NSE:NIFTY")?.value, null);
 
-  const qRes = await quoteRoute.GET(new Request("https://app.local/api/market/quote?ids=NSE:NIFTY,NSE:TCS,NSE:RELIANCE"));
+  const qRes = await quoteRoute.GET(new Request("https://app.local/api/market/quote?ids=NSE:TCS,NSE:RELIANCE,MCX:GOLD"));
   assert.equal(qRes.status, 200);
   const qBody = await qRes.json();
   assert.equal(qBody.quotes.length, 3);
   assert.ok(qBody.quotes.every((q) => typeof q.ltp === "number" && q.ltp > 0));
 
+  // Search reads cached IndianAPI quotes without burning new live credits
   const searchRes = await instRoute.GET(new Request("https://app.local/api/market/instruments?q=TCS"));
   assert.equal(searchRes.status, 200);
   const searchBody = await searchRes.json();
   const tcsHit = searchBody.instruments.find((i) => i.id === "NSE:TCS");
   assert.ok(tcsHit, "Search for TCS returns NSE:TCS");
-  assert.ok(tcsHit.quote && typeof tcsHit.quote.price === "number" && tcsHit.quote.price > 4000, "Search hit includes live/latest quote");
+  assert.ok(tcsHit.quote && typeof tcsHit.quote.price === "number" && tcsHit.quote.price > 4000);
 
   const candleRes = await candlesRoute.GET(new Request("https://app.local/api/market/candles?id=NSE:TCS&interval=1d"));
   assert.equal(candleRes.status, 200);
   const candleBody = await candleRes.json();
+  assert.equal(candleBody.hasOhlc, false);
   assert.ok(candleBody.candles.length >= 60);
+  assert.equal(candleBody.candles[0].open, null);
 
-  const pubRes = await publicRoute.GET(new Request("https://app.local/api/markets/public?id=NSE:TCS&interval=1d"));
+  // Intraday candle requests rejected honestly with 400
+  const intradayRes = await candlesRoute.GET(new Request("https://app.local/api/market/candles?id=NSE:TCS&interval=1h"));
+  assert.equal(intradayRes.status, 400);
+
+  const pubRes = await publicRoute.GET(new Request("https://app.local/api/market/public?id=NSE:TCS&interval=1d"));
   assert.equal(pubRes.status, 200);
   const pubBody = await pubRes.json();
   assert.equal(pubBody.asset.instrument.id, "NSE:TCS");
-  assert.ok(pubBody.asset.candles.length >= 60);
+  assert.equal(pubBody.asset.capabilities.candles, false);
+  assert.ok(pubBody.asset.references.length >= 60);
 });
 
-test("Soul Scan NL-to-AST (parse-discover -> run-scan) and Classic scans execute end-to-end on real cached NSE daily OHLCV", async () => {
+test("Soul Scan NL-to-AST and Classic close-based scans run on cached IndianAPI daily closes; OHLC rules degrade honestly to UNKNOWN", async () => {
   const h = createLaunchHarness();
+  const md = await h.load("src/lib/marketData.ts");
   const scanRoute = await h.load("app/api/strategy/scan/route.ts");
   const universeRoute = await h.load("app/api/strategy/universe/route.ts");
+
+  // Seed 5 real-shape IndianAPI daily Close + Volume series into D1 cache (bounded warm)
+  for (const id of ["NSE:TCS", "NSE:INFY", "NSE:RELIANCE", "NSE:HDFCBANK", "NSE:SBIN"]) {
+    await md.getHistoricalOHLCV(id, "1d");
+  }
 
   const uRes = await universeRoute.GET(new Request("https://app.local/api/strategy/universe"));
   assert.equal(uRes.status, 200);
   const uBody = await uRes.json();
-  assert.equal(uBody.status, "READY");
-  assert.ok(uBody.coverage.ready >= 20);
+  assert.equal(uBody.source, "IndianAPI");
+  assert.equal(uBody.coverage.loaded, 5);
+  assert.equal(uBody.capabilities.ohlc, false);
+  assert.equal(uBody.capabilities.intraday, false);
 
   // 1. NL-to-AST parse-discover
   const parseRes = await scanRoute.POST(
     new Request("https://app.local/api/strategy/scan", {
       method: "POST",
       headers: { origin: "https://app.local", "content-type": "application/json" },
-      body: JSON.stringify({
-        action: "parse-discover",
-        query: "close above SMA 20",
-      }),
+      body: JSON.stringify({ action: "parse-discover", query: "close above SMA 20" }),
     }),
   );
   assert.equal(parseRes.status, 200);
   const parsed = await parseRes.json();
   const parsedFormula = parsed.blueprint?.formula;
-  assert.ok(parsedFormula && parsedFormula.length > 0, "NL-to-AST produced executable formula");
+  assert.ok(parsedFormula && parsedFormula.length > 0);
 
-  // 2. Run Advanced Discover scan with the parsed AST formula on default NSE Markets
+  // 2. Run Advanced Discover scan on cached IndianAPI universe
   const nlScanRes = await scanRoute.POST(
     new Request("https://app.local/api/strategy/scan", {
       method: "POST",
@@ -456,10 +561,11 @@ test("Soul Scan NL-to-AST (parse-discover -> run-scan) and Classic scans execute
         origin: "DISCOVER",
         mode: "ADVANCED",
         name: "NL SMA20 Uptrend",
-        description: "End-to-end NL-to-AST Soul Scan on NSE daily OHLCV.",
+        description: "End-to-end NL-to-AST Soul Scan on cached IndianAPI daily closes.",
         formula: parsedFormula,
         universe: "CONNECTED_MARKETS",
         universePreset: "MARKET",
+        instrumentIds: ["NSE:TCS", "NSE:INFY", "NSE:RELIANCE", "NSE:HDFCBANK", "NSE:SBIN"],
         interval: "1d",
         partialPolicy: "ALLOW_UNKNOWN",
         requestId: randomUUID(),
@@ -468,16 +574,40 @@ test("Soul Scan NL-to-AST (parse-discover -> run-scan) and Classic scans execute
   );
   assert.equal(nlScanRes.status, 200);
   const nlBody = await nlScanRes.json();
-  assert.ok(nlBody.results.eligible >= 20, `Expected >=20 evaluated NSE stocks, got ${nlBody.results.eligible}`);
-  assert.ok(nlBody.results.matches >= 3, `Expected >=3 matching uptrending NSE stocks, got ${nlBody.results.matches}`);
-  const tcsRow = nlBody.results.results.find((r) => r.instrumentId === "NSE:TCS");
-  const hdfcRow = nlBody.results.results.find((r) => r.instrumentId === "NSE:HDFCBANK");
-  assert.equal(tcsRow?.status, "PASS", "Uptrending NSE:TCS must PASS close > sma(20)");
-  assert.equal(hdfcRow?.status, "FAIL", "Downtrending NSE:HDFCBANK must FAIL close > sma(20)");
-  assert.ok(tcsRow?.metrics && typeof tcsRow.metrics.close === "number", "Result includes computed indicator/metric values");
+  assert.equal(nlBody.results.eligible, 5);
+  assert.equal(nlBody.results.matches, 3);
+  assert.equal(nlBody.results.results.find((r) => r.instrumentId === "NSE:TCS")?.status, "PASS");
+  assert.equal(nlBody.results.results.find((r) => r.instrumentId === "NSE:HDFCBANK")?.status, "FAIL");
 
-  // 3. Verify Classic OHLCV indicator scan (ATR + SMA) runs from D1 cache with zero mock states
-  const classicRes = await scanRoute.POST(
+  // 3. OHLC-requiring rule (atr(14)) NEVER fabricates OHLC — preflight marks UNKNOWN ("Requires OHLC data") and run-scan blocks 422 without charging quota
+  const ohlcPreflight = await scanRoute.POST(
+    new Request("https://app.local/api/strategy/scan", {
+      method: "POST",
+      headers: { origin: "https://app.local", "content-type": "application/json" },
+      body: JSON.stringify({
+        action: "preflight-scan",
+        scanRequestVersion: 2,
+        scanTier: "CLASSIC",
+        mode: "SIMPLE",
+        name: "ATR Requires OHLC",
+        description: "Verify ATR honestly reports Requires OHLC data on close-only IndianAPI bars.",
+        formula: "close > sma(close, 20) and atr(14) > 1",
+        universe: "CONNECTED_MARKETS",
+        universePreset: "MARKET",
+        instrumentIds: ["NSE:RELIANCE"],
+        interval: "1d",
+        partialPolicy: "ALLOW_UNKNOWN",
+      }),
+    }),
+  );
+  assert.equal(ohlcPreflight.status, 200);
+  const pfBody = await ohlcPreflight.json();
+  assert.equal(pfBody.preflight.blocked, true);
+  const relRow = pfBody.preflight.results.results.find((r) => r.instrumentId === "NSE:RELIANCE");
+  assert.equal(relRow?.status, "UNKNOWN");
+  assert.ok(relRow?.reasons?.some((r) => /Requires OHLC data/i.test(r)));
+
+  const ohlcRes = await scanRoute.POST(
     new Request("https://app.local/api/strategy/scan", {
       method: "POST",
       headers: { origin: "https://app.local", "content-type": "application/json" },
@@ -486,21 +616,19 @@ test("Soul Scan NL-to-AST (parse-discover -> run-scan) and Classic scans execute
         scanRequestVersion: 2,
         scanTier: "CLASSIC",
         mode: "SIMPLE",
-        name: "Classic Trend + ATR",
-        description: "OHLCV trend + ATR check on starter NSE universe.",
+        name: "ATR Requires OHLC",
+        description: "Verify ATR run-scan rejects 422 cleanly without charging quota.",
         formula: "close > sma(close, 20) and atr(14) > 1",
         universe: "CONNECTED_MARKETS",
         universePreset: "MARKET",
+        instrumentIds: ["NSE:RELIANCE"],
         interval: "1d",
         partialPolicy: "ALLOW_UNKNOWN",
         requestId: randomUUID(),
       }),
     }),
   );
-  assert.equal(classicRes.status, 200);
-  const classicBody = await classicRes.json();
-  assert.ok(classicBody.results.matches >= 3);
-  assert.equal(classicBody.results.results.find((r) => r.instrumentId === "NSE:RELIANCE")?.status, "PASS");
+  assert.equal(ohlcRes.status, 422);
 });
 
 test("Cleanup audit: Owner Data Connections UI, dead routes, placeholder symbols, and compliance banners are completely removed", () => {
@@ -542,7 +670,7 @@ test("Cleanup audit: Owner Data Connections UI, dead routes, placeholder symbols
     }
   }
 
-  const legalContent = readFileSync(resolve(appRoot, "backend/services/legacy/content.ts"), "utf8");
+  const legalContent = readFileSync(resolve(appRoot, "backend/services/content.ts"), "utf8");
   const v3Legal = readFileSync(resolve(appRoot, "backend/services/v3/legal.ts"), "utf8");
   for (const token of ["MARKET_DATA_API_KEY", "RESEND_API_KEY", "SS_EMAIL_WEBHOOK_URL", "PROVIDER KEY / LICENCE GATE", "Formal counsel review pending", "Formal legal counsel review"]) {
     assert.equal(legalContent.includes(token), false, `Public legal content still contains "${token}"`);

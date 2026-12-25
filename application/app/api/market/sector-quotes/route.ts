@@ -1,10 +1,12 @@
+import { getAuthenticatedUser } from "../../../../backend/auth/session";
 import { HttpError } from "../../../../backend/middleware/security";
 import {
   NSE_SECTOR_INDICES,
   type NseSectorIndex,
 } from "../../../../backend/services/market-data/sectors-and-ecosystem";
 import {
-  getHistoricalOHLCV,
+  canAccessExchangeMarketData,
+  getHistoricalDailyPrices,
   getMarketQuotes,
   mapWithConcurrency,
   MARKET_REGISTRY,
@@ -25,7 +27,7 @@ function buildStarterSectorGroups(): NseSectorIndex[] {
       id: entry.id,
       symbol: entry.symbol,
       name: entry.name.replace(/\s*\(NSE\)$/i, ""),
-      weightApproxNote: "NSE Starter",
+      weightApproxNote: "NSE Core",
     });
     bySector.set(rawSector, list);
   }
@@ -38,10 +40,10 @@ function buildStarterSectorGroups(): NseSectorIndex[] {
       indexSymbol: name.toUpperCase(),
       name,
       shortName: name,
-      description: `Equal-weighted NSE starter universe stocks in ${name}.`,
+      description: `Equal-weighted NSE stocks in ${name} from cached IndianAPI daily closes.`,
       reviewDate: today,
-      sourceName: "Yahoo Finance · NSE Starter Universe",
-      sourceUrl: "https://finance.yahoo.com/",
+      sourceName: "IndianAPI · NSE Equities",
+      sourceUrl: "https://indianapi.in/",
       constituents,
       macroDrivers: [],
     }));
@@ -49,7 +51,7 @@ function buildStarterSectorGroups(): NseSectorIndex[] {
 
 export async function GET(request: Request) {
   const headers = {
-    "Cache-Control": "public, max-age=60, stale-while-revalidate=120",
+    "Cache-Control": "private, no-store",
     "X-Content-Type-Options": "nosniff",
   };
   try {
@@ -57,6 +59,18 @@ export async function GET(request: Request) {
     const period = params.get("period") ?? "1D";
     const sectorId = params.get("sector");
     const starterGroups = buildStarterSectorGroups();
+    const user = await getAuthenticatedUser(request).catch(() => null);
+    if (!canAccessExchangeMarketData(Boolean(user)).allowed) {
+      return Response.json(
+        {
+          quotes: [],
+          groups: starterGroups,
+          industryQuotes: [],
+          status: "Sign in to view IndianAPI NSE sector quotes (public exchange redistribution is disabled).",
+        },
+        { headers },
+      );
+    }
 
     if (period !== "1D") {
       if (period !== "1W" && period !== "1M" && period !== "YTD") {
@@ -68,7 +82,7 @@ export async function GET(request: Request) {
       }
       const targetIds = sector.constituents.map((stock) => stock.id);
       const histories = await mapWithConcurrency(targetIds, 6, (id) =>
-        getHistoricalOHLCV(id, "1d").catch(() => null),
+        getHistoricalDailyPrices(id, "1d", { cacheOnly: true }).catch(() => null),
       );
       const quotes = [];
       for (const hist of histories) {
@@ -101,7 +115,7 @@ export async function GET(request: Request) {
       return Response.json(
         {
           quotes,
-          status: quotes.length ? null : "Historical coverage unavailable for this sector and period.",
+          status: quotes.length ? null : "Cached IndianAPI historical coverage is unavailable for this sector and period.",
         },
         { headers },
       );
@@ -113,16 +127,17 @@ export async function GET(request: Request) {
         ...STARTER_SCAN_UNIVERSE,
       ]),
     ];
-    const quoteMap = await getMarketQuotes(constituentIds, { concurrency: 6 });
+    // Read strictly from cached IndianAPI D1 rows so opening Sector Heatmap never burns 50+ API credits.
+    const quoteMap = await getMarketQuotes(constituentIds, { cacheOnly: true, concurrency: 6 });
     const quotes = constituentIds.flatMap((id) => {
       const q = quoteMap.get(id);
       if (!q) return [];
-      const quality = q.stale ? "STALE" : q.isLive ? "LIVE" : q.marketState === "CLOSED" ? "CLOSED" : "DELAYED";
+      const quality = q.stale ? "STALE" : q.isLive ? "LIVE" : q.marketState === "CLOSED" ? "CLOSED" : "DAILY_CLOSE";
       const qualityLabel =
         quality === "LIVE"
           ? "Live"
-          : quality === "DELAYED"
-            ? "Delayed"
+          : quality === "DAILY_CLOSE"
+            ? "Daily close"
             : quality === "CLOSED"
               ? "Last close"
               : "Stale";
@@ -150,7 +165,7 @@ export async function GET(request: Request) {
         quotes,
         groups: starterGroups,
         industryQuotes: quotes,
-        status: quotes.length > 0 ? null : "Sector quotes temporarily unavailable.",
+        status: quotes.length > 0 ? null : "No cached IndianAPI NSE quotes available yet. Warm cache from Nifty 500.",
       },
       { headers },
     );

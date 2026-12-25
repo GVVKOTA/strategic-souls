@@ -1,8 +1,113 @@
 /** Versioned data contracts. Missing observations never become zero or synthetic candles. */
-export const SHARED_HISTORY_LABEL = "Licensed exchange history";
+import type {
+  DataQualityState,
+  ExchangeCode,
+  ExchangeSessionInfo,
+  ExchangeSessionState,
+  SegmentType,
+} from "./exchange-calendar";
+
+export type {
+  DataQualityState,
+  ExchangeCode,
+  ExchangeSessionInfo,
+  ExchangeSessionState,
+  SegmentType,
+};
+
+export const SHARED_HISTORY_LABEL = "IndianAPI daily history";
 export type Interval = "30m" | "1h" | "3h" | "6h" | "1d" | "1wk" | "1mo";
-export type ProviderId = "EODHD" | "TRUEDATA" | "INDIANAPI" | "BHARATSTOCK";
+export type ProviderId = "INDIANAPI";
 export type Market = "NSE" | "BSE" | "MCX" | "GLOBAL";
+export type MarketDataMode = "private" | "public_licensed" | "disabled";
+export type MarketErrorCode =
+  | "UNAUTHENTICATED"
+  | "PUBLIC_LICENSE_REQUIRED"
+  | "PRIVATE_DATA_DISABLED"
+  | "PROVIDER_NOT_CONFIGURED"
+  | "PROVIDER_AUTH_FAILED"
+  | "RATE_LIMITED"
+  | "QUOTA_FLOOR_REACHED"
+  | "CIRCUIT_OPEN"
+  | "UNSUPPORTED_ON_PLAN"
+  | "INVALID_SYMBOL"
+  | "TIMEOUT"
+  | "UPSTREAM_ERROR";
+
+export type InstrumentMasterEntry = {
+  id: string;
+  exchange: ExchangeCode;
+  segment: SegmentType;
+  tradingSymbol: string;
+  symbol: string;
+  token: string;
+  name: string;
+  mic: "XNSE" | "XBOM" | "XMCX";
+  currency: "INR";
+  unit: string;
+  timezone: "Asia/Kolkata";
+  expiry: string | null;
+  lotSize: number;
+  tickSize: number | null;
+  instrumentType: string;
+};
+
+export type NormalizedMarketQuote = {
+  id: string;
+  exchange: ExchangeCode;
+  segment: SegmentType;
+  symbol: string;
+  tradingSymbol: string;
+  token: string;
+  name: string;
+  expiry: string | null;
+  lotSize: number;
+  tickSize: number | null;
+  currency: "INR";
+  unit: string;
+  ltp: number | null;
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  prevClose: number | null;
+  change: number | null;
+  changePct: number | null;
+  volume: number | null;
+  openInterest: number | null;
+  exchangeTimestampUTC: string | null;
+  exchangeTimestampIST: string | null;
+  feedTimestampUTC: string | null;
+  retrievalTimestampUTC: string;
+  retrievalTimestampIST: string;
+  quality: DataQualityState;
+  qualityLabel: string;
+  marketState: ExchangeSessionState;
+  isLive: boolean;
+  freshnessReason: string;
+  provider: string;
+  sourceMode: "INDIANAPI_PRIVATE" | "INDIANAPI_PUBLIC" | "DEMO_SYNTHETIC";
+  sourceUrl: string;
+  errorCode: MarketErrorCode | null;
+  errorMessage: string | null;
+};
+
+export type MarketQuoteResponse = {
+  provider: string;
+  sourceMode: "INDIANAPI_PRIVATE" | "INDIANAPI_PUBLIC" | "DEMO_SYNTHETIC";
+  serverTimestampUTC: string;
+  serverTimestampIST: string;
+  quotes: NormalizedMarketQuote[];
+  unfetched: { id: string; reason: string; errorCode: MarketErrorCode }[];
+  sessions: Record<ExchangeCode, ExchangeSessionInfo>;
+};
+
+export type MarketErrorResponse = {
+  error: string;
+  errorCode: MarketErrorCode;
+  actionHint: string;
+  retryAfterMs?: number;
+  serverTimestampUTC: string;
+};
 export type Instrument = {
   id: string;
   name: string;
@@ -31,7 +136,12 @@ export type Candle = {
   adjustment: "RAW_OHLC_ADJUSTED_CLOSE" | "RAW" | "REFERENCE_ONLY";
   provider: string;
 };
-export type Reference = { date: string; close: number; knownAt: string };
+export type Reference = {
+  date: string;
+  close: number;
+  knownAt: string;
+  volume?: number | null;
+};
 export type Fundamental = {
   metric: string;
   value: number | null;

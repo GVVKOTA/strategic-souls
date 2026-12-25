@@ -99,6 +99,7 @@ export type ScanResultMetrics = {
   high20: number | null;
   low20: number | null;
   rangePosPct: number | null;
+  hasOhlc?: boolean;
   barsEvaluated: number;
 };
 export type ScanResult = {
@@ -206,6 +207,41 @@ const FUNCTIONS = new Set([
   "within",
   "range",
 ]);
+const OHLC_ONLY_FIELDS = new Set(["open", "high", "low"]);
+const OHLC_ONLY_FUNCTIONS = new Set([
+  "atr",
+  "adx",
+  "plusdi",
+  "minusdi",
+  "stochk",
+  "stochd",
+  "mfi",
+  "supertrend",
+  "supertrenddir",
+]);
+
+function astRequiresOhlc(node: Ast): boolean {
+  if (node.kind === "field") return OHLC_ONLY_FIELDS.has(node.name);
+  if (node.kind === "unary") return astRequiresOhlc(node.arg);
+  if (node.kind === "binary") return astRequiresOhlc(node.left) || astRequiresOhlc(node.right);
+  if (node.kind === "call") {
+    if (OHLC_ONLY_FUNCTIONS.has(node.name)) return true;
+    return node.args.some(astRequiresOhlc);
+  }
+  return false;
+}
+
+export function formulaRequiresOhlc(sourceOrAst: string | Ast): boolean {
+  if (typeof sourceOrAst === "string") {
+    try {
+      return astRequiresOhlc(compileFormula(sourceOrAst).ast);
+    } catch {
+      return false;
+    }
+  }
+  return astRequiresOhlc(sourceOrAst);
+}
+
 const COMPARISONS = new Set(["==", "!=", ">", ">=", "<", "<="]);
 const LIMITS = {
   characters: 4000,
@@ -887,8 +923,8 @@ export function computeScanMetrics(
   const open = posNum(last.open);
   const high = posNum(last.high);
   const low = posNum(last.low);
-  // If the final bar had 0/null volume (common on Yahoo Finance special/live bars),
-  // fall back to the most recent positive session volume so snapshots never show blank Volume: —.
+  // If the final bar had 0/null volume on an exchange daily bar,
+  // fall back to the most recent positive session volume so snapshots do not blank out liquid stocks.
   let volume = posNum(last.volume);
   if (volume === null) {
     for (let i = n - 2; i >= Math.max(0, n - 5); i--) {
@@ -992,7 +1028,7 @@ export function computeScanMetrics(
       }
     }
     // Require at least 5 positive-volume sessions in the trailing window so a single 0-volume
-    // holiday/unsettled bar on Yahoo Finance doesn't blank out Volume ratio for liquid stocks.
+    // holiday/unsettled bar does not blank out Volume ratio for liquid stocks.
     if (volCount >= 5 && volSum > 0) {
       volRatio = roundMetric(volume / (volSum / volCount), 2);
     }
@@ -1049,6 +1085,7 @@ export function computeScanMetrics(
       }
     }
   }
+  const hasOhlc = open !== null && high !== null && low !== null;
   return {
     close: close !== null ? roundMetric(close, 4) : null,
     prevClose: prevClose !== null ? roundMetric(prevClose, 4) : null,
@@ -1073,6 +1110,7 @@ export function computeScanMetrics(
     high20,
     low20,
     rangePosPct,
+    hasOhlc,
     barsEvaluated: n,
   };
 }
@@ -1098,10 +1136,13 @@ function computeLightweightFailMetrics(observations: ScanObservation[]): ScanRes
           ? -1
           : 0
       : null;
+  const openVal = last && typeof last.open === "number" && Number.isFinite(last.open) && last.open > 0 ? last.open : null;
+  const highVal = last && typeof last.high === "number" && Number.isFinite(last.high) && last.high > 0 ? last.high : null;
+  const lowVal = last && typeof last.low === "number" && Number.isFinite(last.low) && last.low > 0 ? last.low : null;
   return {
-    open: last && typeof last.open === "number" && Number.isFinite(last.open) ? last.open : null,
-    high: last && typeof last.high === "number" && Number.isFinite(last.high) ? last.high : null,
-    low: last && typeof last.low === "number" && Number.isFinite(last.low) ? last.low : null,
+    open: openVal,
+    high: highVal,
+    low: lowVal,
     close,
     prevClose,
     changePct,
@@ -1122,6 +1163,7 @@ function computeLightweightFailMetrics(observations: ScanObservation[]): ScanRes
     high20: null,
     low20: null,
     rangePosPct: null,
+    hasOhlc: openVal !== null && highVal !== null && lowVal !== null,
     barsEvaluated: n,
   };
 }
@@ -1253,8 +1295,14 @@ export function evaluateScan(
           v = Object.hasOwn(o, name)
             ? o[name as keyof ScanObservation]
             : o.fields?.[name];
-        if (typeof v !== "number" || !Number.isFinite(v))
+        if (typeof v !== "number" || !Number.isFinite(v)) {
+          if (OHLC_ONLY_FIELDS.has(name)) {
+            throw new MissingData(
+              "Requires OHLC data (IndianAPI daily feed supplies Close + Volume only).",
+            );
+          }
           throw new MissingData(`${name}: source field is unavailable.`);
+        }
         if (["open", "high", "low", "close"].includes(name) && v <= 0)
           throw new MissingData(`${name}: price must be positive.`);
         if (name === "volume" && v <= 0)

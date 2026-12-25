@@ -137,36 +137,38 @@ test("Soul Scan volume fallback: final zero-volume bar falls back to recent posi
   assert.equal(m?.volRatio, 1);
 });
 
-test("Canonical registry, COMEX migration & 50-stock Nifty 50 starter universe", () => {
-  assert.ok(nineCardTypes.DEFAULT_EIGHT_CARD_IDS.includes("COMEX:GOLD"));
-  assert.ok(nineCardTypes.DEFAULT_EIGHT_CARD_IDS.includes("COMEX:SILVER"));
-  assert.equal(registryMod.registryInstrument("MCX:GOLD")?.id, "COMEX:GOLD");
-  assert.equal(registryMod.registryInstrument("MCX:SILVER")?.id, "COMEX:SILVER");
+test("Canonical registry, MCX INR commodities & Nifty 500 universe", () => {
+  assert.ok(nineCardTypes.DEFAULT_EIGHT_CARD_IDS.includes("MCX:GOLD"));
+  assert.ok(nineCardTypes.DEFAULT_EIGHT_CARD_IDS.includes("MCX:SILVER"));
+  assert.ok(nineCardTypes.DEFAULT_EIGHT_CARD_IDS.includes("MCX:CRUDEOIL"));
+  assert.equal(registryMod.registryInstrument("COMEX:GOLD")?.id, "MCX:GOLD");
+  assert.equal(registryMod.registryInstrument("COMEX:SILVER")?.id, "MCX:SILVER");
+  assert.equal(registryMod.registryInstrument("GLOBAL:CL")?.id, "MCX:CRUDEOIL");
   assert.equal(registryMod.registryInstrument("NSE:TATAMOTORS")?.id, "NSE:TMPV");
   assert.ok(registryMod.X2_INSTRUMENTS.some((i) => i.id === "NSE:NIFTYMIDCAP50"));
   assert.equal(
     registryMod.searchCanonicalInstruments("GOLD", registryMod.X2_INSTRUMENTS, { limit: 3 })[0]?.id,
-    "COMEX:GOLD",
+    "MCX:GOLD",
   );
   assert.equal(
     registryMod.searchCanonicalInstruments("CRUDEOIL", registryMod.X2_INSTRUMENTS, { limit: 3 })[0]?.id,
-    "GLOBAL:CL",
+    "MCX:CRUDEOIL",
   );
 
   const marketDataSrc = readFileSync("src/lib/marketData.ts", "utf8");
   assert.match(marketDataSrc, /NIFTY_500_UNIVERSE/);
   assert.match(marketDataSrc, /NIFTY_500_IDS/);
-  assert.match(marketDataSrc, /"COMEX:GOLD"/);
-  assert.match(marketDataSrc, /"COMEX:SILVER"/);
-  assert.match(marketDataSrc, /"NSE:NIFTYMIDCAP50"/);
+  assert.match(marketDataSrc, /"MCX:GOLD"/);
+  assert.match(marketDataSrc, /"MCX:SILVER"/);
+  assert.match(marketDataSrc, /"MCX:CRUDEOIL"/);
 
   const migrated = nineCardTypes.reconcileGlobalMarketIds([
     "NSE:NIFTY",
     "BSE:SENSEX",
     "NSE:BANKNIFTY",
     "NSE:NIFTYMIDCAP100",
-    "MCX:GOLD",
-    "MCX:SILVER",
+    "COMEX:GOLD",
+    "COMEX:SILVER",
     "GLOBAL:CL",
     "ECB:USDINR",
   ]);
@@ -207,12 +209,12 @@ test("Root-cause fixes, design tokens, and dead-code removal invariants", () => 
   assert.equal(
     retentionMod.isRetainableRawDataset({
       instrumentId: "NSE:RELIANCE",
-      source: "NSE Daily OHLCV (Yahoo Finance)",
+      source: "IndianAPI daily history",
       permitted: true,
       observations: [],
     }),
     false,
-    "Shared Yahoo Finance OHLCV must not bloat D1 x1_scans snapshots past 1.5 MB",
+    "Shared IndianAPI history must not bloat D1 x1_scans snapshots past compactness cap",
   );
   assert.equal(
     retentionMod.isRetainableRawDataset({

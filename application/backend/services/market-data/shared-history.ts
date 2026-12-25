@@ -1,12 +1,17 @@
 import { env } from "cloudflare:workers";
 import type { ScanUniversePreset } from "../research/research";
 import {
+  getIndianApiUsageState,
   getMarketQuotes,
   getNifty500CacheStatus,
+  INDIANAPI_DOCS_URL,
   NIFTY_500_SCAN_UNIVERSE,
   STARTER_SCAN_UNIVERSE,
   warmNifty500DailyBatch,
+  type IndianApiUsageState,
 } from "../../../src/lib/marketData";
+import { getIndianExchangeSession } from "./exchange-calendar";
+import { resolveIndianApiConfig } from "./providers";
 import type {
   Candle,
   Instrument,
@@ -18,7 +23,7 @@ import type {
 } from "./data-types";
 
 export { SHARED_HISTORY_LABEL } from "./data-types";
-export type NativeHistoryInterval = "1d" | "30m" | "1h";
+export type NativeHistoryInterval = "1d";
 export type SharedGrant = ProviderConfig & { sharedHistory: SharedHistoryGrant };
 export type SharedHistory = {
   config: SharedGrant;
@@ -41,12 +46,12 @@ export type SharedHistory = {
 };
 
 export type SharedUniverseReadiness = {
-  status: "READY" | "WARMING" | "UNAVAILABLE";
+  status: "READY" | "PARTIAL" | "WARMING" | "UNAVAILABLE";
   reasonCode: SharedErrorCode | null;
   reason: string;
   rightsMode: SharedRightsMode;
   warming: boolean;
-  sourceQuality: "LIVE_AND_CACHED" | "PUBLISHED_EOD" | "STALE" | "UNAVAILABLE";
+  sourceQuality: "PUBLISHED_EOD" | "STALE" | "UNAVAILABLE";
   eligibleIntervals: Interval[];
   latestEventDate: string | null;
   lastRefreshAt: string | null;
@@ -71,6 +76,7 @@ export type SharedUniverseReadiness = {
     unavailable: number;
     pct: number;
   };
+  quota?: IndianApiUsageState;
   providers: Array<Record<string, unknown>>;
 };
 
@@ -79,15 +85,22 @@ export function isOwnerSubject(subject: string): boolean {
   return typeof owner === "string" && owner.length > 0 && owner === subject;
 }
 
+const VALID_INTERVALS = new Set<string>(["1min", "5m", "15m", "30m", "1h", "3h", "6h", "1d", "1wk", "1mo"]);
+
 export async function canScanExchange(
-  _subject: string,
-  _intervalOrIds: Interval | readonly string[] = "1d",
-  _interval?: Interval,
+  subjectOrInterval: string,
+  intervalOrIds: Interval | readonly string[] = "1d",
+  intervalArg?: Interval,
 ): Promise<boolean> {
-  void _subject;
-  void _intervalOrIds;
-  void _interval;
-  return true;
+  const interval = VALID_INTERVALS.has(subjectOrInterval)
+    ? (subjectOrInterval as Interval)
+    : typeof intervalOrIds === "string" && VALID_INTERVALS.has(intervalOrIds)
+      ? (intervalOrIds as Interval)
+      : (intervalArg ?? "1d");
+  if (interval !== "1d" && interval !== "1wk" && interval !== "1mo") return false;
+  const cfg = resolveIndianApiConfig();
+  const cache = await getNifty500CacheStatus();
+  return cache.cachedTotal > 0 || cfg.configured;
 }
 
 export async function scanScopeInstruments(preset: ScanUniversePreset, _interval: Interval): Promise<string[]> {
@@ -101,44 +114,44 @@ export async function hasLegacySharedCommercialConfig(_now = Date.now()): Promis
   return false;
 }
 
-export const nativeInterval = (interval: Interval): NativeHistoryInterval =>
-  interval === "30m" ? "30m" : interval === "1h" || interval === "3h" || interval === "6h" ? "1h" : "1d";
+export const nativeInterval = (_interval: Interval): NativeHistoryInterval => {
+  void _interval;
+  return "1d";
+};
 
-export function hasSharedDerivedRights(_config: ProviderConfig, _now = Date.now()): _config is SharedGrant {
-  void _config;
-  void _now;
-  return true;
+export function hasSharedDerivedRights(config: ProviderConfig, now = Date.now()): config is SharedGrant {
+  return (
+    config.enabled &&
+    config.rights.verified &&
+    config.rights.analysis &&
+    config.rights.storage &&
+    config.rights.derivedDisplay === true &&
+    Date.parse(config.rights.expiresAt) > now &&
+    Boolean(config.sharedHistory)
+  );
 }
 
-export function hasSharedDisplayRights(_config: ProviderConfig, _now = Date.now()): _config is SharedGrant {
-  void _config;
-  void _now;
-  return true;
+export function hasSharedDisplayRights(config: ProviderConfig, now = Date.now()): config is SharedGrant {
+  return hasSharedDerivedRights(config, now) && config.rights.display && config.rights.redistribution;
 }
 
 export function hasSharedRights(
-  _config: ProviderConfig,
-  _now = Date.now(),
-  _purpose: "display" | "dashboard" | "scan" | "ingestion" = "scan",
-): _config is SharedGrant {
-  void _config;
-  void _now;
-  void _purpose;
-  return true;
+  config: ProviderConfig,
+  now = Date.now(),
+  purpose: "display" | "dashboard" | "scan" | "ingestion" = "scan",
+): config is SharedGrant {
+  return purpose === "display"
+    ? hasSharedDisplayRights(config, now)
+    : hasSharedDerivedRights(config, now);
 }
 
-export function sharedRightsMode(_config: ProviderConfig, _now = Date.now()): SharedRightsMode {
-  void _config;
-  void _now;
-  return "DISPLAY_AND_DERIVED";
+export function sharedRightsMode(config: ProviderConfig, now = Date.now()): SharedRightsMode {
+  if (hasSharedDisplayRights(config, now)) return "DISPLAY_AND_DERIVED";
+  if (hasSharedDerivedRights(config, now)) return "DERIVED_ONLY";
+  return "NONE";
 }
 
-export async function sharedHistoryGrants(
-  _now = Date.now(),
-  _purpose: "display" | "dashboard" | "scan" | "ingestion" | "research" = "scan",
-): Promise<SharedGrant[]> {
-  void _now;
-  void _purpose;
+export async function sharedHistoryGrants(): Promise<SharedGrant[]> {
   return [];
 }
 
@@ -151,41 +164,15 @@ export function normalizedSharedBars(raw: Candle[]): Candle[] {
   return raw;
 }
 
-export function eligibleSharedPeriods<T extends { date: string }>(
-  rows: T[],
-  _instrument: Instrument,
-  _interval: Interval,
-  _now = Date.now(),
-): T[] {
-  void _instrument;
-  void _interval;
-  void _now;
+export function eligibleSharedPeriods<T extends { date: string }>(rows: T[]): T[] {
   return rows;
 }
 
-export async function readSharedHistoryBatch(
-  _ids?: readonly string[],
-  _interval?: Interval,
-  _grants?: readonly SharedGrant[],
-  _options?: Record<string, unknown>,
-): Promise<Map<string, SharedHistory>> {
-  void _ids;
-  void _interval;
-  void _grants;
-  void _options;
+export async function readSharedHistoryBatch(): Promise<Map<string, SharedHistory>> {
   return new Map();
 }
 
-export async function readSharedHistory(
-  _id?: string,
-  _interval?: Interval,
-  _grants?: readonly SharedGrant[],
-  _options?: Record<string, unknown>,
-): Promise<SharedHistory | null> {
-  void _id;
-  void _interval;
-  void _grants;
-  void _options;
+export async function readSharedHistory(): Promise<SharedHistory | null> {
   return null;
 }
 
@@ -195,16 +182,7 @@ export const activeContract = (_instrument: Instrument, _at: number) => {
   return true;
 };
 
-export async function readSharedDailyQuotes(
-  _ids?: readonly string[],
-  _grants?: readonly SharedGrant[],
-  _now = Date.now(),
-  _period?: string,
-) {
-  void _ids;
-  void _grants;
-  void _now;
-  void _period;
+export async function readSharedDailyQuotes() {
   return new Map<
     string,
     {
@@ -226,35 +204,100 @@ export async function readSharedDailyQuotes(
 }
 
 export async function hasReadySharedHistory(): Promise<boolean> {
-  return true;
+  const cache = await getNifty500CacheStatus();
+  return cache.cachedTotal > 0;
 }
 
 export async function sharedIngestionHealth() {
+  const [cache, usage] = await Promise.all([
+    getNifty500CacheStatus(),
+    getIndianApiUsageState(),
+  ]);
+  const cfg = resolveIndianApiConfig();
   return {
-    ready: true,
+    ready: cache.cachedTotal > 0,
+    configured: cfg.configured,
+    provider: "IndianAPI",
     universeCount: STARTER_SCAN_UNIVERSE.length,
-    refreshedAt: new Date().toISOString(),
+    cachedCount: cache.cachedTotal,
+    freshCount: cache.cachedFresh,
+    staleCount: cache.cachedStale,
+    circuitOpen: usage.circuitOpen,
+    refreshedAt: cache.latestUpdatedAt,
   };
 }
 
+/**
+ * Dynamically computed readiness strictly from real IndianAPI config, D1 cache, and quota state.
+ * Never hardcodes READY or 100% coverage when cache is empty or quota/circuit blocked.
+ */
 export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedUniverseReadiness> {
-  const cache = await getNifty500CacheStatus(now);
+  const [cache, usage] = await Promise.all([
+    getNifty500CacheStatus(now),
+    getIndianApiUsageState(now),
+  ]);
+  const cfg = resolveIndianApiConfig();
   const count = NIFTY_500_SCAN_UNIVERSE.length;
   const iso = new Date(now).toISOString();
   const today = iso.slice(0, 10);
+  const publicEnabled =
+    String((env as unknown as Record<string, unknown>).ENABLE_PUBLIC_EXCHANGE_QUOTES ?? "false")
+      .toLowerCase() === "true";
+
+  let status: SharedUniverseReadiness["status"] = "UNAVAILABLE";
+  let reasonCode: SharedErrorCode | null = null;
+  let reason = "IndianAPI server credential (INDIA_API_KEY) is not configured.";
+
+  if (cache.cachedTotal >= count && cache.cachedFresh > 0) {
+    status = "READY";
+    reasonCode = null;
+    reason = `Nifty 500 (${cache.cachedTotal}/${count} loaded via IndianAPI · Daily Close & Volume).`;
+  } else if (cache.cachedTotal > 0) {
+    status = "PARTIAL";
+    if (usage.circuitOpen) {
+      reasonCode = "PROVIDER_RATE_LIMITED";
+      reason = `Loaded ${cache.cachedTotal}/${count} IndianAPI stocks; background warming paused (${usage.lastError ?? "circuit open"}).`;
+    } else if (usage.estimatedRemaining <= usage.safetyFloorRemaining) {
+      reasonCode = "PROVIDER_RATE_LIMITED";
+      reason = `Loaded ${cache.cachedTotal}/${count} IndianAPI stocks; background warming paused at credit safety floor (${usage.estimatedRemaining}/${usage.planCreditBudget} est. remaining).`;
+    } else {
+      reasonCode = "PENDING_INITIAL_INGEST";
+      reason = `Loaded ${cache.cachedTotal}/${count} IndianAPI stocks (Daily Close & Volume); remaining symbols warm gradually within plan credit limits.`;
+    }
+  } else if (cfg.configured) {
+    if (usage.circuitOpen) {
+      status = "UNAVAILABLE";
+      reasonCode = "PROVIDER_RATE_LIMITED";
+      reason = `0/${count} IndianAPI stocks cached; circuit breaker open (${usage.lastError ?? "quota/auth backoff"}).`;
+    } else {
+      status = "WARMING";
+      reasonCode = "PENDING_INITIAL_INGEST";
+      reason = `0/${count} IndianAPI stocks cached yet; awaiting quota-safe Nifty 500 daily cache warm.`;
+    }
+  } else {
+    status = "UNAVAILABLE";
+    reasonCode = "MISSING_PERMISSION";
+  }
+
+  const sourceQuality: SharedUniverseReadiness["sourceQuality"] =
+    cache.cachedFresh > 0 ? "PUBLISHED_EOD" : cache.cachedStale > 0 ? "STALE" : "UNAVAILABLE";
+
   return {
-    status: "READY",
-    reasonCode: null,
-    reason: `Nifty 500 (${cache.cachedTotal}/${count} NSE stocks cached · daily & intraday OHLCV) is ready.`,
-    rightsMode: "DISPLAY_AND_DERIVED",
-    warming: cache.missingCount > 0,
-    sourceQuality: "LIVE_AND_CACHED",
-    eligibleIntervals: ["30m", "1h", "3h", "6h", "1d"],
-    latestEventDate: today,
-    lastRefreshAt: cache.latestUpdatedAt ?? iso,
+    status,
+    reasonCode,
+    reason,
+    rightsMode: publicEnabled ? "DISPLAY_AND_DERIVED" : "DERIVED_ONLY",
+    warming: cfg.configured && !usage.circuitOpen && cache.missingCount > 0 && usage.estimatedRemaining > usage.safetyFloorRemaining,
+    sourceQuality,
+    eligibleIntervals: ["1d"],
+    latestEventDate: cache.latestBarDate,
+    lastRefreshAt: cache.latestUpdatedAt,
     nextRefreshAt: null,
-    pausedUntil: null,
-    attribution: { label: "Yahoo Finance · Cached OHLCV", url: "https://finance.yahoo.com/" },
+    pausedUntil: usage.circuitOpenUntil ? new Date(usage.circuitOpenUntil).toISOString() : null,
+    attribution: {
+      label: "IndianAPI · NSE Daily Close & Volume",
+      url: INDIANAPI_DOCS_URL,
+    },
     membership: {
       version: "nifty-500-v1",
       effectiveDate: today,
@@ -273,7 +316,18 @@ export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedU
       unavailable: cache.missingCount,
       pct: cache.pct,
     },
-    providers: [],
+    quota: usage,
+    providers: [
+      {
+        provider: "INDIANAPI",
+        host: cfg.host,
+        configured: cfg.configured,
+        callsMade: usage.callsMade,
+        estimatedRemaining: usage.estimatedRemaining,
+        safetyFloorRemaining: usage.safetyFloorRemaining,
+        circuitOpen: usage.circuitOpen,
+      },
+    ],
   };
 }
 
@@ -281,26 +335,36 @@ export async function purgeExpiredSharedHistory(_now = Date.now()): Promise<void
   void _now;
 }
 
-export async function refreshSharedHistory(): Promise<{ warmed: number; cachedTotal?: number }> {
-  // Pre-warm the 7 core Global dashboard tiles (<=7 subrequests) and rotate 36 Nifty 500 stocks/tick
-  // (total outbound HTTP calls strictly < 45, safely under Cloudflare's 50-subrequest limit).
-  await getMarketQuotes(
-    [
-      "NSE:NIFTY",
-      "BSE:SENSEX",
-      "NSE:BANKNIFTY",
-      "NSE:MIDCPNIFTY",
-      "COMEX:GOLD",
-      "COMEX:SILVER",
-      "GLOBAL:CL",
-    ],
-    { concurrency: 7, timeoutMs: 3_500 },
-  ).catch(() => {});
+export async function refreshSharedHistory(nowMs = Date.now()): Promise<{
+  skipped: boolean;
+  skipReason: string | null;
+  warmed: number;
+  cachedTotal: number;
+}> {
+  // Refresh MCX commodities (1 single API credit) only when MCX is not on a full holiday/weekend
+  const mcxSession = getIndianExchangeSession("MCX", nowMs);
+  if (mcxSession.state === "OPEN") {
+    await getMarketQuotes(["MCX:GOLD", "MCX:SILVER", "MCX:CRUDEOIL"], {
+      concurrency: 1,
+      timeoutMs: 4_500,
+      purpose: "background_warm",
+      nowMs,
+    }).catch(() => {});
+  }
+
+  // Quota-aware bounded Nifty 500 batch: skips automatically on NSE weekends/holidays or at safety floor
   const batch = await warmNifty500DailyBatch({
-    batchSize: 36,
-    concurrency: 6,
-    timeoutMs: 3_800,
-    maxFetchCalls: 38,
+    batchSize: 15,
+    concurrency: 3,
+    timeoutMs: 4_500,
+    maxFetchCalls: 15,
+    purpose: "background_warm",
+    nowMs,
   });
-  return { warmed: batch.warmed, cachedTotal: batch.cachedTotalAfter };
+  return {
+    skipped: batch.skipped,
+    skipReason: batch.skipReason,
+    warmed: batch.warmed,
+    cachedTotal: batch.cachedTotalAfter,
+  };
 }

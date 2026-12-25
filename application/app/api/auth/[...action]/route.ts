@@ -18,7 +18,7 @@ import {
   sha256Hex,
 } from "../../../../backend/auth/session";
 import { HttpError, body, protectMutation } from "../../../../backend/middleware/security";
-import { RELEASE_GATES } from "../../../../backend/services/legacy/gates";
+import { RELEASE_GATES } from "../../../../backend/services/release-gates";
 import { isDataOwner } from "../../../../backend/services/market-data/data-service";
 import { getSessionProfileMeta } from "../../../../backend/services/profile/profile";
 import { account, database, rate } from "../../../../database/queries/repository";

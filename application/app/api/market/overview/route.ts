@@ -26,7 +26,7 @@ export async function GET(request: Request): Promise<Response> {
     const status = err instanceof HttpError ? err.status : 503;
     const ray = request.headers.get("cf-ray");
     const requestId = ray && /^[\da-f]{16}-[A-Z]{3}$/i.test(ray) ? ray : crypto.randomUUID();
-    console.warn({ event: "market_overview_unavailable", route: "/api/markets/overview",
+    console.warn({ event: "market_overview_unavailable", route: "/api/market/overview",
       requestId, status, errorClass: err instanceof HttpError ? "HttpError" : "UnexpectedError",
       durationMs: Date.now() - startedAt });
     return Response.json(

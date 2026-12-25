@@ -3,7 +3,7 @@
  *
  * Exactly 500 unique real liquid NSE equities (Nifty 50 + Nifty Next 50 +
  * Nifty Midcap 150 + Nifty Smallcap 250 constituents) with canonical IDs
- * (`NSE:SYMBOL`), Yahoo symbols (`SYMBOL.NS`), company names, and NSE sectors.
+ * (`NSE:SYMBOL`), IndianAPI symbols (`SYMBOL`), company names, and NSE sectors.
  */
 
 export type Nifty500SeedTuple =
@@ -13,7 +13,7 @@ export type Nifty500SeedTuple =
 export interface Nifty500Entry {
   readonly id: string;
   readonly symbol: string;
-  readonly yahooSymbol: string;
+  readonly providerSymbol: string;
   readonly name: string;
   readonly sector: string;
   readonly aliases: readonly string[];
@@ -930,10 +930,10 @@ for (const tuple of NIFTY_500_SEEDS) {
   BUILT_ENTRIES.push({
     id: `NSE:${sym}`,
     symbol: sym,
-    yahooSymbol: `${sym}.NS`,
+    providerSymbol: sym,
     name,
     sector,
-    aliases: Object.freeze([sym, name.toUpperCase(), `${sym}.NS`, ...extraAliases]),
+    aliases: Object.freeze([sym, name.toUpperCase(), ...extraAliases]),
   });
   if (BUILT_ENTRIES.length === 500) break;
 }

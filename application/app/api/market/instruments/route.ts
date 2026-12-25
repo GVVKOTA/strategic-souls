@@ -1,11 +1,13 @@
+import { getAuthenticatedUser } from "../../../../backend/auth/session";
 import {
+  canAccessExchangeMarketData,
   getMarketQuotes,
   searchMarketSymbols,
 } from "../../../../src/lib/marketData";
 
 export const dynamic = "force-dynamic";
 const HEADERS = {
-  "Cache-Control": "public, max-age=30, stale-while-revalidate=60",
+  "Cache-Control": "private, no-store",
   "X-Content-Type-Options": "nosniff",
 };
 
@@ -21,7 +23,7 @@ export async function GET(request: Request): Promise<Response> {
       : 20;
     const includeQuotes = params.get("includeQuotes") !== "0";
 
-    if (!["NSE", "BSE", "MCX", "COMEX", "NYMEX", "GLOBAL", "ALL"].includes(exchRaw)) {
+    if (!["NSE", "BSE", "MCX", "GLOBAL", "ALL"].includes(exchRaw)) {
       return Response.json(
         { error: "Invalid exchange filter. Use NSE, BSE, MCX, GLOBAL, or ALL." },
         { status: 400, headers: HEADERS },
@@ -40,11 +42,16 @@ export async function GET(request: Request): Promise<Response> {
       assetClass: segRaw,
     });
 
-    // Fetch live/cached quotes for top 6 results when searching so the search bar immediately shows price & % change
-    const quoteIds = includeQuotes && q.length >= 2 ? matches.slice(0, 6).map((m) => m.id) : [];
+    const user = await getAuthenticatedUser(request).catch(() => null);
+    const exchangePermitted = canAccessExchangeMarketData(Boolean(user)).allowed;
+    // Read cached IndianAPI quotes/closes from D1 without burning live API credits on every keystroke.
+    const quoteIds =
+      includeQuotes && exchangePermitted && q.length >= 2
+        ? matches.filter((m) => m.supportedByIndianApi).slice(0, 6).map((m) => m.id)
+        : [];
     const quotes =
       quoteIds.length > 0
-        ? await getMarketQuotes(quoteIds, { concurrency: 6, timeoutMs: 4_500 }).catch(() => new Map())
+        ? await getMarketQuotes(quoteIds, { cacheOnly: true, concurrency: 6, timeoutMs: 2_500 }).catch(() => new Map())
         : new Map();
 
     const instruments = matches.map((entry) => {
@@ -53,9 +60,9 @@ export async function GET(request: Request): Promise<Response> {
         id: entry.id,
         exchange: entry.exchange,
         segment: entry.assetClass,
-        tradingSymbol: entry.yahooSymbol,
+        tradingSymbol: entry.providerSymbol,
         symbol: entry.symbol,
-        yahooSymbol: entry.yahooSymbol,
+        providerSymbol: entry.providerSymbol,
         token: "",
         name: entry.name,
         mic: entry.mic,
@@ -71,8 +78,12 @@ export async function GET(request: Request): Promise<Response> {
         assetClass: entry.assetClass,
         sector: entry.sector,
         aliases: entry.aliases,
+        supportedByIndianApi: entry.supportedByIndianApi,
+        unsupportedReason: entry.unsupportedReason ?? null,
         mappingStatus: "VERIFIED_REGISTRY",
-        availabilityState: "DATA_CONNECTED" as const,
+        availabilityState: entry.supportedByIndianApi
+          ? ("DATA_CONNECTED" as const)
+          : ("UNSUPPORTED" as const),
         quote: live
           ? {
               price: live.price,
@@ -94,14 +105,14 @@ export async function GET(request: Request): Promise<Response> {
         source: "MARKET_REGISTRY",
         instruments,
         totalReturned: instruments.length,
-        accessScope: "PUBLIC_MARKET_DATA",
+        accessScope: exchangePermitted ? "AUTHENTICATED_INDIANAPI" : "REGISTRY_DISCOVERY_ONLY",
       },
       { status: 200, headers: HEADERS },
     );
   } catch {
     return Response.json(
       { error: "Instrument search unavailable." },
-      { status: 503, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } },
+      { status: 503, headers: HEADERS },
     );
   }
 }

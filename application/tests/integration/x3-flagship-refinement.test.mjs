@@ -76,8 +76,9 @@ function createHarness(envOverrides = {}, customFetch = null) {
   const env = {
     DB,
     X2_OWNER_SUBJECT: "owner-flagship",
+    INDIA_API_KEY: "FIXTURE_INDIANAPI_FLAGSHIP_KEY",
+    INDIA_API_HOST: "stock.indianapi.in",
     MARKET_DATA_MODE: "private",
-    ENABLE_PRIVATE_BROKER_DATA: "false",
     ENABLE_PUBLIC_EXCHANGE_QUOTES: "false",
     ...envOverrides,
   };
@@ -321,139 +322,119 @@ function makeDailyBars(tradingDays, endDateIso = "2026-11-27", trendUp = true) {
     };
   });
 }
-test("R02 / D-001: Canonical MARKET_DATA_API_KEY one-key rotation overrides legacy secret & reports activation readiness cleanly", async () => {
+test("R02 / D-001: Canonical INDIA_API_KEY resolves strictly for INDIANAPI without leaking secrets", async () => {
   const h = createHarness({
-    BHARATSTOCK_API_KEY: "legacy_bharat_old_key_1111",
-    MARKET_DATA_PROVIDER: "BHARATSTOCK",
-    MARKET_DATA_API_KEY: "FIXTURE_ROTATED_CANONICAL_KEY_9999",
+    INDIA_API_KEY: "FIXTURE_INDIANAPI_KEY_9999",
+    INDIA_API_HOST: "stock.indianapi.in",
   });
   const providers = await h.load("backend/services/market-data/providers.ts");
-  const gateway = await h.load("backend/services/market-data/universal-gateway.ts");
-  assert.equal(providers.secretFrom("BHARATSTOCK", h.env), "FIXTURE_ROTATED_CANONICAL_KEY_9999");
-  const status = gateway.inspectProviderSecretStatus("BHARATSTOCK", h.env);
+  assert.equal(providers.secretFrom("INDIANAPI", h.env), "FIXTURE_INDIANAPI_KEY_9999");
+  const status = providers.inspectProviderSecretStatus("INDIANAPI", h.env);
   assert.equal(status.configured, true);
-  assert.equal(status.source, "MARKET_DATA_API_KEY");
-  assert.equal(status.envVar, "MARKET_DATA_API_KEY");
-  // Unconfigured provider readiness honestly lists missing license metadata without leaking key values
-  const readiness = gateway.inspectCanonicalActivationReadiness([], NOW, h.env);
-  assert.equal(readiness.targetProvider, "BHARATSTOCK");
-  assert.equal(readiness.canonicalSecretSet, true);
-  assert.equal(readiness.ready, false);
-  assert.ok(readiness.missingInputs.some((m) => /BHARATSTOCK/.test(m)));
-  assert.equal(JSON.stringify(readiness).includes("FIXTURE_ROTATED_CANONICAL_KEY_9999"), false);
+  assert.equal(status.source, "INDIA_API_KEY");
+  assert.equal(status.envVar, "INDIA_API_KEY");
+  assert.equal(JSON.stringify(status).includes("FIXTURE_INDIANAPI_KEY_9999"), false);
 });
-test("Selected commercial credentials fail closed on missing or malformed values without leaking secrets", async () => {
-  const h = createHarness({
-    BHARATSTOCK_API_KEY: "fixture_legacy_key",
-    MARKET_DATA_PROVIDER: "  bharatstock ",
-  });
+test("Selected IndianAPI credentials fail closed on missing or malformed values without leaking secrets", async () => {
+  const h = createHarness({ INDIA_API_KEY: "" });
   const providers = await h.load("backend/services/market-data/providers.ts");
-  const gateway = await h.load("backend/services/market-data/universal-gateway.ts");
-  for (const [value] of [
-    [undefined], [""], ["demo"],
-    ["fixture_trailing_newline\n"], ["fixture with spaces"],
+  for (const value of [
+    undefined,
+    "",
+    "short",
+    "fixture_trailing_newline\n",
+    "fixture with spaces",
   ]) {
-    h.env.MARKET_DATA_API_KEY = value;
-    assert.equal(providers.secretFrom("BHARATSTOCK", h.env), null);
-    assert.equal(gateway.inspectProviderSecretStatus("BHARATSTOCK", h.env).envVar, "MARKET_DATA_API_KEY");
-    assert.equal(gateway.inspectProviderSecretStatus("BHARATSTOCK", h.env).configured, false);
+    h.env.INDIA_API_KEY = value;
+    assert.equal(providers.secretFrom("INDIANAPI", h.env), null);
+    assert.equal(providers.inspectProviderSecretStatus("INDIANAPI", h.env).envVar, "INDIA_API_KEY");
+    assert.equal(providers.inspectProviderSecretStatus("INDIANAPI", h.env).configured, false);
   }
-  h.env.MARKET_DATA_API_KEY = "FIXTURE_REPLACEMENT_KEY";
-  assert.equal(providers.secretFrom("BHARATSTOCK", h.env), "FIXTURE_REPLACEMENT_KEY");
-  assert.equal(providers.secretFrom("TRUEDATA", h.env), null);
-  h.env.MARKET_DATA_PROVIDER = "unsupported-adapter";
-  assert.equal(gateway.inspectCanonicalActivationReadiness([], NOW, h.env).ready, false);
-  assert.equal(providers.secretFrom("BHARATSTOCK", h.env), "fixture_legacy_key");
+  h.env.INDIA_API_KEY = "FIXTURE_REPLACEMENT_KEY_1234";
+  assert.equal(providers.secretFrom("INDIANAPI", h.env), "FIXTURE_REPLACEMENT_KEY_1234");
+  assert.throws(() => providers.providerId("TRUEDATA"), /Only INDIANAPI/i);
 });
-test("R03–R06 / D-002 / D-003 / D-011 / D-014: Unified Markets scope & intraday 30m/1h/3h/6h scans succeed end-to-end on marketData adapter", async () => {
-  const mockYahooFetch = async (url) => {
+test("R03–R06 / D-002 / D-003 / D-011 / D-014: IndianAPI daily Markets scan succeeds end-to-end and intraday intervals fail closed honestly", async () => {
+  const mockIndianFetch = async (url) => {
     const href = String(url);
+    if (!href.includes("stock.indianapi.in/historical_data")) {
+      return new Response(JSON.stringify({ detail: "Not found" }), { status: 404 });
+    }
     const parsed = new URL(href);
-    const sym = decodeURIComponent(parsed.pathname.split("/").pop() || "RELIANCE.NS");
-    const intervalParam = parsed.searchParams.get("interval") || "1d";
-    const trendUp = sym !== "TCS.NS";
-    let bars;
-    if (intervalParam === "30m") bars = make30mNseBars(6, "2026-11-27", trendUp);
-    else if (intervalParam === "60m" || intervalParam === "1h") bars = makeHourlyNseBars(45, "2026-11-27", trendUp);
-    else bars = makeDailyBars(40, "2026-11-27", trendUp);
-    const timestamps = bars.map((b) => Math.floor(Date.parse(b.date.includes("T") ? b.date : `${b.date}T10:00:00Z`) / 1000));
-    const open = bars.map((b) => b.open);
-    const high = bars.map((b) => b.high);
-    const low = bars.map((b) => b.low);
-    const close = bars.map((b) => b.close);
-    const volume = bars.map((b) => b.volume);
+    const sym = (parsed.searchParams.get("stock_name") || "RELIANCE").toUpperCase();
+    const trendUp = sym !== "TCS";
+    const bars = makeDailyBars(45, "2026-11-27", trendUp);
     return new Response(
       JSON.stringify({
-        chart: {
-          result: [
-            {
-              meta: {
-                symbol: sym,
-                currency: "INR",
-                regularMarketPrice: close.at(-1),
-                previousClose: close.at(-2),
-                chartPreviousClose: close[0],
-                regularMarketTime: timestamps.at(-1),
-                regularMarketDayHigh: high.at(-1),
-                regularMarketDayLow: low.at(-1),
-                regularMarketVolume: volume.at(-1),
-              },
-              timestamp: timestamps,
-              indicators: { quote: [{ open, high, low, close, volume }] },
-            },
-          ],
-          error: null,
-        },
+        datasets: [
+          {
+            metric: "Price",
+            label: "Price on NSE",
+            values: bars.map((b) => [b.date, b.close.toFixed(2)]),
+            meta: { is_weekly: false },
+          },
+          {
+            metric: "Volume",
+            label: "Volume",
+            values: bars.map((b) => [b.date, b.volume]),
+            meta: { is_weekly: false },
+          },
+        ],
       }),
       { status: 200, headers: { "content-type": "application/json" } },
     );
   };
-  const h = createHarness({}, mockYahooFetch);
+  const h = createHarness({}, mockIndianFetch);
   const jobs = await h.load("backend/services/research/market-scan-jobs.ts");
-  // 1. Unified Markets (24H) covers the starter NSE stock universe cleanly
-  const dailyUnified = await jobs.submitMarketScan("alice-std", {
+  // 1. Daily Markets scan across 4 NSE equities evaluates cleanly with 3 PASS + 1 FAIL (NSE:TCS)
+  const dailyJob = await jobs.submitMarketScan("alice-std", {
     action: "run-scan",
     scanRequestVersion: 2,
     scanTier: "CLASSIC",
     name: "Unified Markets Daily",
-    description: "Unified default Markets scope covering starter NSE stock universe.",
+    description: "Daily close-based scan on cached IndianAPI NSE equities.",
     formula: "close > sma(close, 10)",
     mode: "SIMPLE",
     universe: "CONNECTED_MARKETS",
     universePreset: "MARKET",
+    instrumentIds: ["NSE:RELIANCE", "NSE:TCS", "NSE:HDFCBANK", "NSE:INFY"],
     interval: "1d",
     partialPolicy: "ALLOW_UNKNOWN",
     outcome: { family: "POSITIVE_RETURN", horizon: 10, threshold: 0, target: 5, stop: 3, costBps: 0 },
     requestId: randomUUID(),
   });
-  assert.ok(dailyUnified.coverage.selected >= 20, "Markets scope covers starter NSE universe");
-  // 2. Intraday 30m, 1h, 3h, and 6h scans succeed cleanly on marketData adapter
+  assert.equal(dailyJob.state, "QUEUED");
+  while (await jobs.processMarketScanBatch(undefined, 100, dailyJob.jobId)) {
+    // process until done
+  }
+  const status = await jobs.marketScanStatus("alice-std", dailyJob.jobId);
+  assert.equal(status.state, "COMPLETE");
+  assert.equal(status.coverage.selected, 4);
+  assert.equal(status.coverage.matched, 3);
+  assert.equal(status.coverage.unmatched, 1);
+
+  // 2. Intraday 30m, 1h, 3h, and 6h scans reject honestly on current daily-only IndianAPI plan
   for (const interval of ["30m", "1h", "3h", "6h"]) {
-    const job = await jobs.submitMarketScan("bob-std", {
-      action: "run-scan",
-      scanRequestVersion: 2,
-      scanTier: "CLASSIC",
-      name: `Markets Intraday ${interval}`,
-      description: `Intraday ${interval} scan across NSE equities.`,
-      formula: "close > sma(close, 5)",
-      mode: "SIMPLE",
-      universe: "CONNECTED_MARKETS",
-      universePreset: "MARKET",
-      instrumentIds: ["NSE:RELIANCE", "NSE:TCS", "NSE:HDFCBANK", "NSE:INFY"],
-      interval,
-      partialPolicy: "ALLOW_UNKNOWN",
-      outcome: { family: "POSITIVE_RETURN", horizon: 10, threshold: 0, target: 5, stop: 3, costBps: 0 },
-      requestId: randomUUID(),
-    });
-    assert.equal(job.state, "QUEUED");
-    while (await jobs.processMarketScanBatch(undefined, 100, job.jobId)) {
-      // process until done
-    }
-    const status = await jobs.marketScanStatus("bob-std", job.jobId);
-    assert.equal(status.state, "COMPLETE", `Intraday ${interval} scan must complete on all 4 instruments`);
-    assert.equal(status.coverage.selected, 4);
-    assert.equal(status.coverage.matched, 3, `Intraday ${interval} scan must match 3 uptrending stocks`);
-    assert.equal(status.coverage.unmatched, 1, `Intraday ${interval} scan must evaluate downtrending NSE:TCS as unmatched`);
+    await assert.rejects(
+      () =>
+        jobs.submitMarketScan("bob-std", {
+          action: "run-scan",
+          scanRequestVersion: 2,
+          scanTier: "CLASSIC",
+          name: `Markets Intraday ${interval}`,
+          description: `Intraday ${interval} rejection test.`,
+          formula: "close > sma(close, 5)",
+          mode: "SIMPLE",
+          universe: "CONNECTED_MARKETS",
+          universePreset: "MARKET",
+          instrumentIds: ["NSE:RELIANCE"],
+          interval,
+          partialPolicy: "ALLOW_UNKNOWN",
+          outcome: { family: "POSITIVE_RETURN", horizon: 10, threshold: 0, target: 5, stop: 3, costBps: 0 },
+          requestId: randomUUID(),
+        }),
+      /intraday|daily/i,
+    );
   }
 });
 test("R07: Watchlist scope strictly uses server-owned watchlist and blocks cross-account watchlistId access", async () => {

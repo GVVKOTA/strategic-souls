@@ -62,13 +62,13 @@ function createHealthyFetch(nowIso = "2026-11-26T17:45:00.000Z") {
         checks: { worker: { ok: true }, database: { checked: true, ok: true, latencyMs: 4 } },
       });
     }
-    if (p === "/api/markets/public") {
+    if (p === "/api/market/public") {
       return jsonResponse(
         { asOf: nowIso, providers: [{ id: "ECB", state: "CONNECTED" }] },
         { headers: { "Cache-Control": "public, max-age=60" } },
       );
     }
-    if (p === "/api/markets/overview?source=public-cache") {
+    if (p === "/api/market/overview?source=public-cache") {
       return jsonResponse({ asOf: nowIso, cards: overviewCards });
     }
     if (p === "/api/auth/session") {
@@ -174,7 +174,7 @@ test("malformed JSON, auth fail-open (200 on private route), and non-redistribut
     const p = new URL(url).pathname;
     if (p === "/api/release") return new Response("not-json", { status: 200, headers: { "Cache-Control": "no-store" } });
     if (p === "/api/x1/workspace") return jsonResponse({ secretRows: [] }, { status: 200 });
-    if (p === "/api/markets/overview") {
+    if (p === "/api/market/overview") {
       return jsonResponse({
         cards: Array.from({ length: 8 }, (_, i) => ({
           canonicalId: `NSE:S${i}`,

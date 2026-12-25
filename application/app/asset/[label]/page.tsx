@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
-  getHistoricalOHLCV,
+  getHistoricalDailyPrices,
   getMarketQuote,
+  isPublicExchangeRedistributionEnabled,
   resolveMarketSymbol,
 } from "../../../src/lib/marketData";
 
@@ -18,12 +19,15 @@ export default async function AssetPage({
   const entry = resolveMarketSymbol(decoded);
   if (!entry) notFound();
 
-  const [quote, history] = await Promise.all([
-    getMarketQuote(entry.id, { includeSparkline: true }).catch(() => null),
-    getHistoricalOHLCV(entry.id, "1d").catch(() => null),
-  ]);
-  const currencyPrefix =
-    entry.assetClass === "INDEX" ? "" : entry.currency === "USD" ? "$" : "₹";
+  const publicAllowed = isPublicExchangeRedistributionEnabled();
+  const [quote, history] =
+    publicAllowed && entry.supportedByIndianApi
+      ? await Promise.all([
+          getMarketQuote(entry.id, { cacheOnly: true }).catch(() => null),
+          getHistoricalDailyPrices(entry.id, "1d", { cacheOnly: true }).catch(() => null),
+        ])
+      : [null, null];
+  const currencyPrefix = entry.assetClass === "INDEX" ? "" : "₹";
 
   return (
     <main className="asset-page">
@@ -32,7 +36,7 @@ export default async function AssetPage({
       </Link>
       <header className="section-intro">
         <span className="eyebrow">
-          {entry.exchange} · {entry.assetClass} · {entry.yahooSymbol}
+          {entry.exchange} · {entry.assetClass} · {entry.providerSymbol}
         </span>
         <h1>{entry.name}</h1>
         <p>
@@ -54,15 +58,19 @@ export default async function AssetPage({
               )}{" "}
               · {quote.unit}
             </>
+          ) : !entry.supportedByIndianApi ? (
+            entry.unsupportedReason ?? "Unavailable on current IndianAPI plan."
+          ) : !publicAllowed ? (
+            "Sign in inside the workspace to view IndianAPI market data."
           ) : (
-            "Latest quote temporarily unavailable."
+            "Latest quote not yet cached."
           )}
         </p>
       </header>
 
       <section className="panel">
         <div className="panel-heading">
-          <h2>Recent Daily OHLCV</h2>
+          <h2>Recent Daily Close & Volume (IndianAPI)</h2>
           <span className="badge">{history?.bars.length ?? 0} sessions cached</span>
         </div>
         {history && history.bars.length > 0 ? (
@@ -70,10 +78,7 @@ export default async function AssetPage({
             <thead>
               <tr>
                 <th style={{ textAlign: "left" }}>Date</th>
-                <th style={{ textAlign: "right" }}>Open</th>
-                <th style={{ textAlign: "right" }}>High</th>
-                <th style={{ textAlign: "right" }}>Low</th>
-                <th style={{ textAlign: "right" }}>Close</th>
+                <th style={{ textAlign: "right" }}>Daily Close (INR)</th>
                 <th style={{ textAlign: "right" }}>Volume</th>
               </tr>
             </thead>
@@ -84,19 +89,20 @@ export default async function AssetPage({
                 .map((bar) => (
                   <tr key={bar.date}>
                     <td>{bar.date}</td>
-                    <td style={{ textAlign: "right" }}>{bar.open.toFixed(2)}</td>
-                    <td style={{ textAlign: "right" }}>{bar.high.toFixed(2)}</td>
-                    <td style={{ textAlign: "right" }}>{bar.low.toFixed(2)}</td>
                     <td style={{ textAlign: "right" }}>{bar.close.toFixed(2)}</td>
                     <td style={{ textAlign: "right" }}>
-                      {bar.volume !== null ? bar.volume.toLocaleString("en-IN") : "—"}
+                      {bar.volume !== null ? bar.volume.toLocaleString("en-IN") : "N/A"}
                     </td>
                   </tr>
                 ))}
             </tbody>
           </table>
         ) : (
-          <p>Daily history is currently unavailable for this symbol.</p>
+          <p>
+            {!entry.supportedByIndianApi
+              ? (entry.unsupportedReason ?? "Unavailable on current IndianAPI plan.")
+              : "Daily close history is currently unavailable for this symbol."}
+          </p>
         )}
       </section>
     </main>

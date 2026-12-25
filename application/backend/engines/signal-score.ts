@@ -2,19 +2,22 @@
  * Strategic Souls — Deterministic Composite Signal Strength Score (0–100),
  * Technical Caution Checks & Asset Modal Technical Snapshot.
  *
- * Strictly educational / descriptive quantitative analysis — 100% SEBI-compliant
- * (no buy/sell/hold advice, price targets, or forward probability claims).
+ * Strictly educational / descriptive quantitative analysis — 100% SEBI-compliant.
+ * Handles close-only IndianAPI data honestly (labels "20D Close Range" when O/H/L absent,
+ * re-normalizes remaining factor weights cleanly with zero NaN when volume is absent).
  */
 
 export type SignalScoreBreakdown = {
-  /** Rule Trigger Strength & Freshness (0–30 pts, 30% weight) */
+  /** Rule Trigger Strength & Freshness (0–30 pts base weight) */
   triggerStrength: number;
-  /** Volume Confirmation vs 20D avg (0–25 pts, 25% weight) */
-  volumeConfirmation: number;
-  /** Trend Alignment vs EMA 20 & EMA 50 (0–25 pts, 25% weight) */
+  /** Volume Confirmation vs 20D avg (0–25 pts base weight; null when volume unavailable) */
+  volumeConfirmation: number | null;
+  /** Trend Alignment vs EMA 20 & EMA 50 (0–25 pts base weight) */
   trendAlignment: number;
-  /** Overhead Room to 20D Resistance (0–20 pts, 20% weight) */
+  /** Overhead Room to 20D Resistance (0–20 pts base weight) */
   overheadRoom: number;
+  /** True when volume was absent and remaining 75 pts were re-normalized to 0–100 */
+  volumeRenormalized?: boolean;
 };
 
 export type SignalCautionTag =
@@ -27,16 +30,13 @@ export type SignalAnalysis = {
   /** Composite Signal Strength Score (0–100 integer) */
   score: number;
   breakdown: SignalScoreBreakdown;
-  /** Amber caution tags attached ONLY when real technical difficulty exists */
   cautions: SignalCautionTag[];
-  /** Emerald positive tag ONLY when zero cautions AND vol >= 1.2x AND above EMA 50 */
   cleanTrendVolume: boolean;
-  /** Concise 1-line plain-English explanation */
   summaryLine: string;
-  /** Distance to 20D resistance in % (null if unavailable) */
   resistanceRoomPct: number | null;
-  /** Distance above 20D support in % (null if unavailable) */
   supportCushionPct: number | null;
+  hasOhlc: boolean;
+  rangeLabel: "20D Range" | "20D Close Range";
 };
 
 export type SignalMetricInput = {
@@ -51,6 +51,7 @@ export type SignalMetricInput = {
   high20?: number | null;
   low20?: number | null;
   rangePosPct?: number | null;
+  hasOhlc?: boolean | null;
 };
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -62,9 +63,6 @@ function num(v: number | null | undefined): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
-/**
- * Generates a concise plain-English trigger phrase for the active rule.
- */
 function plainEnglishTrigger(formula: string, m: SignalMetricInput): string {
   const f = formula.toLowerCase();
   const emaMatch = /crossesabove\(\s*close\s*,\s*ema\(\s*close\s*,\s*(\d+)\s*\)\s*\)/i.exec(formula);
@@ -93,9 +91,6 @@ function plainEnglishTrigger(formula: string, m: SignalMetricInput): string {
   return "Matched active scan rule";
 }
 
-/**
- * Deterministic 4-factor composite Signal Strength Score (0–100) + difficulty checks.
- */
 export function computeSignalAnalysis(
   metrics: SignalMetricInput | null | undefined,
   formula: string = "",
@@ -110,6 +105,7 @@ export function computeSignalAnalysis(
   const distEma20 = num(m.distEma20Pct);
   const high20 = num(m.high20);
   const low20 = num(m.low20);
+  const hasOhlc = m.hasOhlc === true;
   const f = formula.toLowerCase();
 
   // 1. Rule Trigger Strength & Freshness (0–30 pts)
@@ -117,14 +113,11 @@ export function computeSignalAnalysis(
   const isOversoldRule = /rsi\([^)]*\)\s*<=?\s*[234]\d/.test(f);
   const isVolRule = /volume\s*>=?/.test(f);
   if (isOversoldRule && rsi14 !== null) {
-    // Deeper oversold condition scores stronger trigger decisiveness (RSI 30 -> 18, RSI 20 -> 28)
     triggerStrength = Math.round(clamp(16 + (32 - rsi14) * 0.9, 10, 30));
   } else if (isVolRule && volRatio !== null) {
-    // Stronger volume surge + constructive price move
     const moveBoost = changePct !== null && changePct > 0 ? Math.min(8, changePct * 2) : 0;
     triggerStrength = Math.round(clamp(12 + Math.min(volRatio, 3) * 4 + moveBoost, 10, 30));
   } else if (changePct !== null) {
-    // Fresh decisive breakout / crossover: constructive move without extreme chase
     const distBonus =
       distEma20 !== null && distEma20 > 0 && distEma20 <= 4
         ? 6
@@ -135,8 +128,8 @@ export function computeSignalAnalysis(
     triggerStrength = Math.round(clamp(moveScore + distBonus, 6, 30));
   }
 
-  // 2. Volume Confirmation (0–25 pts)
-  let volumeConfirmation = 13; // neutral default when volume unavailable (e.g., FX)
+  // 2. Volume Confirmation (0–25 pts; null when volume is absent so remaining 75 pts re-normalize cleanly)
+  let volumeConfirmation: number | null = null;
   if (volRatio !== null && volRatio > 0) {
     if (volRatio >= 2.2) volumeConfirmation = 25;
     else if (volRatio >= 1.5) volumeConfirmation = Math.round(19 + ((volRatio - 1.5) / 0.7) * 6);
@@ -159,7 +152,7 @@ export function computeSignalAnalysis(
     trendAlignment = close > ema20 ? 20 : 8;
   }
 
-  // 4. Overhead Room (distance to 20D resistance) (0–20 pts)
+  // 4. Overhead Room (distance to 20D resistance / 20D close high) (0–20 pts)
   let resistanceRoomPct: number | null = null;
   let supportCushionPct: number | null = null;
   let overheadRoom = 12;
@@ -175,11 +168,13 @@ export function computeSignalAnalysis(
     supportCushionPct = Math.round(((close - low20) / close) * 1000) / 10;
   }
 
-  const score = Math.round(
-    clamp(triggerStrength + volumeConfirmation + trendAlignment + overheadRoom, 0, 100),
-  );
+  // Re-normalize remaining 75 pts cleanly to 0–100 when volume is absent (zero NaN / zero divide-by-zero)
+  const volumeRenormalized = volumeConfirmation === null;
+  const rawScore = volumeRenormalized
+    ? ((triggerStrength + trendAlignment + overheadRoom) / 75) * 100
+    : triggerStrength + volumeConfirmation! + trendAlignment + overheadRoom;
+  const score = Math.round(clamp(rawScore, 0, 100));
 
-  // Automatic Caution Tags (strictly factual technical checks)
   const cautions: SignalCautionTag[] = [];
   if (resistanceRoomPct !== null && resistanceRoomPct < 2) {
     cautions.push("Near Resistance (<2% room)");
@@ -203,9 +198,8 @@ export function computeSignalAnalysis(
     ema50 !== null &&
     close > ema50;
 
-  // Build crisp 1-line plain-English summary
   const summaryParts: string[] = [plainEnglishTrigger(formula, m)];
-  if (volRatio !== null) summaryParts.push(`Vol ${volRatio.toFixed(1)}x avg`);
+  summaryParts.push(volRatio !== null ? `Vol ${volRatio.toFixed(1)}x avg` : "Vol: N/A");
   if (rsi14 !== null) summaryParts.push(`RSI ${Math.round(rsi14)}`);
 
   return {
@@ -215,12 +209,15 @@ export function computeSignalAnalysis(
       volumeConfirmation,
       trendAlignment,
       overheadRoom,
+      volumeRenormalized,
     },
     cautions,
     cleanTrendVolume,
     summaryLine: summaryParts.join(" · "),
     resistanceRoomPct,
     supportCushionPct,
+    hasOhlc,
+    rangeLabel: hasOhlc ? "20D Range" : "20D Close Range",
   };
 }
 
@@ -245,14 +242,12 @@ export type AssetTechnicalSnapshot = {
     resistancePct: number | null;
     low20: number | null;
     high20: number | null;
+    hasOhlc: boolean;
+    title: "20D Range" | "20D Close Range";
     label: string;
   };
 };
 
-/**
- * Computes the 4-pill Asset Chart Modal Technical Snapshot strictly from real OHLCV history.
- * Guards cleanly against <50 bars and FX/yield feeds without volume (never produces NaN).
- */
 export function computeAssetTechnicalSnapshot(
   bars: readonly {
     close: number;
@@ -261,10 +256,21 @@ export function computeAssetTechnicalSnapshot(
     volume?: number | null;
   }[],
 ): AssetTechnicalSnapshot {
-  const valid = bars.filter((b) => typeof b.close === "number" && Number.isFinite(b.close) && b.close > 0);
+  const valid = bars.filter(
+    (b) => typeof b.close === "number" && Number.isFinite(b.close) && b.close > 0,
+  );
   const n = valid.length;
   const closes = valid.map((b) => b.close);
   const latest = n > 0 ? closes[n - 1] : null;
+  const hasOhlc = valid.some(
+    (b) =>
+      typeof b.high === "number" &&
+      Number.isFinite(b.high) &&
+      typeof b.low === "number" &&
+      Number.isFinite(b.low) &&
+      b.high > 0 &&
+      b.low > 0,
+  );
 
   const calcEma = (period: number): number | null => {
     if (n < period) return null;
@@ -282,7 +288,7 @@ export function computeAssetTechnicalSnapshot(
   let trend: AssetTechnicalSnapshot["trend"] = {
     label: "Warming",
     tone: "neutral",
-    detail: "Need 20+ bars",
+    detail: "Need 20+ sessions",
   };
   if (latest !== null && ema20 !== null && ema50 !== null) {
     if (latest > ema20 && latest > ema50) {
@@ -301,7 +307,6 @@ export function computeAssetTechnicalSnapshot(
           : { label: "Neutral", tone: "neutral", detail: "At EMA 20" };
   }
 
-  // Wilder RSI(14)
   let rsi14: number | null = null;
   if (n >= 15) {
     let gain = 0;
@@ -318,7 +323,8 @@ export function computeAssetTechnicalSnapshot(
       gain = (gain * 13 + Math.max(diff, 0)) / 14;
       loss = (loss * 13 + Math.max(-diff, 0)) / 14;
     }
-    const rawRsi = gain === 0 && loss === 0 ? 50 : loss === 0 ? 100 : 100 - 100 / (1 + gain / loss);
+    const rawRsi =
+      gain === 0 && loss === 0 ? 50 : loss === 0 ? 100 : 100 - 100 / (1 + gain / loss);
     rsi14 = Math.round(rawRsi * 10) / 10;
   }
 
@@ -333,7 +339,6 @@ export function computeAssetTechnicalSnapshot(
             ? { rsi14, label: "Strong", tone: "pos" }
             : { rsi14, label: "Neutral", tone: "neutral" };
 
-  // Relative Volume vs 20D average
   let latestVol: number | null = null;
   for (let i = n - 1; i >= Math.max(0, n - 5); i--) {
     const v = valid[i].volume;
@@ -359,14 +364,13 @@ export function computeAssetTechnicalSnapshot(
   }
   const volume: AssetTechnicalSnapshot["volume"] =
     volRatio === null
-      ? { ratio: null, label: "N/A", tone: "neutral" }
+      ? { ratio: null, label: "Vol: N/A", tone: "neutral" }
       : {
           ratio: volRatio,
           label: `${volRatio.toFixed(1)}x avg`,
           tone: volRatio >= 1.2 ? "pos" : volRatio < 0.8 ? "warn" : "neutral",
         };
 
-  // 20D Support & Resistance distances
   let low20: number | null = null;
   let high20: number | null = null;
   let supportPct: number | null = null;
@@ -376,8 +380,14 @@ export function computeAssetTechnicalSnapshot(
     let minL = Infinity;
     let maxH = -Infinity;
     for (const bar of windowSlice) {
-      const l = typeof bar.low === "number" && Number.isFinite(bar.low) && bar.low > 0 ? bar.low : bar.close;
-      const h = typeof bar.high === "number" && Number.isFinite(bar.high) && bar.high > 0 ? bar.high : bar.close;
+      const l =
+        hasOhlc && typeof bar.low === "number" && Number.isFinite(bar.low) && bar.low > 0
+          ? bar.low
+          : bar.close;
+      const h =
+        hasOhlc && typeof bar.high === "number" && Number.isFinite(bar.high) && bar.high > 0
+          ? bar.high
+          : bar.close;
       if (l < minL) minL = l;
       if (h > maxH) maxH = h;
     }
@@ -391,7 +401,7 @@ export function computeAssetTechnicalSnapshot(
 
   const rangeLabel =
     supportPct !== null && resistancePct !== null
-      ? `+${supportPct.toFixed(1)}% sup · ${resistancePct.toFixed(1)}% res`
+      ? `+${supportPct.toFixed(1)}% low · ${resistancePct.toFixed(1)}% high`
       : "—";
 
   return {
@@ -403,6 +413,8 @@ export function computeAssetTechnicalSnapshot(
       resistancePct,
       low20,
       high20,
+      hasOhlc,
+      title: hasOhlc ? "20D Range" : "20D Close Range",
       label: rangeLabel,
     },
   };
