@@ -70,6 +70,11 @@ test("extractFormulaParameters skips embedded identifier digits and replaces tok
   const updated = replaceFormulaToken(formula, tokens[0], "50");
   assert.equal(updated, "close > ema(close, 50) and rsi14 < 65");
   assert.equal(replaceFormulaToken(formula, tokens[0], "abc"), formula);
+
+  const volTokens = extractFormulaParameters("volume >= lag(sma(volume, 20), 1) * 1.5");
+  assert.equal(volTokens[0]?.label, "SMA period");
+  assert.equal(volTokens[1]?.label, "Lag Bars");
+  assert.equal(volTokens[2]?.label, "Multiplier");
 });
 test("scan completion requires a saved id and a terminal job state", () => {
   for (const result of [{}, { id: " " }, { jobId: "job", id: "scan" }, { id: "scan", state: "RUNNING" }, { state: "COMPLETE" }]) {

@@ -298,7 +298,7 @@ export function extractFormulaParameters(formula: string): FormulaParamToken[] {
   while ((match = regex.exec(formula)) !== null && out.length < 4) {
     const start = match.index;
     const end = start + match[0].length;
-    const before = formula.slice(Math.max(0, start - 24), start).toLowerCase();
+    const before = formula.slice(Math.max(0, start - 40), start).toLowerCase();
     // Skip numbers embedded inside identifier names like rsi14 or sma20
     if (start > 0 && /[a-z_]/i.test(formula[start - 1])) continue;
     let label = `Param ${idx + 1}`;
@@ -311,7 +311,7 @@ export function extractFormulaParameters(formula: string): FormulaParamToken[] {
     else if (/bb(?:upper|lower)\([^)]*,\s*$/.test(before)) label = "BB param";
     else if (/macd\([^)]*,\s*$/.test(before)) label = "MACD period";
     else if (/change\([^)]*,\s*$/.test(before)) label = "Lookback";
-    else if (/lag\([^)]*,\s*$/.test(before)) label = "Lag Bars";
+    else if (/lag\([^)]*(?:\([^)]*\)[^)]*)*,\s*$/.test(before)) label = "Lag Bars";
     else if (/[<>!=]=?\s*$/.test(before)) label = "Threshold";
     else if (/[*/+-]\s*$/.test(before)) label = "Multiplier";
     out.push({

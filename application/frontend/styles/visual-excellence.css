@@ -1654,25 +1654,45 @@ dialog.x1-dialog::backdrop {
   color: #f8fafc;
   font-weight: 600;
 }
-@media (min-width: 1380px) {
+@media (min-width: 1400px) {
   .x1-app .ve-market-pulse-bar {
     flex-wrap: nowrap;
-    gap: 12px 16px;
-    padding: 10px 14px;
+    gap: 8px;
+    padding: 9px 12px;
   }
   .x1-app .ve-pulse-metrics {
     flex-wrap: nowrap;
     min-width: 0;
     overflow-x: auto;
     scrollbar-width: none;
-    gap: 8px 10px;
-    padding-right: 12px;
+    gap: 6px;
+    padding-right: 0;
   }
   .x1-app .ve-pulse-metrics::-webkit-scrollbar {
     display: none;
   }
+  .x1-app .ve-session-pill {
+    padding: 4px 8px;
+    gap: 5px;
+    font-size: 0.72rem;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .x1-app .ve-pulse-chip {
+    padding: 4px 8px;
+    gap: 6px;
+    font-size: 0.74rem;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .x1-app .ve-pulse-label {
+    font-size: 0.7rem;
+  }
   .x1-app .ve-market-pulse-bar > .ve-pulse-cta,
   .x1-app .ve-market-pulse-bar > .x1-secondary {
+    padding: 0 12px !important;
+    min-height: 38px !important;
+    font-size: 0.8rem !important;
     flex-shrink: 0;
     white-space: nowrap;
   }
