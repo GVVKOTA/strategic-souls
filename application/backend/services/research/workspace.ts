@@ -1,4 +1,4 @@
-import { archivalScanRows, isSharedExchangeDataset } from "./scan-retention";
+import { archivalScanRows, isRetainableRawDataset, isSharedExchangeDataset } from "./scan-retention";
 import { database, rate } from "../../../database/queries/repository";
 import { HttpError } from "../../middleware/security";
 import { digest } from "../../../database/queries/notebook-repository";
@@ -1270,7 +1270,7 @@ export async function mutateWorkspace(
         requestDigest: signature,
         rule: { version: "x1-rule-1", formula: results.formula },
         results: { ...results, results: archivalScanRows(results.results) },
-        datasets: data.datasets.filter((dataset) => !isSharedExchangeDataset(dataset)),
+        datasets: data.datasets.filter(isRetainableRawDataset),
         sourceSnapshot: data.asOf,
         ...(traceId ? { traceId } : {}),
         sourceLineage: data.lineage ?? [],
@@ -1440,9 +1440,7 @@ export async function mutateWorkspace(
           : rerunOfScanId
             ? "RERUN_LATEST"
             : "ORIGINAL";
-      const retainedDatasets = datasets.filter(
-        (dataset) => !isSharedExchangeDataset(dataset),
-      );
+      const retainedDatasets = datasets.filter(isRetainableRawDataset);
       const reproducibility = await buildReproducibilityRecord({
         scanId: id,
         rerunOfScanId,

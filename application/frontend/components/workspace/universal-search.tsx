@@ -499,6 +499,8 @@ export default function UniversalSearch({
       <Search size={18} aria-hidden="true" />
       <input
         ref={inputRef}
+        id="ss-universal-search"
+        name="q"
         aria-label={authenticated
           ? "Search markets, researchers, research rooms and Souls"
           : "Search markets and researchers"}

@@ -762,10 +762,15 @@ export default function Strategy({
       setCancelPending(false);
     }
   }
-  async function runGuestPreview(overrideFormula?: string, overrideTitle?: string) {
+  async function runGuestPreview(
+    overrideFormula?: string,
+    overrideTitle?: string,
+    overrideInterval?: X3Timeframe,
+  ) {
     if (lock.current || busy) return;
     const f = (overrideFormula ?? classicFormula).trim();
     if (!f) return;
+    const activeIv = overrideInterval ?? interval;
     lock.current = true;
     setBusy(true);
     setScanPhase("RUNNING");
@@ -773,7 +778,7 @@ export default function Strategy({
     setRunningContext({
       name: overrideTitle || displayClassicTitle,
       sourceLabel: "Nifty 50 Markets",
-      timeframeLabel: TIMEFRAME_LABEL[interval] ?? interval,
+      timeframeLabel: TIMEFRAME_LABEL[activeIv] ?? activeIv,
     });
     const seq = ++runSeqRef.current;
     scanAbortRef.current?.abort();
@@ -787,7 +792,7 @@ export default function Strategy({
         source?: string;
       }>(
         "/api/strategy/scan",
-        { action: "preview-classic", formula: f, interval },
+        { action: "preview-classic", formula: f, interval: activeIv },
         { signal: ctrl.signal, timeoutMs: 25_000 },
       );
       if (seq !== runSeqRef.current) return;
@@ -798,7 +803,7 @@ export default function Strategy({
         digest: "preview",
         created_at: res.results?.asOf || "",
         payload: {
-          interval,
+          interval: activeIv,
           knownAtPolicy: "Deterministic Classic preview on completed bars.",
           rule: { formula: f },
           results: res.results,
@@ -822,17 +827,19 @@ export default function Strategy({
     if (sessionPending) return;
     const targetFormula = overrideClassic ? overrideClassic.formula : effectiveFormula;
     const targetTier: ScanTierMode = overrideClassic ? "CLASSIC" : scanTier;
+    const targetSource: ScanUniversePreset = overrideClassic ? "MARKET" : scanSource;
+    const targetInterval: X3Timeframe = overrideClassic ? "1d" : interval;
     // Allow guests zero-friction Classic preset previews on Nifty 50; prompt sign-in for Advanced or Watchlist.
     if (!authenticated) {
-      if (targetTier === "CLASSIC" && scanSource === "MARKET") {
-        await runGuestPreview(targetFormula, overrideClassic?.label ?? displayClassicTitle);
+      if (targetTier === "CLASSIC" && targetSource === "MARKET") {
+        await runGuestPreview(targetFormula, overrideClassic?.label ?? displayClassicTitle, targetInterval);
         return;
       }
       onRequireAuth?.();
       return;
     }
     if (lock.current || busy) return;
-    if (exchangeScopeUnavailable) {
+    if (exchangeScopeUnavailable && targetSource === "MARKET") {
       setScanPhase("BLOCKED");
       setScanErrorRetryable(
         universeReadiness?.status === "WARMING" || universeReadiness?.status === "RATE_LIMITED",
@@ -851,7 +858,7 @@ export default function Strategy({
       return;
     }
     setNameError("");
-    if (scanSource === "MY_WATCHLIST" && watchlistItems.length === 0) {
+    if (targetSource === "MY_WATCHLIST" && watchlistItems.length === 0) {
       setScanPhase("BLOCKED");
       setScanError(
         "Your Watchlist is empty. Add instruments or switch to Markets.",
@@ -875,15 +882,15 @@ export default function Strategy({
           : `Deterministic scan evaluation for ${cleanName}.`,
       formula: targetFormula,
       mode: targetTier === "CLASSIC" ? "SIMPLE" : "ADVANCED",
-      universe: scanUniverseForPreset(scanSource),
-      universePreset: scanSource,
-      ...(scanSource === "MY_WATCHLIST" && activeWatchlist
+      universe: scanUniverseForPreset(targetSource),
+      universePreset: targetSource,
+      ...(targetSource === "MY_WATCHLIST" && activeWatchlist
         ? { watchlistId: activeWatchlist.id }
         : {}),
-      interval,
+      interval: targetInterval,
       partialPolicy: "ALLOW_UNKNOWN",
       outcome: DEFAULT_OUTCOME,
-      instrumentIds: scopedInstrument ? [scopedInstrument] : [],
+      instrumentIds: scopedInstrument && !overrideClassic ? [scopedInstrument] : [],
     };
     try {
       validateResearch(requestDef as unknown as Record<string, unknown>);
@@ -898,8 +905,8 @@ export default function Strategy({
     setScanError("");
     setRunningContext({
       name: requestDef.name,
-      sourceLabel: scopedInstrument || sourceBadgeLabel(scanSource),
-      timeframeLabel: TIMEFRAME_LABEL[interval] ?? interval,
+      sourceLabel: !overrideClassic && scopedInstrument ? scopedInstrument : sourceBadgeLabel(targetSource),
+      timeframeLabel: TIMEFRAME_LABEL[targetInterval] ?? targetInterval,
     });
     const seq = ++runSeqRef.current;
     scanAbortRef.current?.abort();
@@ -908,8 +915,8 @@ export default function Strategy({
     const request = {
       action: "run-scan",
       scanRequestVersion: SCAN_REQUEST_VERSION,
-      scanTier,
-      origin: scanTier === "CLASSIC" ? "CLASSIC" : advancedEntry,
+      scanTier: targetTier,
+      origin: targetTier === "CLASSIC" ? "CLASSIC" : advancedEntry,
       ...requestDef,
     };
     const signature = JSON.stringify(request);
@@ -1092,7 +1099,7 @@ export default function Strategy({
   }, [scans, graveyardFilter, graveyardQuery]);
   const quota = workspace?.scanQuota;
   const classicAllowance = !authenticated
-    ? "20 Classic scans per IST day · Sign in to run"
+    ? "Free Classic preview · Sign in to save (20/day)"
     : quota
       ? `${quota.classic.remaining} of ${quota.classic.limit} scans left today`
       : "Scan allowance unavailable";

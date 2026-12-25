@@ -3,9 +3,9 @@
 .x54-messenger-shell {
   display: grid;
   grid-template-columns: 344px minmax(0, 1fr);
-  height: calc(100dvh - 216px);
+  height: calc(100dvh - 348px);
   min-height: 440px;
-  max-height: 760px;
+  max-height: 620px;
   border-radius: 16px;
   border: 1px solid #22262c;
   background: #131518;

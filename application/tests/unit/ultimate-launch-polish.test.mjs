@@ -50,6 +50,7 @@ async function load(relPath) {
 }
 
 const scanMod = await load("backend/engines/scan.ts");
+const retentionMod = await load("backend/services/research/scan-retention.ts");
 const nineCardTypes = await load("backend/services/market-data/nine-card-types.ts");
 const registryMod = await load("backend/services/market-data/instrument-registry.ts");
 
@@ -201,4 +202,35 @@ test("Root-cause fixes, design tokens, and dead-code removal invariants", () => 
   assert.match(lab, /Does not infer\s+splits/);
   assert.match(lab, /"Implied Volatility"/);
   assert.match(lab, /"Historical Investment"/);
+
+  assert.equal(
+    retentionMod.isRetainableRawDataset({
+      instrumentId: "NSE:RELIANCE",
+      source: "NSE Daily OHLCV (Yahoo Finance)",
+      permitted: true,
+      observations: [],
+    }),
+    false,
+    "Shared Yahoo Finance OHLCV must not bloat D1 x1_scans snapshots past 1.5 MB",
+  );
+  assert.equal(
+    retentionMod.isRetainableRawDataset({
+      instrumentId: "ECB:USDINR",
+      source: "ECB daily reference",
+      permitted: true,
+      observations: [],
+    }),
+    true,
+    "Official ECB reference datasets remain retainable",
+  );
+  assert.equal(
+    retentionMod.isRetainableRawDataset({
+      instrumentId: "CSV:CUSTOM",
+      source: "Private CSV upload",
+      permitted: true,
+      observations: [],
+    }),
+    true,
+    "Private CSV uploads remain retainable",
+  );
 });

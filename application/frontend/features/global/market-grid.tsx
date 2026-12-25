@@ -474,6 +474,7 @@ export default function MarketOverviewGrid({
       </div>
       {(() => {
         const nifty = cards.find((c) => c.canonicalId === "NSE:NIFTY");
+        const sensex = cards.find((c) => c.canonicalId === "BSE:SENSEX");
         const bankNifty = cards.find((c) => c.canonicalId === "NSE:BANKNIFTY");
         const usdInr = cards.find((c) => c.canonicalId === "ECB:USDINR");
         const istNow = new Date(quoteClock);
@@ -511,6 +512,17 @@ export default function MarketOverviewGrid({
                   {nifty.percentChange != null && (
                     <span className={nifty.percentChange >= 0 ? "is-pos" : "is-neg"}>
                       {nifty.percentChange >= 0 ? "+" : ""}{nifty.percentChange.toFixed(2)}%
+                    </span>
+                  )}
+                </span>
+              )}
+              {sensex?.value != null && (
+                <span className="ve-pulse-chip">
+                  <span style={{ color: "#9BA3AE" }}>SENSEX</span>
+                  <strong>{number(sensex.value, 2)}</strong>
+                  {sensex.percentChange != null && (
+                    <span className={sensex.percentChange >= 0 ? "is-pos" : "is-neg"}>
+                      {sensex.percentChange >= 0 ? "+" : ""}{sensex.percentChange.toFixed(2)}%
                     </span>
                   )}
                 </span>
