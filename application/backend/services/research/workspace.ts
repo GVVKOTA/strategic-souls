@@ -8,7 +8,8 @@ import {
   summarizePortfolio,
   type Transaction,
 } from "../../engines/portfolio";
-import { compileDrawRule, compileFormula, computeScanMetrics, evaluateScan, requiredScanBars } from "../../engines/scan";
+import { compileDrawRule, compileFormula, computeScanMetrics, evaluateScan, requiredScanBars, type ScanResult } from "../../engines/scan";
+import { computeSignalAnalysis } from "../../engines/signal-score";
 import { exchangeScanAvailable, researchUniverse, type ResearchUniverse } from "../market-data/data-service";
 import { backtestResearch } from "../../engines/backtest";
 import {
@@ -595,6 +596,92 @@ async function scanSource(
       : data.datasets;
   return { ...data, datasets };
 }
+function computeBreadthSummary(rows: readonly ScanResult[]) {
+  let up = 0;
+  let down = 0;
+  let flat = 0;
+  let aboveEma20 = 0;
+  let emaTotal = 0;
+  let rsiSum = 0;
+  let rsiCount = 0;
+  for (const row of rows) {
+    if (row.status !== "PASS" && row.status !== "FAIL") continue;
+    const m = row.metrics;
+    if (!m) continue;
+    if (m.changeDirection === 1) up++;
+    else if (m.changeDirection === -1) down++;
+    else if (m.changeDirection === 0) flat++;
+    else if (typeof m.changePct === "number") {
+      if (m.changePct > 0) up++;
+      else if (m.changePct < 0) down++;
+      else flat++;
+    }
+    if (m.aboveEma20 === 1 || m.aboveEma20 === 0) {
+      emaTotal++;
+      if (m.aboveEma20 === 1) aboveEma20++;
+    } else if (typeof m.close === "number" && typeof m.ema20 === "number") {
+      emaTotal++;
+      if (m.close > m.ema20) aboveEma20++;
+    }
+    if (typeof m.rsi14 === "number") {
+      rsiSum += m.rsi14;
+      rsiCount++;
+    }
+  }
+  return {
+    up,
+    down,
+    flat,
+    aboveEma20,
+    emaTotal,
+    avgRsi: rsiCount > 0 ? Math.round((rsiSum / rsiCount) * 10) / 10 : null,
+  };
+}
+
+function compactScanResultsForStorage(
+  allRows: readonly ScanResult[],
+  formula: string,
+  isLargeUniverse: boolean,
+): ScanResult[] {
+  if (!isLargeUniverse) return archivalScanRows(allRows);
+  const matched = allRows
+    .filter((r) => r.status === "PASS")
+    .map((r) => {
+      const analysis = computeSignalAnalysis(r.metrics, formula);
+      return {
+        row: {
+          instrumentId: r.instrumentId,
+          status: r.status,
+          reasons: (r.reasons ?? []).slice(0, 2),
+          latestEventAt: r.latestEventAt,
+          source: r.source,
+          ...(r.metrics ? { metrics: r.metrics } : {}),
+        } as ScanResult,
+        score: analysis.score,
+        changePct: r.metrics?.changePct ?? -999,
+      };
+    })
+    .sort((a, b) => b.score - a.score || b.changePct - a.changePct || a.row.instrumentId.localeCompare(b.row.instrumentId))
+    .map((x) => x.row);
+
+  if (matched.length > 0) {
+    // Cap persisted match rows at 120 highest-scored picks to keep D1 payload strictly compact (<40 KB).
+    return matched.slice(0, 120);
+  }
+  // When 0 stocks matched, keep top 20 evaluated rows for the Evaluated Market Snapshot table.
+  return allRows
+    .filter((r) => r.status === "FAIL")
+    .slice(0, 20)
+    .map((r) => ({
+      instrumentId: r.instrumentId,
+      status: r.status,
+      reasons: [],
+      latestEventAt: r.latestEventAt,
+      source: r.source,
+      ...(r.metrics ? { metrics: r.metrics } : {}),
+    }));
+}
+
 export async function mutateWorkspace(
   subject: string,
   input: Record<string, unknown>,
@@ -1259,31 +1346,88 @@ export async function mutateWorkspace(
           })),
         ],
       };
+      const retainedDrawDatasets = data.datasets.filter(isRetainableRawDataset);
+      const isLargeDrawUniverse = data.datasets.length > 50 && retainedDrawDatasets.length === 0;
+      const drawBreadth = computeBreadthSummary(results.results);
+      const storedDrawRows = isLargeDrawUniverse
+        ? results.results.filter((r) => r.status === "PASS").slice(0, 60)
+        : archivalScanRows(results.results);
       const payload = {
         scanTier: "ADVANCED",
         origin: "DRAW",
         research: definition,
         description,
-        drawReport,
+        drawReport: isLargeDrawUniverse
+          ? { ...drawReport, matches: drawReport.matches.slice(0, 20), excluded: drawReport.excluded.slice(0, 10) }
+          : drawReport,
         patternRecipe: { points: strokePoints, windowBars, minPatternFit },
         soulGenome,
+        breadth: drawBreadth,
         requestDigest: signature,
         rule: { version: "x1-rule-1", formula: results.formula },
-        results: { ...results, results: archivalScanRows(results.results) },
-        datasets: data.datasets.filter(isRetainableRawDataset),
+        results: { ...results, results: storedDrawRows },
+        datasets: retainedDrawDatasets,
         sourceSnapshot: data.asOf,
         ...(traceId ? { traceId } : {}),
-        sourceLineage: data.lineage ?? [],
+        sourceLineage: isLargeDrawUniverse ? [] : (data.lineage ?? []),
+        ...(isLargeDrawUniverse
+          ? {
+              sourceLineageSummary: {
+                provider: "Yahoo Finance",
+                displayAllowed: true,
+                derivedDisplayAllowed: true,
+                rightsExpiresAt: null,
+              },
+            }
+          : {}),
         source: data.source,
         knownAtPolicy:
           "Interactive Draw similarity evaluated strictly on closed historical bars prior to as-of cutoff. Pattern Fit is descriptive geometry, not a forward probability.",
         billing: { charged: 0 },
       };
+      // Hard D1 compactness guard for large Nifty 500 pattern scans: keep persisted x1_scans.payload strictly < 40 KB.
+      let serializedDrawPayload = JSON.stringify(payload);
+      if (isLargeDrawUniverse && new TextEncoder().encode(serializedDrawPayload).byteLength > 38_000) {
+        payload.results.results = payload.results.results.map((r) => ({
+          ...r,
+          reasons: r.reasons.slice(0, 1),
+        }));
+        if (payload.patternRecipe.points.length > 64) {
+          const step = Math.ceil(payload.patternRecipe.points.length / 64);
+          payload.patternRecipe = {
+            ...payload.patternRecipe,
+            points: payload.patternRecipe.points.filter((_, idx) => idx % step === 0),
+          };
+        }
+        serializedDrawPayload = JSON.stringify(payload);
+        while (
+          (payload.results.results.length > 15 || payload.drawReport.matches.length > 8) &&
+          new TextEncoder().encode(serializedDrawPayload).byteLength > 38_000
+        ) {
+          if (payload.drawReport.matches.length > 8) {
+            payload.drawReport = {
+              ...payload.drawReport,
+              matches: payload.drawReport.matches.slice(
+                0,
+                Math.max(8, Math.floor(payload.drawReport.matches.length * 0.7)),
+              ),
+              excluded: payload.drawReport.excluded.slice(0, 5),
+            };
+          }
+          if (payload.results.results.length > 15) {
+            payload.results.results = payload.results.results.slice(
+              0,
+              Math.max(15, Math.floor(payload.results.results.length * 0.75)),
+            );
+          }
+          serializedDrawPayload = JSON.stringify(payload);
+        }
+      }
       const id = crypto.randomUUID();
       await persistReservedScan(db, {
         reservationId: reservation.id,
         subject, id, requestKey: requestId, mode: "ADVANCED", name,
-        payload: JSON.stringify(payload),
+        payload: serializedDrawPayload,
         digest: await digest(payload),
         completedAt: asOf,
       });
@@ -1295,7 +1439,7 @@ export async function mutateWorkspace(
         origin: "DRAW",
         timeframe: definition.interval,
         cutoffIso: asOf,
-        dataVersion: "nse-starter-v1",
+        dataVersion: "nifty-500-v1",
         matches: results.results.filter((r) => r.status === "PASS"),
         totalEvaluated: results.eligible,
       });
@@ -1465,6 +1609,33 @@ export async function mutateWorkspace(
         soulMemoryVersion: frozenMemory.stateVersion,
         createdAt: asOf,
       });
+      const isLargeUniverse = datasets.length > 50 && retainedDatasets.length === 0;
+      const breadth = computeBreadthSummary(results.results);
+      const storedRows = compactScanResultsForStorage(results.results, formula, isLargeUniverse);
+      const compactSoulMemory = isLargeUniverse
+        ? { ...soulMemory, rankings: soulMemory.rankings.slice(0, 40) }
+        : soulMemory;
+      const compactPreflight = isLargeUniverse
+        ? {
+            version: preflight.version,
+            asOf: preflight.asOf,
+            eligible: preflight.eligible,
+            total: preflight.total,
+            unknown: preflight.unknown,
+            blocked: preflight.blocked,
+            reason: preflight.reason,
+            accounting: preflight.accounting,
+          }
+        : { ...preflight, results: undefined };
+      const lineageList = isLargeUniverse ? [] : (data.lineage ?? []);
+      const sourceLineageSummary = isLargeUniverse
+        ? {
+            provider: "Yahoo Finance",
+            displayAllowed: true,
+            derivedDisplayAllowed: true,
+            rightsExpiresAt: null,
+          }
+        : undefined;
       const payload = {
         scanTier,
         origin: scanOrigin,
@@ -1478,9 +1649,10 @@ export async function mutateWorkspace(
           policyLabel: historyWindow.policyLabel,
         },
         reproducibility,
-        soulMemory,
-        preflight: { ...preflight, results: undefined },
-        sourceExclusions: data.excluded,
+        soulMemory: compactSoulMemory,
+        breadth,
+        preflight: compactPreflight,
+        sourceExclusions: isLargeUniverse ? data.excluded.slice(0, 10) : data.excluded,
         replay,
         ...(soulGenome ? { soulGenome } : {}),
         backtest:
@@ -1501,21 +1673,42 @@ export async function mutateWorkspace(
               },
         requestDigest: signature,
         rule,
-        results: { ...results, results: archivalScanRows(results.results) },
+        results: { ...results, results: storedRows },
         datasets: retainedDatasets,
         sourceSnapshot: data.asOf,
         ...(traceId ? { traceId } : {}),
-        sourceLineage: data.lineage ?? [],
+        sourceLineage: lineageList,
+        ...(sourceLineageSummary ? { sourceLineageSummary } : {}),
         source: data.source,
         knownAtPolicy: data.pointInTime
           ? "Provider-certified point-in-time lineage retained; replay additionally requires adjusted history and storage rights."
           : "Historical publication instants are not certified. Known-at is conservatively the retrieval time; this is a current data filter, not a point-in-time historical backtest.",
         billing: { charged: 0 },
       };
+      // Hard D1 compactness guard for large Nifty 500 scans: keep persisted x1_scans.payload strictly < 40 KB.
+      let serializedPayload = JSON.stringify(payload);
+      if (isLargeUniverse && new TextEncoder().encode(serializedPayload).byteLength > 38_000) {
+        // Strip secondary proof lines first, then trim ranked match list so payload always stays < 40 KB.
+        payload.results.results = payload.results.results.map((r) => ({
+          ...r,
+          reasons: r.reasons.slice(0, 1),
+        }));
+        serializedPayload = JSON.stringify(payload);
+        while (
+          payload.results.results.length > 25 &&
+          new TextEncoder().encode(serializedPayload).byteLength > 38_000
+        ) {
+          payload.results.results = payload.results.results.slice(
+            0,
+            Math.max(25, Math.floor(payload.results.results.length * 0.75)),
+          );
+          serializedPayload = JSON.stringify(payload);
+        }
+      }
       await persistReservedScan(db, {
         reservationId: reservation.id,
         subject, id, requestKey: requestId, mode, name,
-        payload: JSON.stringify(payload),
+        payload: serializedPayload,
         digest: await digest(payload),
         completedAt: asOf,
       });
@@ -1532,7 +1725,23 @@ export async function mutateWorkspace(
         matches: originalMatches,
         totalEvaluated: results.eligible,
       });
-      const projection = await projectResearchSnapshot(payload, false);
+      const responsePayload = isLargeUniverse
+        ? {
+            ...payload,
+            results: {
+              ...results,
+              results: results.results.map((r) => ({
+                instrumentId: r.instrumentId,
+                status: r.status,
+                reasons: r.status === "PASS" ? r.reasons.slice(0, 3) : r.reasons.slice(0, 1),
+                latestEventAt: r.latestEventAt,
+                source: r.source,
+                ...(r.metrics ? { metrics: r.metrics } : {}),
+              })),
+            },
+          }
+        : payload;
+      const projection = await projectResearchSnapshot(responsePayload, false);
       return {
         id,
         results: projection.payload.results,

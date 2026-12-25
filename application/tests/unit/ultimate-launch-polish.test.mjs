@@ -154,7 +154,8 @@ test("Canonical registry, COMEX migration & 50-stock Nifty 50 starter universe",
   );
 
   const marketDataSrc = readFileSync("src/lib/marketData.ts", "utf8");
-  assert.match(marketDataSrc, /NIFTY_100_EQUITIES\.slice\(0,\s*50\)/);
+  assert.match(marketDataSrc, /NIFTY_500_UNIVERSE/);
+  assert.match(marketDataSrc, /NIFTY_500_IDS/);
   assert.match(marketDataSrc, /"COMEX:GOLD"/);
   assert.match(marketDataSrc, /"COMEX:SILVER"/);
   assert.match(marketDataSrc, /"NSE:NIFTYMIDCAP50"/);

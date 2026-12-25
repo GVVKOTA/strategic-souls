@@ -31,6 +31,7 @@ import {
 import { X2_INSTRUMENTS } from "../../../backend/services/market-data/instrument-registry";
 import { getEconomicCalendarEvents } from "../../../backend/services/market-data/economic-calendar";
 import { computeEventWindowReturn } from "../../../backend/engines/analytics";
+import { computeAssetTechnicalSnapshot } from "../../../backend/engines/signal-score";
 import { getCompanyEcosystem } from "../../../backend/services/market-data/sectors-and-ecosystem";
 import type { PublishedSoulCard } from "../../../backend/services/community/research-network";
 import type { NormalizedMarketQuote } from "../../../backend/services/market-data/angelone/types";
@@ -606,6 +607,10 @@ export default function AssetTerminal({
   const globalEnd = globalStart + shown.length;
   const derivedAllowed = canShowDerived(asset);
   const data = useMemo(() => assetAnalytics(asset), [asset]);
+  const techSnapshot = useMemo(() => {
+    const sourceBars = asset?.candles && asset.candles.length > 0 ? asset.candles : rows;
+    return computeAssetTechnicalSnapshot(sourceBars);
+  }, [asset, rows]);
   const comparison = useMemo(
     () =>
       derivedAllowed && canShowDerived(peer) && peer?.interval === interval
@@ -1425,6 +1430,47 @@ export default function AssetTerminal({
           </div>
         )}
       </div>
+      {/* Technical Snapshot 4-Pill Strip (Trend, Momentum RSI14, Volume vs 20D Avg, 20D Range) */}
+      {derivedAllowed && rows.length >= 2 && (
+        <section className="ve-tech-snapshot-strip" aria-label="Technical Snapshot">
+          <div className="ve-tech-pill">
+            <span className="ve-tech-pill-k">Trend</span>
+            <strong className={`ve-tech-pill-v is-${techSnapshot.trend.tone}`}>
+              {techSnapshot.trend.label}
+            </strong>
+            <small className="ve-tech-pill-sub">{techSnapshot.trend.detail}</small>
+          </div>
+          <div className="ve-tech-pill">
+            <span className="ve-tech-pill-k">Momentum</span>
+            <strong className={`ve-tech-pill-v is-${techSnapshot.momentum.tone}`}>
+              {techSnapshot.momentum.rsi14 !== null
+                ? `RSI ${techSnapshot.momentum.rsi14.toFixed(1)}`
+                : "RSI —"}
+            </strong>
+            <small className="ve-tech-pill-sub">{techSnapshot.momentum.label}</small>
+          </div>
+          <div className="ve-tech-pill">
+            <span className="ve-tech-pill-k">Volume</span>
+            <strong className={`ve-tech-pill-v is-${techSnapshot.volume.tone}`}>
+              {techSnapshot.volume.label}
+            </strong>
+            <small className="ve-tech-pill-sub">vs 20D avg</small>
+          </div>
+          <div className="ve-tech-pill">
+            <span className="ve-tech-pill-k">20D Range</span>
+            <strong className="ve-tech-pill-v is-neutral">
+              {techSnapshot.range20d.supportPct !== null && techSnapshot.range20d.resistancePct !== null
+                ? `S -${techSnapshot.range20d.supportPct.toFixed(1)}% · R +${techSnapshot.range20d.resistancePct.toFixed(1)}%`
+                : "Warm-up"}
+            </strong>
+            <small className="ve-tech-pill-sub">
+              {techSnapshot.range20d.low20 !== null && techSnapshot.range20d.high20 !== null
+                ? `${formatDisplayPrice(techSnapshot.range20d.low20, id, asset)} – ${formatDisplayPrice(techSnapshot.range20d.high20, id, asset)}`
+                : "Support / Resistance"}
+            </small>
+          </div>
+        </section>
+      )}
       {/* Primary Action Strip: Blue Scan Asset + Teal Watchlist + Price alerts + Save Layout */}
       <div className="ss-v31-asset-cta-row">
         <button

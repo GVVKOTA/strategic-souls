@@ -1276,6 +1276,12 @@ dialog.x1-dialog::backdrop {
   white-space: nowrap;
   color: #f0efea;
 }
+.x1-app .x1-data-grid .x1-data-card dd.is-pos {
+  color: #22c55e;
+}
+.x1-app .x1-data-grid .x1-data-card dd.is-neg {
+  color: #ef4444;
+}
 @media (max-width: 720px) {
   .x1-app .x1-data-grid {
     grid-template-columns: 1fr;
@@ -1519,7 +1525,9 @@ dialog.x1-dialog::backdrop {
 }
 @media (max-width: 520px) {
   .x1-app .ve-featured-scans-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 10px;
   }
 }
 .x1-app .ve-featured-chip {
@@ -1603,23 +1611,55 @@ dialog.x1-dialog::backdrop {
    10. LAUNCH POLISH P0–P2 (Pulse 1-Row, Asset Tabs, Community Pills, Clipping, Mobile)
    ============================================================================ */
 
-/* 10A. Today's Market Pulse — Strictly 1 Horizontal Row on Desktop, Clean Stack on Mobile */
-@media (min-width: 960px) {
+/* 10A. Today's Market Pulse — Clear Chip Spacing, Zero Collisions, Responsive Single Row */
+.x1-app .ve-market-pulse-bar {
+  border-color: #262c36;
+  gap: 10px 16px;
+  padding: 10px 14px;
+}
+.x1-app .ve-pulse-metrics {
+  gap: 8px 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.x1-app .ve-pulse-chip {
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid #262c36;
+  background: #171a21;
+  font-size: 13px;
+  line-height: 1.25;
+}
+.x1-app .ve-pulse-label {
+  color: #9ba3ae;
+  font-family: "Inter", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.x1-app .ve-pulse-val {
+  color: #f8fafc;
+  font-weight: 600;
+}
+@media (min-width: 1180px) {
   .x1-app .ve-market-pulse-bar {
     flex-wrap: nowrap;
-    gap: 10px 12px;
-    padding: 9px 14px;
+    gap: 12px 16px;
+    padding: 10px 14px;
   }
   .x1-app .ve-pulse-metrics {
     flex-wrap: nowrap;
     min-width: 0;
     overflow-x: auto;
     scrollbar-width: none;
-    gap: 8px 14px;
+    gap: 8px 10px;
+    padding-right: 12px;
   }
   .x1-app .ve-pulse-metrics::-webkit-scrollbar {
     display: none;
   }
+  .x1-app .ve-market-pulse-bar > .ve-pulse-cta,
   .x1-app .ve-market-pulse-bar > .x1-secondary {
     flex-shrink: 0;
     white-space: nowrap;
@@ -1633,12 +1673,13 @@ dialog.x1-dialog::backdrop {
     padding: 12px;
   }
   .x1-app .ve-pulse-metrics {
-    gap: 6px 12px;
+    gap: 8px;
   }
+  .x1-app .ve-market-pulse-bar > .ve-pulse-cta,
   .x1-app .ve-market-pulse-bar > .x1-secondary {
     width: 100%;
     justify-content: center;
-    min-height: 44px;
+    min-height: 46px;
   }
 }
 
@@ -2036,5 +2077,625 @@ dialog.x1-dialog::backdrop {
   .x1-app .x53-dashboard-stack {
     max-width: 100%;
     overflow-x: clip;
+  }
+}
+
+/* ============================================================================
+   11. MASTER PRODUCT UPGRADE — EYE-TRACKING, HIGH-CONTRAST SYSTEM, TOP 8 PICKS,
+       NIFTY 500 & ASSET TECHNICAL SNAPSHOT
+   ============================================================================ */
+
+/* 11A. Visual Breathing Room & Single Clean Surfaces */
+.x1-app .x53-dashboard-stack,
+.x1-app .x51-global-stack {
+  gap: 24px;
+}
+@media (max-width: 767px) {
+  .x1-app .x53-dashboard-stack,
+  .x1-app .x51-global-stack {
+    gap: 20px;
+  }
+}
+.x1-app .ss-v3-strategy-card,
+.x1-app .ss-v3-results-card,
+.x1-app .x53-graveyard-shell {
+  background: #131518;
+  border: 1px solid #262c36;
+  padding: 18px 20px;
+  border-radius: 14px;
+}
+@media (max-width: 520px) {
+  .x1-app .ss-v3-strategy-card,
+  .x1-app .ss-v3-results-card,
+  .x1-app .x53-graveyard-shell {
+    padding: 14px;
+  }
+}
+
+/* 11B. High-Visibility Button & Contrast System (Section 2) */
+.x1-app .ve-primary-cta,
+.x1-app .ss-v3-run-cta {
+  min-height: 48px !important;
+  padding: 0 20px !important;
+  border-radius: 10px !important;
+  border: 1px solid #60a5fa !important;
+  background: #3b82f6 !important;
+  color: #ffffff !important;
+  font-weight: 600 !important;
+  font-size: 0.96rem !important;
+  letter-spacing: -0.01em;
+  box-shadow: 0 6px 18px rgba(59, 130, 246, 0.28) !important;
+  transition: background 140ms ease, transform 120ms ease, box-shadow 140ms ease;
+}
+.x1-app .ve-primary-cta:hover:not(:disabled),
+.x1-app .ss-v3-run-cta:hover:not(:disabled) {
+  background: #2563eb !important;
+  border-color: #93c5fd !important;
+  box-shadow: 0 8px 22px rgba(37, 99, 235, 0.36) !important;
+}
+.x1-app .ve-primary-cta:active:not(:disabled),
+.x1-app .ss-v3-run-cta:active:not(:disabled) {
+  background: #1d4ed8 !important;
+  transform: translateY(1px);
+}
+.x1-app .ve-primary-cta:disabled,
+.x1-app .ss-v3-run-cta:disabled {
+  opacity: 0.58;
+  box-shadow: none !important;
+}
+
+.x1-app .ve-primary-emerald,
+.x1-app .x1-secondary.ve-primary-emerald,
+.x1-app .ss-v31-tool-btn.ve-primary-emerald {
+  min-height: 44px !important;
+  padding: 0 16px !important;
+  border-radius: 10px !important;
+  border: 1px solid #34d399 !important;
+  background: #10b981 !important;
+  color: #ffffff !important;
+  font-weight: 600 !important;
+  box-shadow: 0 5px 16px rgba(16, 185, 129, 0.28) !important;
+  transition: background 140ms ease, transform 120ms ease, box-shadow 140ms ease;
+}
+.x1-app .ve-primary-emerald:hover:not(:disabled),
+.x1-app .x1-secondary.ve-primary-emerald:hover:not(:disabled),
+.x1-app .ss-v31-tool-btn.ve-primary-emerald:hover:not(:disabled) {
+  background: #059669 !important;
+  border-color: #6ee7b7 !important;
+}
+.x1-app .ve-primary-emerald:active:not(:disabled),
+.x1-app .x1-secondary.ve-primary-emerald:active:not(:disabled),
+.x1-app .ss-v31-tool-btn.ve-primary-emerald:active:not(:disabled) {
+  background: #047857 !important;
+}
+
+/* Segmented Pills (Classic / Advanced, Nifty 500 / Watchlist, 1D / 1H / 30m) */
+.x1-app .ss-v3-seg-btn,
+.x1-app .x52-full-tab {
+  background: #141820 !important;
+  border: 1px solid #2a313e !important;
+  color: #cbd5e1 !important;
+  font-weight: 500;
+  border-radius: 10px;
+}
+.x1-app .ss-v3-seg-btn:hover:not(:disabled),
+.x1-app .x52-full-tab:hover:not(:disabled) {
+  background: #1b212d !important;
+  border-color: #3d4759 !important;
+  color: #ffffff !important;
+}
+.x1-app .ss-v3-seg-btn.is-active,
+.x1-app .ss-v3-seg-btn[aria-pressed="true"],
+.x1-app .x52-full-tab.is-active,
+.x1-app .x52-full-tab[aria-pressed="true"] {
+  background: rgba(59, 130, 246, 0.24) !important;
+  border: 1.5px solid #60a5fa !important;
+  color: #ffffff !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+
+/* Secondary Actions (Browse 50 Rules, Chart, + Watchlist, Guide, Show all matches) */
+.x1-app .ve-secondary-action,
+.x1-app .ss-v31-browse-cta,
+.x1-app .x54-quota-info-btn {
+  background: #1b202a !important;
+  border: 1px solid #343c4c !important;
+  color: #f3f4f6 !important;
+  font-weight: 500;
+  border-radius: 9px;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+.x1-app .ve-secondary-action:hover:not(:disabled),
+.x1-app .ss-v31-browse-cta:hover:not(:disabled),
+.x1-app .x54-quota-info-btn:hover:not(:disabled) {
+  background: #232a38 !important;
+  border-color: #4b5568 !important;
+  color: #ffffff !important;
+}
+
+/* 11C. Strategy Classic Above-the-Fold Streamlining (Section 1.2 & 1.3) */
+.x1-app .ve-featured-chip {
+  border-color: #262c36;
+  background: #131518;
+  color: #f3f4f6;
+}
+.x1-app .ve-featured-chip:hover {
+  border-color: #60a5fa;
+  background: #181d27;
+}
+.x1-app .ve-featured-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.x1-app .ve-featured-count {
+  background: rgba(59, 130, 246, 0.2);
+  border: 1px solid rgba(96, 165, 250, 0.4);
+  color: #93c5fd;
+}
+.x1-app .ve-strategy-head-compact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.x1-app .ve-strategy-head-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.x1-app .ve-quota-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid #2a313e;
+  background: #141820;
+  color: #cbd5e1;
+  font-family: "IBM Plex Mono", monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.x1-app .ve-classic-rule-card {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid #262c36;
+  background: #0e1014;
+}
+.x1-app .ve-classic-rule-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.x1-app .ve-classic-rule-title {
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: #ffffff;
+  line-height: 1.3;
+  min-width: 0;
+}
+.x1-app .ve-classic-rule-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.x1-app .ve-classic-inline-params {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.x1-app .ve-classic-param-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  border: 1px solid #2a313e;
+  background: #141820;
+  color: #cbd5e1;
+  font-size: 0.84rem;
+  font-weight: 500;
+}
+.x1-app .ve-classic-param-chip input {
+  width: 68px;
+  min-height: 32px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid #343c4c;
+  background: #0b0c0e;
+  color: #ffffff;
+  font-family: "IBM Plex Mono", monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: center;
+}
+.x1-app .ve-classic-rule-controls .ss-v31-browse-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 14px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.x1-app .ve-soul-memory-footer {
+  border-radius: 12px;
+  border: 1px solid #262c36;
+  background: #131518;
+  padding: 10px 14px;
+}
+.x1-app .ve-soul-memory-footer > summary {
+  cursor: pointer;
+  color: #9ba3ae;
+  font-size: 0.84rem;
+  font-weight: 500;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.x1-app .ve-soul-memory-footer > summary::-webkit-details-marker {
+  display: none;
+}
+.x1-app .ve-soul-memory-footer[open] > summary {
+  color: #f3f4f6;
+  margin-bottom: 10px;
+}
+.x1-app .ve-soul-memory-footer-body {
+  padding-top: 6px;
+}
+.x1-app .ve-scope-compact-stack {
+  display: grid;
+  gap: 8px;
+}
+.x1-app .ve-scope-advanced-stack {
+  display: grid;
+  gap: 12px;
+}
+
+/* 11D. Top 8 Best-Ranked Picks Cards & Setup / Difficulty Analysis (Section 4.1 & 4.2) */
+.x1-app .ve-picks-head-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.x1-app .ve-picks-sub {
+  margin: 0;
+  font-size: 0.84rem;
+  color: #9ba3ae;
+}
+.x1-app .ve-picks-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 12px;
+}
+.x1-app .ve-pick-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px !important;
+  border-radius: 12px !important;
+  border: 1px solid #262c36 !important;
+  background: #131518 !important;
+}
+.x1-app .ve-pick-row1 {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.x1-app .ve-pick-identity {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.x1-app .ve-rank-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 7px;
+  border: 1px solid rgba(96, 165, 250, 0.45);
+  background: rgba(59, 130, 246, 0.16);
+  color: #93c5fd;
+  font-family: "IBM Plex Mono", monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.78rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.x1-app .ve-pick-name-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.x1-app .ve-pick-sym-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.x1-app .ve-sector-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid #2a313e;
+  background: #171b24;
+  color: #9ba3ae;
+  font-size: 0.72rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.x1-app .ve-pick-company {
+  color: #9ba3ae;
+  font-size: 0.8rem;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.x1-app .ve-pick-row2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.x1-app .ve-pick-summary {
+  margin: 0;
+  color: #e2e8f0;
+  font-size: 0.86rem;
+  line-height: 1.4;
+  flex: 1 1 200px;
+}
+.x1-app .ve-score-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-family: "IBM Plex Mono", monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.x1-app .ve-score-pill.is-strong {
+  border: 1px solid rgba(34, 197, 94, 0.45);
+  background: rgba(34, 197, 94, 0.14);
+  color: #22c55e;
+}
+.x1-app .ve-score-pill.is-mid {
+  border: 1px solid rgba(96, 165, 250, 0.45);
+  background: rgba(96, 165, 250, 0.14);
+  color: #60a5fa;
+}
+.x1-app .ve-score-pill.is-cautious {
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.14);
+  color: #f59e0b;
+}
+.x1-app .ve-score-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid #262c36;
+  background: #0e1014;
+  color: #9ba3ae;
+  font-size: 0.78rem;
+  font-family: "IBM Plex Mono", monospace;
+  font-variant-numeric: tabular-nums;
+}
+.x1-app .ve-score-breakdown strong {
+  color: #f3f4f6;
+}
+.x1-app .ve-pick-row3 {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding-top: 2px;
+}
+.x1-app .ve-range-check {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.x1-app .ve-range-labels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 0.77rem;
+  color: #9ba3ae;
+  font-family: "IBM Plex Mono", monospace;
+  font-variant-numeric: tabular-nums;
+}
+.x1-app .ve-range-labels strong {
+  color: #e2e8f0;
+  font-weight: 600;
+}
+.x1-app .ve-range-track {
+  position: relative;
+  height: 6px;
+  border-radius: 999px;
+  background: #1f2530;
+  overflow: visible;
+}
+.x1-app .ve-range-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(96, 165, 250, 0.45) 0%, #60a5fa 100%);
+}
+.x1-app .ve-range-dot {
+  position: absolute;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 2px solid #3b82f6;
+  transform: translate(-50%, -50%);
+}
+.x1-app .ve-risk-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.x1-app .ve-caution-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.14);
+  color: #f59e0b;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+.x1-app .ve-clean-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(34, 197, 94, 0.42);
+  background: rgba(34, 197, 94, 0.14);
+  color: #22c55e;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+.x1-app .ve-pick-row4 {
+  padding-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+.x1-app .ve-show-all-btn {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+/* 11E. Asset Chart Modal — 4-Pill Technical Snapshot Strip (Section 4.3) */
+.x1-app .ve-tech-snapshot-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+@media (max-width: 680px) {
+  .x1-app .ve-tech-snapshot-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.x1-app .ve-tech-pill {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #262c36;
+  background: #131518;
+  min-width: 0;
+}
+.x1-app .ve-tech-pill-k {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #9ba3ae;
+}
+.x1-app .ve-tech-pill-v {
+  font-family: "IBM Plex Mono", monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #f3f4f6;
+  line-height: 1.25;
+}
+.x1-app .ve-tech-pill-v.is-pos {
+  color: #22c55e;
+}
+.x1-app .ve-tech-pill-v.is-neg {
+  color: #ef4444;
+}
+.x1-app .ve-tech-pill-v.is-warn {
+  color: #f59e0b;
+}
+.x1-app .ve-tech-pill-v.is-neutral {
+  color: #60a5fa;
+}
+.x1-app .ve-tech-pill-sub {
+  font-size: 0.74rem;
+  color: #9ba3ae;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+/* 11F. Strict Semantic Signal Palette Overrides */
+.x1-app .ss-v31-delta.is-pos,
+.x1-app .is-pos {
+  color: #22c55e;
+}
+.x1-app .ss-v31-delta.is-neg,
+.x1-app .is-neg {
+  color: #ef4444;
+}
+
+/* 11G. Compact Mobile 390x844 Above-the-Fold Strategy Card Polish */
+@media (max-width: 520px) {
+  .x1-app[data-section="strategy"] .ve-featured-chip {
+    min-height: 44px;
+    padding: 7px 10px;
+    font-size: 0.8rem;
+    gap: 6px;
+  }
+  .x1-app[data-section="strategy"] .ss-v3-strategy-card {
+    gap: 10px !important;
+  }
+  .x1-app[data-section="strategy"] .ve-classic-rule-card {
+    padding: 11px 12px;
+    gap: 9px;
+  }
+  .x1-app[data-section="strategy"] .ve-classic-rule-controls {
+    gap: 8px;
+  }
+  .x1-app[data-section="strategy"] .ve-classic-rule-controls .ss-v31-browse-cta {
+    min-height: 42px;
+    padding: 0 12px;
+    font-size: 0.84rem;
   }
 }

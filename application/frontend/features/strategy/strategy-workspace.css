@@ -3,10 +3,15 @@
   backdrop-filter: none;
 }
 .ss-strategy-workspace {
-  --strategy-spacing: clamp(12px, 2vw, 20px);
+  --strategy-spacing: 24px;
   gap: var(--strategy-spacing);
   min-width: 0;
   font: 400 1rem/1.5 Inter, "Segoe UI", sans-serif;
+}
+@media (max-width: 767px) {
+  .ss-strategy-workspace {
+    --strategy-spacing: 20px;
+  }
 }
 .ss-strategy-workspace .ve-strategy-workstation,
 .ss-strategy-workspace .ve-strategy-results-col {
@@ -46,6 +51,10 @@
 }
 .x1-app[data-section="strategy"] .ss-strategy-workspace :is(.ss-v3-seg-btn, .x54-quota-info-btn, .ss-v31-tool-btn, .x51-chip, .x1-secondary, .x51-accent-btn) {
   min-height: 44px;
+}
+.ss-strategy-workspace .ss-x3-tf-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
 }
 .ss-strategy-workspace .ss-x3-tf-grid-5 {
   grid-template-columns: repeat(5, minmax(0, 1fr));

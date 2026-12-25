@@ -29,6 +29,7 @@ export type FormulaParamToken = {
   end: number;
 };
 export type ScanSortKey =
+  | "score_desc"
   | "move_desc"
   | "move_asc"
   | "vol_desc"
@@ -45,7 +46,7 @@ export const INDEX_INSTRUMENT_IDS = new Set([
   "BSE:SENSEX",
 ]);
 const UNIVERSE_LABELS: Record<ScanUniversePreset, string> = {
-  MARKET: "Market",
+  MARKET: "Nifty 500",
   MY_WATCHLIST: "Watchlist",
   INDIAN_EQUITIES: "NSE / BSE Equities",
   NIFTY_500: "Nifty 500",
@@ -75,14 +76,14 @@ function formatIstMoment(value: string | null | undefined): string {
 export function sourceBadgeLabel(rawPreset?: string, rawSource?: string): string {
   if (rawSource && /^Owner Private Daily/i.test(rawSource)) return rawSource;
   if (rawPreset === "MY_WATCHLIST" || rawSource === "Watchlist") return "Watchlist";
-  if (rawPreset === "MARKET") return "Market";
+  if (rawPreset === "MARKET" || rawPreset === "NIFTY_500") return "Nifty 500";
   if (rawPreset && rawPreset in UNIVERSE_LABELS) {
     return UNIVERSE_LABELS[rawPreset as ScanUniversePreset];
   }
   if (rawSource && /private\s*owner|configured exchange feed/i.test(rawSource)) {
-    return "Market";
+    return "Nifty 500";
   }
-  return rawSource || "Market";
+  return rawSource || "Nifty 500";
 }
 export function formatScanPrice(
   instrumentId: string,
@@ -116,13 +117,26 @@ export function rsiZoneBadge(rsi: number | null | undefined): {
   if (rsi <= 75) return { label: "Strong", tone: "pos" };
   return { label: "Stretched", tone: "neg" };
 }
-export function sortScanRows(rows: readonly ScanRowItem[], sortBy: ScanSortKey): ScanRowItem[] {
+export function sortScanRows<T extends ScanRowItem & { signalScore?: number }>(
+  rows: readonly T[],
+  sortBy: ScanSortKey,
+): T[] {
   const numOr = (v: number | null | undefined, fallback: number) =>
     typeof v === "number" && Number.isFinite(v) ? v : fallback;
   return [...rows].sort((a, b) => {
     const ma = a.metrics;
     const mb = b.metrics;
     switch (sortBy) {
+      case "score_desc": {
+        const sa = typeof a.signalScore === "number" ? a.signalScore : -1;
+        const sb = typeof b.signalScore === "number" ? b.signalScore : -1;
+        return (
+          sb - sa ||
+          numOr(mb?.volRatio, -1) - numOr(ma?.volRatio, -1) ||
+          numOr(mb?.changePct, -9999) - numOr(ma?.changePct, -9999) ||
+          a.instrumentId.localeCompare(b.instrumentId)
+        );
+      }
       case "move_desc":
         return numOr(mb?.changePct, -9999) - numOr(ma?.changePct, -9999);
       case "move_asc":
@@ -318,4 +332,84 @@ export function replaceFormulaToken(
   const trimmed = nextRaw.trim();
   if (!/^\d+(?:\.\d+)?$/.test(trimmed)) return formula;
   return formula.slice(0, token.start) + trimmed + formula.slice(token.end);
+}
+
+/**
+ * Deterministically derives a clean plain-English Soul Name from a rule formula
+ * so Classic auto-naming and Advanced Mode initial/sync Soul Name never go stale.
+ */
+export function deriveSoulNameFromFormula(
+  formula: string,
+  fallbackLabel?: string,
+): string {
+  const clean = formula.trim();
+  if (!clean) return fallbackLabel?.trim() || "Custom Soul Scan";
+  let unwrapped = clean;
+  while (unwrapped.startsWith("(") && unwrapped.endsWith(")")) {
+    let depth = 0;
+    let wrapsWhole = true;
+    for (let i = 0; i < unwrapped.length - 1; i++) {
+      if (unwrapped[i] === "(") depth++;
+      else if (unwrapped[i] === ")") depth--;
+      if (depth === 0) {
+        wrapsWhole = false;
+        break;
+      }
+    }
+    if (!wrapsWhole) break;
+    unwrapped = unwrapped.slice(1, -1).trim();
+  }
+  const normalized = unwrapped.replace(/\s+/g, " ").toLowerCase();
+
+  if (
+    normalized === "crossesabove(close, ema(close, 20))" ||
+    normalized === "crossesabove(close, ema20)"
+  ) {
+    return "EMA 20 Breakout";
+  }
+  if (
+    normalized === "rsi(close, 14) < 30" ||
+    normalized === "rsi14 < 30" ||
+    normalized === "all((rsi(close, 14) < 30))"
+  ) {
+    return "RSI Oversold < 30";
+  }
+  if (
+    normalized === "volume >= lag(sma(volume, 20), 1) * 1.5" ||
+    normalized === "(volume >= (lag(sma(volume, 20), 1) * 1.5))" ||
+    /^volume\s*>=?\s*\(?.*sma\(\s*volume,\s*20\s*\).*1\.5\)?$/.test(normalized)
+  ) {
+    return "Volume Surge 1.5x";
+  }
+  if (
+    normalized === "crossesabove(macd(close, 12, 26), macdsignal(close, 12, 26, 9))"
+  ) {
+    return "MACD Bullish Cross";
+  }
+
+  const rsiLt = /rsi\(\s*close\s*,\s*(\d+)\s*\)\s*<=?\s*(\d+(?:\.\d+)?)/i.exec(clean);
+  if (rsiLt && !/and|or/i.test(clean.replace(/^all\(/i, ""))) {
+    const thresh = Number(rsiLt[2]);
+    return thresh <= 35
+      ? `RSI Oversold < ${rsiLt[2]}`
+      : `RSI(${rsiLt[1]}) Below ${rsiLt[2]}`;
+  }
+  const rsiGt = /rsi\(\s*close\s*,\s*(\d+)\s*\)\s*>=?\s*(\d+(?:\.\d+)?)/i.exec(clean);
+  if (rsiGt && !/and|or/i.test(clean.replace(/^all\(/i, ""))) {
+    return `RSI(${rsiGt[1]}) Above ${rsiGt[2]}`;
+  }
+  const emaCross = /crossesabove\(\s*close\s*,\s*ema\(\s*close\s*,\s*(\d+)\s*\)\s*\)/i.exec(clean);
+  if (emaCross) return `EMA ${emaCross[1]} Breakout`;
+  const smaCross = /crossesabove\(\s*close\s*,\s*sma\(\s*close\s*,\s*(\d+)\s*\)\s*\)/i.exec(clean);
+  if (smaCross) return `SMA ${smaCross[1]} Breakout`;
+  const emaAbove = /close\s*>=?\s*ema\(\s*close\s*,\s*(\d+)\s*\)/i.exec(clean);
+  if (emaAbove && !/and|or/i.test(clean)) return `Above EMA(${emaAbove[1]})`;
+  const smaAbove = /close\s*>=?\s*sma\(\s*close\s*,\s*(\d+)\s*\)/i.exec(clean);
+  if (smaAbove && !/and|or/i.test(clean)) return `Above SMA(${smaAbove[1]})`;
+
+  if (/all\(\s*\(\s*close\s*>\s*0\s*\)\s*,\s*\(\s*rsi\(\s*close\s*,\s*14\s*\)\s*<\s*70\s*\)\s*\)/i.test(clean)) {
+    return "Active Trend · RSI < 70";
+  }
+  if (fallbackLabel?.trim()) return fallbackLabel.trim();
+  return clean.slice(0, 48);
 }

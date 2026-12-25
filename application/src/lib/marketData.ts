@@ -15,6 +15,11 @@ import {
   getIndianExchangeSession,
   getNymexGlobexSession,
 } from "../../backend/services/market-data/angelone/calendar";
+import {
+  NIFTY_500_BY_ID,
+  NIFTY_500_IDS,
+  NIFTY_500_UNIVERSE,
+} from "./nifty500-universe";
 
 export type MarketAssetClass = "INDEX" | "EQUITY" | "FUTURE" | "FX";
 export type MarketSessionTag = "OPEN" | "CLOSED" | "PRE_OPEN" | "HOLIDAY" | "UNKNOWN";
@@ -263,114 +268,6 @@ const INDEX_AND_COMMODITY_ENTRIES: readonly MarketSymbolEntry[] = [
   },
 ];
 
-/** Nifty 100 static NSE equity roster: [symbol, name, sector, extraAliases?] */
-const NIFTY_100_EQUITIES: readonly (
-  | readonly [string, string, string]
-  | readonly [string, string, string, readonly string[]]
-)[] = [
-  ["RELIANCE", "Reliance Industries", "Energy & Conglomerate", ["RIL", "RELIANCE INDUSTRIES"]],
-  ["TCS", "Tata Consultancy Services", "Information Technology", ["TATA CONSULTANCY"]],
-  ["HDFCBANK", "HDFC Bank", "Financial Services · Banking", ["HDFC", "HDFC BANK"]],
-  ["ICICIBANK", "ICICI Bank", "Financial Services · Banking", ["ICICI", "ICICI BANK"]],
-  ["INFY", "Infosys", "Information Technology", ["INFOSYS"]],
-  ["BHARTIARTL", "Bharti Airtel", "Telecommunications", ["AIRTEL", "BHARTI AIRTEL"]],
-  ["SBIN", "State Bank of India", "Financial Services · Banking", ["SBI", "STATE BANK"]],
-  ["ITC", "ITC Limited", "Consumer Staples", ["ITC LTD"]],
-  ["LT", "Larsen & Toubro", "Infrastructure & Engineering", ["L&T", "LARSEN"]],
-  ["AXISBANK", "Axis Bank", "Financial Services · Banking", ["AXIS", "AXIS BANK"]],
-  ["KOTAKBANK", "Kotak Mahindra Bank", "Financial Services · Banking", ["KOTAK", "KOTAK BANK"]],
-  ["BAJFINANCE", "Bajaj Finance", "Financial Services · NBFC", ["BAJAJ FINANCE"]],
-  ["HINDUNILVR", "Hindustan Unilever", "Consumer Staples", ["HUL", "HINDUSTAN UNILEVER"]],
-  ["MARUTI", "Maruti Suzuki India", "Automobile", ["MARUTI SUZUKI", "MSIL"]],
-  ["SUNPHARMA", "Sun Pharmaceutical Industries", "Pharmaceuticals", ["SUN PHARMA"]],
-  ["TITAN", "Titan Company", "Consumer Discretionary", ["TITAN COMPANY"]],
-  ["ASIANPAINT", "Asian Paints", "Consumer Discretionary", ["ASIAN PAINTS"]],
-  ["HCLTECH", "HCL Technologies", "Information Technology", ["HCL", "HCL TECH"]],
-  ["WIPRO", "Wipro", "Information Technology"],
-  ["ULTRACEMCO", "UltraTech Cement", "Materials · Cement", ["ULTRATECH"]],
-  ["NTPC", "NTPC Limited", "Utilities · Power"],
-  ["POWERGRID", "Power Grid Corp of India", "Utilities · Power", ["POWER GRID"]],
-  ["ONGC", "Oil & Natural Gas Corp", "Energy · Oil & Gas"],
-  ["TATASTEEL", "Tata Steel", "Metals & Mining", ["TATA STEEL"]],
-  ["ADANIENT", "Adani Enterprises", "Conglomerate", ["ADANI"]],
-  ["M&M", "Mahindra & Mahindra", "Automobile", ["MAHINDRA", "MM"]],
-  ["TMPV", "Tata Motors Passenger Vehicles", "Automobile", ["TATA MOTORS", "TATAMOTORS", "TAMO"]],
-  ["TMCV", "Tata Motors Commercial Vehicles", "Automobile", ["TATA MOTORS CV"]],
-  ["BAJAJFINSV", "Bajaj Finserv", "Financial Services", ["BAJAJ FINSERV"]],
-  ["NESTLEIND", "Nestle India", "Consumer Staples", ["NESTLE"]],
-  ["JSWSTEEL", "JSW Steel", "Metals & Mining", ["JSW"]],
-  ["COALINDIA", "Coal India", "Metals & Mining", ["COAL INDIA"]],
-  ["ADANIPORTS", "Adani Ports & SEZ", "Infrastructure · Ports", ["ADANI PORTS"]],
-  ["DRREDDY", "Dr. Reddy's Laboratories", "Pharmaceuticals", ["DR REDDY"]],
-  ["CIPLA", "Cipla", "Pharmaceuticals"],
-  ["EICHERMOT", "Eicher Motors", "Automobile", ["EICHER", "ROYAL ENFIELD"]],
-  ["GRASIM", "Grasim Industries", "Materials"],
-  ["HEROMOTOCO", "Hero MotoCorp", "Automobile", ["HERO"]],
-  ["HINDALCO", "Hindalco Industries", "Metals & Mining", ["HINDALCO"]],
-  ["INDUSINDBK", "IndusInd Bank", "Financial Services · Banking", ["INDUSIND"]],
-  ["TECHM", "Tech Mahindra", "Information Technology", ["TECH MAHINDRA"]],
-  ["APOLLOHOSP", "Apollo Hospitals", "Healthcare", ["APOLLO"]],
-  ["BPCL", "Bharat Petroleum Corp", "Energy · Oil & Gas", ["BHARAT PETROLEUM"]],
-  ["BRITANNIA", "Britannia Industries", "Consumer Staples", ["BRITANNIA"]],
-  ["DIVISLAB", "Divi's Laboratories", "Pharmaceuticals", ["DIVIS"]],
-  ["HDFCLIFE", "HDFC Life Insurance", "Financial Services · Insurance", ["HDFC LIFE"]],
-  ["SBILIFE", "SBI Life Insurance", "Financial Services · Insurance", ["SBI LIFE"]],
-  ["SHRIRAMFIN", "Shriram Finance", "Financial Services · NBFC", ["SHRIRAM"]],
-  ["TATACONSUM", "Tata Consumer Products", "Consumer Staples", ["TATA CONSUMER"]],
-  ["TRENT", "Trent Limited", "Consumer Discretionary · Retail", ["TRENT", "ZUDIO"]],
-  ["BEL", "Bharat Electronics", "Defence & Aerospace", ["BHARAT ELECTRONICS"]],
-  ["HAL", "Hindustan Aeronautics", "Defence & Aerospace", ["HINDUSTAN AERONAUTICS"]],
-  ["ETERNAL", "Eternal (Zomato)", "Consumer Tech", ["ZOMATO", "ETERNAL", "BLINKIT"]],
-  ["DMART", "Avenue Supermarts (DMart)", "Consumer Discretionary · Retail", ["AVENUE SUPERMARTS"]],
-  ["BAJAJ-AUTO", "Bajaj Auto", "Automobile", ["BAJAJ AUTO"]],
-  ["SIEMENS", "Siemens India", "Capital Goods"],
-  ["ABB", "ABB India", "Capital Goods"],
-  ["DLF", "DLF Limited", "Real Estate"],
-  ["IOC", "Indian Oil Corporation", "Energy · Oil & Gas", ["INDIAN OIL"]],
-  ["GAIL", "GAIL (India)", "Energy · Gas"],
-  ["PFC", "Power Finance Corporation", "Financial Services · PSU"],
-  ["RECLTD", "REC Limited", "Financial Services · PSU", ["REC"]],
-  ["IRFC", "Indian Railway Finance Corp", "Financial Services · PSU"],
-  ["VBL", "Varun Beverages", "Consumer Staples", ["VARUN BEVERAGES"]],
-  ["PIDILITIND", "Pidilite Industries", "Materials · Chemicals", ["PIDILITE", "FEVICOL"]],
-  ["HAVELLS", "Havells India", "Consumer Electricals", ["HAVELLS"]],
-  ["GODREJCP", "Godrej Consumer Products", "Consumer Staples", ["GODREJ"]],
-  ["DABUR", "Dabur India", "Consumer Staples"],
-  ["AMBUJACEM", "Ambuja Cements", "Materials · Cement", ["AMBUJA"]],
-  ["SHREECEM", "Shree Cement", "Materials · Cement", ["SHREE CEMENT"]],
-  ["VEDL", "Vedanta Limited", "Metals & Mining", ["VEDANTA"]],
-  ["JINDALSTEL", "Jindal Steel & Power", "Metals & Mining", ["JINDAL STEEL"]],
-  ["BANKBARODA", "Bank of Baroda", "Financial Services · Banking", ["BOB", "BANK OF BARODA"]],
-  ["PNB", "Punjab National Bank", "Financial Services · Banking", ["PUNJAB NATIONAL BANK"]],
-  ["CANBK", "Canara Bank", "Financial Services · Banking", ["CANARA BANK"]],
-  ["CHOLAFIN", "Cholamandalam Investment", "Financial Services · NBFC", ["CHOLA"]],
-  ["JIOFIN", "Jio Financial Services", "Financial Services", ["JIO FINANCIAL"]],
-  ["LICI", "Life Insurance Corp of India", "Financial Services · Insurance", ["LIC"]],
-  ["TVSMOTOR", "TVS Motor Company", "Automobile", ["TVS MOTOR"]],
-  ["MOTHERSON", "Samvardhana Motherson", "Auto Components"],
-  ["BOSCHLTD", "Bosch Limited", "Auto Components", ["BOSCH"]],
-  ["TORNTPHARM", "Torrent Pharmaceuticals", "Pharmaceuticals", ["TORRENT PHARMA"]],
-  ["ZYDUSLIFE", "Zydus Lifesciences", "Pharmaceuticals", ["ZYDUS"]],
-  ["LUPIN", "Lupin Limited", "Pharmaceuticals"],
-  ["AUROPHARMA", "Aurobindo Pharma", "Pharmaceuticals", ["AUROBINDO"]],
-  ["INDIGO", "InterGlobe Aviation (IndiGo)", "Aviation", ["INTERGLOBE"]],
-  ["NAUKRI", "Info Edge (India)", "Consumer Tech", ["INFO EDGE"]],
-  ["LTIM", "LTIMindtree", "Information Technology", ["MINDTREE"]],
-  ["PERSISTENT", "Persistent Systems", "Information Technology"],
-  ["COFORGE", "Coforge Limited", "Information Technology"],
-  ["DIXON", "Dixon Technologies", "Electronics Manufacturing", ["DIXON"]],
-  ["POLYCAB", "Polycab India", "Capital Goods · Cables", ["POLYCAB"]],
-  ["ICICIGI", "ICICI Lombard General Ins.", "Financial Services · Insurance"],
-  ["ICICIPRULI", "ICICI Prudential Life Ins.", "Financial Services · Insurance"],
-  ["SBICARD", "SBI Cards & Payment Services", "Financial Services", ["SBI CARDS"]],
-  ["TATAPOWER", "Tata Power Company", "Utilities · Power", ["TATA POWER"]],
-  ["ADANIPOWER", "Adani Power", "Utilities · Power", ["ADANI POWER"]],
-  ["ADANIGREEN", "Adani Green Energy", "Utilities · Renewables", ["ADANI GREEN"]],
-  ["ADANIENSOL", "Adani Energy Solutions", "Utilities · Power", ["ADANI ENERGY"]],
-  ["ATGL", "Adani Total Gas", "Energy · Gas", ["ADANI GAS"]],
-  ["CGPOWER", "CG Power & Industrial Sol.", "Capital Goods", ["CG POWER"]],
-];
-
 function makeNseEquityEntry(
   symbol: string,
   name: string,
@@ -398,15 +295,20 @@ function makeNseEquityEntry(
 
 export const MARKET_REGISTRY: readonly MarketSymbolEntry[] = Object.freeze([
   ...INDEX_AND_COMMODITY_ENTRIES,
-  ...NIFTY_100_EQUITIES.map(([sym, name, sector, aliases]) =>
-    makeNseEquityEntry(sym, name, sector, aliases),
+  ...NIFTY_500_UNIVERSE.map((entry) =>
+    makeNseEquityEntry(entry.symbol, entry.name, entry.sector, entry.aliases),
   ),
 ]);
 
-/** Liquid Nifty 50 NSE equities evaluated end-to-end by Soul Scan with full daily & intraday OHLCV. */
-export const STARTER_SCAN_UNIVERSE: readonly string[] = Object.freeze(
-  NIFTY_100_EQUITIES.slice(0, 50).map(([sym]) => `NSE:${sym}`),
-);
+/** Canonical Nifty 500 NSE equities evaluated by Soul Scan from pre-warmed D1 OHLCV cache. */
+export const NIFTY_500_SCAN_UNIVERSE: readonly string[] = NIFTY_500_IDS;
+
+/** Alias kept for backward compatibility across routes & tests (all 500 liquid Nifty 500 NSE equities). */
+export const STARTER_SCAN_UNIVERSE: readonly string[] = NIFTY_500_IDS;
+
+const NIFTY_50_LEADERS = new Set<string>(NIFTY_500_IDS.slice(0, 50));
+
+export { NIFTY_500_BY_ID, NIFTY_500_IDS, NIFTY_500_UNIVERSE };
 
 const REGISTRY_BY_ID = new Map<string, MarketSymbolEntry>();
 const REGISTRY_BY_YAHOO = new Map<string, MarketSymbolEntry>();
@@ -543,7 +445,7 @@ export function searchMarketSymbols(
     }
     if (score > 0) {
       // Slightly prefer indices and flagship equities on equal match score
-      const boost = entry.assetClass === "INDEX" ? 2 : STARTER_SCAN_UNIVERSE.includes(entry.id) ? 1 : 0;
+      const boost = entry.assetClass === "INDEX" ? 2 : NIFTY_50_LEADERS.has(entry.id) ? 1 : 0;
       scored.push({ entry, score: score + boost });
     }
   }
@@ -560,7 +462,7 @@ type CacheKind = "quote" | "ohlcv" | "intraday";
 type CacheEntry<T> = { value: T; updatedAt: number };
 
 const L1_CACHE = new Map<string, CacheEntry<unknown>>();
-const L1_MAX_ENTRIES = 350;
+const L1_MAX_ENTRIES = 650;
 let d1TableReady = false;
 
 export function clearMarketDataCache() {
@@ -584,7 +486,7 @@ async function ensureD1CacheTable(): Promise<boolean> {
       .prepare(
         `CREATE TABLE IF NOT EXISTS market_data_cache (
           cache_key TEXT PRIMARY KEY,
-          kind TEXT NOT NULL,
+          kind TEXT NOT NULL CHECK (kind IN ('quote', 'ohlcv', 'intraday')),
           symbol TEXT NOT NULL,
           payload TEXT NOT NULL,
           updated_at INTEGER NOT NULL
@@ -609,7 +511,7 @@ async function readCacheBatch<T>(keys: readonly string[]): Promise<Map<string, C
   if (!missing.length) return out;
   try {
     if (!(await ensureD1CacheTable())) return out;
-    const chunkSize = 40;
+    const chunkSize = 50;
     for (let i = 0; i < missing.length; i += chunkSize) {
       const chunk = missing.slice(i, i + chunkSize);
       const placeholders = chunk.map(() => "?").join(",");
@@ -1300,7 +1202,7 @@ export async function getHistoricalOHLCV(
 }
 
 export async function getStarterScanOHLCV(
-  ids: readonly string[] = STARTER_SCAN_UNIVERSE,
+  ids: readonly string[] = NIFTY_500_SCAN_UNIVERSE,
   interval: string = "1d",
   options: {
     concurrency?: number;
@@ -1308,6 +1210,7 @@ export async function getStarterScanOHLCV(
     fetchImpl?: typeof fetch;
     nowMs?: number;
     maxUpstreamFetches?: number;
+    cacheOnly?: boolean;
   } = {},
 ): Promise<MarketHistoryResult[]> {
   const unique = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
@@ -1315,7 +1218,7 @@ export async function getStarterScanOHLCV(
   const cacheBucket = spec.isIntraday ? interval : interval === "1mo" ? "1mo" : "1d";
   const nowMs = options.nowMs ?? Date.now();
 
-  // Single batched D1 read across the whole universe (50 stocks -> 1-2 SQL queries).
+  // Chunked D1 read across the whole universe (<= 50 keys per SQL IN clause, strictly <100 D1 param limit).
   const keyPairs = unique
     .map((id) => ({ raw: id, entry: resolveMarketSymbol(id) }))
     .filter((p): p is { raw: string; entry: MarketSymbolEntry } => p.entry !== null);
@@ -1323,10 +1226,34 @@ export async function getStarterScanOHLCV(
     keyPairs.map((p) => `ohlcv:v2:${p.entry.id}:${cacheBucket}`),
   );
 
-  // Respect Cloudflare Workers subrequest budget on cold starts; Node/test runtimes fetch full set.
+  // Respect Cloudflare Workers subrequest budget: large (>30) market scans ALWAYS read strictly from D1 cache (daily & intraday).
   const isWorkersRuntime =
     typeof (globalThis as { WebSocketPair?: unknown }).WebSocketPair !== "undefined";
-  const maxUpstream = options.maxUpstreamFetches ?? (isWorkersRuntime && !options.fetchImpl ? 42 : unique.length);
+  const forceCacheOnly =
+    options.cacheOnly === true ||
+    (isWorkersRuntime && !options.fetchImpl && unique.length > 30);
+
+  if (forceCacheOnly) {
+    const out: MarketHistoryResult[] = [];
+    for (const { entry } of keyPairs) {
+      const key = `ohlcv:v2:${entry.id}:${cacheBucket}`;
+      const hit = cachedMap.get(key);
+      if (hit && hit.value.bars.length > 0) {
+        out.push({
+          ...hit.value,
+          entry,
+          interval,
+          cached: true,
+          stale: nowMs - hit.updatedAt >= spec.ttlMs,
+        });
+      }
+    }
+    return out;
+  }
+
+  const maxUpstream =
+    options.maxUpstreamFetches ??
+    (isWorkersRuntime && !options.fetchImpl ? Math.min(20, unique.length) : unique.length);
   let upstreamBudgetUsed = 0;
 
   const results = await mapWithConcurrency(
@@ -1349,6 +1276,261 @@ export async function getStarterScanOHLCV(
     },
   );
   return results.filter((r): r is MarketHistoryResult => r !== null && r.bars.length > 0);
+}
+
+export interface Nifty500CacheStatus {
+  expected: number;
+  cachedTotal: number;
+  cachedFresh: number;
+  cachedStale: number;
+  missingCount: number;
+  pct: number;
+  latestUpdatedAt: string | null;
+  updatedById: Map<string, number>;
+}
+
+/**
+ * Inspects D1 `market_data_cache` coverage across all 500 canonical Nifty 500 daily OHLCV keys
+ * without reading large payloads into memory.
+ */
+export async function getNifty500CacheStatus(nowMs = Date.now()): Promise<Nifty500CacheStatus> {
+  const updatedById = new Map<string, number>();
+  const expectedSet = new Set(NIFTY_500_IDS);
+  try {
+    if (await ensureD1CacheTable()) {
+      const { results } = await database()
+        .prepare(
+          `SELECT symbol, updated_at FROM market_data_cache
+           WHERE kind = 'ohlcv' AND cache_key LIKE 'ohlcv:v2:NSE:%:1d'`,
+        )
+        .all<{ symbol: string; updated_at: number }>();
+      for (const row of results ?? []) {
+        if (expectedSet.has(row.symbol) && typeof row.updated_at === "number") {
+          updatedById.set(row.symbol, row.updated_at);
+        }
+      }
+    }
+  } catch {
+    // Fallback to L1 inspection in unit/mock environments without D1
+    for (const id of NIFTY_500_IDS) {
+      const hit = L1_CACHE.get(`ohlcv:v2:${id}:1d`);
+      if (hit) updatedById.set(id, hit.updatedAt);
+    }
+  }
+  let cachedFresh = 0;
+  let cachedStale = 0;
+  let maxUpdated = 0;
+  for (const [, ts] of updatedById) {
+    if (ts > maxUpdated) maxUpdated = ts;
+    if (nowMs - ts < DAILY_OHLCV_TTL_MS) cachedFresh++;
+    else cachedStale++;
+  }
+  const expected = NIFTY_500_IDS.length;
+  const cachedTotal = updatedById.size;
+  const missingCount = Math.max(0, expected - cachedTotal);
+  return {
+    expected,
+    cachedTotal,
+    cachedFresh,
+    cachedStale,
+    missingCount,
+    pct: expected > 0 ? Math.round((cachedTotal / expected) * 100) : 0,
+    latestUpdatedAt: maxUpdated > 0 ? new Date(maxUpdated).toISOString() : null,
+    updatedById,
+  };
+}
+
+export interface Nifty500WarmBatchResult {
+  totalUniverse: number;
+  attempted: number;
+  warmed: number;
+  failed: number;
+  failedSymbols: string[];
+  cachedTotalBefore: number;
+  cachedTotalAfter: number;
+  cachedFreshAfter: number;
+  missingAfter: number;
+  cursorBefore: number;
+  nextCursor: number;
+  fetchCallsUsed: number;
+  durationMs: number;
+}
+
+const WARM_CURSOR_KEY = "meta:nifty500_warm_cursor:1d";
+
+/**
+ * Worker-safe bounded Nifty 500 daily OHLCV pre-warmer.
+ * - Missing-first + oldest-stale-first + persistent cursor rotation across all 500 stocks.
+ * - Strictly caps batchSize <= 40 and total outbound fetch calls <= 44 to NEVER hit Cloudflare's
+ *   50-subrequest limit.
+ */
+export async function warmNifty500DailyBatch(options: {
+  batchSize?: number;
+  cursor?: number;
+  concurrency?: number;
+  timeoutMs?: number;
+  fetchImpl?: typeof fetch;
+  nowMs?: number;
+  maxFetchCalls?: number;
+} = {}): Promise<Nifty500WarmBatchResult> {
+  const startedAt = Date.now();
+  const nowMs = options.nowMs ?? startedAt;
+  const batchSize = Math.max(1, Math.min(40, Math.round(options.batchSize ?? 36)));
+  const maxFetchCalls = Math.max(1, Math.min(44, Math.round(options.maxFetchCalls ?? 42)));
+  const statusBefore = await getNifty500CacheStatus(nowMs);
+
+  const cursorRec = await readCache<{ cursor: number }>(WARM_CURSOR_KEY);
+  const storedCursor =
+    typeof cursorRec?.value?.cursor === "number" && Number.isFinite(cursorRec.value.cursor)
+      ? ((Math.floor(cursorRec.value.cursor) % NIFTY_500_IDS.length) + NIFTY_500_IDS.length) %
+        NIFTY_500_IDS.length
+      : 0;
+  const cursorBefore =
+    typeof options.cursor === "number" && Number.isFinite(options.cursor)
+      ? ((Math.floor(options.cursor) % NIFTY_500_IDS.length) + NIFTY_500_IDS.length) %
+        NIFTY_500_IDS.length
+      : storedCursor;
+
+  // Build priority candidate list:
+  // 1. Missing symbols starting from cursorBefore (wrapping around all 500)
+  // 2. Expired/stale symbols ordered oldest-first
+  // 3. Rotating cursor slice so all 500 refresh continuously
+  const rotatedIds = [
+    ...NIFTY_500_IDS.slice(cursorBefore),
+    ...NIFTY_500_IDS.slice(0, cursorBefore),
+  ];
+  const missingIds = rotatedIds.filter((id) => !statusBefore.updatedById.has(id));
+  const staleIds = rotatedIds
+    .filter((id) => {
+      const ts = statusBefore.updatedById.get(id);
+      return ts !== undefined && nowMs - ts >= DAILY_OHLCV_TTL_MS;
+    })
+    .sort((a, b) => (statusBefore.updatedById.get(a) ?? 0) - (statusBefore.updatedById.get(b) ?? 0));
+
+  const picked: string[] = [];
+  const pickedSet = new Set<string>();
+  for (const list of [missingIds, staleIds, rotatedIds]) {
+    for (const id of list) {
+      if (picked.length >= batchSize) break;
+      if (!pickedSet.has(id)) {
+        pickedSet.add(id);
+        picked.push(id);
+      }
+    }
+    if (picked.length >= batchSize) break;
+  }
+
+  let fetchCallsUsed = 0;
+  const baseFetch = options.fetchImpl ?? globalThis.fetch;
+  const guardedFetch: typeof fetch = async (input, init) => {
+    if (fetchCallsUsed >= maxFetchCalls) {
+      return new Response(null, { status: 429 });
+    }
+    fetchCallsUsed++;
+    return baseFetch(input, init);
+  };
+
+  let warmed = 0;
+  const failedSymbols: string[] = [];
+  const perTimeout = Math.max(1_800, Math.min(5_500, options.timeoutMs ?? 4_000));
+
+  await mapWithConcurrency(picked, Math.min(8, options.concurrency ?? 6), async (id) => {
+    if (fetchCallsUsed >= maxFetchCalls) {
+      failedSymbols.push(id);
+      return;
+    }
+    const entry = resolveMarketSymbol(id);
+    if (!entry) {
+      failedSymbols.push(id);
+      return;
+    }
+    // Try primary Yahoo host first; only fall back to host 2 if we still have fetch budget headroom
+    const encoded = encodeURIComponent(entry.yahooSymbol);
+    const path = `/v8/finance/chart/${encoded}?interval=1d&range=1y&includePrePost=false`;
+    let upstream: NonNullable<NonNullable<YahooChartPayload["chart"]>["result"]>[number] | null = null;
+    const hostsToTry = fetchCallsUsed + 2 <= maxFetchCalls ? YAHOO_HOSTS : [YAHOO_HOSTS[0]];
+    for (const host of hostsToTry) {
+      if (fetchCallsUsed >= maxFetchCalls) break;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), perTimeout);
+      try {
+        const res = await guardedFetch(host + path, {
+          method: "GET",
+          headers: {
+            "User-Agent": "Mozilla/5.0 (compatible; StrategicSouls/3.0)",
+            Accept: "application/json",
+          },
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          await res.body?.cancel?.().catch(() => {});
+          continue;
+        }
+        const json = (await res.json()) as YahooChartPayload;
+        const result = json?.chart?.result?.[0];
+        if (result && result.meta) {
+          upstream = result;
+          break;
+        }
+      } catch {
+        // Try next host if budget permits
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    if (!upstream) {
+      failedSymbols.push(id);
+      return;
+    }
+    const bars = parseYahooBars(upstream, entry, false);
+    if (bars.length === 0) {
+      failedSymbols.push(id);
+      return;
+    }
+    const quote = buildQuoteFromYahooResult(entry, upstream, bars, nowMs, bars);
+    const payload: MarketHistoryResult = {
+      entry,
+      interval: "1d",
+      bars,
+      quote,
+      retrievedAtUTC: new Date(nowMs).toISOString(),
+      cached: false,
+      stale: false,
+      source: "Yahoo Finance",
+    };
+    await writeCache(`ohlcv:v2:${entry.id}:1d`, "ohlcv", entry.id, payload, nowMs);
+    warmed++;
+  });
+
+  const nextCursor = (cursorBefore + picked.length) % NIFTY_500_IDS.length;
+  // Store meta:* entries under allowed D1 CHECK kind='ohlcv' (key prefix 'meta:' stays disjoint from 'ohlcv:v2:...').
+  await writeCache(WARM_CURSOR_KEY, "ohlcv", "NIFTY500_CURSOR", { cursor: nextCursor }, nowMs);
+  const statusAfter = await getNifty500CacheStatus(nowMs);
+
+  return {
+    totalUniverse: NIFTY_500_IDS.length,
+    attempted: picked.length,
+    warmed,
+    failed: failedSymbols.length,
+    failedSymbols,
+    cachedTotalBefore: statusBefore.cachedTotal,
+    cachedTotalAfter: statusAfter.cachedTotal,
+    cachedFreshAfter: statusAfter.cachedFresh,
+    missingAfter: statusAfter.missingCount,
+    cursorBefore,
+    nextCursor,
+    fetchCallsUsed,
+    durationMs: Math.max(0, Date.now() - startedAt),
+  };
+}
+
+export async function readMetaCache<T>(key: string): Promise<{ value: T; updatedAt: number } | null> {
+  return readCache<T>(key);
+}
+
+export async function writeMetaCache<T>(key: string, symbol: string, value: T, updatedAt = Date.now()): Promise<void> {
+  // Persisted under allowed D1 CHECK kind='ohlcv'; callers use 'meta:*' cache_key prefix so OHLCV queries stay disjoint.
+  await writeCache(key, "ohlcv", symbol, value, updatedAt);
 }
 
 export const clearMarketDataMemoryCacheForTests = clearMarketDataCache;

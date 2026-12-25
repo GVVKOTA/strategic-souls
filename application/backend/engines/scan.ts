@@ -87,6 +87,8 @@ export type ScanResultMetrics = {
   rsi14: number | null;
   ema20: number | null;
   aboveEma20?: number | null;
+  ema50?: number | null;
+  aboveEma50?: number | null;
   changeDirection?: number | null;
   sma20: number | null;
   sma50: number | null;
@@ -918,6 +920,8 @@ export function computeScanMetrics(
   let sma20: number | null = null;
   let ema20: number | null = null;
   let aboveEma20: number | null = null;
+  let ema50: number | null = null;
+  let aboveEma50: number | null = null;
   let sma50: number | null = null;
   let rsi14: number | null = null;
   let distEma20Pct: number | null = null;
@@ -943,6 +947,13 @@ export function computeScanMetrics(
       const s50 = sum50 / 50;
       sma50 = roundMetric(s50, 4);
       distSma50Pct = roundMetric(((close - s50) / s50) * 100, 2);
+      let e50 = 0;
+      for (let i = 0; i < 50; i++) e50 += closes[i];
+      e50 /= 50;
+      const alpha50 = 2 / 51;
+      for (let i = 50; i < n; i++) e50 = alpha50 * closes[i] + (1 - alpha50) * e50;
+      ema50 = roundMetric(e50, 4);
+      aboveEma50 = close > e50 ? 1 : 0;
     }
     if (n >= 15) {
       let gain = 0;
@@ -1051,6 +1062,8 @@ export function computeScanMetrics(
     rsi14,
     ema20,
     aboveEma20,
+    ema50,
+    aboveEma50,
     sma20,
     sma50,
     distEma20Pct,

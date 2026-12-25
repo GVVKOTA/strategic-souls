@@ -38,7 +38,7 @@ test("formatScanPrice, formatSignedPct, rsiZoneBadge, and sourceBadgeLabel forma
   assert.deepEqual(rsiZoneBadge(55), { label: "Balanced", tone: "teal" });
   assert.deepEqual(rsiZoneBadge(82), { label: "Stretched", tone: "neg" });
   assert.equal(sourceBadgeLabel("MY_WATCHLIST"), "Watchlist");
-  assert.equal(sourceBadgeLabel("MARKET"), "Market");
+  assert.equal(sourceBadgeLabel("MARKET"), "Nifty 500");
 });
 test("sortScanRows orders rows across move, rsi, and symbol keys", () => {
   const rows = [

@@ -27,9 +27,12 @@ import { mutateWorkspace } from "../../../../backend/services/research/workspace
 import { compileFormula, evaluateScan } from "../../../../backend/engines/scan";
 import { researchUniverse } from "../../../../backend/services/market-data/data-service";
 import type { Interval } from "../../../../backend/services/market-data/data-types";
+import { readMetaCache, writeMetaCache } from "../../../../src/lib/marketData";
 
 export const dynamic = "force-dynamic";
 const MAX_SCAN_BODY_BYTES = 524_288;
+const FEATURED_CACHE_KEY = "meta:featured_nifty500_v2:1d";
+const FEATURED_CACHE_TTL_MS = 120_000;
 
 const DAILY_FEATURED_SCANS = Object.freeze([
   {
@@ -41,7 +44,7 @@ const DAILY_FEATURED_SCANS = Object.freeze([
   {
     id: "rsi-oversold-30",
     label: "RSI Oversold < 30",
-    presetId: "classic-05-rsi14-cross-above-30",
+    presetId: "classic-25-rsi14-below-30",
     formula: "rsi(close, 14) < 30",
   },
   {
@@ -67,10 +70,20 @@ function guestRateKey(request: Request): string {
 }
 
 async function computeFeaturedDailyCounts() {
+  const nowMs = Date.now();
+  const cached = await readMetaCache<{
+    asOf: string;
+    universeCount: number;
+    items: { id: string; label: string; presetId: string; formula: string; matched: number; eligible: number }[];
+  }>(FEATURED_CACHE_KEY);
+  if (cached && nowMs - cached.updatedAt < FEATURED_CACHE_TTL_MS && cached.value.universeCount > 0) {
+    return cached.value;
+  }
   const data = await researchUniverse("guest", {
     interval: "1d",
     universePreset: "MARKET",
-    limit: 50,
+    limit: 500,
+    cacheOnly: true,
   });
   const asOf = data.asOf;
   const items = DAILY_FEATURED_SCANS.map((preset) => {
@@ -96,7 +109,11 @@ async function computeFeaturedDailyCounts() {
       };
     }
   });
-  return { asOf, universeCount: data.datasets.length, items };
+  const computed = { asOf, universeCount: data.datasets.length, items };
+  if (data.datasets.length > 0) {
+    await writeMetaCache(FEATURED_CACHE_KEY, "FEATURED_NIFTY500", computed, nowMs).catch(() => {});
+  }
+  return computed;
 }
 
 async function buildReconciledSoulMemory(userId: string) {
@@ -173,17 +190,39 @@ async function handle(request: Request): Promise<Response> {
           const data = await researchUniverse("guest", {
             interval,
             universePreset: "MARKET",
-            limit: 50,
+            limit: 500,
             formulaDependencies: rule.dependencies,
             traceId,
+            cacheOnly: true,
           });
           const report = evaluateScan(rule, data.datasets, data.asOf);
+          // Compact guest preview response: keep breadth summary + matched rows + top 20 fallback rows
+          const evaluatedRows = report.results.filter((r) => r.status === "PASS" || r.status === "FAIL");
+          let up = 0, down = 0, flat = 0, aboveEma20 = 0, emaTotal = 0, rsiSum = 0, rsiCount = 0;
+          for (const row of evaluatedRows) {
+            const m = row.metrics;
+            if (!m) continue;
+            if (m.changeDirection === 1) up++;
+            else if (m.changeDirection === -1) down++;
+            else if (m.changeDirection === 0) flat++;
+            if (m.aboveEma20 === 1 || m.aboveEma20 === 0) {
+              emaTotal++;
+              if (m.aboveEma20 === 1) aboveEma20++;
+            }
+            if (typeof m.rsi14 === "number") {
+              rsiSum += m.rsi14;
+              rsiCount++;
+            }
+          }
+          const matchedRows = report.results.filter((r) => r.status === "PASS");
+          const previewRows = matchedRows.length > 0 ? matchedRows : evaluatedRows.slice(0, 20);
           return Response.json(
             {
               ok: true,
               preview: true,
               id: `preview-${traceId.slice(0, 12)}`,
-              results: report,
+              results: { ...report, results: previewRows },
+              breadth: { up, down, flat, aboveEma20, emaTotal, avgRsi: rsiCount > 0 ? Math.round((rsiSum / rsiCount) * 10) / 10 : null },
               source: data.source,
             },
             { headers },

@@ -1598,13 +1598,13 @@ export default function Global({
                     </div>
                     <div className="x1-data-card">
                       <dt>Unrealized P/L</dt>
-                      <dd className={markedValue - markedBasis >= 0 ? "is-pos" : "is-neg"}>
+                      <dd className={markedValue - markedBasis > 0 ? "is-pos" : markedValue - markedBasis < 0 ? "is-neg" : undefined}>
                         {markedValue - markedBasis >= 0 ? "+" : ""}{formatCurrency(markedValue - markedBasis, portfolio.payload.currency)}
                       </dd>
                     </div>
                     <div className="x1-data-card">
                       <dt>Net return on cost</dt>
-                      <dd className={markedValue - markedBasis >= 0 ? "is-pos" : "is-neg"}>
+                      <dd className={markedValue - markedBasis > 0 ? "is-pos" : markedValue - markedBasis < 0 ? "is-neg" : undefined}>
                         {markedBasis > 0 ? `${markedValue - markedBasis >= 0 ? "+" : ""}${number(((markedValue - markedBasis) / markedBasis) * 100)}%` : "—"}
                       </dd>
                     </div>

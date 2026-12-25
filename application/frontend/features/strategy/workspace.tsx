@@ -20,6 +20,8 @@ import {
   X,
 } from "lucide-react";
 import { compileFormula, requiredScanBars } from "../../../backend/engines/scan";
+import { computeSignalAnalysis } from "../../../backend/engines/signal-score";
+import { NIFTY_500_BY_ID } from "../../../src/lib/nifty500-universe";
 import {
   CLASSIC_50_PRESETS,
   findClassicPresetByFormula,
@@ -77,14 +79,13 @@ import {
   type UniverseReadinessView,
 } from "./market-scan-client";
 import {
+  deriveSoulNameFromFormula,
   exportScanResultsCsv,
   extractFormulaParameters,
-  formatScanBarTimestamp,
   formatScanPrice,
   formatSignedPct,
   replaceFormulaToken,
   resultPhase,
-  rsiZoneBadge,
   selectScan,
   sortScanRows,
   sourceBadgeLabel,
@@ -241,10 +242,10 @@ export default function Strategy({
   const [featuredScans, setFeaturedScans] = useState<
     { id: string; label: string; presetId: string; formula: string; matched: number; eligible: number }[]
   >([
-    { id: "ema20-breakout", label: "EMA 20 Breakout", presetId: "classic-01-close-cross-above-ema20", formula: "crossesAbove(close, ema(close, 20))", matched: -1, eligible: 50 },
-    { id: "rsi-oversold-30", label: "RSI Oversold < 30", presetId: "classic-05-rsi14-cross-above-30", formula: "rsi(close, 14) < 30", matched: -1, eligible: 50 },
-    { id: "volume-surge-15x", label: "Volume Surge 1.5x", presetId: "classic-11-volume-surge-1-5x", formula: "volume >= lag(sma(volume, 20), 1) * 1.5", matched: -1, eligible: 50 },
-    { id: "macd-bullish-cross", label: "MACD Bullish Cross", presetId: "classic-07-macd-bullish-crossover", formula: "crossesAbove(macd(close, 12, 26), macdsignal(close, 12, 26, 9))", matched: -1, eligible: 50 },
+    { id: "ema20-breakout", label: "EMA 20 Breakout", presetId: "classic-01-close-cross-above-ema20", formula: "crossesAbove(close, ema(close, 20))", matched: -1, eligible: 500 },
+    { id: "rsi-oversold-30", label: "RSI Oversold < 30", presetId: "classic-25-rsi14-below-30", formula: "rsi(close, 14) < 30", matched: -1, eligible: 500 },
+    { id: "volume-surge-15x", label: "Volume Surge 1.5x", presetId: "classic-11-volume-surge-1-5x", formula: "volume >= lag(sma(volume, 20), 1) * 1.5", matched: -1, eligible: 500 },
+    { id: "macd-bullish-cross", label: "MACD Bullish Cross", presetId: "classic-07-macd-bullish-crossover", formula: "crossesAbove(macd(close, 12, 26), macdsignal(close, 12, 26, 9))", matched: -1, eligible: 500 },
   ]);
   const [guestPreviewScan, setGuestPreviewScan] = useState<ScanRun | null>(null);
   const [classicCustomLabel, setClassicCustomLabel] = useState<string | null>(null);
@@ -286,6 +287,10 @@ export default function Strategy({
         if (typeof parsed.classicFormula === "string" && parsed.classicFormula.trim()) {
           setClassicFormula(parsed.classicFormula);
         }
+        const effectiveAdv =
+          typeof parsed.advancedFormula === "string" && parsed.advancedFormula.trim()
+            ? parsed.advancedFormula.trim()
+            : DEFAULT_ADVANCED_FORMULA;
         if (typeof parsed.advancedFormula === "string" && parsed.advancedFormula.trim()) {
           setAdvancedFormula(parsed.advancedFormula);
           const parsedTree = treeFromFormula(parsed.advancedFormula);
@@ -301,16 +306,26 @@ export default function Strategy({
         } else if (parsed.chosenScope === "MY_WATCHLIST" && authenticated && (workspace?.records.some((r) => r.kind === "watchlist" && (r.payload.items?.length ?? 0) > 0))) {
           setScanSource("MY_WATCHLIST");
         }
+        const restoredTier: ScanTierMode =
+          parsed.scanTier === "ADVANCED" && authenticated ? "ADVANCED" : "CLASSIC";
         if (
           parsed.interval === "30m" ||
           parsed.interval === "1h" ||
-          parsed.interval === "3h" ||
-          parsed.interval === "6h" ||
-          parsed.interval === "1d"
+          parsed.interval === "1d" ||
+          (restoredTier === "ADVANCED" && (parsed.interval === "3h" || parsed.interval === "6h"))
         ) {
           setInterval(parsed.interval);
         }
-        if (typeof parsed.name === "string") setName(parsed.name);
+        if (restoredTier === "ADVANCED") {
+          const derived = deriveSoulNameFromFormula(effectiveAdv);
+          const savedName = typeof parsed.name === "string" ? parsed.name.trim() : "";
+          const staleEmaMismatch =
+            savedName === "EMA 20 Breakout" &&
+            !/ema\(\s*close\s*,\s*20\s*\)/i.test(effectiveAdv);
+          setName(savedName && !staleEmaMismatch ? savedName : derived);
+        } else if (typeof parsed.name === "string") {
+          setName(parsed.name);
+        }
       });
     } catch {
       /* Ignore storage failures */
@@ -364,8 +379,10 @@ export default function Strategy({
     sourceLabel: string;
     timeframeLabel: string;
   } | null>(null);
-  // Results analysis controls (sorting, universe snapshot toggle, quick watchlist add)
-  const [resultSort, setResultSort] = useState<ScanSortKey>("move_desc");
+  // Results analysis controls (sorting, top-8 expansion, score breakdown popover, quick watchlist add)
+  const [resultSort, setResultSort] = useState<ScanSortKey>("score_desc");
+  const [showAllMatches, setShowAllMatches] = useState(false);
+  const [openScoreId, setOpenScoreId] = useState<string | null>(null);
   const [universeTableOpen, setUniverseTableOpen] = useState<boolean | null>(null);
   const [addingWatchId, setAddingWatchId] = useState<string | null>(null);
   // GRAVEYARD filters & actions
@@ -510,12 +527,22 @@ export default function Strategy({
         setScanTier("CLASSIC");
         setClassicPresetId(matched.id);
         setClassicFormula(matched.formula);
+        setClassicCustomLabel(null);
+        nameManualRef.current = false;
+        setName(deriveSoulNameFromFormula(matched.formula, matched.label));
       } else {
         setScanTier("ADVANCED");
         setAdvancedEntry("BUILD");
         setAdvancedFormula(clean);
         const parsed = treeFromFormula(clean);
-        if (parsed) setTree(parsed);
+        if (parsed) {
+          setTree(parsed);
+          setDslTreeSynced(true);
+        } else {
+          setDslTreeSynced(false);
+        }
+        nameManualRef.current = false;
+        setName(deriveSoulNameFromFormula(clean));
       }
     });
     return () => {
@@ -640,10 +667,15 @@ export default function Strategy({
         setDslTreeSynced(false);
       }
       if (!nameManualRef.current) {
+        setName(deriveSoulNameFromFormula(advancedFormula));
+      }
+    } else {
+      if (interval === "3h" || interval === "6h") {
+        setInterval("1d");
+      }
+      if (!nameManualRef.current) {
         setName("");
       }
-    } else if (!nameManualRef.current) {
-      setName("");
     }
     scrollStrategyTop();
   }
@@ -658,6 +690,9 @@ export default function Strategy({
       } else {
         setDslTreeSynced(false);
       }
+      if (!nameManualRef.current) {
+        setName(deriveSoulNameFromFormula(advancedFormula));
+      }
     }
     scrollStrategyTop();
   }
@@ -671,7 +706,9 @@ export default function Strategy({
       } else {
         setDslTreeSynced(false);
       }
-      if (!nameManualRef.current) setName("");
+      if (!nameManualRef.current) {
+        setName(deriveSoulNameFromFormula(preset.formula, preset.label));
+      }
       setAdvancedEntry("BUILD");
       setScanError("");
       return;
@@ -697,7 +734,10 @@ export default function Strategy({
       return;
     }
     if (savingDraft) return;
-    const cleanName = name.trim();
+    const cleanName =
+      name.trim().length >= 3
+        ? name.trim()
+        : deriveSoulNameFromFormula(classicFormula, displayClassicTitle);
     if (cleanName.length < 3) {
       setScanError("Enter a Soul name of at least 3 characters before saving.");
       return;
@@ -846,8 +886,8 @@ export default function Strategy({
     setScanPhase("RUNNING");
     setScanError("");
     setRunningContext({
-      name: overrideTitle || displayClassicTitle,
-      sourceLabel: "Nifty 50 Markets",
+      name: overrideTitle || deriveSoulNameFromFormula(f, displayClassicTitle),
+      sourceLabel: "Nifty 500",
       timeframeLabel: TIMEFRAME_LABEL[activeIv] ?? activeIv,
     });
     const seq = ++runSeqRef.current;
@@ -859,6 +899,7 @@ export default function Strategy({
         ok: boolean;
         id: string;
         results: ScanRun["payload"]["results"];
+        breadth?: ScanRun["payload"]["breadth"];
         source?: string;
       }>(
         "/api/strategy/scan",
@@ -869,7 +910,7 @@ export default function Strategy({
       const previewRun: ScanRun = {
         id: res.id || `preview-${seq}`,
         mode: "SIMPLE",
-        name: overrideTitle || displayClassicTitle,
+        name: overrideTitle || deriveSoulNameFromFormula(f, displayClassicTitle),
         digest: "preview",
         created_at: res.results?.asOf || "",
         payload: {
@@ -877,9 +918,12 @@ export default function Strategy({
           knownAtPolicy: "Deterministic Classic preview on completed bars.",
           rule: { formula: f },
           results: res.results,
+          ...(res.breadth ? { breadth: res.breadth } : {}),
         },
       };
       setGuestPreviewScan(previewRun);
+      setShowAllMatches(false);
+      setOpenScoreId(null);
       setUniverseTableOpen(null);
       setScanPhase(resultPhase(res));
       resultsRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -921,8 +965,9 @@ export default function Strategy({
       return;
     }
     const cleanName =
-      (overrideClassic?.label ?? name).trim() ||
-      (targetTier === "CLASSIC" ? displayClassicTitle : "");
+      targetTier === "CLASSIC"
+        ? (overrideClassic?.label ?? deriveSoulNameFromFormula(targetFormula, displayClassicTitle)).trim()
+        : ((overrideClassic?.label ?? name).trim() || deriveSoulNameFromFormula(targetFormula));
     if ([...cleanName].length < 3) {
       requireScanName(cleanName ? "Enter a Soul name of at least 3 characters." : "Enter a Soul name.");
       return;
@@ -1012,6 +1057,8 @@ export default function Strategy({
       scanRequestRef.current = null;
       setSelectedScanId(res.id);
       setJustCompletedId(res.id);
+      setShowAllMatches(false);
+      setOpenScoreId(null);
       setSoulMemoryRefreshNonce((n) => n + 1);
       setUniverseTableOpen(null);
       const phase = resultPhase(res);
@@ -1204,6 +1251,7 @@ export default function Strategy({
   }, [activeScan, busy, scanTier, scanSource, interval]);
   const scopeAndTimeframeControls = (
     <StrategyScopeBar
+      scanTier={scanTier}
       scanSource={scanSource}
       onSelectSource={handleScopeChange}
       interval={interval}
@@ -1222,6 +1270,17 @@ export default function Strategy({
       authenticated={authenticated}
     />
   );
+  const compactQuotaPill = !authenticated
+    ? "Preview"
+    : quotaLoading
+      ? null
+      : scanTier === "CLASSIC"
+        ? quota
+          ? `${quota.classic.remaining}/${quota.classic.limit} left`
+          : "20/day"
+        : quota
+          ? `${quota.advanced.remaining}/${quota.advanced.limit} left`
+          : "1/hr";
   return (
     <div ref={workspaceTopRef} className="x53-focused-stack ss-strategy-workspace">
       {/* Top Strategy Section Switcher: Soul Scan vs Formula Lab */}
@@ -1259,13 +1318,18 @@ export default function Strategy({
         </Suspense>
       ) : (
         <>
-        <div className="ve-featured-scans-row" role="region" aria-label="One-tap daily featured scans">
+        <div className="ve-featured-scans-row" role="region" aria-label="One-tap daily Nifty 500 scans">
           {featuredScans.map((chip) => (
             <button
               key={chip.id}
               type="button"
               className="ve-featured-chip"
               disabled={busy}
+              title={
+                chip.matched >= 0
+                  ? `${chip.label} — ${chip.matched} of ${chip.eligible} Nifty 500 stocks matched`
+                  : chip.label
+              }
               onClick={() => {
                 setScanTier("CLASSIC");
                 setScanSource("MARKET");
@@ -1280,14 +1344,14 @@ export default function Strategy({
                 void executeScan({ formula: chip.formula, label: chip.label, presetId: chip.presetId });
               }}
             >
-              <span>{chip.label}</span>
+              <span className="ve-featured-chip-label">{chip.label}</span>
               <span className="ve-featured-count">
                 {chip.matched >= 0 ? (
-                  `${chip.matched}/${chip.eligible}`
+                  `${chip.matched}`
                 ) : (
                   <span
                     className="ve-skel"
-                    style={{ display: "inline-block", width: 34, height: 14, borderRadius: 999, verticalAlign: "middle" }}
+                    style={{ display: "inline-block", width: 24, height: 14, borderRadius: 999, verticalAlign: "middle" }}
                     aria-label="Loading count"
                   />
                 )}
@@ -1297,40 +1361,39 @@ export default function Strategy({
         </div>
         <div className="ve-strategy-workstation">
           <section
-            className="ss-v3-strategy-card"
+            className={"ss-v3-strategy-card" + (scanTier === "CLASSIC" ? " is-classic-streamlined" : "")}
             aria-labelledby="ss-v3-strategy-heading"
           >
             <div className="ss-v3-strategy-head">
               <div className="ss-v3-pw-title-row">
                 <span className="ss-v3-icon-badge" aria-hidden="true">
-                  <IconStrategy size={20} />
+                  <IconStrategy size={18} />
                 </span>
-                <div>
+                <div className="ve-strategy-head-left">
                   <h2 id="ss-v3-strategy-heading" className="ss-v31-heading-white">
                     Soul Scan
                   </h2>
-                  <p className="ss-v31-quota-inline" aria-live="polite">
-                    {quotaLoading ? (
-                      <span
-                        className="ve-skel"
-                        style={{ display: "inline-block", width: 170, height: 14, verticalAlign: "middle" }}
-                        aria-label="Loading daily scan allowance"
-                      />
-                    ) : scanTier === "CLASSIC" ? (
-                      classicAllowance
-                    ) : (
-                      advancedAllowance
-                    )}
-                  </p>
+                  {compactQuotaPill ? (
+                    <span className="ve-quota-pill" aria-live="polite" title={scanTier === "CLASSIC" ? classicAllowance : advancedAllowance}>
+                      {compactQuotaPill}
+                    </span>
+                  ) : (
+                    <span
+                      className="ve-skel"
+                      style={{ display: "inline-block", width: 64, height: 20, borderRadius: 999 }}
+                      aria-label="Loading daily scan allowance"
+                    />
+                  )}
                 </div>
               </div>
               <button
                 type="button"
-                className="x54-quota-info-btn"
+                className="x54-quota-info-btn ve-secondary-action"
+                aria-label="Soul Scan Guide and Limits"
                 onClick={() => setGuideOpen(true)}
               >
                 <Info size={14} aria-hidden="true" />
-                <span>Guide &amp; Limits</span>
+                <span>Guide</span>
               </button>
             </div>
             <div
@@ -1362,90 +1425,55 @@ export default function Strategy({
                 Advanced
               </button>
             </div>
-            {/* Mobile-first flow: 1. Source (Markets/Watchlist) & 2. Timeframe (30m/1H/3H/6H/24H) */}
             {scopeAndTimeframeControls}
-            {/* Compact daily SOUL MEMORY status & ranking toggle */}
-            <SoulMemoryStrip
-              authenticated={authenticated}
-              refreshNonce={soulMemoryRefreshNonce}
-              enabled={soulMemoryEnabled}
-              onToggle={setSoulMemoryEnabled}
-            />
             {scanTier === "CLASSIC" ? (
-              <div className="x54-field-group">
-                <div className="x54-field-label">
-                  <span>Formula</span>
-                  <span className="x1-caption">
-                    {pinnedIds.length > 0 ? `${pinnedIds.length} pinned · ` : ""}
-                    50 Classic rules
+              <div className="ve-classic-rule-card">
+                <div className="ve-classic-rule-top">
+                  <span className="ve-classic-rule-title">
+                    {displayClassicTitle}
                   </span>
-                </div>
-                {/* Active Rule Summary Card with compact Pin & Info icons */}
-                <div className="ss-v31-classic-box">
-                  <div className="ss-v31-classic-box-head">
-                    <div className="ss-v31-classic-meta">
-                      <div className="x54-formula-card-head">
-                        <span className="x54-formula-rank-badge">
-                          {isClassicCustomized ? "★" : activePreset.rankCode}
-                        </span>
-                        <span className="x54-formula-card-title">
-                          {displayClassicTitle}
-                        </span>
-                      </div>
-                      <div className="x54-formula-card-meta">
-                        <span className="x56-rule-type-pill">
-                          {isClassicCustomized ? "Custom Filter" : activePreset.category}
-                        </span>
-                        <span className="x56-rule-type-pill">
-                          {isClassicCustomized ? "condition" : activePreset.ruleType}
-                        </span>
-                        {isClassicCustomized && (
-                          <span className="ss-v31-teal-pill">Customized</span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="ss-v31-classic-icon-col">
-                      <button
-                        type="button"
-                        className={
-                          "ss-v3-pin-btn" +
-                          (pinnedSet.has(activePreset.id) ? " is-pinned" : "")
-                        }
-                        aria-label={
-                          pinnedSet.has(activePreset.id)
-                            ? `Unpin ${activePreset.label}`
-                            : `Pin ${activePreset.label}`
-                        }
-                        aria-pressed={pinnedSet.has(activePreset.id)}
-                        disabled={pinningId === activePreset.id}
-                        onClick={() => void togglePin(activePreset.id)}
-                      >
-                        <IconPin size={17} active={pinnedSet.has(activePreset.id)} />
-                      </button>
-                      <button
-                        type="button"
-                        className="ss-v3-pin-btn"
-                        aria-label="Inspect formula details"
-                        aria-expanded={activeInfoOpen}
-                        onClick={() => setActiveInfoOpen((v) => !v)}
-                      >
-                        <Info size={17} aria-hidden="true" />
-                      </button>
-                    </div>
+                  <div className="ss-v31-classic-icon-col">
+                    <button
+                      type="button"
+                      className={
+                        "ss-v3-pin-btn" +
+                        (pinnedSet.has(activePreset.id) ? " is-pinned" : "")
+                      }
+                      aria-label={
+                        pinnedSet.has(activePreset.id)
+                          ? `Unpin ${activePreset.label}`
+                          : `Pin ${activePreset.label}`
+                      }
+                      aria-pressed={pinnedSet.has(activePreset.id)}
+                      disabled={pinningId === activePreset.id}
+                      onClick={() => void togglePin(activePreset.id)}
+                    >
+                      <IconPin size={16} active={pinnedSet.has(activePreset.id)} />
+                    </button>
+                    <button
+                      type="button"
+                      className="ss-v3-pin-btn"
+                      aria-label="Inspect rule details"
+                      aria-expanded={activeInfoOpen}
+                      onClick={() => setActiveInfoOpen((v) => !v)}
+                    >
+                      <Info size={16} aria-hidden="true" />
+                    </button>
                   </div>
-                  {/* Quick numeric parameter controls synced live to the actual AST expression */}
+                </div>
+                <div className="ve-classic-rule-controls">
                   {editableClassicParams.length > 0 && (
                     <div
-                      className="ss-v31-param-grid"
-                      aria-label="Quick formula parameters"
+                      className="ve-classic-inline-params"
+                      aria-label="Rule parameters"
                     >
-                      {editableClassicParams.map((param) => (
+                      {editableClassicParams.slice(0, 2).map((param) => (
                         <label
                           key={param.id}
-                          className="ss-v31-param-field"
+                          className="ve-classic-param-chip"
                           htmlFor={`ss-v31-${param.id}`}
                         >
-                          <span>{param.label}</span>
+                          <span>{param.label.replace(/\bperiod\b/i, "Period")}:</span>
                           <input
                             id={`ss-v31-${param.id}`}
                             name={param.id}
@@ -1462,6 +1490,7 @@ export default function Strategy({
                                   setClassicFormula((cur) =>
                                     replaceFormulaToken(cur, param, nextVal),
                                   );
+                                  setClassicCustomLabel(null);
                                   setScanError("");
                                 }
                               }
@@ -1479,81 +1508,47 @@ export default function Strategy({
                       ))}
                     </div>
                   )}
-                  {/* Editable validated Classic Formula input */}
-                  <div className="ss-v31-formula-editor">
-                    <div className="ss-v31-formula-editor-head">
-                      <label htmlFor="ss-v31-classic-formula">
-                        Active rule expression
-                      </label>
-                      <span className="x1-caption">
-                        {formulaCompile.ok
-                          ? `Valid · ${formulaCompile.minBars} bars min`
-                          : "Check syntax"}
-                      </span>
-                    </div>
-                    <input
-                      id="ss-v31-classic-formula"
-                      name="classicFormula"
-                      type="text"
-                      className="x54-name-input ss-v31-mono-input"
-                      value={classicFormula}
-                      aria-invalid={!formulaCompile.ok ? "true" : undefined}
-                      onChange={(e) => {
-                        setClassicFormula(e.target.value);
+                  <button
+                    type="button"
+                    className="ss-v31-browse-cta ve-secondary-action"
+                    onClick={() => setFormulaPickerOpen(true)}
+                  >
+                    <Layers size={15} aria-hidden="true" />
+                    <span>Browse 50 Rules</span>
+                  </button>
+                </div>
+                {isClassicCustomized && (
+                  <div className="ss-v31-formula-edit-actions">
+                    <button
+                      type="button"
+                      className="ss-v31-tool-btn ve-secondary-action"
+                      onClick={() => {
+                        setClassicFormula(activePreset.formula);
+                        setClassicCustomLabel(null);
                         setScanError("");
                       }}
-                    />
-                    {!formulaCompile.ok && (
-                      <p className="x54-inline-error" role="alert" style={{ margin: 0 }}>
-                        {formulaCompile.error}
-                      </p>
-                    )}
-                    {isClassicCustomized && (
-                      <div className="ss-v31-formula-edit-actions">
-                        <button
-                          type="button"
-                          className="ss-v31-tool-btn"
-                          onClick={() => {
-                            setClassicFormula(activePreset.formula);
-                            setScanError("");
-                          }}
-                        >
-                          <RotateCcw size={13} aria-hidden="true" />
-                          <span>Reset to template</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="ss-v31-tool-btn"
-                          disabled={savingDraft || !formulaCompile.ok}
-                          onClick={() => void saveClassicCopy()}
-                        >
-                          <BookmarkPlus size={13} aria-hidden="true" />
-                          <span>{savingDraft ? "Saving…" : "Save copy"}</span>
-                        </button>
-                      </div>
-                    )}
+                    >
+                      <RotateCcw size={13} aria-hidden="true" />
+                      <span>Reset</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="ss-v31-tool-btn ve-secondary-action"
+                      disabled={savingDraft || !formulaCompile.ok}
+                      onClick={() => void saveClassicCopy()}
+                    >
+                      <BookmarkPlus size={13} aria-hidden="true" />
+                      <span>{savingDraft ? "Saving…" : "Save copy"}</span>
+                    </button>
                   </div>
-                  {activeInfoOpen && (
-                    <div className="x56-formula-drawer" role="note">
-                      <p className="x56-formula-meaning" style={{ margin: 0 }}>
-                        {activePreset.shortDescription}
-                      </p>
-                      <div className="x56-formula-drawer-grid">
-                        <span>Template default: {activePreset.formula}</span>
-                        <span>Requires: {activePreset.prerequisites.join(", ")}</span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-                {/* Large full-width Strategic Blue Browse button (zero truncation at 320px) */}
-                <button
-                  type="button"
-                  className="ss-v31-browse-cta"
-                  onClick={() => setFormulaPickerOpen(true)}
-                >
-                  <Layers size={16} aria-hidden="true" />
-                  <span>Browse all 50 formulas</span>
-                </button>
+                )}
+                {activeInfoOpen && (
+                  <div className="x56-formula-drawer" role="note">
+                    <p className="x56-formula-meaning" style={{ margin: 0 }}>
+                      {activePreset.shortDescription}
+                    </p>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="x54-advanced-pane">
@@ -1715,7 +1710,9 @@ export default function Strategy({
                         setTree(DEFAULT_ADVANCED_TREE);
                         setAdvancedFormula(DEFAULT_ADVANCED_FORMULA);
                         setDslTreeSynced(true);
-                        if (!nameManualRef.current) setName("");
+                        if (!nameManualRef.current) {
+                          setName(deriveSoulNameFromFormula(DEFAULT_ADVANCED_FORMULA));
+                        }
                         setScanError("");
                       }}>Reset rules</button>
                     </div>
@@ -1731,7 +1728,11 @@ export default function Strategy({
                         setDslTreeSynced(true);
                         setScanError("");
                         try {
-                          setAdvancedFormula(compileTree(nextTree).formula);
+                          const compiled = compileTree(nextTree).formula;
+                          setAdvancedFormula(compiled);
+                          if (!nameManualRef.current) {
+                            setName(deriveSoulNameFromFormula(compiled));
+                          }
                         } catch {
                           setAdvancedFormula("");
                         }
@@ -1767,6 +1768,9 @@ export default function Strategy({
                           const nextFormula = e.target.value;
                           setAdvancedFormula(nextFormula);
                           setScanError("");
+                          if (!nameManualRef.current) {
+                            setName(deriveSoulNameFromFormula(nextFormula));
+                          }
                           const parsedTree = treeFromFormula(nextFormula);
                           if (parsedTree) {
                             setTree(parsedTree);
@@ -1789,30 +1793,32 @@ export default function Strategy({
                 ) : null}
               </div>
             )}
-            <div className="x54-field-group">
-              <label className="x54-field-label" htmlFor="ss-v3-soul-name">
-                <span>Soul Name</span>
-              </label>
-              <input
-                id="ss-v3-soul-name"
-                ref={nameRef}
-                name="soulName"
-                type="text"
-                className="x54-name-input"
-                value={name}
-                maxLength={100}
-                aria-invalid={nameError ? true : undefined}
-                aria-describedby={nameError ? "ss-v3-soul-name-error" : undefined}
-                onChange={(e) => {
-                  const nextVal = e.target.value;
-                  nameManualRef.current = nextVal.trim().length > 0;
-                  setName(nextVal);
-                  setNameError("");
-                }}
-                placeholder="Name your Soul scan"
-              />
-              {nameError && <p id="ss-v3-soul-name-error" className="x54-inline-error" role="alert">{nameError}</p>}
-            </div>
+            {scanTier === "ADVANCED" && (
+              <div className="x54-field-group">
+                <label className="x54-field-label" htmlFor="ss-v3-soul-name">
+                  <span>Soul Name</span>
+                </label>
+                <input
+                  id="ss-v3-soul-name"
+                  ref={nameRef}
+                  name="soulName"
+                  type="text"
+                  className="x54-name-input"
+                  value={name}
+                  maxLength={100}
+                  aria-invalid={nameError ? true : undefined}
+                  aria-describedby={nameError ? "ss-v3-soul-name-error" : undefined}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    nameManualRef.current = nextVal.trim().length > 0;
+                    setName(nextVal);
+                    setNameError("");
+                  }}
+                  placeholder="Name your Soul scan"
+                />
+                {nameError && <p id="ss-v3-soul-name-error" className="x54-inline-error" role="alert">{nameError}</p>}
+              </div>
+            )}
             {scanError && (
               <div className="x1-callout" role="alert" style={{ margin: 0 }}>
                 <div style={{ marginBottom: scanErrorRetryable ? 8 : 0 }}>
@@ -1842,7 +1848,7 @@ export default function Strategy({
               <div className="ss-v31-run-row" data-scan-phase={scanPhase}>
                 <button
                   type="button"
-                  className={"ss-v3-run-cta" + (busy ? " is-running" : "")}
+                  className={"ss-v3-run-cta ve-primary-cta" + (busy ? " is-running" : "")}
                   disabled={
                     sessionPending ||
                     busy ||
@@ -1851,7 +1857,7 @@ export default function Strategy({
                   }
                   title={
                     watchlistEmptyBlocked
-                      ? "Add at least one instrument to your Watchlist or switch Source to Markets"
+                      ? "Add at least one instrument to your Watchlist or switch Source to Nifty 500"
                       : undefined
                   }
                   aria-busy={sessionPending || busy}
@@ -1863,11 +1869,13 @@ export default function Strategy({
                       ? "Checking session…"
                       : !authenticated
                         ? scanTier === "CLASSIC" && scanSource === "MARKET"
-                          ? "Preview Classic Scan"
+                          ? "Run Scan on Nifty 500"
                           : "Sign in to run this scan"
                         : busy
-                          ? "Scanning completed bars…"
-                          : "Run Scan"}
+                          ? "Scanning Nifty 500 bars…"
+                          : scanSource === "MY_WATCHLIST"
+                            ? "Run Scan on Watchlist"
+                            : "Run Scan on Nifty 500"}
                   </span>
                   {!sessionPending && !busy && <ArrowRight size={17} aria-hidden="true" />}
                 </button>
@@ -1990,19 +1998,34 @@ export default function Strategy({
                     soulScoreById.set(rk.instrumentId, score);
                   }
                 }
-                const baseMatched = sortScanRows(matchedRaw, resultSort);
-                const sortedMatched =
-                  soulMemoryEnabled && soulScoreById.size > 0
-                    ? [...baseMatched].sort(
-                        (a, b) =>
-                          (soulScoreById.get(b.instrumentId) ?? -1) -
-                          (soulScoreById.get(a.instrumentId) ?? -1),
-                      )
-                    : baseMatched;
+                const scanFormula = activeScan.payload.rule?.formula ?? "";
+                const analysisById = new Map<string, ReturnType<typeof computeSignalAnalysis>>();
+                for (const row of matchedRaw) {
+                  analysisById.set(
+                    row.instrumentId,
+                    computeSignalAnalysis(row.metrics, scanFormula),
+                  );
+                }
+                const enrichedMatched = matchedRaw.map((row) => ({
+                  ...row,
+                  signalScore: analysisById.get(row.instrumentId)?.score ?? 50,
+                }));
+                const sortedMatched = sortScanRows(enrichedMatched, resultSort);
                 const sortedEvaluated = sortScanRows(evaluatedRows, resultSort);
                 const outcomesWithheld = res?.matches === null || allRows.some(row => row.status === "WITHHELD");
                 const nonMatchCount = outcomesWithheld ? evaluatedRows.length - matchedRaw.length : res?.failed;
                 const unknownCount = res?.unknown ?? 0;
+                const totalMatchesCount = outcomesWithheld
+                  ? sortedMatched.length
+                  : Math.max(sortedMatched.length, res?.matches ?? 0);
+                const evaluatedTotalCount = Math.max(
+                  evaluatedRows.length,
+                  res?.eligible ?? 0,
+                );
+                const displayedMatched =
+                  showAllMatches || sortedMatched.length <= 8
+                    ? sortedMatched
+                    : sortedMatched.slice(0, 8);
                 const accounting = (
                   activeScan.payload as {
                     preflight?: {
@@ -2020,50 +2043,51 @@ export default function Strategy({
                   0,
                   (accounting?.excluded ?? 0) - deferredCount,
                 );
-                const scanInterval =
-                  (activeScan.payload as { research?: { interval?: string } })
-                    .research?.interval ??
-                  activeScan.payload.interval ??
-                  "1d";
-                const scanFormula = activeScan.payload.rule?.formula ?? "";
                 const isSingleBarCross = /\bcrosses(?:above|below)\s*\(/i.test(
                   scanFormula,
                 );
-                // Deterministic market breadth from real evaluated bars (exact unrounded EMA match + Up/Down/Flat)
-                let upCount = 0;
-                let downCount = 0;
-                let flatCount = 0;
-                let aboveEmaCount = 0;
-                let emaTotal = 0;
+                const serverBreadth = activeScan.payload.breadth;
+                // Deterministic market breadth from real evaluated bars (prefer server summary for compacted Nifty 500 scans)
+                let upCount = serverBreadth?.up ?? 0;
+                let downCount = serverBreadth?.down ?? 0;
+                let flatCount = serverBreadth?.flat ?? 0;
+                let aboveEmaCount = serverBreadth?.aboveEma20 ?? 0;
+                let emaTotal = serverBreadth?.emaTotal ?? 0;
                 let rsiSum = 0;
                 let rsiCount = 0;
-                for (const row of evaluatedRows) {
-                  const m = row.metrics;
-                  if (!m) continue;
-                  if (m.changeDirection === 1) upCount++;
-                  else if (m.changeDirection === -1) downCount++;
-                  else if (m.changeDirection === 0) flatCount++;
-                  else if (typeof m.changePct === "number") {
-                    if (m.changePct > 0) upCount++;
-                    else if (m.changePct < 0) downCount++;
-                    else flatCount++;
-                  }
-                  if (m.aboveEma20 === 1 || m.aboveEma20 === 0) {
-                    emaTotal++;
-                    if (m.aboveEma20 === 1) aboveEmaCount++;
-                  } else if (typeof m.close === "number" && typeof m.ema20 === "number") {
-                    emaTotal++;
-                    if (m.close > m.ema20) aboveEmaCount++;
-                  } else if (typeof m.distEma20Pct === "number") {
-                    emaTotal++;
-                    if (m.distEma20Pct > 0) aboveEmaCount++;
-                  }
-                  if (typeof m.rsi14 === "number") {
-                    rsiSum += m.rsi14;
-                    rsiCount++;
+                if (!serverBreadth) {
+                  for (const row of evaluatedRows) {
+                    const m = row.metrics;
+                    if (!m) continue;
+                    if (m.changeDirection === 1) upCount++;
+                    else if (m.changeDirection === -1) downCount++;
+                    else if (m.changeDirection === 0) flatCount++;
+                    else if (typeof m.changePct === "number") {
+                      if (m.changePct > 0) upCount++;
+                      else if (m.changePct < 0) downCount++;
+                      else flatCount++;
+                    }
+                    if (m.aboveEma20 === 1 || m.aboveEma20 === 0) {
+                      emaTotal++;
+                      if (m.aboveEma20 === 1) aboveEmaCount++;
+                    } else if (typeof m.close === "number" && typeof m.ema20 === "number") {
+                      emaTotal++;
+                      if (m.close > m.ema20) aboveEmaCount++;
+                    } else if (typeof m.distEma20Pct === "number") {
+                      emaTotal++;
+                      if (m.distEma20Pct > 0) aboveEmaCount++;
+                    }
+                    if (typeof m.rsi14 === "number") {
+                      rsiSum += m.rsi14;
+                      rsiCount++;
+                    }
                   }
                 }
-                const avgRsi = rsiCount > 0 ? rsiSum / rsiCount : null;
+                const avgRsi = serverBreadth
+                  ? serverBreadth.avgRsi
+                  : rsiCount > 0
+                    ? rsiSum / rsiCount
+                    : null;
                 const watchlistSet = new Set(watchlistItems);
                 const showSnapshotTable =
                   universeTableOpen ?? (sortedMatched.length === 0 && sortedEvaluated.length > 0);
@@ -2074,7 +2098,7 @@ export default function Strategy({
                         <span>Showing previous scan — click Run Scan to update for your current Source, Mode, or Timeframe.</span>
                         <button
                           type="button"
-                          className="ss-v31-tool-btn"
+                          className="ss-v31-tool-btn ve-secondary-action"
                           disabled={busy || sessionPending || watchlistEmptyBlocked || (authenticated && exchangeScopeUnavailable)}
                           onClick={() => void executeScan()}
                         >
@@ -2084,9 +2108,27 @@ export default function Strategy({
                       </div>
                     )}
                     <div className="ss-v32-results-headline">
-                      <div className="ss-v3-results-count">
-                        {outcomesWithheld ? "Match totals withheld" : res?.eligible === 0 ? "No eligible instruments"
-                          : `${sortedMatched.length} instrument${sortedMatched.length === 1 ? "" : "s"} matched`}
+                      <div className="ve-picks-head-copy">
+                        <div className="ss-v3-results-count">
+                          {outcomesWithheld
+                            ? "Match totals withheld"
+                            : res?.eligible === 0
+                              ? "No eligible instruments"
+                              : sortedMatched.length > 8
+                                ? showAllMatches
+                                  ? `All ${sortedMatched.length} Matches`
+                                  : "Top 8 Picks"
+                                : sortedMatched.length > 0
+                                  ? `Top ${sortedMatched.length} Pick${sortedMatched.length === 1 ? "" : "s"}`
+                                  : "0 matches found"}
+                        </div>
+                        {!outcomesWithheld && sortedMatched.length > 0 && (
+                          <p className="ve-picks-sub">
+                            {sortedMatched.length > 8 && !showAllMatches
+                              ? `Best 8 of ${totalMatchesCount} matches · Scanned ${evaluatedTotalCount} NSE stocks`
+                              : `Showing ${displayedMatched.length} of ${totalMatchesCount} match${totalMatchesCount === 1 ? "" : "es"} · Scanned ${evaluatedTotalCount} NSE stocks`}
+                          </p>
+                        )}
                       </div>
                       {allRows.some(row => row.status !== "WITHHELD") && (
                         <div className="ss-v32-results-controls">
@@ -2098,6 +2140,7 @@ export default function Strategy({
                               value={resultSort}
                               onChange={(e) => setResultSort(e.target.value as ScanSortKey)}
                             >
+                              <option value="score_desc">Sort: Signal Strength Score</option>
                               <option value="move_desc">Sort: Best Move %</option>
                               <option value="move_asc">Sort: Weakest Move %</option>
                               <option value="vol_desc">Sort: Volume Surge</option>
@@ -2110,7 +2153,7 @@ export default function Strategy({
                           </label>
                           <button
                             type="button"
-                            className="ss-v31-tool-btn"
+                            className="ss-v31-tool-btn ve-secondary-action"
                             onClick={() => {
                               exportScanResultsCsv(activeScan);
                               notify("Downloaded CSV with verified scan metrics.");
@@ -2122,7 +2165,7 @@ export default function Strategy({
                           {authenticated && activeScan.digest !== "preview" && (
                             <button
                               type="button"
-                              className="ss-v31-tool-btn is-teal-active"
+                              className="ss-v31-tool-btn ve-primary-emerald"
                               disabled={publishingId === activeScan.id}
                               onClick={() =>
                                 setPublishDraft({
@@ -2153,7 +2196,7 @@ export default function Strategy({
                     <div className="ss-v31-breakdown-row" aria-label="Scan coverage breakdown">
                       {(!outcomesWithheld || sortedMatched.length > 0) && (
                         <span className="ss-v31-stat-chip is-pos">
-                          {outcomesWithheld ? "Visible matches" : "Matched"}: {sortedMatched.length}
+                          {outcomesWithheld ? "Visible matches" : "Matched"}: {totalMatchesCount}
                         </span>
                       )}
                       {typeof nonMatchCount === "number" && (!outcomesWithheld || nonMatchCount > 0) && (
@@ -2213,238 +2256,232 @@ export default function Strategy({
                         )}
                       </div>
                     )}
-                    {sortedMatched.length > 0 ? (
-                      <div className="ss-v3-match-list" role="list">
-                        {sortedMatched.map((item, matchIdx) => {
-                          const [venue, sym] = item.instrumentId.includes(":")
-                            ? item.instrumentId.split(":", 2)
-                            : ["MKT", item.instrumentId];
-                          const barStamp = formatScanBarTimestamp(
-                            item.latestEventAt,
-                            scanInterval,
-                          );
-                          const m = item.metrics;
-                          const rsiMeta = rsiZoneBadge(m?.rsi14);
-                          const inWatchlist = watchlistSet.has(item.instrumentId);
-                          const proofLines = (item.reasons ?? []).slice(1);
-                          const primaryProof =
-                            proofLines[0] ?? item.reasons?.[0] ?? "";
-                          const moveTone =
-                            typeof m?.changePct === "number"
-                              ? m.changePct > 0
-                                ? "is-pos"
-                                : m.changePct < 0
-                                  ? "is-neg"
-                                  : "is-flat"
-                              : "is-flat";
-                          const emaTone =
-                            typeof m?.aboveEma20 === "boolean"
-                              ? m.aboveEma20
-                                ? "is-pos"
-                                : "is-neg"
-                              : typeof m?.distEma20Pct === "number"
-                                ? m.distEma20Pct > 0
+                    {displayedMatched.length > 0 ? (
+                      <>
+                        <div className="ss-v3-match-list ve-picks-list" role="list">
+                          {displayedMatched.map((item, matchIdx) => {
+                            const [venue, sym] = item.instrumentId.includes(":")
+                              ? item.instrumentId.split(":", 2)
+                              : ["NSE", item.instrumentId];
+                            const meta = NIFTY_500_BY_ID.get(item.instrumentId);
+                            const m = item.metrics;
+                            const analysis =
+                              analysisById.get(item.instrumentId) ??
+                              computeSignalAnalysis(m, scanFormula);
+                            const inWatchlist = watchlistSet.has(item.instrumentId);
+                            const scoreExpanded = openScoreId === item.instrumentId;
+                            const moveTone =
+                              typeof m?.changePct === "number"
+                                ? m.changePct > 0
                                   ? "is-pos"
-                                  : m.distEma20Pct < 0
+                                  : m.changePct < 0
                                     ? "is-neg"
                                     : "is-flat"
                                 : "is-flat";
-                          const hasRange =
-                            typeof m?.low20 === "number" &&
-                            typeof m?.high20 === "number" &&
-                            typeof m?.rangePosPct === "number";
-                          return (
-                            <article
-                              key={item.instrumentId}
-                              role="listitem"
-                              className="ss-v3-match-item ss-v32-match-card ss-x3-stagger-item"
-                              style={{ "--stagger-i": Math.min(matchIdx, 10) } as React.CSSProperties}
-                            >
-                              <div className="ss-v32-match-top">
-                                <div className="ss-v32-match-identity">
+                            const hasRange =
+                              typeof m?.low20 === "number" &&
+                              typeof m?.high20 === "number" &&
+                              typeof m?.rangePosPct === "number";
+                            const scoreTone =
+                              analysis.score >= 75
+                                ? "is-strong"
+                                : analysis.score >= 55
+                                  ? "is-mid"
+                                  : "is-cautious";
+                            const breakdownTooltip = `Signal Strength ${analysis.score}/100 · Trigger ${analysis.breakdown.triggerStrength}/30 · Volume ${analysis.breakdown.volumeConfirmation}/25 · Trend ${analysis.breakdown.trendAlignment}/25 · Overhead Room ${analysis.breakdown.overheadRoom}/20`;
+                            return (
+                              <article
+                                key={item.instrumentId}
+                                role="listitem"
+                                className="ss-v3-match-item ve-pick-card ss-x3-stagger-item"
+                                style={{ "--stagger-i": Math.min(matchIdx, 10) } as React.CSSProperties}
+                              >
+                                {/* Row 1: Identity & Move */}
+                                <div className="ve-pick-row1">
+                                  <div className="ve-pick-identity">
+                                    <span className="ve-rank-pill">#{matchIdx + 1}</span>
+                                    <div className="ve-pick-name-wrap">
+                                      <div className="ve-pick-sym-line">
+                                        <button
+                                          type="button"
+                                          className="x1-text-button ss-v32-sym-btn"
+                                          onClick={() => openAsset(item.instrumentId)}
+                                        >
+                                          <strong>{sym}</strong>
+                                        </button>
+                                        {meta?.sector ? (
+                                          <span className="ve-sector-tag">{meta.sector}</span>
+                                        ) : (
+                                          <span className="ve-sector-tag">{venue}</span>
+                                        )}
+                                        {typeof item.patternFit === "number" && (
+                                          <span className="ss-v31-teal-pill">
+                                            Fit {item.patternFit.toFixed(0)}%
+                                          </span>
+                                        )}
+                                      </div>
+                                      {meta?.name && (
+                                        <span className="ve-pick-company">{meta.name}</span>
+                                      )}
+                                    </div>
+                                  </div>
+                                  {typeof m?.close === "number" && (
+                                    <div className="ss-v32-price-col">
+                                      <span className="ss-v32-price-val">
+                                        {formatScanPrice(item.instrumentId, m.close)}
+                                      </span>
+                                      {typeof m.changePct === "number" && (
+                                        <span className={`ss-v31-delta ${moveTone}`}>
+                                          {formatSignedPct(m.changePct)}
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                                {/* Row 2: Strength & Plain-English Trigger */}
+                                <div className="ve-pick-row2">
+                                  <p className="ve-pick-summary">{analysis.summaryLine}</p>
                                   <button
                                     type="button"
-                                    className="x1-text-button ss-v32-sym-btn"
-                                    onClick={() => openAsset(item.instrumentId)}
+                                    className={`ve-score-pill ${scoreTone}`}
+                                    aria-expanded={scoreExpanded}
+                                    title={breakdownTooltip}
+                                    onClick={() =>
+                                      setOpenScoreId((prev) =>
+                                        prev === item.instrumentId ? null : item.instrumentId,
+                                      )
+                                    }
                                   >
-                                    <strong>{sym}</strong>
-                                    <span className="x51-pill">{venue}</span>
-                                    {typeof item.patternFit === "number" && (
-                                      <span className="ss-v31-teal-pill">
-                                        Fit {item.patternFit.toFixed(0)}%
-                                      </span>
-                                    )}
-                                    {soulMemoryEnabled && soulScoreById.has(item.instrumentId) && (
-                                      <span
-                                        className="x51-pill x51-pill-blue"
-                                        style={{ cursor: "help" }}
-                                        title="Soul Match Score (0–100): same-day research ranking combining momentum, volume & prior rule confirmation."
-                                      >
-                                        SM {Math.round(soulScoreById.get(item.instrumentId)!)}
-                                      </span>
-                                    )}
+                                    <span>Score {analysis.score}</span>
                                   </button>
-                                  <span className="x1-caption">
-                                    {barStamp || "Latest closed bar"}
-                                    {typeof m?.barsEvaluated === "number"
-                                      ? ` · ${m.barsEvaluated} bars`
-                                      : ""}
-                                  </span>
                                 </div>
-                                {typeof m?.close === "number" && (
-                                  <div className="ss-v32-price-col">
-                                    <span className="ss-v32-price-val">
-                                      {formatScanPrice(item.instrumentId, m.close)}
+                                {scoreExpanded && (
+                                  <div className="ve-score-breakdown" role="region" aria-label="Signal strength score breakdown">
+                                    <span>
+                                      Trigger <strong>{analysis.breakdown.triggerStrength}/30</strong>
                                     </span>
-                                    {typeof m.changePct === "number" && (
-                                      <span className={`ss-v31-delta ${moveTone}`}>
-                                        {formatSignedPct(m.changePct)}
+                                    <span>
+                                      Volume <strong>{analysis.breakdown.volumeConfirmation}/25</strong>
+                                    </span>
+                                    <span>
+                                      Trend <strong>{analysis.breakdown.trendAlignment}/25</strong>
+                                    </span>
+                                    <span>
+                                      Room <strong>{analysis.breakdown.overheadRoom}/20</strong>
+                                    </span>
+                                    {soulMemoryEnabled && soulScoreById.has(item.instrumentId) && (
+                                      <span>
+                                        Memory <strong>{Math.round(soulScoreById.get(item.instrumentId)!)}</strong>
                                       </span>
                                     )}
                                   </div>
                                 )}
-                              </div>
-                              {primaryProof && (
-                                <div className="ss-v32-proof-strip" title={primaryProof}>
-                                  <code>{primaryProof}</code>
-                                </div>
-                              )}
-                              {m && (
-                                <div className="ss-v32-metrics-grid">
-                                  <div className="ss-v32-metric-cell">
-                                    <span className="ss-v32-metric-k">RSI (14)</span>
-                                    <div className="ss-v32-metric-v-row">
-                                      <strong>
-                                        {typeof m.rsi14 === "number" ? m.rsi14.toFixed(1) : "—"}
-                                      </strong>
-                                      {rsiMeta && (
-                                        <span className={`ss-v32-zone-tag is-${rsiMeta.tone}`}>
-                                          {rsiMeta.label}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-                                  <div className="ss-v32-metric-cell">
-                                    <span className="ss-v32-metric-k">vs EMA (20)</span>
-                                    <div className="ss-v32-metric-v-row">
-                                      <strong className={`ss-v31-delta ${emaTone}`}>
-                                        {formatSignedPct(m.distEma20Pct)}
-                                      </strong>
-                                    </div>
-                                    {typeof m.ema20 === "number" && (
-                                      <span className="ss-v32-metric-sub">
-                                        EMA {formatScanPrice(item.instrumentId, m.ema20)}
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div className="ss-v32-metric-cell">
-                                    <span className="ss-v32-metric-k">
-                                      {typeof m.volRatio === "number" ? "Vol / ATR(14)" : "ATR(14) / SMA50"}
-                                    </span>
-                                    <div className="ss-v32-metric-v-row">
-                                      {typeof m.volRatio === "number" ? (
-                                        <strong
-                                          className={
-                                            m.volRatio >= 1.5 ? "ss-v32-vol-surge" : undefined
-                                          }
-                                        >
-                                          {`${m.volRatio.toFixed(2)}× vol`}
-                                        </strong>
-                                      ) : typeof m.volume === "number" && m.volume > 0 ? (
-                                        <strong>
-                                          {m.volume >= 1_000_000
-                                            ? `${(m.volume / 1_000_000).toFixed(2)}M vol`
-                                            : m.volume >= 1_000
-                                              ? `${(m.volume / 1_000).toFixed(1)}K vol`
-                                              : `${m.volume} vol`}
-                                        </strong>
-                                      ) : typeof m.atrPct === "number" ? (
-                                        <strong>{`ATR ${m.atrPct.toFixed(2)}%`}</strong>
-                                      ) : (
-                                        <strong>—</strong>
-                                      )}
-                                    </div>
-                                    <span className="ss-v32-metric-sub">
-                                      {typeof m.volRatio === "number" && typeof m.atrPct === "number"
-                                        ? `ATR ${m.atrPct.toFixed(2)}%`
-                                        : typeof m.sma50 === "number"
-                                          ? `SMA50 ${formatScanPrice(item.instrumentId, m.sma50)}`
-                                          : typeof m.atr14 === "number"
-                                            ? `ATR ${formatScanPrice(item.instrumentId, m.atr14)}`
-                                            : "—"}
-                                    </span>
-                                  </div>
-                                  <div className="ss-v32-metric-cell">
-                                    <span className="ss-v32-metric-k">20-Bar S/R Range</span>
-                                    {hasRange ? (
-                                      <>
-                                        <div className="ss-v32-range-track" aria-hidden="true">
+                                {/* Row 3: Key Levels & Difficulty/Risk Check Bar */}
+                                {(hasRange || analysis.cautions.length > 0 || analysis.cleanTrendVolume) && (
+                                  <div className="ve-pick-row3">
+                                    {hasRange && m && (
+                                      <div className="ve-range-check">
+                                        <div className="ve-range-labels">
+                                          <span>
+                                            20D Support <strong>{formatScanPrice(item.instrumentId, m.low20)}</strong>
+                                          </span>
+                                          <span>
+                                            Now <strong>{formatScanPrice(item.instrumentId, m.close)}</strong>
+                                          </span>
+                                          <span>
+                                            20D Resistance <strong>{formatScanPrice(item.instrumentId, m.high20)}</strong>
+                                          </span>
+                                        </div>
+                                        <div className="ve-range-track" aria-hidden="true">
                                           <span
-                                            className="ss-v32-range-fill"
+                                            className="ve-range-fill"
                                             style={{ width: `${Math.min(100, Math.max(4, m.rangePosPct!))}%` }}
                                           />
+                                          <span
+                                            className="ve-range-dot"
+                                            style={{ left: `${Math.min(98, Math.max(2, m.rangePosPct!))}%` }}
+                                          />
                                         </div>
-                                        <span className="ss-v32-metric-sub">
-                                          {formatScanPrice(item.instrumentId, m.low20)} –{" "}
-                                          {formatScanPrice(item.instrumentId, m.high20)} (
-                                          {m.rangePosPct!.toFixed(0)}%)
-                                        </span>
-                                      </>
-                                    ) : (
-                                      <span className="ss-v32-metric-sub">Warm-up pending</span>
+                                      </div>
+                                    )}
+                                    {(analysis.cautions.length > 0 || analysis.cleanTrendVolume) && (
+                                      <div className="ve-risk-tags">
+                                        {analysis.cautions.map((tag) => (
+                                          <span key={tag} className="ve-caution-tag">
+                                            {tag}
+                                          </span>
+                                        ))}
+                                        {analysis.cleanTrendVolume && (
+                                          <span className="ve-clean-tag">
+                                            Clean Trend &amp; Volume
+                                          </span>
+                                        )}
+                                      </div>
                                     )}
                                   </div>
-                                </div>
-                              )}
-                              <div className="ss-v32-match-actions">
-                                <button
-                                  type="button"
-                                  className="ss-v31-tool-btn ss-v32-chart-btn"
-                                  onClick={() => openAsset(item.instrumentId)}
-                                >
-                                  <LineChart size={14} aria-hidden="true" />
-                                  <span>Open Chart</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  className={
-                                    "ss-v31-tool-btn" +
-                                    (inWatchlist ? " is-teal-active" : "")
-                                  }
-                                  disabled={addingWatchId === item.instrumentId || inWatchlist}
-                                  onClick={() => void quickAddToWatchlist(item.instrumentId)}
-                                >
-                                  {inWatchlist ? (
-                                    <>
-                                      <Check size={14} aria-hidden="true" />
-                                      <span>In Watchlist</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Plus size={14} aria-hidden="true" />
-                                      <span>
-                                        {addingWatchId === item.instrumentId
-                                          ? "Adding…"
-                                          : "Watchlist"}
-                                      </span>
-                                    </>
-                                  )}
-                                </button>
-                                {item.reasons && item.reasons.length > 1 && (
-                                  <details className="ss-v32-proof-details">
-                                    <summary>Rule proof ({item.reasons.length - 1})</summary>
-                                    <ul>
-                                      {item.reasons.slice(0, 8).map((reason, idx) => (
-                                        <li key={idx}>{reason}</li>
-                                      ))}
-                                    </ul>
-                                  </details>
                                 )}
-                              </div>
-                            </article>
-                          );
-                        })}
-                      </div>
+                                {/* Row 4: Actions */}
+                                <div className="ss-v32-match-actions ve-pick-row4">
+                                  <button
+                                    type="button"
+                                    className="ss-v31-tool-btn ve-secondary-action"
+                                    onClick={() => openAsset(item.instrumentId)}
+                                  >
+                                    <LineChart size={14} aria-hidden="true" />
+                                    <span>Chart</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={
+                                      "ss-v31-tool-btn ve-secondary-action" +
+                                      (inWatchlist ? " is-teal-active" : "")
+                                    }
+                                    disabled={addingWatchId === item.instrumentId || inWatchlist}
+                                    onClick={() => void quickAddToWatchlist(item.instrumentId)}
+                                  >
+                                    {inWatchlist ? (
+                                      <>
+                                        <Check size={14} aria-hidden="true" />
+                                        <span>In Watchlist</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Plus size={14} aria-hidden="true" />
+                                        <span>
+                                          {addingWatchId === item.instrumentId
+                                            ? "Adding…"
+                                            : "Watchlist"}
+                                        </span>
+                                      </>
+                                    )}
+                                  </button>
+                                  {item.reasons && item.reasons.length > 1 && (
+                                    <details className="ss-v32-proof-details">
+                                      <summary>Rule proof</summary>
+                                      <ul>
+                                        {item.reasons.slice(0, 8).map((reason, idx) => (
+                                          <li key={idx}>{reason}</li>
+                                        ))}
+                                      </ul>
+                                    </details>
+                                  )}
+                                </div>
+                              </article>
+                            );
+                          })}
+                        </div>
+                        {sortedMatched.length > 8 && (
+                          <button
+                            type="button"
+                            className="ve-secondary-action ve-show-all-btn"
+                            onClick={() => setShowAllMatches((v) => !v)}
+                          >
+                            {showAllMatches
+                              ? "Show Top 8 Picks only"
+                              : `Show all ${sortedMatched.length} matches`}
+                          </button>
+                        )}
+                      </>
                     ) : !outcomesWithheld && (res?.eligible ?? 0) > 0 ? (
                       <div className="ss-v32-zero-match-box">
                         <p className="x1-caption" style={{ margin: 0 }}>
@@ -2508,15 +2545,26 @@ export default function Strategy({
                 <button type="button" className="x1-secondary" onClick={() => setLinkedScan(null)}>Try again</button>
               </Empty>
             ) : (
-              <Empty title={exchangeScopeUnavailable ? "Markets data unavailable" : "Ready for your first scan"}>
+              <Empty title={exchangeScopeUnavailable ? "Nifty 500 data unavailable" : "Ready for your first scan"}>
                 {!authenticated
-                  ? `Preview any Classic preset on Nifty 50 right now (${TIMEFRAME_LABEL[interval] ?? interval}), or sign in to save scans and run Advanced rules.`
+                  ? `Scan all 500 Nifty stocks with any Classic preset right now (${TIMEFRAME_LABEL[interval] ?? interval}), or sign in to save scans and run Advanced rules.`
                   : exchangeScopeUnavailable
-                    ? "Check Source for the current Markets readiness and available scope."
-                    : `${scanTier === "CLASSIC" ? "Classic" : isDrawMode ? "Pattern Scan" : "Advanced"} mode with ${scanSource === "MY_WATCHLIST" ? "Watchlist" : "Markets"} and ${TIMEFRAME_LABEL[interval] ?? interval} is selected — run a scan to see matching stocks.`}
+                    ? "Check Source for the current Nifty 500 readiness and available scope."
+                    : `${scanTier === "CLASSIC" ? "Classic" : isDrawMode ? "Pattern Scan" : "Advanced"} mode on ${scanSource === "MY_WATCHLIST" ? "Watchlist" : "Nifty 500"} (${TIMEFRAME_LABEL[interval] ?? interval}) — run a scan to see your Top 8 Picks.`}
               </Empty>
             )}
           </section>
+          <details className="ve-soul-memory-footer">
+            <summary>Soul Memory · Same-day scan evidence &amp; ranking order</summary>
+            <div className="ve-soul-memory-footer-body">
+              <SoulMemoryStrip
+                authenticated={authenticated}
+                enabled={soulMemoryEnabled}
+                onToggle={setSoulMemoryEnabled}
+                refreshNonce={soulMemoryRefreshNonce}
+              />
+            </div>
+          </details>
           </div>
           <GraveyardPanel
             totalSavedCount={scans.length}
@@ -2537,6 +2585,8 @@ export default function Strategy({
             onSelectScan={(scanId) => {
               setSelectedScanId(scanId);
               setUniverseTableOpen(null);
+              setShowAllMatches(false);
+              setOpenScoreId(null);
               resultsRef.current?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
               resultsRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
             }}
@@ -2577,9 +2627,16 @@ export default function Strategy({
             </div>
           </div>
           <p className="x1-caption" style={{ marginTop: 0 }}>
-            All scans evaluate strictly on completed closed bars across your
-            selected source and timeframe.
+            All scans evaluate strictly on completed closed bars across Nifty 500 or your Watchlist.
           </p>
+          <div style={{ marginBottom: 14 }}>
+            <SoulMemoryStrip
+              authenticated={authenticated}
+              enabled={soulMemoryEnabled}
+              onToggle={setSoulMemoryEnabled}
+              refreshNonce={soulMemoryRefreshNonce}
+            />
+          </div>
           <div className="x3-glossary-grid">
             {RESEARCH_GLOSSARY.map((item) => (
               <div key={item.term} className="x3-glossary-item">

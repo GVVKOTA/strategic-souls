@@ -492,7 +492,7 @@ export default function MarketOverviewGrid({
                 ? "Closed (Holiday) · IST"
                 : "Closed IST";
         const isLiveSession = nseSession?.state === "OPEN";
-        const deltaColor = (v: number) => (v > 0 ? "#42CF91" : v < 0 ? "#EF666A" : undefined);
+        const deltaColor = (v: number) => (v > 0 ? "#22C55E" : v < 0 ? "#EF4444" : undefined);
         return (
           <div className="ve-market-pulse-bar" role="region" aria-label="Today's Market Pulse">
             <div className="ve-pulse-metrics">
@@ -511,7 +511,7 @@ export default function MarketOverviewGrid({
                       : nseSession?.reason
                   }
                 >
-                  <span aria-hidden="true">{isLiveSession ? "●" : "○"}</span>
+                  <span aria-hidden="true">{isLiveSession ? "●" : "○"}</span>{" "}
                   <span>{sessionText}</span>
                 </span>
               )}
@@ -525,50 +525,59 @@ export default function MarketOverviewGrid({
                 <>
                   {nifty?.value != null && (
                     <span className="ve-pulse-chip">
-                      <span style={{ color: "#9BA3AE" }}>NIFTY 50</span>
-                      <strong>{number(nifty.value, 2)}</strong>
+                      <span className="ve-pulse-label">NIFTY 50</span>{" "}
+                      <strong className="ve-pulse-val">{number(nifty.value, 2)}</strong>
                       {nifty.percentChange != null && (
-                        <span
-                          className={nifty.percentChange >= 0 ? "is-pos" : "is-neg"}
-                          style={{ color: deltaColor(nifty.percentChange) }}
-                        >
-                          {nifty.percentChange >= 0 ? "+" : ""}{nifty.percentChange.toFixed(2)}%
-                        </span>
+                        <>
+                          {" "}
+                          <span
+                            className={nifty.percentChange >= 0 ? "is-pos" : "is-neg"}
+                            style={{ color: deltaColor(nifty.percentChange) }}
+                          >
+                            {nifty.percentChange >= 0 ? "+" : ""}{nifty.percentChange.toFixed(2)}%
+                          </span>
+                        </>
                       )}
                     </span>
                   )}
                   {sensex?.value != null && (
                     <span className="ve-pulse-chip">
-                      <span style={{ color: "#9BA3AE" }}>SENSEX</span>
-                      <strong>{number(sensex.value, 2)}</strong>
+                      <span className="ve-pulse-label">SENSEX</span>{" "}
+                      <strong className="ve-pulse-val">{number(sensex.value, 2)}</strong>
                       {sensex.percentChange != null && (
-                        <span
-                          className={sensex.percentChange >= 0 ? "is-pos" : "is-neg"}
-                          style={{ color: deltaColor(sensex.percentChange) }}
-                        >
-                          {sensex.percentChange >= 0 ? "+" : ""}{sensex.percentChange.toFixed(2)}%
-                        </span>
+                        <>
+                          {" "}
+                          <span
+                            className={sensex.percentChange >= 0 ? "is-pos" : "is-neg"}
+                            style={{ color: deltaColor(sensex.percentChange) }}
+                          >
+                            {sensex.percentChange >= 0 ? "+" : ""}{sensex.percentChange.toFixed(2)}%
+                          </span>
+                        </>
                       )}
                     </span>
                   )}
                   {bankNifty?.value != null && (
                     <span className="ve-pulse-chip">
-                      <span style={{ color: "#9BA3AE" }}>BANK NIFTY</span>
-                      <strong>{number(bankNifty.value, 2)}</strong>
+                      <span className="ve-pulse-label">BANK NIFTY</span>{" "}
+                      <strong className="ve-pulse-val">{number(bankNifty.value, 2)}</strong>
                       {bankNifty.percentChange != null && (
-                        <span
-                          className={bankNifty.percentChange >= 0 ? "is-pos" : "is-neg"}
-                          style={{ color: deltaColor(bankNifty.percentChange) }}
-                        >
-                          {bankNifty.percentChange >= 0 ? "+" : ""}{bankNifty.percentChange.toFixed(2)}%
-                        </span>
+                        <>
+                          {" "}
+                          <span
+                            className={bankNifty.percentChange >= 0 ? "is-pos" : "is-neg"}
+                            style={{ color: deltaColor(bankNifty.percentChange) }}
+                          >
+                            {bankNifty.percentChange >= 0 ? "+" : ""}{bankNifty.percentChange.toFixed(2)}%
+                          </span>
+                        </>
                       )}
                     </span>
                   )}
                   {usdInr?.value != null && (
                     <span className="ve-pulse-chip">
-                      <span style={{ color: "#9BA3AE" }}>USD/INR</span>
-                      <strong>₹{number(usdInr.value, 4)}</strong>
+                      <span className="ve-pulse-label">USD/INR</span>{" "}
+                      <strong className="ve-pulse-val">₹{number(usdInr.value, 4)}</strong>
                     </span>
                   )}
                 </>
@@ -577,8 +586,7 @@ export default function MarketOverviewGrid({
             {onOpenStrategyScan && (
               <button
                 type="button"
-                className="x1-secondary ve-pulse-cta"
-                style={{ minHeight: 36, padding: "5px 12px", fontSize: "0.84rem", flexShrink: 0 }}
+                className="x1-secondary ve-primary-emerald ve-pulse-cta"
                 onClick={onOpenStrategyScan}
               >
                 Run Today&apos;s Scans →

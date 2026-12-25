@@ -357,7 +357,7 @@ function selectUniverseIds(options: {
   universePreset?: ScanUniversePreset;
   limit?: number;
 }): string[] {
-  const maxLimit = Math.max(1, Math.min(100, options.limit ?? 50));
+  const maxLimit = Math.max(1, Math.min(500, options.limit ?? 500));
   if (options.instrumentIds && options.instrumentIds.length > 0) {
     return options.instrumentIds.slice(0, maxLimit);
   }
@@ -376,6 +376,7 @@ export async function researchUniverse(
     universePreset?: ScanUniversePreset;
     traceId?: string;
     eventCutoff?: string;
+    cacheOnly?: boolean;
   } = {},
 ): Promise<ResearchUniverse> {
   void _subject;
@@ -490,6 +491,7 @@ export async function researchUniverse(
   const histories = await getStarterScanOHLCV(targetIds, interval, {
     concurrency: 6,
     timeoutMs: 8_500,
+    ...(options.cacheOnly ? { cacheOnly: true } : {}),
   });
   const historyMap = new Map(histories.map((h) => [h.entry.id, h]));
 
@@ -602,7 +604,7 @@ export async function researchUniverse(
     excluded,
     discoveredCount: targetIds.length,
     authorizedCount: datasets.length,
-    source: `NSE Markets (${datasets.length} stocks · OHLCV)`,
+    source: `Nifty 500 (${datasets.length} NSE stocks · OHLCV)`,
     pointInTime: false,
     adjusted: false,
     rights: { analysis: datasets.length > 0, storage: datasets.length > 0 },

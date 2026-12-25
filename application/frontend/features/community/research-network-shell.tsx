@@ -1289,19 +1289,19 @@ export default function ResearchNetworkShell({
               <span>{refreshingFeed ? "Refreshing…" : "Refresh"}</span>
             </button>
           </div>
-          {/* Day-1 Alive Community Card: Today's Top Nifty 50 Setups */}
+          {/* Day-1 Alive Community Card: Today's Top Nifty 500 Setups */}
           {!savedOnly && (niftySetupsLoading || niftySetups.length > 0) && (
-            <section className="ve-nifty-setups-card" aria-label="Today's Top Nifty 50 Setups">
+            <section className="ve-nifty-setups-card" aria-label="Today's Top Nifty 500 Setups">
               <div className="ve-nifty-setups-head">
                 <div>
                   <h2 style={{ margin: 0, fontSize: "0.98rem", color: "#F0EFEA" }}>
-                    Today&apos;s Top Nifty 50 Setups
+                    Today&apos;s Top Nifty 500 Setups
                   </h2>
                   <p className="x1-caption" style={{ margin: "2px 0 0" }}>
-                    Live daily NSE scan matches across liquid Nifty 50 stocks · tap any setup to inspect in Strategy
+                    Live daily NSE scan matches across Nifty 500 stocks · tap any setup to inspect in Strategy
                   </p>
                 </div>
-                <span className="x51-pill x51-pill-green">1D · NSE</span>
+                <span className="x51-pill x51-pill-green">1D · Nifty 500</span>
               </div>
               {niftySetupsLoading ? (
                 <div className="ve-nifty-setups-grid">
@@ -1324,7 +1324,7 @@ export default function ResearchNetworkShell({
                     >
                       <span className="ve-nifty-setup-meta">
                         <strong>{item.label}</strong>
-                        <small>{item.matched} of {item.eligible} Nifty 50 matched</small>
+                        <small>{item.matched} of {item.eligible} Nifty 500 matched</small>
                       </span>
                       <span className="ve-nifty-setup-badge">
                         <Play size={11} aria-hidden="true" />

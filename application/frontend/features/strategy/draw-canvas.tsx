@@ -890,10 +890,10 @@ export default function PatternDrawCanvas({
           />
         </label>
       </details>
-      {/* Primary Blue CTA */}
+      {/* Primary High-Visibility CTA */}
       <button
         type="button"
-        className="ss-v3-run-cta"
+        className="ss-v3-run-cta ve-primary-cta"
         disabled={submitting || busy || points.length < 2}
         aria-busy={submitting}
         onClick={() => void runDrawScan()}

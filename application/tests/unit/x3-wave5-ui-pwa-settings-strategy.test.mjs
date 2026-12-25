@@ -67,10 +67,10 @@ test("X3-058–080: Settings redesigned into exact 3 groups & 8 ordered rows wit
   assert.match(securitySrc, /minLength=\{10\}/);
   assert.doesNotMatch(securitySrc, /minLength=\{15\}/);
 });
-test("X3-027–041 & X3-131: Strategy exposes exactly 2 sources (Markets/Watchlist), 5 timeframes (30m/1H/3H/6H/24H), SOUL MEMORY, draft & guest CTA", () => {
+test("X3-027–041 & X3-131: Strategy exposes exactly 2 sources (Nifty 500/Watchlist), 5 timeframes (30m/1H/3H/6H/1D), SOUL MEMORY, draft & guest CTA", () => {
   const scopeSrc = readFileSync(resolve("frontend/features/strategy/strategy-scope-bar.tsx"), "utf8");
   const stratSrc = readFileSync(resolve("frontend/features/strategy/workspace.tsx"), "utf8");
-  assert.match(scopeSrc, />\s*Markets\s*</);
+  assert.match(scopeSrc, />\s*Nifty 500\s*</);
   assert.match(scopeSrc, />\s*Watchlist\s*</);
   assert.doesNotMatch(scopeSrc, /ECB FX|Indian markets|More scopes|Scoped to|Scan all|Weekly|Monthly/);
   assert.match(scopeSrc, /"30m".*"1h".*"3h".*"6h".*"1d"/s);

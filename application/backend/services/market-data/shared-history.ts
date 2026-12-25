@@ -2,8 +2,10 @@ import { env } from "cloudflare:workers";
 import type { ScanUniversePreset } from "../research/research";
 import {
   getMarketQuotes,
-  getStarterScanOHLCV,
+  getNifty500CacheStatus,
+  NIFTY_500_SCAN_UNIVERSE,
   STARTER_SCAN_UNIVERSE,
+  warmNifty500DailyBatch,
 } from "../../../src/lib/marketData";
 import type {
   Candle,
@@ -236,24 +238,25 @@ export async function sharedIngestionHealth() {
 }
 
 export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedUniverseReadiness> {
-  const count = STARTER_SCAN_UNIVERSE.length;
+  const cache = await getNifty500CacheStatus(now);
+  const count = NIFTY_500_SCAN_UNIVERSE.length;
   const iso = new Date(now).toISOString();
   const today = iso.slice(0, 10);
   return {
     status: "READY",
     reasonCode: null,
-    reason: `Nifty 50 liquid NSE universe (${count} stocks · daily & intraday OHLCV) is ready.`,
+    reason: `Nifty 500 (${cache.cachedTotal}/${count} NSE stocks cached · daily & intraday OHLCV) is ready.`,
     rightsMode: "DISPLAY_AND_DERIVED",
-    warming: false,
+    warming: cache.missingCount > 0,
     sourceQuality: "LIVE_AND_CACHED",
     eligibleIntervals: ["30m", "1h", "3h", "6h", "1d"],
     latestEventDate: today,
-    lastRefreshAt: iso,
+    lastRefreshAt: cache.latestUpdatedAt ?? iso,
     nextRefreshAt: null,
     pausedUntil: null,
     attribution: { label: "Yahoo Finance · Cached OHLCV", url: "https://finance.yahoo.com/" },
     membership: {
-      version: "nse-starter-v1",
+      version: "nifty-500-v1",
       effectiveDate: today,
       expectedCount: count,
       distinctCount: count,
@@ -264,11 +267,11 @@ export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedU
     coverage: {
       expected: count,
       mapped: count,
-      fetched: count,
-      ready: count,
-      stale: 0,
-      unavailable: 0,
-      pct: 100,
+      fetched: cache.cachedTotal,
+      ready: cache.cachedFresh,
+      stale: cache.cachedStale,
+      unavailable: cache.missingCount,
+      pct: cache.pct,
     },
     providers: [],
   };
@@ -278,8 +281,9 @@ export async function purgeExpiredSharedHistory(_now = Date.now()): Promise<void
   void _now;
 }
 
-export async function refreshSharedHistory(): Promise<{ warmed: number }> {
-  // Pre-warm the core Global dashboard tiles and incrementally warm Nifty 50 daily OHLCV in D1.
+export async function refreshSharedHistory(): Promise<{ warmed: number; cachedTotal?: number }> {
+  // Pre-warm the 7 core Global dashboard tiles (<=7 subrequests) and rotate 36 Nifty 500 stocks/tick
+  // (total outbound HTTP calls strictly < 45, safely under Cloudflare's 50-subrequest limit).
   await getMarketQuotes(
     [
       "NSE:NIFTY",
@@ -290,11 +294,13 @@ export async function refreshSharedHistory(): Promise<{ warmed: number }> {
       "COMEX:SILVER",
       "GLOBAL:CL",
     ],
-    { concurrency: 7, timeoutMs: 4_000 },
+    { concurrency: 7, timeoutMs: 3_500 },
   ).catch(() => {});
-  const results = await getStarterScanOHLCV(STARTER_SCAN_UNIVERSE, "1d", {
+  const batch = await warmNifty500DailyBatch({
+    batchSize: 36,
     concurrency: 6,
-    maxUpstreamFetches: 25,
+    timeoutMs: 3_800,
+    maxFetchCalls: 38,
   });
-  return { warmed: results.length };
+  return { warmed: batch.warmed, cachedTotal: batch.cachedTotalAfter };
 }

@@ -328,6 +328,14 @@ export type ScanRun = {
     coverage?: import("../../features/strategy/market-scan-client").MarketScanCoverage;
     patternRecipe?: { points: { x: number; y: number }[]; windowBars: number; minPatternFit: number };
     interval?: string;
+    breadth?: {
+      up: number;
+      down: number;
+      flat: number;
+      aboveEma20: number;
+      emaTotal: number;
+      avgRsi: number | null;
+    };
     results: {
       asOf: string;
       total: number;

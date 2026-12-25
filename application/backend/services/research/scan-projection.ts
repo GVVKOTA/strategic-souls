@@ -24,6 +24,12 @@ type ResultRow = {
 };
 type Snapshot = {
   sourceLineage?: Lineage[];
+  sourceLineageSummary?: {
+    provider: string;
+    displayAllowed: boolean;
+    derivedDisplayAllowed: boolean;
+    rightsExpiresAt: string | null;
+  };
   datasets?: { instrumentId: string; source?: string }[];
   results?: {
     version?: unknown;
@@ -64,6 +70,7 @@ export async function snapshotDisplayRights(
     ...(payload.datasets ?? []),
     ...(payload.results?.results ?? []),
   ];
+  const summaryGrant = payload.sourceLineageSummary;
   for (const row of sourceRows)
     if (
       !(payload.runState && "status" in row && row.status === "UNKNOWN" && !entries.has(row.instrumentId)) &&
@@ -72,12 +79,18 @@ export async function snapshotDisplayRights(
     )
       entries.set(row.instrumentId, {
         instrumentId: row.instrumentId,
-        provider: legacyECB(row.instrumentId, row.source)
-          ? "ECB"
-          : "UNVERIFIED",
-        displayAllowed: legacyECB(row.instrumentId, row.source),
-        derivedDisplayAllowed: legacyECB(row.instrumentId, row.source),
-        rightsExpiresAt: null,
+        provider: summaryGrant?.provider
+          ? summaryGrant.provider
+          : legacyECB(row.instrumentId, row.source)
+            ? "ECB"
+            : "UNVERIFIED",
+        displayAllowed: summaryGrant
+          ? summaryGrant.displayAllowed === true
+          : legacyECB(row.instrumentId, row.source),
+        derivedDisplayAllowed: summaryGrant
+          ? summaryGrant.derivedDisplayAllowed === true
+          : legacyECB(row.instrumentId, row.source),
+        rightsExpiresAt: summaryGrant ? summaryGrant.rightsExpiresAt : null,
       });
   const rights = new Map<string, DisplayRights>();
   const configs = new Map<string, Promise<ProviderConfig[]>>();
@@ -127,7 +140,8 @@ export async function projectResearchSnapshot(
   if (
     typeof payload.universeVersion === "string" &&
     payload.universeVersion !== EXPLICIT_SCOPE_VERSION &&
-    payload.universeVersion !== "nse-starter-v1"
+    payload.universeVersion !== "nse-starter-v1" &&
+    payload.universeVersion !== "nifty-500-v1"
   ) {
     const key = "universe:" + payload.universeVersion;
     if (!cache.has(key)) {

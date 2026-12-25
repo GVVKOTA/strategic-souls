@@ -157,7 +157,7 @@ test("P1/P2 UI contracts: holiday market pulse, Formula Lab notice, Portfolio de
   assert.ok(dashSrc.includes("? \"instrument\"") && dashSrc.includes(": \"instruments\""));
 
   const commSrc = readFileSync(resolve("frontend/features/community/research-network-shell.tsx"), "utf8");
-  assert.ok(commSrc.includes("Today's Top Nifty 50 Setups"));
+  assert.ok(commSrc.includes("Today's Top Nifty 500 Setups"));
   assert.ok(commSrc.includes("onSoulBookmarkChanged"));
   assert.ok(commSrc.includes("ve-soul-card-open-btn"));
 
