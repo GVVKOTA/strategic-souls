@@ -141,6 +141,7 @@ export async function projectResearchSnapshot(
     typeof payload.universeVersion === "string" &&
     payload.universeVersion !== EXPLICIT_SCOPE_VERSION &&
     payload.universeVersion !== "nse-starter-v1" &&
+    payload.universeVersion !== "nifty-50-v1" &&
     payload.universeVersion !== "nifty-500-v1"
   ) {
     const key = "universe:" + payload.universeVersion;

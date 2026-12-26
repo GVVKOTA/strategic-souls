@@ -84,7 +84,7 @@ async function loadTs(relOrAbsPath) {
 }
 const {
   MARKET_REGISTRY,
-  NIFTY_500_SCAN_UNIVERSE,
+  NIFTY_50_SCAN_UNIVERSE,
   resolveMarketSymbol,
 } = await loadTs("src/lib/marketData.ts");
 const {
@@ -494,8 +494,8 @@ test("V3.1 UI & Release Contracts: zero 'Last available', clean chart-first Asse
   assert.match(cssSrc, /100dvh/);
 });
 // 7. Soul Scan Liquid Universe, Deterministic Metrics & Rich Output Contracts
-test("Soul Scan registry covers 500 unique Nifty 500 NSE equities + 3 core MCX INR commodities with clean canonical IDs", () => {
-  assert.equal(NIFTY_500_SCAN_UNIVERSE.length, 500);
+test("Soul Scan registry covers 50 unique Nifty 50 NSE equities + 3 core MCX INR commodities with clean canonical IDs", () => {
+  assert.equal(NIFTY_50_SCAN_UNIVERSE.length, 50);
   const ids = MARKET_REGISTRY.map((i) => i.id);
   assert.equal(new Set(ids).size, ids.length, "All registry IDs must be unique");
   for (const id of ids) {

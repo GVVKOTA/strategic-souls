@@ -11,7 +11,7 @@ import {
 import { compileDrawRule, compileFormula, computeScanMetrics, evaluateScan, requiredScanBars, type ScanResult } from "../../engines/scan";
 import { computeSignalAnalysis } from "../../engines/signal-score";
 import { exchangeScanAvailable, researchUniverse, type ResearchUniverse } from "../market-data/data-service";
-import { evaluateNifty500PackedScan } from "../market-data/nifty500-pack-scan";
+import { evaluateNifty50PackedScan } from "../market-data/nifty50-pack-scan";
 import { backtestResearch } from "../../engines/backtest";
 import {
   projectResearchSnapshot,
@@ -573,8 +573,8 @@ async function scanSource(
     const label =
       preset === "MARKET"
         ? "Market"
-        : preset === "NIFTY_500"
-          ? "Nifty 500"
+        : preset === "NIFTY_50" || preset === "NIFTY_500"
+          ? "Nifty 50"
           : preset === "MCX_FUTURES"
             ? "MCX Futures"
             : preset === "INDIAN_EQUITIES"
@@ -1446,7 +1446,7 @@ export async function mutateWorkspace(
         origin: "DRAW",
         timeframe: definition.interval,
         cutoffIso: asOf,
-        dataVersion: "nifty-500-v1",
+        dataVersion: "nifty-50-v1",
         matches: results.results.filter((r) => r.status === "PASS"),
         totalEvaluated: results.eligible,
       });
@@ -1505,25 +1505,26 @@ export async function mutateWorkspace(
       throw new HttpError(503, "The prior scan could not be confirmed.");
     }
     try {
-      const canUsePackedNifty500 =
+      const canUsePackedNifty50 =
         definition.interval === "1d" &&
         !definition.instrumentIds?.length &&
         !(typeof input.customCsv === "string" && input.customCsv.trim().length > 0) &&
         (definition.universePreset === "MARKET" ||
+          definition.universePreset === "NIFTY_50" ||
           (!definition.universePreset &&
             (definition.universe === "CONNECTED_MARKETS" || definition.universe === "NIFTY_500")));
-      const packedRun = canUsePackedNifty500
-        ? await evaluateNifty500PackedScan([rule], { minimumBars })
+      const packedRun = canUsePackedNifty50
+        ? await evaluateNifty50PackedScan([rule], { minimumBars })
         : null;
 
       const data = packedRun
         ? {
             datasets: [] as ResearchUniverse["datasets"],
             excluded: [] as ResearchUniverse["excluded"],
-            discoveredCount: 500,
+            discoveredCount: 50,
             authorizedCount: packedRun.universeCount,
             asOf: packedRun.asOf,
-            source: `IndianAPI Nifty 500 (${packedRun.universeCount} / 500 cached NSE stocks)`,
+            source: `IndianAPI Nifty 50 (${packedRun.universeCount} / 50 cached NSE stocks)`,
             pointInTime: false,
             lineage: [] as ResearchUniverse["lineage"],
             rights: { storage: false, display: true, derivedDisplay: true },
@@ -1549,7 +1550,7 @@ export async function mutateWorkspace(
       const preflight = packedRun
         ? (() => {
             const packedReport = packedRun.reports[0];
-            const discovered = 500;
+            const discovered = 50;
             const excluded = Math.max(0, discovered - packedReport.total);
             return {
               version: packedReport.version,
@@ -1560,7 +1561,7 @@ export async function mutateWorkspace(
               blocked: packedReport.eligible === 0,
               reason:
                 packedReport.eligible === 0
-                  ? "No eligible Nifty 500 instruments had enough completed bars for this rule."
+                  ? "No eligible Nifty 50 instruments had enough completed bars for this rule."
                   : null,
               accounting: {
                 discovered,

@@ -3,7 +3,7 @@ import { evaluateHealthReadiness } from "../../../backend/services/health";
 import { resolveIndianApiConfig } from "../../../backend/services/market-data/providers";
 import {
   getIndianApiUsageState,
-  getNifty500CacheStatus,
+  getNifty50CacheStatus,
 } from "../../../src/lib/marketData";
 export const dynamic = "force-dynamic";
 const HEADERS = {
@@ -20,9 +20,9 @@ export async function GET(request: Request): Promise<Response> {
         provider: "IndianAPI";
         configured: boolean;
         host: string;
-        cachedNifty500: number;
-        freshNifty500: number;
-        totalNifty500: number;
+        cachedNifty50: number;
+        freshNifty50: number;
+        totalNifty50: number;
         circuitOpen: boolean;
         estimatedRemainingCredits: number;
       }
@@ -30,16 +30,16 @@ export async function GET(request: Request): Promise<Response> {
   if (mode === "ready") {
     const config = resolveIndianApiConfig();
     const [cache, usage] = await Promise.all([
-      getNifty500CacheStatus().catch(() => null),
+      getNifty50CacheStatus().catch(() => null),
       getIndianApiUsageState().catch(() => null),
     ]);
     marketData = {
       provider: "IndianAPI",
       configured: config.configured,
       host: config.host,
-      cachedNifty500: cache?.cachedTotal ?? 0,
-      freshNifty500: cache?.cachedFresh ?? 0,
-      totalNifty500: cache?.totalUniverse ?? 500,
+      cachedNifty50: cache?.cachedTotal ?? 0,
+      freshNifty50: cache?.cachedFresh ?? 0,
+      totalNifty50: cache?.totalUniverse ?? 50,
       circuitOpen: Boolean(usage?.circuitOpen),
       estimatedRemainingCredits: usage?.estimatedRemaining ?? 0,
     };

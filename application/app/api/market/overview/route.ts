@@ -13,12 +13,13 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request): Promise<Response> {
   const startedAt = Date.now();
   try {
-    const cacheOnly = new URL(request.url).searchParams.get("source") === "public-cache";
-    const user = cacheOnly ? null : await getAuthenticatedUser(request).catch(() => null);
-    const payload = await getMarketOverviewPayload(user?.userId ?? null, undefined, cacheOnly);
+    const cacheOnlyParam = new URL(request.url).searchParams.get("source") === "public-cache";
+    const user = cacheOnlyParam ? null : await getAuthenticatedUser(request).catch(() => null);
+    // Strict D1-only reads: public & user overview loads never trigger upstream IndianAPI calls.
+    const payload = await getMarketOverviewPayload(user?.userId ?? null, undefined, true);
     return Response.json(payload, {
       headers: {
-        "Cache-Control": "private, no-store",
+        "Cache-Control": user ? "private, no-store" : "public, max-age=60, s-maxage=300",
         "X-Content-Type-Options": "nosniff",
       },
     });

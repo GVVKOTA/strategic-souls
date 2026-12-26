@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { compileFormula, formulaRequiresOhlc, requiredScanBars } from "../../../backend/engines/scan";
 import { computeSignalAnalysis } from "../../../backend/engines/signal-score";
-import { NIFTY_500_BY_ID } from "../../../src/lib/nifty500-universe";
+import { NIFTY_50_BY_ID } from "../../../src/lib/nifty50-universe";
 import {
   CLASSIC_50_PRESETS,
   findClassicPresetByFormula,
@@ -101,7 +101,6 @@ type Props = {
   workspace: WorkspaceState | null;
   authenticated?: boolean;
   sessionPending: boolean;
-  isOwner?: boolean;
   onRequireAuth?: () => void;
   reload: () => Promise<void>;
   notify: Notice;
@@ -185,7 +184,6 @@ export default function Strategy({
   workspace,
   authenticated = true,
   sessionPending,
-  isOwner = false,
   onRequireAuth,
   reload,
   notify,
@@ -242,10 +240,10 @@ export default function Strategy({
   const [featuredScans, setFeaturedScans] = useState<
     { id: string; label: string; presetId: string; formula: string; matched: number; eligible: number }[]
   >([
-    { id: "ema20-breakout", label: "EMA 20 Breakout", presetId: "classic-01-close-cross-above-ema20", formula: "crossesAbove(close, ema(close, 20))", matched: -1, eligible: 500 },
-    { id: "rsi-oversold-30", label: "RSI Oversold < 30", presetId: "classic-25-rsi14-below-30", formula: "rsi(close, 14) < 30", matched: -1, eligible: 500 },
-    { id: "volume-surge-15x", label: "Volume Surge 1.5x", presetId: "classic-11-volume-surge-1-5x", formula: "volume >= lag(sma(volume, 20), 1) * 1.5", matched: -1, eligible: 500 },
-    { id: "macd-bullish-cross", label: "MACD Bullish Cross", presetId: "classic-07-macd-bullish-crossover", formula: "crossesAbove(macd(close, 12, 26), macdsignal(close, 12, 26, 9))", matched: -1, eligible: 500 },
+    { id: "ema20-breakout", label: "EMA 20 Breakout", presetId: "classic-01-close-cross-above-ema20", formula: "crossesAbove(close, ema(close, 20))", matched: -1, eligible: 50 },
+    { id: "rsi-oversold-30", label: "RSI Oversold < 30", presetId: "classic-25-rsi14-below-30", formula: "rsi(close, 14) < 30", matched: -1, eligible: 50 },
+    { id: "volume-surge-15x", label: "Volume Surge 1.5x", presetId: "classic-11-volume-surge-1-5x", formula: "volume >= lag(sma(volume, 20), 1) * 1.5", matched: -1, eligible: 50 },
+    { id: "macd-bullish-cross", label: "MACD Bullish Cross", presetId: "classic-07-macd-bullish-crossover", formula: "crossesAbove(macd(close, 12, 26), macdsignal(close, 12, 26, 9))", matched: -1, eligible: 50 },
   ]);
   const [guestPreviewScan, setGuestPreviewScan] = useState<ScanRun | null>(null);
   const [classicCustomLabel, setClassicCustomLabel] = useState<string | null>(null);
@@ -257,7 +255,7 @@ export default function Strategy({
   const niftyReady =
     universeReadiness?.status === "READY" || universeReadiness?.status === "PARTIAL";
   const exchangeAvailable =
-    niftyReady || (universeReadiness === null && ((workspace?.marketScanAvailable ?? false) || isOwner));
+    niftyReady || (universeReadiness === null && (workspace?.marketScanAvailable ?? true));
   const scanSource = chosenScope;
   const exchangeScopeUnavailable = !exchangeAvailable && scanSource === "MARKET";
   const [watchlistId, setWatchlistId] = useState<string>(initialWatchlistId ?? "");
@@ -421,7 +419,7 @@ export default function Strategy({
   const reviewKeyRef = useRef<{ sig: string; id: string } | null>(null);
   const resultsRef = useRef<HTMLElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
-  // Fetch Nifty 500 shared universe readiness & recover any in-flight durable job on mount/reload
+  // Fetch Nifty 50 universe readiness & recover any in-flight durable job on mount/reload
   useEffect(() => {
     let alive = true;
     void fetchUniverseReadiness().then((status) => {
@@ -904,7 +902,7 @@ export default function Strategy({
     setScanError("");
     setRunningContext({
       name: overrideTitle || deriveSoulNameFromFormula(f, displayClassicTitle),
-      sourceLabel: "Nifty 500",
+      sourceLabel: "Nifty 50",
       timeframeLabel: TIMEFRAME_LABEL[activeIv] ?? activeIv,
     });
     const seq = ++runSeqRef.current;
@@ -1335,7 +1333,7 @@ export default function Strategy({
         </Suspense>
       ) : (
         <>
-        <div className="ve-featured-scans-row" role="region" aria-label="One-tap daily Nifty 500 scans">
+        <div className="ve-featured-scans-row" role="region" aria-label="One-tap daily Nifty 50 scans">
           {featuredScans.map((chip) => (
             <button
               key={chip.id}
@@ -1344,7 +1342,7 @@ export default function Strategy({
               disabled={busy}
               title={
                 chip.matched >= 0
-                  ? `${chip.label} — ${chip.matched} of ${chip.eligible} Nifty 500 stocks matched`
+                  ? `${chip.label} — ${chip.matched} of ${chip.eligible} Nifty 50 stocks matched`
                   : chip.label
               }
               onClick={() => {
@@ -1884,7 +1882,7 @@ export default function Strategy({
                   }
                   title={
                     watchlistEmptyBlocked
-                      ? "Add at least one instrument to your Watchlist or switch Source to Nifty 500"
+                      ? "Add at least one instrument to your Watchlist or switch Source to Nifty 50"
                       : undefined
                   }
                   aria-busy={sessionPending || busy}
@@ -1896,13 +1894,13 @@ export default function Strategy({
                       ? "Checking session…"
                       : !authenticated
                         ? scanTier === "CLASSIC" && scanSource === "MARKET"
-                          ? "Run Scan on Nifty 500"
+                          ? "Run Scan on Nifty 50"
                           : "Sign in to run this scan"
                         : busy
-                          ? "Scanning Nifty 500 bars…"
+                          ? "Scanning Nifty 50 bars…"
                           : scanSource === "MY_WATCHLIST"
                             ? "Run Scan on Watchlist"
-                            : "Run Scan on Nifty 500"}
+                            : "Run Scan on Nifty 50"}
                   </span>
                   {!sessionPending && !busy && <ArrowRight size={17} aria-hidden="true" />}
                 </button>
@@ -2074,7 +2072,7 @@ export default function Strategy({
                   scanFormula,
                 );
                 const serverBreadth = activeScan.payload.breadth;
-                // Deterministic market breadth from real evaluated bars (prefer server summary for compacted Nifty 500 scans)
+                // Deterministic market breadth from real evaluated bars (prefer server summary for compacted Nifty 50 scans)
                 let upCount = serverBreadth?.up ?? 0;
                 let downCount = serverBreadth?.down ?? 0;
                 let flatCount = serverBreadth?.flat ?? 0;
@@ -2290,7 +2288,7 @@ export default function Strategy({
                             const [venue, sym] = item.instrumentId.includes(":")
                               ? item.instrumentId.split(":", 2)
                               : ["NSE", item.instrumentId];
-                            const meta = NIFTY_500_BY_ID.get(item.instrumentId);
+                            const meta = NIFTY_50_BY_ID.get(item.instrumentId);
                             const m = item.metrics;
                             const analysis =
                               analysisById.get(item.instrumentId) ??
@@ -2581,12 +2579,12 @@ export default function Strategy({
                 <button type="button" className="x1-secondary" onClick={() => setLinkedScan(null)}>Try again</button>
               </Empty>
             ) : (
-              <Empty title={exchangeScopeUnavailable ? "Nifty 500 data unavailable" : "Ready for your first scan"}>
+              <Empty title={exchangeScopeUnavailable ? "Nifty 50 data unavailable" : "Ready for your first scan"}>
                 {!authenticated
-                  ? `Scan all 500 Nifty stocks with any Classic preset right now (${TIMEFRAME_LABEL[interval] ?? interval}), or sign in to save scans and run Advanced rules.`
+                  ? `Scan all 50 Nifty 50 stocks with any Classic preset right now (${TIMEFRAME_LABEL[interval] ?? interval}), or sign in to save scans and run Advanced rules.`
                   : exchangeScopeUnavailable
-                    ? "Check Source for the current Nifty 500 readiness and available scope."
-                    : `${scanTier === "CLASSIC" ? "Classic" : isDrawMode ? "Pattern Scan" : "Advanced"} mode on ${scanSource === "MY_WATCHLIST" ? "Watchlist" : "Nifty 500"} (${TIMEFRAME_LABEL[interval] ?? interval}) — run a scan to see your Top 8 Picks.`}
+                    ? "Check Source for the current Nifty 50 readiness and available scope."
+                    : `${scanTier === "CLASSIC" ? "Classic" : isDrawMode ? "Pattern Scan" : "Advanced"} mode on ${scanSource === "MY_WATCHLIST" ? "Watchlist" : "Nifty 50"} (${TIMEFRAME_LABEL[interval] ?? interval}) — run a scan to see your Top 8 Picks.`}
               </Empty>
             )}
           </section>
@@ -2663,7 +2661,7 @@ export default function Strategy({
             </div>
           </div>
           <p className="x1-caption" style={{ marginTop: 0 }}>
-            All scans evaluate strictly on completed closed bars across Nifty 500 or your Watchlist.
+            All scans evaluate strictly on completed closed bars across Nifty 50 or your Watchlist.
           </p>
           <div style={{ marginBottom: 14 }}>
             <SoulMemoryStrip

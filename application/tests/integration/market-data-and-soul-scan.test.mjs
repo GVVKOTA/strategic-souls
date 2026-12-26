@@ -399,7 +399,7 @@ test("marketData.ts resolves IndianAPI registry, caches quotes & close-only dail
   assert.equal(md.resolveMarketSymbol("NSE:ZOMATO").id, "NSE:ETERNAL");
   assert.equal(md.resolveMarketSymbol("NSE:TATAMOTORS").id, "NSE:TMPV");
   assert.equal(md.searchMarketSymbols("zzzzzz").length, 0, "Invalid search query returns 0 matches");
-  assert.equal(md.NIFTY_500_SCAN_UNIVERSE.length, 500, "Full Nifty 500 universe registered");
+  assert.equal(md.NIFTY_50_SCAN_UNIVERSE.length, 50, "Canonical Nifty 50 universe registered");
 
   // 1. Cold quote fetch populates D1 market_data_cache under indianapi:* prefix
   const q1 = await md.getMarketQuote("NSE:TCS");
@@ -455,24 +455,38 @@ test("marketData.ts resolves IndianAPI registry, caches quotes & close-only dail
   assert.equal(hStale.stale, true);
 });
 
-test("API routes (/api/market/*) enforce guest exchange gating and return real IndianAPI MCX + NSE data for signed-in users", async () => {
-  const h = createLaunchHarness();
+test("API routes (/api/market/*) serve public MCX + NSE cache-only data with zero upstream hits and still honor private-mode gating", async () => {
+  const h = createLaunchHarness({
+    MARKET_DATA_MODE: "public_licensed",
+    ENABLE_PUBLIC_EXCHANGE_QUOTES: "true",
+  });
+  const md = await h.load("src/lib/marketData.ts");
   const overviewRoute = await h.load("app/api/market/overview/route.ts");
   const quoteRoute = await h.load("app/api/market/quote/route.ts");
   const instRoute = await h.load("app/api/market/instruments/route.ts");
   const candlesRoute = await h.load("app/api/market/candles/route.ts");
   const publicRoute = await h.load("app/api/market/public/route.ts");
 
-  // 1. Guest visitor gets official ECB USD/INR while exchange quotes stay cleanly gated
+  // Seed cache (simulating Cron / locked bootstrap warm)
+  await md.getMarketQuote("MCX:GOLD");
+  await md.getMarketQuote("NSE:TCS");
+  await md.getMarketQuote("NSE:RELIANCE");
+  await md.getHistoricalOHLCV("NSE:TCS", "1d");
+  const callsAfterWarm = h.upstreamCalls.length;
+
+  // 1. Default public_licensed mode: guest visitor gets official ECB USD/INR + MCX + cached candles/quotes
   h.setUser(null);
-  const guestOv = await (await overviewRoute.GET(new Request("https://app.local/api/market/overview"))).json();
+  const guestOvRes = await overviewRoute.GET(new Request("https://app.local/api/market/overview"));
+  assert.equal(guestOvRes.status, 200);
+  assert.match(guestOvRes.headers.get("Cache-Control") ?? "", /\bpublic\b/i);
+  const guestOv = await guestOvRes.json();
   assert.equal(guestOv.cards.length, 8);
   assert.equal(guestOv.cards.find((c) => c.canonicalId === "ECB:USDINR")?.value, 84.85);
-  assert.equal(guestOv.cards.find((c) => c.canonicalId === "MCX:GOLD")?.value, null);
+  assert.equal(guestOv.cards.find((c) => c.canonicalId === "MCX:GOLD")?.value, 89540);
   const guestCandles = await candlesRoute.GET(new Request("https://app.local/api/market/candles?id=NSE:TCS&interval=1d"));
-  assert.equal(guestCandles.status, 401);
+  assert.equal(guestCandles.status, 200);
 
-  // 2. Signed-in user receives live IndianAPI MCX INR commodities, NSE stock quotes, and close-only daily series
+  // 2. Signed-in user receives identical cached IndianAPI MCX INR commodities, NSE stock quotes, and close-only daily series
   h.setUser({ userId: "user-launch", displayName: "Launch Trader", email: "launch@example.test" });
   const ovRes = await overviewRoute.GET(new Request("https://app.local/api/market/overview"));
   assert.equal(ovRes.status, 200);
@@ -515,6 +529,22 @@ test("API routes (/api/market/*) enforce guest exchange gating and return real I
   assert.equal(pubBody.asset.instrument.id, "NSE:TCS");
   assert.equal(pubBody.asset.capabilities.candles, false);
   assert.ok(pubBody.asset.references.length >= 60);
+
+  // Zero upstream calls triggered by any guest or signed-in HTTP read
+  assert.equal(h.upstreamCalls.length, callsAfterWarm, "HTTP read routes must remain strictly cache-only");
+
+  // 3. Explicit private-mode override still fails closed for guests
+  const priv = createLaunchHarness({ MARKET_DATA_MODE: "private", ENABLE_PUBLIC_EXCHANGE_QUOTES: "false" });
+  const privMd = await priv.load("src/lib/marketData.ts");
+  await privMd.getMarketQuote("MCX:GOLD");
+  await privMd.getHistoricalOHLCV("NSE:TCS", "1d");
+  const privOverview = await priv.load("app/api/market/overview/route.ts");
+  const privCandles = await priv.load("app/api/market/candles/route.ts");
+  priv.setUser(null);
+  const privOv = await (await privOverview.GET(new Request("https://app.local/api/market/overview"))).json();
+  assert.equal(privOv.cards.find((c) => c.canonicalId === "MCX:GOLD")?.value, null);
+  const privCandleRes = await privCandles.GET(new Request("https://app.local/api/market/candles?id=NSE:TCS&interval=1d"));
+  assert.equal(privCandleRes.status, 401);
 });
 
 test("Soul Scan NL-to-AST and Classic close-based scans run on cached IndianAPI daily closes; OHLC rules degrade honestly to UNKNOWN", async () => {

@@ -12,9 +12,9 @@ export type MarketDataHealthStatus = {
   provider: "IndianAPI";
   configured: boolean;
   host: string;
-  cachedNifty500: number;
-  freshNifty500: number;
-  totalNifty500: number;
+  cachedNifty50: number;
+  freshNifty50: number;
+  totalNifty50: number;
   circuitOpen: boolean;
   estimatedRemainingCredits: number;
 };
@@ -47,8 +47,8 @@ type MinimalD1Like = {
 };
 const HEARTBEAT_MAX_AGE_MINUTES: Record<string, number> = {
   soul_memory_ist_midnight_reset: 26 * 60, // Daily at 00:00 IST with 2h grace
-  shared_history_refresh: 26 * 60, // Daily market history refresh with 2h grace
-  market_scan_worker: 45, // Periodic scan worker / reaper
+  shared_history_refresh: 80 * 60, // Post-NSE-close Mon–Fri + weekend grace
+  market_scan_worker: 45, // Periodic 15m scan worker / reaper
 };
 const DEFAULT_HEARTBEAT_MAX_AGE_MINUTES = 120;
 async function inspectHeartbeats(

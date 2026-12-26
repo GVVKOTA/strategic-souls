@@ -40,7 +40,6 @@ import type { EconomicEventChartContext } from "./economic-calendar";
 type Props = {
   id: string;
   authenticated?: boolean;
-  isOwner?: boolean;
   inWatchlist?: boolean;
   watchlistBusy?: boolean;
   onToggleWatchlist?: (instrumentId: string) => void;

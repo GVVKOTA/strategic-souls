@@ -46,10 +46,11 @@ export const INDEX_INSTRUMENT_IDS = new Set([
   "BSE:SENSEX",
 ]);
 const UNIVERSE_LABELS: Record<ScanUniversePreset, string> = {
-  MARKET: "Nifty 500",
+  MARKET: "Nifty 50",
   MY_WATCHLIST: "Watchlist",
   INDIAN_EQUITIES: "NSE / BSE Equities",
-  NIFTY_500: "Nifty 500",
+  NIFTY_50: "Nifty 50",
+  NIFTY_500: "Nifty 50",
   MCX_FUTURES: "MCX Futures",
   ECB_DAILY: "ECB Reference FX",
   CUSTOM_CSV: "Private Daily CSV",
@@ -74,16 +75,15 @@ function formatIstMoment(value: string | null | undefined): string {
   );
 }
 export function sourceBadgeLabel(rawPreset?: string, rawSource?: string): string {
-  if (rawSource && /^Owner Private Daily/i.test(rawSource)) return rawSource;
   if (rawPreset === "MY_WATCHLIST" || rawSource === "Watchlist") return "Watchlist";
-  if (rawPreset === "MARKET" || rawPreset === "NIFTY_500") return "Nifty 500";
+  if (rawPreset === "MARKET" || rawPreset === "NIFTY_50" || rawPreset === "NIFTY_500") return "Nifty 50";
   if (rawPreset && rawPreset in UNIVERSE_LABELS) {
     return UNIVERSE_LABELS[rawPreset as ScanUniversePreset];
   }
-  if (rawSource && /private\s*owner|configured exchange feed/i.test(rawSource)) {
-    return "Nifty 500";
+  if (rawSource && /private\s*owner|configured exchange feed|nifty\s*500/i.test(rawSource)) {
+    return "Nifty 50";
   }
-  return rawSource || "Nifty 500";
+  return rawSource || "Nifty 50";
 }
 export function formatScanPrice(
   instrumentId: string,

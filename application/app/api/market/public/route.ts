@@ -16,11 +16,11 @@ import {
 
 export const dynamic = "force-dynamic";
 const PUBLIC_HEADERS = {
-  "Cache-Control": "public, max-age=60, stale-while-revalidate=120",
+  "Cache-Control": "public, max-age=60, s-maxage=300",
   "X-Content-Type-Options": "nosniff",
 };
 const PRIVATE_HEADERS = {
-  "Cache-Control": "private, no-store",
+  "Cache-Control": "public, max-age=60, s-maxage=300",
   "X-Content-Type-Options": "nosniff",
 };
 
@@ -139,8 +139,8 @@ export async function GET(request: Request): Promise<Response> {
         }
 
         const [history, quote] = await Promise.all([
-          getHistoricalDailyPrices(resolved.id, "1d", { cacheOnly: !user }).catch(() => null),
-          getMarketQuote(resolved.id, { cacheOnly: !user }).catch(() => null),
+          getHistoricalDailyPrices(resolved.id, "1d", { cacheOnly: true }).catch(() => null),
+          getMarketQuote(resolved.id, { cacheOnly: true }).catch(() => null),
         ]);
         const retrievedAt = history?.retrievedAtUTC ?? quote?.retrievedAtUTC ?? new Date().toISOString();
         const rawReferences = (history?.bars ?? []).map((bar) => ({

@@ -38,7 +38,6 @@ import {
 } from "./settings/settings-info-section";
 type Props = {
   initialSection?: SettingsSection | null;
-  isOwner?: boolean;
   notify: Notice;
   onProfileSynced: (profile: UserProfileSnapshot) => void;
   onSignOut: () => void;

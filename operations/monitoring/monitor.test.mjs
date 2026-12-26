@@ -72,7 +72,7 @@ function createHealthyFetch(nowIso = "2026-11-26T17:45:00.000Z") {
       return jsonResponse({ asOf: nowIso, cards: overviewCards });
     }
     if (p === "/api/auth/session") {
-      return jsonResponse({ authenticated: false, isOwner: false });
+      return jsonResponse({ authenticated: false });
     }
     if (p === "/api/x1/workspace" || p === "/api/x2/data" || p.startsWith("/api/x2/data?")) {
       return jsonResponse({ error: "Authentication required." }, { status: 401 });

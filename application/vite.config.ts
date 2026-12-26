@@ -36,10 +36,10 @@ const cloudflareWorkerConfig = {
       head_sampling_rate: 1,
     },
   },
-  triggers: { crons: ["* * * * *", "*/2 * * * *", "30 18 * * *"] },
+  triggers: { crons: ["*/15 * * * *", "15,20,25 10 * * 1-5", "30 18 * * *"] },
   vars: {
-    ENABLE_PUBLIC_EXCHANGE_QUOTES: "false",
-    MARKET_DATA_MODE: "private",
+    ENABLE_PUBLIC_EXCHANGE_QUOTES: "true",
+    MARKET_DATA_MODE: "public_licensed",
     INDIA_API_HOST: "stock.indianapi.in",
   },
   version_metadata: { binding: "CF_VERSION_METADATA" },

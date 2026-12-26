@@ -2,15 +2,13 @@ import { env } from "cloudflare:workers";
 import type { ScanUniversePreset } from "../research/research";
 import {
   getIndianApiUsageState,
-  getMarketQuotes,
-  getNifty500CacheStatus,
+  getNifty50CacheStatus,
   INDIANAPI_DOCS_URL,
-  NIFTY_500_SCAN_UNIVERSE,
+  NIFTY_50_SCAN_UNIVERSE,
   STARTER_SCAN_UNIVERSE,
-  warmNifty500DailyBatch,
+  warmNifty50DailyBatch,
   type IndianApiUsageState,
 } from "../../../src/lib/marketData";
-import { getIndianExchangeSession } from "./exchange-calendar";
 import { resolveIndianApiConfig } from "./providers";
 import type {
   Candle,
@@ -80,11 +78,6 @@ export type SharedUniverseReadiness = {
   providers: Array<Record<string, unknown>>;
 };
 
-export function isOwnerSubject(subject: string): boolean {
-  const owner = (env as unknown as Record<string, unknown>).X2_OWNER_SUBJECT;
-  return typeof owner === "string" && owner.length > 0 && owner === subject;
-}
-
 const VALID_INTERVALS = new Set<string>(["1min", "5m", "15m", "30m", "1h", "3h", "6h", "1d", "1wk", "1mo"]);
 
 export async function canScanExchange(
@@ -99,7 +92,7 @@ export async function canScanExchange(
       : (intervalArg ?? "1d");
   if (interval !== "1d" && interval !== "1wk" && interval !== "1mo") return false;
   const cfg = resolveIndianApiConfig();
-  const cache = await getNifty500CacheStatus();
+  const cache = await getNifty50CacheStatus();
   return cache.cachedTotal > 0 || cfg.configured;
 }
 
@@ -204,13 +197,13 @@ export async function readSharedDailyQuotes() {
 }
 
 export async function hasReadySharedHistory(): Promise<boolean> {
-  const cache = await getNifty500CacheStatus();
+  const cache = await getNifty50CacheStatus();
   return cache.cachedTotal > 0;
 }
 
 export async function sharedIngestionHealth() {
   const [cache, usage] = await Promise.all([
-    getNifty500CacheStatus(),
+    getNifty50CacheStatus(),
     getIndianApiUsageState(),
   ]);
   const cfg = resolveIndianApiConfig();
@@ -233,15 +226,15 @@ export async function sharedIngestionHealth() {
  */
 export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedUniverseReadiness> {
   const [cache, usage] = await Promise.all([
-    getNifty500CacheStatus(now),
+    getNifty50CacheStatus(now),
     getIndianApiUsageState(now),
   ]);
   const cfg = resolveIndianApiConfig();
-  const count = NIFTY_500_SCAN_UNIVERSE.length;
+  const count = NIFTY_50_SCAN_UNIVERSE.length;
   const iso = new Date(now).toISOString();
   const today = iso.slice(0, 10);
   const publicEnabled =
-    String((env as unknown as Record<string, unknown>).ENABLE_PUBLIC_EXCHANGE_QUOTES ?? "false")
+    String((env as unknown as Record<string, unknown>).ENABLE_PUBLIC_EXCHANGE_QUOTES ?? "true")
       .toLowerCase() === "true";
 
   let status: SharedUniverseReadiness["status"] = "UNAVAILABLE";
@@ -251,28 +244,28 @@ export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedU
   if (cache.cachedTotal >= count && cache.cachedFresh > 0) {
     status = "READY";
     reasonCode = null;
-    reason = `Nifty 500 (${cache.cachedTotal}/${count} loaded via IndianAPI · Daily Close & Volume).`;
+    reason = `Nifty 50 (${cache.cachedTotal}/${count} loaded via IndianAPI · Daily Close & Volume).`;
   } else if (cache.cachedTotal > 0) {
     status = "PARTIAL";
     if (usage.circuitOpen) {
       reasonCode = "PROVIDER_RATE_LIMITED";
-      reason = `Loaded ${cache.cachedTotal}/${count} IndianAPI stocks; background warming paused (${usage.lastError ?? "circuit open"}).`;
+      reason = `Loaded ${cache.cachedTotal}/${count} IndianAPI Nifty 50 stocks; automated refresh paused (${usage.lastError ?? "circuit open"}).`;
     } else if (usage.estimatedRemaining <= usage.safetyFloorRemaining) {
       reasonCode = "PROVIDER_RATE_LIMITED";
-      reason = `Loaded ${cache.cachedTotal}/${count} IndianAPI stocks; background warming paused at credit safety floor (${usage.estimatedRemaining}/${usage.planCreditBudget} est. remaining).`;
+      reason = `Loaded ${cache.cachedTotal}/${count} IndianAPI Nifty 50 stocks; automated refresh paused at credit safety floor (${usage.estimatedRemaining}/${usage.planCreditBudget} est. remaining).`;
     } else {
       reasonCode = "PENDING_INITIAL_INGEST";
-      reason = `Loaded ${cache.cachedTotal}/${count} IndianAPI stocks (Daily Close & Volume); remaining symbols warm gradually within plan credit limits.`;
+      reason = `Loaded ${cache.cachedTotal}/${count} IndianAPI Nifty 50 stocks (Daily Close & Volume); remaining symbols refresh automatically after NSE market close.`;
     }
   } else if (cfg.configured) {
     if (usage.circuitOpen) {
       status = "UNAVAILABLE";
       reasonCode = "PROVIDER_RATE_LIMITED";
-      reason = `0/${count} IndianAPI stocks cached; circuit breaker open (${usage.lastError ?? "quota/auth backoff"}).`;
+      reason = `0/${count} IndianAPI Nifty 50 stocks cached; circuit breaker open (${usage.lastError ?? "quota/auth backoff"}).`;
     } else {
       status = "WARMING";
       reasonCode = "PENDING_INITIAL_INGEST";
-      reason = `0/${count} IndianAPI stocks cached yet; awaiting quota-safe Nifty 500 daily cache warm.`;
+      reason = `0/${count} IndianAPI Nifty 50 stocks cached yet; automated daily refresh is warming the cache.`;
     }
   } else {
     status = "UNAVAILABLE";
@@ -299,7 +292,7 @@ export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedU
       url: INDIANAPI_DOCS_URL,
     },
     membership: {
-      version: "nifty-500-v1",
+      version: "nifty-50-v1",
       effectiveDate: today,
       expectedCount: count,
       distinctCount: count,
@@ -341,23 +334,14 @@ export async function refreshSharedHistory(nowMs = Date.now()): Promise<{
   warmed: number;
   cachedTotal: number;
 }> {
-  // Refresh MCX commodities (1 single API credit) only when MCX is not on a full holiday/weekend
-  const mcxSession = getIndianExchangeSession("MCX", nowMs);
-  if (mcxSession.state === "OPEN") {
-    await getMarketQuotes(["MCX:GOLD", "MCX:SILVER", "MCX:CRUDEOIL"], {
-      concurrency: 1,
-      timeoutMs: 4_500,
-      purpose: "background_warm",
-      nowMs,
-    }).catch(() => {});
-  }
-
-  // Quota-aware bounded Nifty 500 batch: skips automatically on NSE weekends/holidays or at safety floor
-  const batch = await warmNifty500DailyBatch({
-    batchSize: 15,
-    concurrency: 3,
-    timeoutMs: 4_500,
-    maxFetchCalls: 15,
+  // Single atomic D1-locked Nifty 50 batch (<=20 stocks) + MCX commodities (1 call if >60m stale).
+  // Automatically skips on NSE weekends/holidays (when fresh) or at the 75-credit safety floor.
+  const batch = await warmNifty50DailyBatch({
+    batchSize: 20,
+    concurrency: 4,
+    timeoutMs: 6_000,
+    maxFetchCalls: 20,
+    includeMcx: true,
     purpose: "background_warm",
     nowMs,
   });

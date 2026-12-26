@@ -101,12 +101,10 @@ type IntelligenceApiPayload = {
 const AssetTerminal = lazy(() => import("./asset-terminal"));
 const PriceAlerts = lazy(() => import("./price-alerts"));
 const NiftyMarketTable = lazy(() => import("./nifty-market-table"));
-const PrivateMarketPanel = lazy(() => import("./private-market-panel"));
 type Props = {
   data: MarketSnapshot | null;
   workspace: WorkspaceState | null;
   authenticated?: boolean;
-  isOwner?: boolean;
   onRequireAuth?: () => void;
   reload: () => Promise<void>;
   notify: Notice;
@@ -151,7 +149,6 @@ export function AssetDialog({
   id,
   data,
   authenticated = true,
-  isOwner = false,
   inWatchlist = false,
   watchlistBusy = false,
   onToggleWatchlist,
@@ -166,7 +163,6 @@ export function AssetDialog({
   id: string;
   data: MarketSnapshot | null;
   authenticated?: boolean;
-  isOwner?: boolean;
   inWatchlist?: boolean;
   watchlistBusy?: boolean;
   onToggleWatchlist?: (instrumentId: string) => void;
@@ -229,7 +225,6 @@ export function AssetDialog({
           {showAlertControl && alertPanel ? <PriceAlerts standalone instrument={id} openAsset={() => setAlertPanel(false)} /> : <AssetTerminal
             id={id}
             authenticated={authenticated}
-            isOwner={isOwner}
             inWatchlist={inWatchlist}
             watchlistBusy={watchlistBusy}
             onToggleWatchlist={onToggleWatchlist}
@@ -250,7 +245,6 @@ export default function Global({
   data,
   workspace,
   authenticated = true,
-  isOwner = false,
   onRequireAuth,
   reload,
   notify,
@@ -616,19 +610,17 @@ export default function Global({
             <h1 className="x53-focused-title">{focusedHeaderTitle[globalView]}</h1>
           </div>
           <div className="x1-actions" style={{ gap: 6 }}>
-            {!(globalView === "MARKET_EXPLORER" && authenticated && isOwner) && (
-              <button
-                type="button"
-                className="x1-secondary"
-                style={{ minHeight: 38, fontSize: "0.82rem" }}
-                onClick={refreshData}
-                disabled={refreshing}
-                aria-busy={refreshing}
-              >
-                <RefreshCw size={14} />
-                <span>{refreshing ? "Refreshing…" : "Refresh"}</span>
-              </button>
-            )}
+            <button
+              type="button"
+              className="x1-secondary"
+              style={{ minHeight: 38, fontSize: "0.82rem" }}
+              onClick={refreshData}
+              disabled={refreshing}
+              aria-busy={refreshing}
+            >
+              <RefreshCw size={14} />
+              <span>{refreshing ? "Refreshing…" : "Refresh"}</span>
+            </button>
             {globalView === "MARKET_EXPLORER" && onNavigate && (
               <button
                 type="button"
@@ -1759,22 +1751,11 @@ export default function Global({
         </>
       )}
       {globalView === "MARKET_EXPLORER" && (
-        <>{authenticated && isOwner && (
-          <Suspense fallback={<p role="status">Loading private broker board…</p>}>
-            <PrivateMarketPanel
-              isOwner={isOwner}
-              authenticated={authenticated}
-              openAsset={openAsset}
-              analyze={analyze}
-              notify={notify}
-            />
-          </Suspense>
-        )}<Suspense fallback={<p role="status">Loading the instrument universe…</p>}>
+        <><Suspense fallback={<p role="status">Loading the instrument universe…</p>}>
           <NiftyMarketTable openAsset={openAsset} onScan={(id) => analyze(undefined, id)} />
         </Suspense><MarketExplorer
           data={data}
           authenticated={authenticated}
-          isOwner={isOwner}
           onRequireAuth={onRequireAuth}
           openAsset={openAsset}
           analyze={analyze}
@@ -2195,7 +2176,6 @@ function MarketExplorer({
 }: {
   data: MarketSnapshot | null;
   authenticated?: boolean;
-  isOwner?: boolean;
   onRequireAuth?: () => void;
   openAsset: (id: string) => void;
   analyze: (formula?: string, instrumentId?: string) => void;

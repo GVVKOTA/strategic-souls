@@ -8,7 +8,6 @@ export type AuthSessionResponse = {
   accepted: boolean;
   alias: string | null;
   consentVersion: string;
-  isOwner: boolean;
   user: {
     displayName: string;
     email: string;

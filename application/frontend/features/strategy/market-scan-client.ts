@@ -34,7 +34,7 @@ export type UniverseReadinessView = {
     distinctCount?: number;
     count: number;
   } | null;
-  scanReadiness?: { owner: boolean; signedIn: boolean };
+  scanReadiness?: { public?: boolean; signedIn: boolean };
   coverage?: {
     expected: number;
     mapped: number;

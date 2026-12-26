@@ -52,13 +52,13 @@ export default function NiftyMarketTable({ movers = false, openAsset, onScan }: 
   const rises = ranked.filter(({ quote }) => quote!.pctChange! > 0).length;
   const falls = ranked.filter(({ quote }) => quote!.pctChange! < 0).length;
   const statusPrefix = hasLive ? "Live NSE quotes" : "Latest NSE quotes";
-  return <Panel title={movers ? "Market Movers & Breadth" : "Market Explorer"} kicker="NSE Starter Universe">
-    {!error && !data && <p role="status">Loading NSE market quotes…</p>}
+  return <Panel title={movers ? "Market Movers & Breadth" : "Market Explorer"} kicker="Nifty 50 Universe">
+    {!error && !data && <p role="status">Loading Nifty 50 market quotes…</p>}
     {error && <p role="alert">{error} <button className="x1-text-button" onClick={() => setReload((value) => value + 1)}>Retry</button></p>}
     {data && !rows.length && <Empty title={data.status || "Market quotes are temporarily unavailable"}>{null}</Empty>}
     {!!rows.length && <>
       <p className="x1-caption">
-        {ranked.length} of {rows.length} starter NSE stocks · {statusPrefix}{session ? " · " + session : ""}.
+        {ranked.length} of {rows.length} Nifty 50 NSE stocks · {statusPrefix}{session ? " · " + session : ""}.
       </p>
       {movers && !!ranked.length && <p className="x1-callout">{rises} advances · {falls} declines · {ranked.length - rises - falls} unchanged</p>}
       <div className="x1-actions ve-movers-controls">

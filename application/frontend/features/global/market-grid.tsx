@@ -93,10 +93,10 @@ function formatCompactObservation(
 ): { text: string; statusKind: "live" | "closed" | "delayed" | "reference" | "stale" | "unavailable"; statusText: string } {
   if (card.value === null || card.quality === "UNAVAILABLE" || card.quality === "NOT_CONNECTED" || card.quality === "RESTRICTED") {
     const shortReason = card.reasonCode
-      ? /sign in/i.test(card.reasonCode)
-        ? "Sign in to view quote"
-        : /index quotes are unavailable/i.test(card.reasonCode)
-          ? "Unavailable on current IndianAPI plan"
+      ? /index quotes are unavailable/i.test(card.reasonCode)
+        ? "Unavailable on current IndianAPI plan"
+        : /sign in/i.test(card.reasonCode)
+          ? "Quote warming · retry shortly"
           : card.reasonCode
       : "Quote unavailable";
     return {

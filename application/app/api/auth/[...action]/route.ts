@@ -19,7 +19,6 @@ import {
 } from "../../../../backend/auth/session";
 import { HttpError, body, protectMutation } from "../../../../backend/middleware/security";
 import { RELEASE_GATES } from "../../../../backend/services/release-gates";
-import { isDataOwner } from "../../../../backend/services/market-data/data-service";
 import { getSessionProfileMeta } from "../../../../backend/services/profile/profile";
 import { account, database, rate } from "../../../../database/queries/repository";
 export const dynamic = "force-dynamic";
@@ -44,7 +43,6 @@ async function sessionPayload(user: Awaited<ReturnType<typeof getAuthenticatedUs
       accepted: false,
       alias: null,
       consentVersion: CONSENT_VERSION,
-      isOwner: false,
       user: null,
       gates: RELEASE_GATES,
     };
@@ -61,7 +59,6 @@ async function sessionPayload(user: Awaited<ReturnType<typeof getAuthenticatedUs
       current.consent_version === CONSENT_VERSION,
     alias: current?.alias ?? user.displayName,
     consentVersion: CONSENT_VERSION,
-    isOwner: isDataOwner(user.userId),
     user: {
       displayName: current?.alias ?? user.displayName,
       email: user.email,

@@ -229,55 +229,34 @@ function parseInput(raw: Record<string, unknown>): Input {
 }
 async function resolveScope(subject: string, definition: ResearchDefinition) {
   const preset = definition.universePreset ?? "MARKET";
-  if (preset === "NIFTY_500") {
-    const universe = await niftyUniverse();
-    if (!universe) {
-      throw new ScanActionError(
-        503,
-        "The authorized Nifty 500 constituent snapshot is not yet imported on this deployment. No scan allowance was used.",
-        "NIFTY_UNIVERSE_UNAVAILABLE",
-        false,
-      );
-    }
-    const constituentIds = universe.constituents.map((row) => row.id);
+  if (preset === "NIFTY_500" || preset === "NIFTY_50") {
+    const canonicalIds = await scanScopeInstruments("MARKET", definition.interval);
     const requested = new Set(definition.instrumentIds.map((id) => id.toUpperCase()));
-    const members = requested.size ? constituentIds.filter((id) => requested.has(id)) : constituentIds;
+    const members = requested.size ? canonicalIds.filter((id) => requested.has(id)) : canonicalIds;
     if (requested.size && members.length !== requested.size) {
-      throw new HttpError(422, "Every requested instrument must belong to the authorized Nifty 500 snapshot. No scan allowance was used.");
+      throw new HttpError(422, "Every requested instrument must belong to the canonical Nifty 50 universe. No scan allowance was used.");
     }
     return {
-      version: universe.version,
+      version: "nifty-50-v1",
       members,
       storeExplicitMembers: requested.size > 0,
     };
   }
   if (preset === "MARKET" && definition.instrumentIds.length === 0) {
-    // Unified default Markets scope (R06): Nifty 500 default equity universe + all active
-    // authorized compatible instruments (indices, MCX/global futures, equities) deduplicated
-    // by canonical uppercase ID within the 1,000-instrument execution budget.
-    const [universe, authorizedExtra] = await Promise.all([
-      niftyUniverse().catch(() => null),
-      scanScopeInstruments("MARKET", definition.interval),
-    ]);
-    const niftyIds = universe ? universe.constituents.map((row) => row.id) : [];
-    const unified = [...new Set([...niftyIds, ...authorizedExtra].map((id) => id.trim().toUpperCase()).filter(Boolean))];
+    const unified = [...new Set((await scanScopeInstruments("MARKET", definition.interval)).map((id) => id.trim().toUpperCase()).filter(Boolean))];
     if (!unified.length) {
       throw new ScanActionError(
         503,
-        "The authorized Nifty 500 constituent snapshot is not yet imported on this deployment. No scan allowance was used.",
+        "The canonical Nifty 50 universe is temporarily unavailable. No scan allowance was used.",
         "NIFTY_UNIVERSE_UNAVAILABLE",
         false,
       );
     }
     checkScopeBudget(unified);
-    const pureNifty =
-      !!universe &&
-      unified.length === niftyIds.length &&
-      unified.every((id, idx) => id === niftyIds[idx]);
     return {
-      version: universe ? universe.version : EXPLICIT_SCOPE_VERSION,
-      members: pureNifty ? niftyIds : unified.sort(),
-      storeExplicitMembers: !pureNifty,
+      version: "nifty-50-v1",
+      members: unified,
+      storeExplicitMembers: false,
     };
   }
   let members: string[];

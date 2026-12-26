@@ -385,6 +385,10 @@ test("R03–R06 / D-002 / D-003 / D-011 / D-014: IndianAPI daily Markets scan su
     );
   };
   const h = createHarness({}, mockIndianFetch);
+  const md = await h.load("src/lib/marketData.ts");
+  for (const id of ["NSE:RELIANCE", "NSE:TCS", "NSE:HDFCBANK", "NSE:INFY"]) {
+    await md.getHistoricalOHLCV(id, "1d");
+  }
   const jobs = await h.load("backend/services/research/market-scan-jobs.ts");
   // 1. Daily Markets scan across 4 NSE equities evaluates cleanly with 3 PASS + 1 FAIL (NSE:TCS)
   const dailyJob = await jobs.submitMarketScan("alice-std", {

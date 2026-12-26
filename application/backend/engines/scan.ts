@@ -871,14 +871,16 @@ export function requiredScanBars(ast: Ast, cache = new WeakMap<Ast, number>()): 
   cache.set(ast, bars);
   return bars;
 }
-function roundMetric(value: number, digits = 2): number {
+function roundMetric(value: number, digits = 2): number | null {
   const factor = 10 ** digits;
-  return Math.round(value * factor) / factor;
+  const rounded = Math.round(value * factor) / factor;
+  return Number.isFinite(rounded) ? rounded : null;
 }
 function formatProofNumber(value: number): string {
   const abs = Math.abs(value);
   const digits = abs > 0 && abs < 10 ? 4 : 2;
-  return String(roundMetric(value, digits));
+  const rounded = roundMetric(value, digits);
+  return rounded === null ? "N/A" : String(rounded);
 }
 /**
  * Computes deterministic, strictly non-fabricated technical snapshot metrics
@@ -975,14 +977,14 @@ export function computeScanMetrics(
       ema20 = roundMetric(e, 4);
       // Exact unrounded IEEE-754 comparison matching `evaluateScan` (`close > ema(close, 20)`): 1 = above, 0 = at/below.
       aboveEma20 = close > e ? 1 : 0;
-      distEma20Pct = roundMetric(((close - e) / e) * 100, 2);
+      distEma20Pct = e > 0 ? roundMetric(((close - e) / e) * 100, 2) : null;
     }
     if (n >= 50) {
       let sum50 = 0;
       for (let i = n - 50; i < n; i++) sum50 += closes[i];
       const s50 = sum50 / 50;
       sma50 = roundMetric(s50, 4);
-      distSma50Pct = roundMetric(((close - s50) / s50) * 100, 2);
+      distSma50Pct = s50 > 0 ? roundMetric(((close - s50) / s50) * 100, 2) : null;
       let e50 = 0;
       for (let i = 0; i < 50; i++) e50 += closes[i];
       e50 /= 50;
@@ -1054,7 +1056,7 @@ export function computeScanMetrics(
       a /= 14;
       for (let i = 14; i < trs.length; i++) a = (a * 13 + trs[i]) / 14;
       atr14 = roundMetric(a, 2);
-      atrPct = roundMetric((a / close) * 100, 2);
+      atrPct = close > 0 ? roundMetric((a / close) * 100, 2) : null;
     }
   }
   let high20: number | null = null;
@@ -1082,6 +1084,8 @@ export function computeScanMetrics(
           Math.max(0, Math.min(100, ((close - minL) / (maxH - minL)) * 100)),
           1,
         );
+      } else {
+        rangePosPct = 50;
       }
     }
   }
@@ -1390,7 +1394,7 @@ export function evaluateScan(
               out = l * r;
               break;
             case "/":
-              if (r === 0)
+              if (r === 0 || !Number.isFinite(l / r))
                 throw new MissingData("Division by zero; result is undefined.");
               out = l / r;
               break;

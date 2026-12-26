@@ -137,7 +137,7 @@ test("Soul Scan volume fallback: final zero-volume bar falls back to recent posi
   assert.equal(m?.volRatio, 1);
 });
 
-test("Canonical registry, MCX INR commodities & Nifty 500 universe", () => {
+test("Canonical registry, MCX INR commodities & Nifty 50 universe", () => {
   assert.ok(nineCardTypes.DEFAULT_EIGHT_CARD_IDS.includes("MCX:GOLD"));
   assert.ok(nineCardTypes.DEFAULT_EIGHT_CARD_IDS.includes("MCX:SILVER"));
   assert.ok(nineCardTypes.DEFAULT_EIGHT_CARD_IDS.includes("MCX:CRUDEOIL"));
@@ -156,8 +156,8 @@ test("Canonical registry, MCX INR commodities & Nifty 500 universe", () => {
   );
 
   const marketDataSrc = readFileSync("src/lib/marketData.ts", "utf8");
-  assert.match(marketDataSrc, /NIFTY_500_UNIVERSE/);
-  assert.match(marketDataSrc, /NIFTY_500_IDS/);
+  assert.match(marketDataSrc, /NIFTY_50_UNIVERSE/);
+  assert.match(marketDataSrc, /NIFTY_50_IDS/);
   assert.match(marketDataSrc, /"MCX:GOLD"/);
   assert.match(marketDataSrc, /"MCX:SILVER"/);
   assert.match(marketDataSrc, /"MCX:CRUDEOIL"/);

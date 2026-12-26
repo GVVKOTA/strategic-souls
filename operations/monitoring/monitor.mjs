@@ -714,8 +714,7 @@ export async function runProductionMonitor({
       sessionProbe.ok &&
       sessionProbe.status === 200 &&
       sessionJson &&
-      sessionJson.authenticated === false &&
-      sessionJson.isOwner === false;
+      sessionJson.authenticated === false;
     const failOpen = workspaceProbe.status === 200 || providersProbe.status === 200;
     const privServerErr = (workspaceProbe.status ?? 0) >= 500 || (providersProbe.status ?? 0) >= 500;
     const privTransportErr = !workspaceProbe.ok || !providersProbe.ok;

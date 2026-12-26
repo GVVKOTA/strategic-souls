@@ -182,9 +182,8 @@ function load(path) {
     }
     if (normalized.endsWith("/backend/services/market-data/data-service.ts")) {
       return new vm.SyntheticModule(
-        ["researchUniverse", "exchangeScanAvailable", "currentDisplayRights", "isDataOwner", "PRIVATE_EXCHANGE_FEED_LABEL"],
+        ["researchUniverse", "exchangeScanAvailable", "currentDisplayRights", "PRIVATE_EXCHANGE_FEED_LABEL"],
         function () {
-          this.setExport("isDataOwner", () => false);
           this.setExport("PRIVATE_EXCHANGE_FEED_LABEL", "Configured Exchange Feed (Private)");
           this.setExport("currentDisplayRights", async () => ({
             displayAllowed: true,

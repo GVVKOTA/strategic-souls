@@ -51,7 +51,7 @@ export async function GET() {
         publicOfficialReferences: true,
         indianApiConfigured: indianApi.configured,
         sharedCommercialMarketData:
-          publicRedistribution && readiness?.status === "READY",
+          publicRedistribution && (readiness?.status === "READY" || readiness?.status === "PARTIAL"),
         intradayIntervalsSupported,
         ohlcSupported: false,
         tradingExecutionEnabled: false,
@@ -59,11 +59,13 @@ export async function GET() {
       marketData: {
         provider: "IndianAPI",
         host: indianApi.host,
+        universe: "NIFTY_50",
+        cronSchedule: "15,20,25 10 * * 1-5",
         publicSources:
           "ECB daily reference FX, US Treasury daily par yields, USGS M4.5+ earthquakes, and NASA EONET open natural events.",
         readOnlyOnly: true,
       },
-      data: "ECB daily reference FX, US Treasury daily par yields, USGS/NASA EONET official public feeds, and cached IndianAPI NSE daily close + volume and MCX INR commodities.",
+      data: "ECB daily reference FX, US Treasury daily par yields, USGS/NASA EONET official public feeds, and cached IndianAPI Nifty 50 daily close + volume and MCX INR commodities.",
     },
     { headers: { "Cache-Control": "private, no-store" } },
   );

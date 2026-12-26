@@ -1,5 +1,6 @@
 import handler from "vinext/server/fetch-handler";
 import { refreshSharedHistory } from "../services/market-data/shared-history";
+import { loadOfficialReferences } from "../services/market-data/official-references";
 import {
   processMarketScanBatch,
   reapExpiredScanJobs,
@@ -10,15 +11,72 @@ import {
   runLiveSoulMemoryEvaluation,
 } from "../services/research/soul-memory";
 import { clearExpiredReports } from "../services/market-data/company-reports";
+import { maybeRunLockedBootstrapRefresh } from "../../src/lib/marketData";
+
+const PUBLIC_RATE_WINDOW_MS = 60_000;
+const PUBLIC_RATE_MAX = 120;
+const PUBLIC_RATE_BUCKETS = new Map<string, { count: number; expiresAt: number }>();
+
+function checkPublicReadRateLimit(request: Request, pathname: string): Response | null {
+  if (request.method !== "GET") return null;
+  const isRateLimitedRead =
+    pathname.startsWith("/api/market/") ||
+    pathname === "/api/strategy/universe" ||
+    pathname === "/api/strategy/scan" ||
+    pathname === "/api/compare";
+  if (!isRateLimitedRead) return null;
+
+  const ip = (
+    request.headers.get("cf-connecting-ip") ??
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+    "local"
+  ).slice(0, 64);
+  const now = Date.now();
+  if (PUBLIC_RATE_BUCKETS.size > 2000) {
+    for (const [k, v] of PUBLIC_RATE_BUCKETS) {
+      if (v.expiresAt <= now) PUBLIC_RATE_BUCKETS.delete(k);
+    }
+    if (PUBLIC_RATE_BUCKETS.size > 2500) PUBLIC_RATE_BUCKETS.clear();
+  }
+  const key = `${ip}:${pathname}`;
+  const existing = PUBLIC_RATE_BUCKETS.get(key);
+  if (!existing || existing.expiresAt <= now) {
+    PUBLIC_RATE_BUCKETS.set(key, { count: 1, expiresAt: now + PUBLIC_RATE_WINDOW_MS });
+    return null;
+  }
+  if (existing.count >= PUBLIC_RATE_MAX) {
+    return Response.json(
+      { error: "Too many requests. Please wait a moment and retry." },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": "60",
+          "Cache-Control": "private, no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
+      },
+    );
+  }
+  existing.count += 1;
+  return null;
+}
+
 const worker = {
   async scheduled(controller: ScheduledController) {
     const startedAt = new Date().toISOString();
     if (controller.cron === "30 18 * * *") {
       // 00:00 Asia/Kolkata (IST) daily active SOUL MEMORY reset; preserves GRAVEYARD archive.
       await resetExpiredSoulMemoryDailyState(Date.now());
+      await recordSystemHeartbeat("soul_memory_ist_midnight_reset", {
+        status: "OK",
+        startedAt,
+        succeededAt: new Date().toISOString(),
+      }).catch(() => {});
       return;
     }
-    if (controller.cron === "*/2 * * * *") {
+    if (controller.cron === "15,20,25 10 * * 1-5") {
+      // Daily post-NSE-close automated Nifty 50 refresh (15:45, 15:50, 15:55 IST Mon–Fri).
+      // 3 staggered waves keep each Worker invocation safely under the 50-subrequest limit.
       try {
         await refreshSharedHistory();
         await runLiveSoulMemoryEvaluation().catch(() => null);
@@ -38,6 +96,8 @@ const worker = {
       }
       return;
     }
+    // Periodic 15-minute housekeeping: reap scan jobs, refresh keyless official ECB/UST references,
+    // and run at most one locked bootstrap wave ONLY if Nifty 50 cache is empty/stale/incomplete.
     try {
       const reaped = await reapExpiredScanJobs(startedAt);
       const deadline = Date.now() + 25_000;
@@ -46,11 +106,20 @@ const worker = {
         if (!(await processMarketScanBatch(undefined, 50))) break;
         batchesProcessed++;
       }
+      await loadOfficialReferences().catch(() => null);
+      const bootstrap = await maybeRunLockedBootstrapRefresh({ forceCheck: true }).catch(() => null);
+      await clearExpiredReports().catch(() => {});
       await recordSystemHeartbeat("market_scan_worker", {
         status: "OK",
         startedAt,
         succeededAt: new Date().toISOString(),
-        detail: { batchesProcessed, reaped },
+        detail: { batchesProcessed, reaped, bootstrapTriggered: Boolean(bootstrap?.triggered) },
+      });
+      await recordSystemHeartbeat("shared_history_refresh", {
+        status: "OK",
+        startedAt,
+        succeededAt: new Date().toISOString(),
+        detail: { mode: "housekeeping", bootstrapTriggered: Boolean(bootstrap?.triggered) },
       });
     } catch (err) {
       await recordSystemHeartbeat("market_scan_worker", {
@@ -66,6 +135,22 @@ const worker = {
     const requestId = crypto.randomUUID().slice(0, 12);
     const url = new URL(request.url);
     const isApi = url.pathname.startsWith("/api/");
+
+    // Lightweight in-isolate IP rate limiting for public read GET routes (protects D1 quota).
+    const limited = checkPublicReadRateLimit(request, url.pathname);
+    if (limited) return limited;
+
+    // On first boot (0/50) or >24h stale cache, kick off at most ONE locked global refresh in background.
+    // Once Nifty 50 is fresh in D1, this is a zero-upstream-call fast no-op.
+    if (
+      request.method === "GET" &&
+      (url.pathname === "/api/market/overview" ||
+        url.pathname === "/api/strategy/universe" ||
+        url.pathname === "/api/market/health")
+    ) {
+      ctx.waitUntil(maybeRunLockedBootstrapRefresh().catch(() => {}));
+    }
+
     let response: Response;
     try {
       response = await handler.fetch(request, env, ctx);
@@ -110,11 +195,17 @@ const worker = {
     }
     if (isApi) {
       secured.headers.set("Server-Timing", `app;dur=${durationMs}`);
-      if (
-        !url.pathname.startsWith("/api/market/public") &&
-        !url.pathname.startsWith("/api/community/public") &&
-        !url.pathname.startsWith("/api/earth/conflicts")
-      ) {
+      const existingCc = secured.headers.get("Cache-Control") ?? "";
+      const isPublicEdgeCached =
+        request.method === "GET" &&
+        secured.status === 200 &&
+        /\bpublic\b/i.test(existingCc) &&
+        !url.pathname.startsWith("/api/release") &&
+        !url.pathname.startsWith("/api/health") &&
+        !url.pathname.startsWith("/api/auth/") &&
+        !url.pathname.startsWith("/api/x1/") &&
+        !url.pathname.startsWith("/api/x2/");
+      if (!isPublicEdgeCached) {
         secured.headers.set("Cache-Control", "private, no-store");
       }
     }

@@ -7,7 +7,7 @@ import {
 
 export const dynamic = "force-dynamic";
 const HEADERS = {
-  "Cache-Control": "private, no-store",
+  "Cache-Control": "public, max-age=60, s-maxage=300",
   "X-Content-Type-Options": "nosniff",
 };
 

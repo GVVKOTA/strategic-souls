@@ -89,7 +89,7 @@ export default function StrategyScopeBar({
             className={"ss-v3-seg-btn" + (!isWatchlist ? " is-active" : "")}
             onClick={() => onSelectSource("MARKET")}
           >
-            Nifty 500
+            Nifty 50
           </button>
           <button
             type="button"
@@ -101,20 +101,20 @@ export default function StrategyScopeBar({
             {isWatchlist && watchlistItemCount > 0 ? ` (${watchlistItemCount})` : ""}
           </button>
         </div>
-        {!isWatchlist && authenticated && (exchangeScopeUnavailable || universeReadiness?.planBlocker) && (
+        {!isWatchlist && (exchangeScopeUnavailable || universeReadiness?.planBlocker) && (
           <div className="x1-callout" role="status">
             <span>
               {universeReadiness?.planBlocker ||
                 universeReadiness?.reason ||
-                "IndianAPI Nifty 500 cache is warming. Retry in a moment."}
+                "IndianAPI Nifty 50 cache is warming. Retry in a moment."}
             </span>
           </div>
         )}
         {!isWatchlist && universeReadiness?.coverage && (
           <p className="x1-caption" style={{ margin: "4px 0 0", fontSize: "0.75rem" }}>
             {universeReadiness.source || "IndianAPI"} ·{" "}
-            {universeReadiness.coverage.loaded ?? universeReadiness.coverage.fetched}/
-            {universeReadiness.coverage.mapped} NSE stocks cached
+            {universeReadiness.coverage.loaded ?? universeReadiness.coverage.fetched ?? 0}/
+            {universeReadiness.coverage.mapped ?? universeReadiness.coverage.expected ?? 50} NSE stocks cached
             {universeReadiness.coverage.latestDate
               ? ` · Latest ${universeReadiness.coverage.latestDate}`
               : ""}
@@ -139,14 +139,14 @@ export default function StrategyScopeBar({
         )}
         {isWatchlist && authenticated && watchlistItemCount === 0 && (
           <div className="x54-quota-popover" role="note">
-            <div>Your Watchlist is empty. Add symbols or switch to Nifty 500.</div>
+            <div>Your Watchlist is empty. Add symbols or switch to Nifty 50.</div>
             <div className="x1-actions" style={{ marginTop: 8, gap: 8 }}>
               <button
                 type="button"
                 className="x1-secondary"
                 onClick={() => onSelectSource("MARKET")}
               >
-                Use Nifty 500
+                Use Nifty 50
               </button>
               {onOpenWatchlist && (
                 <button

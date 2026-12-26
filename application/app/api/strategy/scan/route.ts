@@ -26,19 +26,23 @@ import { getScanLineage } from "../../../../backend/services/research/reproducib
 import { mutateWorkspace } from "../../../../backend/services/research/workspace";
 import { compileFormula, evaluateScan, requiredScanBars } from "../../../../backend/engines/scan";
 import { researchUniverse } from "../../../../backend/services/market-data/data-service";
-import { evaluateNifty500PackedScan } from "../../../../backend/services/market-data/nifty500-pack-scan";
+import { evaluateNifty50PackedScan } from "../../../../backend/services/market-data/nifty50-pack-scan";
 import type { Interval } from "../../../../backend/services/market-data/data-types";
 import {
   canAccessExchangeMarketData,
-  FEATURED_NIFTY500_CACHE_KEY,
+  FEATURED_NIFTY50_CACHE_KEY,
   readMetaCache,
   writeMetaCache,
 } from "../../../../src/lib/marketData";
 
 export const dynamic = "force-dynamic";
 const MAX_SCAN_BODY_BYTES = 524_288;
-const FEATURED_CACHE_KEY = FEATURED_NIFTY500_CACHE_KEY;
+const FEATURED_CACHE_KEY = FEATURED_NIFTY50_CACHE_KEY;
 const FEATURED_CACHE_TTL_MS = 120_000;
+const PUBLIC_CACHE_HEADERS = {
+  "Cache-Control": "public, max-age=60, s-maxage=300",
+  "X-Content-Type-Options": "nosniff",
+};
 
 const DAILY_FEATURED_SCANS = Object.freeze([
   {
@@ -92,7 +96,7 @@ async function computeFeaturedDailyCounts() {
   const maxMinBars = Math.max(
     ...compiledPresets.map((c) => requiredScanBars(c.rule.ast)),
   );
-  const packed = await evaluateNifty500PackedScan(
+  const packed = await evaluateNifty50PackedScan(
     compiledPresets.map((c) => c.rule),
     { minimumBars: maxMinBars, includeResults: false },
   );
@@ -109,14 +113,14 @@ async function computeFeaturedDailyCounts() {
       };
     });
     const computed = { asOf: packed.asOf, universeCount: packed.universeCount, items };
-    await writeMetaCache(FEATURED_CACHE_KEY, "FEATURED_NIFTY500", computed, nowMs).catch(() => {});
+    await writeMetaCache(FEATURED_CACHE_KEY, "FEATURED_NIFTY50", computed, nowMs).catch(() => {});
     return computed;
   }
 
-  const data = await researchUniverse("guest", {
+  const data = await researchUniverse("public-read", {
     interval: "1d",
     universePreset: "MARKET",
-    limit: 500,
+    limit: 50,
     cacheOnly: true,
   });
   const asOf = data.asOf;
@@ -144,7 +148,7 @@ async function computeFeaturedDailyCounts() {
   });
   const computed = { asOf, universeCount: data.datasets.length, items };
   if (data.datasets.length > 0) {
-    await writeMetaCache(FEATURED_CACHE_KEY, "FEATURED_NIFTY500", computed, nowMs).catch(() => {});
+    await writeMetaCache(FEATURED_CACHE_KEY, "FEATURED_NIFTY50", computed, nowMs).catch(() => {});
   }
   return computed;
 }
@@ -203,7 +207,7 @@ async function handle(request: Request): Promise<Response> {
               universeCount: 0,
               source: "IndianAPI",
               gated: true,
-              message: "Sign in to view IndianAPI Nifty 500 daily setups.",
+              message: "IndianAPI Nifty 50 daily setups are temporarily unavailable.",
               items: [],
             },
           },
@@ -213,7 +217,7 @@ async function handle(request: Request): Promise<Response> {
       const featured = await computeFeaturedDailyCounts();
       return Response.json(
         { ok: true, featured: { ...featured, source: "IndianAPI" } },
-        { headers },
+        { headers: { ...PUBLIC_CACHE_HEADERS, "X-Scan-Trace-Id": traceId } },
       );
     }
 
@@ -244,16 +248,16 @@ async function handle(request: Request): Promise<Response> {
           const interval: Interval = "1d";
           const rule = compileFormula(rawFormula);
           const minBars = requiredScanBars(rule.ast);
-          const packed = await evaluateNifty500PackedScan([rule], { minimumBars: minBars });
+          const packed = await evaluateNifty50PackedScan([rule], { minimumBars: minBars });
           let report = packed ? packed.reports[0] : null;
           let sourceLabel = packed
-            ? `IndianAPI Nifty 500 (${packed.universeCount} / 500 cached NSE stocks)`
-            : "IndianAPI Nifty 500";
+            ? `IndianAPI Nifty 50 (${packed.universeCount} / 50 cached NSE stocks)`
+            : "IndianAPI Nifty 50";
           if (!report) {
-            const data = await researchUniverse("guest", {
+            const data = await researchUniverse("public-read", {
               interval,
               universePreset: "MARKET",
-              limit: 500,
+              limit: 50,
               formulaDependencies: rule.dependencies,
               traceId,
               cacheOnly: true,
@@ -261,7 +265,7 @@ async function handle(request: Request): Promise<Response> {
             report = evaluateScan(rule, data.datasets, data.asOf);
             sourceLabel = data.source;
           }
-          // Compact guest preview response: keep breadth summary + matched rows + top 20 fallback rows
+          // Public read-only Nifty 50 preview: breadth summary + all evaluated rows (<= 50 rows), zero DB writes.
           const evaluatedRows = report.results.filter((r) => r.status === "PASS" || r.status === "FAIL");
           let up = 0, down = 0, flat = 0, aboveEma20 = 0, emaTotal = 0, rsiSum = 0, rsiCount = 0;
           for (const row of evaluatedRows) {
@@ -274,19 +278,17 @@ async function handle(request: Request): Promise<Response> {
               emaTotal++;
               if (m.aboveEma20 === 1) aboveEma20++;
             }
-            if (typeof m.rsi14 === "number") {
+            if (typeof m.rsi14 === "number" && Number.isFinite(m.rsi14)) {
               rsiSum += m.rsi14;
               rsiCount++;
             }
           }
-          const matchedRows = report.results.filter((r) => r.status === "PASS");
-          const previewRows = matchedRows.length > 0 ? matchedRows : evaluatedRows.slice(0, 20);
           return Response.json(
             {
               ok: true,
               preview: true,
               id: `preview-${traceId.slice(0, 12)}`,
-              results: { ...report, results: previewRows },
+              results: { ...report, results: report.results.slice(0, 50) },
               breadth: { up, down, flat, aboveEma20, emaTotal, avgRsi: rsiCount > 0 ? Math.round((rsiSum / rsiCount) * 10) / 10 : null },
               source: sourceLabel,
             },
@@ -351,7 +353,10 @@ async function handle(request: Request): Promise<Response> {
             universe: "CONNECTED_MARKETS",
             universePreset: "MY_WATCHLIST",
           }
-        : input.universePreset === "NIFTY_500" || input.universe === "NIFTY_500"
+        : input.universePreset === "NIFTY_50" ||
+            input.universe === "NIFTY_50" ||
+            input.universePreset === "NIFTY_500" ||
+            input.universe === "NIFTY_500"
           ? {
               ...input,
               universe: "CONNECTED_MARKETS",

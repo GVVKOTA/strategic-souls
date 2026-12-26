@@ -273,6 +273,8 @@ test("eight-card overview serves MCX INR commodities to signed-in users, gates g
       return new Response(null, { status: 404 });
     },
   );
+  const md = await harness.load("src/lib/marketData.ts");
+  await md.getMarketQuote("MCX:GOLD");
   const overview = await harness.load("app/api/market/overview/route.ts");
   const request = new Request("https://ss.test/api/market/overview");
 
@@ -309,6 +311,29 @@ test("eight-card overview serves MCX INR commodities to signed-in users, gates g
   const coldData = await coldRes.json();
   assert.equal(coldData.cards.length, 8);
   assert.equal(coldData.cards.find((c) => c.canonicalId === "MCX:GOLD")?.value, null);
+
+  // 4. Default public_licensed mode serves MCX to guests with redistributable=true
+  const pubHarness = buildWorkerHarness(
+    {
+      INDIA_API_KEY: "FIXTURE_INDIANAPI_GW_SECRET_123",
+      INDIA_API_HOST: "stock.indianapi.in",
+      MARKET_DATA_MODE: "public_licensed",
+      ENABLE_PUBLIC_EXCHANGE_QUOTES: "true",
+    },
+    () => null,
+    async (url) => {
+      const href = String(url);
+      if (href.includes("stock.indianapi.in/commodities")) return indianCommoditiesResponse();
+      return new Response(null, { status: 404 });
+    },
+  );
+  const pubMd = await pubHarness.load("src/lib/marketData.ts");
+  await pubMd.getMarketQuote("MCX:GOLD");
+  const pubOverview = await pubHarness.load("app/api/market/overview/route.ts");
+  const pubGuestRes = await (await pubOverview.GET(request)).json();
+  const goldCard = pubGuestRes.cards.find((c) => c.canonicalId === "MCX:GOLD");
+  assert.equal(goldCard?.value, 88900);
+  assert.equal(goldCard?.redistributable, true);
 });
 
 test("IndianAPI market gateway routes enforce rights gating, serve quotes/history/search/health/session, and enforce 8-tile allowlist", async () => {
@@ -336,6 +361,11 @@ test("IndianAPI market gateway routes enforce rights gating, serve quotes/histor
       return new Response(null, { status: 404 });
     },
   );
+  const md = await harness.load("src/lib/marketData.ts");
+  await md.getMarketQuote("MCX:GOLD");
+  await md.getMarketQuote("NSE:SBIN");
+  await md.getMarketQuote("NSE:TCS");
+  await md.getHistoricalOHLCV("NSE:SBIN", "1d");
   const healthRoute = await harness.load("app/api/market/health/route.ts");
   const sessionRoute = await harness.load("app/api/market/session/route.ts");
   const quoteRoute = await harness.load("app/api/market/quote/route.ts");
@@ -407,6 +437,9 @@ test("Strategy scan preflight & run-scan validate explicit scopes, watchlist iso
       return new Response(null, { status: 404 });
     },
   );
+  const md = await harness.load("src/lib/marketData.ts");
+  await md.getHistoricalOHLCV("NSE:SBIN", "1d");
+  await md.getHistoricalOHLCV("NSE:SHORTCO", "1d");
   const route = await harness.load("app/api/strategy/scan/route.ts");
   const base = "https://example.invalid";
   const call = async (action, id, extra = {}) => {

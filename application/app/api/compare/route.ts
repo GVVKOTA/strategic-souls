@@ -10,7 +10,7 @@ import { NSE_SECTOR_INDICES } from "../../../backend/services/market-data/sector
 import { account, database, rate } from "../../../database/queries/repository";
 import { HttpError } from "../../../backend/middleware/security";
 export const dynamic = "force-dynamic";
-const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
+const headers = { "Cache-Control": "public, max-age=60, s-maxage=300", "X-Content-Type-Options": "nosniff" };
 const periods: Record<string, number> = { "1W": 7, "1M": 31, "3M": 93, "6M": 186, "1Y": 366 };
 async function catalog(subject: string) {
   const [registry, universe, watchlists] = await Promise.all([
@@ -69,18 +69,21 @@ export async function GET(request: Request): Promise<Response> {
     const current = user ? await account(user.userId) : null;
     const subject = current?.adult_confirmed === 1 && current.consent_version === "2026-11-14-v4" ? user!.userId : "";
     if (subject) await rate(subject + ":cross-asset", 30, 60_000);
+    else {
+      const ip = (request.headers.get("cf-connecting-ip") ?? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "guest").slice(0, 48);
+      await rate("guest-cmp:" + ip, 30, 60_000);
+    }
+    const readSubject = subject || "public-read";
     if (params.get("catalog") === "1") return Response.json(await catalog(subject), { headers });
     const historyId = params.get("history")?.trim().toUpperCase();
     if (historyId) {
       if (!/^[A-Z0-9]+:[A-Z0-9&._-]{1,40}$/.test(historyId))
         throw new HttpError(400, "Choose a valid instrument.");
-      if (!subject && !historyId.startsWith("ECB:"))
-        throw new HttpError(401, "Sign in with workspace consent to use exchange history.");
       const from = params.get("from") ?? "";
       const to = params.get("to") ?? "";
       if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from >= to)
         throw new HttpError(400, "Enter a start date before the end date.");
-      const asset = await series(historyId, subject, from);
+      const asset = await series(historyId, readSubject, from);
       const observations = asset.series.filter((row) => row.date >= from && row.date <= to && row.close > 0);
       const first = observations.at(0), last = observations.at(-1);
       if (!first || !last || first.date === last.date)
@@ -100,8 +103,6 @@ export async function GET(request: Request): Promise<Response> {
     const idB = (params.get("b") ?? "ECB:EURUSD").trim().toUpperCase();
     if (![idA, idB].every((id) => /^[A-Z0-9]+:[A-Z0-9&._-]{1,40}$/.test(id)))
       throw new HttpError(400, "Choose two valid instruments.");
-    if (!subject && ![idA, idB].every((id) => id.startsWith("ECB:")))
-      throw new HttpError(401, "Sign in with workspace consent to compare exchange instruments.");
     if ([idA, idB].some((id) => id.startsWith("UST:") || id.startsWith("TREASURY:")))
       throw new HttpError(400, "This price-return calculation requires two price series.");
     if (idA === idB) throw new HttpError(400, "Choose two different instruments.");
@@ -112,7 +113,7 @@ export async function GET(request: Request): Promise<Response> {
     if ((method !== "simple" && method !== "log") || ![20, 60, 120].includes(rollingWindow) ||
       !(Object.hasOwn(periods, period) || period === "YTD") || !["1d", "1wk", "1mo"].includes(frequency))
       throw new HttpError(400, "Choose a supported period, observation frequency, and rolling window.");
-    const [a, b] = await Promise.all([series(idA, subject), series(idB, subject)]);
+    const [a, b] = await Promise.all([series(idA, readSubject), series(idB, readSubject)]);
     if (a.id === b.id) throw new HttpError(400, "Both selections resolve to the same instrument.");
     const end = [a.latestDate, b.latestDate].filter((date): date is string => date !== null).sort()[0]
       ?? new Date().toISOString().slice(0, 10);

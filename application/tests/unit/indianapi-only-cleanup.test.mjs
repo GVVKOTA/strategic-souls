@@ -278,8 +278,8 @@ test("Section 3/4 Cache Isolation: legacy Yahoo D1 cache rows are NEVER read or 
   const md = await h.load("src/lib/marketData.ts");
   const sh = await h.load("backend/services/market-data/shared-history.ts");
 
-  const status = await md.getNifty500CacheStatus(now);
-  assert.equal(status.cachedTotal, 0, "Legacy Yahoo rows must NEVER count toward IndianAPI Nifty 500 coverage");
+    const status = await md.getNifty50CacheStatus(now);
+    assert.equal(status.cachedTotal, 0, "Legacy Yahoo rows must NEVER count toward IndianAPI Nifty 50 coverage");
 
   const hist = await md.getHistoricalOHLCV("NSE:TCS", "1d", { cacheOnly: true });
   assert.equal(hist, null, "cacheOnly IndianAPI lookup must ignore legacy ohlcv:v2:* Yahoo rows");
@@ -375,7 +375,7 @@ test("Section 4B Quota Safety Floor, Immediate Circuit Breaker (429/402/403), Si
   assert.ok(parallel.every((r) => r && r.bars.length === 65));
   assert.equal(h.fetchCalls.length, 1, "10 concurrent calls must deduplicate into 1 single-flight fetch");
 
-  // 2. Hard safety floor: at <= 75 estimated credits remaining, background warm pauses while interactive remains allowed
+  // 2. Hard safety floor: at <= 75 estimated credits remaining, BOTH background warm AND interactive calls are blocked
   const nearFloorState = {
     ...(await md.getIndianApiUsageState()),
     callsMade: 425,
@@ -384,7 +384,8 @@ test("Section 4B Quota Safety Floor, Immediate Circuit Breaker (429/402/403), Si
   };
   assert.equal(md.evaluateQuotaGuard(nearFloorState, "background_warm").allowed, false);
   assert.equal(md.evaluateQuotaGuard(nearFloorState, "background_warm").reasonCode, "QUOTA_FLOOR_REACHED");
-  assert.equal(md.evaluateQuotaGuard(nearFloorState, "interactive").allowed, true);
+  assert.equal(md.evaluateQuotaGuard(nearFloorState, "interactive").allowed, false);
+  assert.equal(md.evaluateQuotaGuard(nearFloorState, "interactive").reasonCode, "QUOTA_FLOOR_REACHED");
 
   // 3. Immediate circuit breaker on HTTP 429 persisted to D1: blocks follow-up fetch with 0 upstream calls
   fetchDelayMs = 0;
@@ -402,22 +403,103 @@ test("Section 4B Quota Safety Floor, Immediate Circuit Breaker (429/402/403), Si
   assert.equal(blocked, null);
   assert.equal(h.fetchCalls.length, callsAfter429, "Open circuit breaker must block follow-up upstream calls");
 
-  // 4. NSE Holiday (Christmas 2026-12-25) & Weekend (Saturday 2026-12-26) skip background warm with 0 API calls
-  const christmasWarm = await md.warmNifty500DailyBatch({
+  // 4. NSE Holiday (Christmas 2026-12-25) & Weekend (Saturday 2026-12-26) skip background warm when cache is already populated & fresh
+  const fullIds = md.NIFTY_50_IDS;
+  for (const id of fullIds) {
+    h.sql
+      .prepare(
+        `INSERT OR REPLACE INTO market_data_cache (cache_key, kind, symbol, payload, updated_at) VALUES (?, 'ohlcv', ?, ?, ?)`,
+      )
+      .run(
+        `indianapi:history:${id}:1d`,
+        id,
+        JSON.stringify({ lineage: { provider: "indianapi", latestBarDate: "2026-12-24" }, bars: [{ date: "2026-12-24", close: 100 }] }),
+        Date.parse("2026-12-25T05:00:00.000Z"),
+      );
+  }
+  const christmasWarm = await md.warmNifty50DailyBatch({
     batchSize: 5,
     nowMs: Date.parse("2026-12-25T06:00:00.000Z"),
   });
   assert.equal(christmasWarm.skipped, true);
   assert.equal(christmasWarm.warmed, 0);
-  assert.match(christmasWarm.skipReason ?? "", /holiday|closed|non-trading/i);
+  assert.match(christmasWarm.skipReason ?? "", /holiday|closed|non-trading|fresh/i);
 
-  const weekendWarm = await md.warmNifty500DailyBatch({
+  const weekendWarm = await md.warmNifty50DailyBatch({
     batchSize: 5,
     nowMs: Date.parse("2026-12-26T06:00:00.000Z"),
   });
   assert.equal(weekendWarm.skipped, true);
   assert.equal(weekendWarm.warmed, 0);
   assert.equal(h.fetchCalls.length, callsAfter429, "Holiday/weekend skips must spend 0 IndianAPI credits");
+});
+
+test("Global D1 Refresh Lock & Strict Cache-Only Scans prevent duplicate upstream calls", async () => {
+  const h = createIsolatedMarketHarness(
+    { MARKET_DATA_MODE: "public_licensed", ENABLE_PUBLIC_EXCHANGE_QUOTES: "true" },
+    async (url) => {
+      await new Promise((r) => setTimeout(r, 25));
+      if (String(url).includes("/historical_data")) return makeIndianHistoryResponse(65);
+      if (String(url).includes("/commodities")) return new Response(JSON.stringify({ commodities: [] }), { status: 200 });
+      return new Response("{}", { status: 404 });
+    },
+  );
+  const md = await h.load("src/lib/marketData.ts");
+
+  // 1. Atomic D1 lock: 2 concurrent warmNifty50DailyBatch calls -> exactly 1 runs, 1 skips cleanly
+  const [a, b] = await Promise.all([
+    md.warmNifty50DailyBatch({ batchSize: 2, concurrency: 1, ignoreMarketCalendar: true, includeMcx: false }),
+    md.warmNifty50DailyBatch({ batchSize: 2, concurrency: 1, ignoreMarketCalendar: true, includeMcx: false }),
+  ]);
+  const skippedCount = [a, b].filter((r) => r.skipped && /lock/i.test(r.skipReason ?? "")).length;
+  assert.equal(skippedCount, 1, "Second concurrent warm must skip via global D1 lock");
+  assert.equal(h.fetchCalls.length, 2, "Locked concurrent batch must perform strictly 1 batch (2 calls)");
+
+  // 2. getStarterScanOHLCV defaults strictly to cacheOnly: true (zero upstream calls!)
+  const beforeScanCalls = h.fetchCalls.length;
+  const rows = await md.getStarterScanOHLCV(["NSE:RELIANCE", "NSE:TCS", "NSE:UNWARMED_XYZ"], "1d");
+  assert.ok(Array.isArray(rows));
+  assert.equal(h.fetchCalls.length, beforeScanCalls, "Scan reads must NEVER trigger upstream IndianAPI calls");
+
+  // 3. No X2_OWNER_SUBJECT / isDataOwner / isOwnerSubject in active runtime code
+  const ownerRx = /\b(?:X2_OWNER_SUBJECT|isDataOwner|requireDataOwner|isOwnerSubject)\b/;
+  for (const folder of ["app", "backend", "frontend", "src"]) {
+    for (const file of walkSourceFiles(resolve(appRoot, folder))) {
+      assert.equal(ownerRx.test(readFileSync(file, "utf8")), false, `Owner lock left in ${file}`);
+    }
+  }
+});
+
+test("Bulletproof scan math: null volume, flat 20-bar range, single bar, division by zero produce zero NaN/Infinity", async () => {
+  const h = createIsolatedMarketHarness();
+  const scan = await h.load("backend/engines/scan.ts");
+  const score = await h.load("backend/engines/signal-score.ts");
+
+  const flatBars = Array.from({ length: 25 }, (_, i) => ({
+    eventAt: `2026-11-${String((i % 28) + 1).padStart(2, "0")}T10:00:00.000Z`,
+    knownAt: "2026-12-01T10:00:00.000Z",
+    close: 100,
+    volume: null,
+  }));
+  const metrics = scan.computeScanMetrics(flatBars);
+  assert.equal(metrics.rangePosPct, 50);
+  for (const [k, v] of Object.entries(metrics)) {
+    if (typeof v === "number") assert.ok(Number.isFinite(v), `Metric ${k} must be finite, got ${v}`);
+  }
+  const singleBar = scan.computeScanMetrics([flatBars[0]]);
+  assert.equal(singleBar.changePct, null);
+  assert.equal(singleBar.rsi14, null);
+  assert.equal(singleBar.rangePosPct, null);
+
+  const divZero = scan.evaluateScan(
+    scan.compileFormula("close / (close - close) > 1"),
+    [{ instrumentId: "NSE:TCS", source: "IndianAPI", permitted: true, observations: flatBars }],
+    "2026-12-02T10:00:00.000Z",
+  );
+  assert.equal(divZero.results[0].status, "UNKNOWN");
+
+  const analysis = score.computeSignalAnalysis({ close: 100, high20: 100, low20: 100, volRatio: null, rsi14: 50 }, "close > 0");
+  assert.ok(Number.isFinite(analysis.score) && analysis.score >= 0 && analysis.score <= 100);
 });
 
 test("Section 5A/5B Rights Gating & Both Live UX Quirk Fixes (Scroll Reset + Classic->Advanced Handoff)", async () => {

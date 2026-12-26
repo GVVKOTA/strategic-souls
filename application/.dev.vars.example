@@ -1,10 +1,9 @@
 # Safe Cloudflare Worker local development variable template (.dev.vars.example).
 # Copy to gitignored `.dev.vars` for local Wrangler preview. Never commit real keys.
 
-X2_OWNER_SUBJECT=REPLACE_WITH_YOUR_LOCAL_OR_PROD_USER_ID
 INDIA_API_KEY=REPLACE_WITH_YOUR_INDIANAPI_KEY
 INDIA_API_HOST=stock.indianapi.in
 INDIANAPI_CREDIT_BUDGET=500
 INDIANAPI_CREDIT_SAFETY_FLOOR=75
-MARKET_DATA_MODE=private
-ENABLE_PUBLIC_EXCHANGE_QUOTES=false
+MARKET_DATA_MODE=public_licensed
+ENABLE_PUBLIC_EXCHANGE_QUOTES=true

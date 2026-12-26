@@ -2114,7 +2114,7 @@ dialog.x1-dialog::backdrop {
 
 /* ============================================================================
    11. MASTER PRODUCT UPGRADE — EYE-TRACKING, HIGH-CONTRAST SYSTEM, TOP 8 PICKS,
-       NIFTY 500 & ASSET TECHNICAL SNAPSHOT
+       NIFTY 50 & ASSET TECHNICAL SNAPSHOT
    ============================================================================ */
 
 /* 11A. Visual Breathing Room & Single Clean Surfaces */
@@ -2201,7 +2201,7 @@ dialog.x1-dialog::backdrop {
   background: #047857 !important;
 }
 
-/* Segmented Pills (Classic / Advanced, Nifty 500 / Watchlist, 1D / 1H / 30m) */
+/* Segmented Pills (Classic / Advanced, Nifty 50 / Watchlist, 1D / 1H / 30m) */
 .x1-app .ss-v3-seg-btn,
 .x1-app .x52-full-tab {
   background: #141820 !important;

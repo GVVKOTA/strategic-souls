@@ -128,7 +128,6 @@ export default function X1Workspace() {
     [strategyPanel, setStrategyPanel] = useState<StrategyPanel>("scan"),
     [busy, setBusy] = useState(false),
     [sessionError, setSessionError] = useState(""),
-    [isOwner, setIsOwner] = useState(false),
     [refreshing, setRefreshing] = useState(false);
   const avatarTriggerRef = useRef<HTMLButtonElement>(null);
   const drawerTriggerRef = useRef<HTMLButtonElement>(null);
@@ -310,7 +309,6 @@ export default function X1Workspace() {
       authRef.current = { authenticated: session.authenticated, accepted: session.accepted };
       setAuthenticated(session.authenticated);
       setAuthUser(session.user);
-      setIsOwner(!!session.isOwner);
       setAccepted(session.authenticated ? session.accepted : null);
       setSessionError("");
       setMarketUnavailable(false);
@@ -699,7 +697,6 @@ export default function X1Workspace() {
       setNotices([]);
       setFollowRequests([]);
       setAccepted(null);
-      setIsOwner(false);
       setWorkspace(null);
       if (typeof navigator !== "undefined" && navigator.serviceWorker?.controller) {
         navigator.serviceWorker.controller.postMessage({ type: "CLEAR_USER_CACHES" });
@@ -1099,8 +1096,7 @@ export default function X1Workspace() {
                 onClose={() => setQuickMenuOpen(false)}
                 triggerRef={avatarTriggerRef}
                 signedIn={isSignedIn}
-                isOwner={isOwner}
-                displayName={authUser?.displayName}
+                      displayName={authUser?.displayName}
                 handle={authUser?.handle}
                 avatarId={authUser?.avatarId}
                 genderSymbol={authUser?.genderSymbol}
@@ -1232,8 +1228,7 @@ export default function X1Workspace() {
                   data={data}
                   workspace={workspace}
                   authenticated={isSignedIn && accepted === true}
-                  isOwner={isOwner}
-                  onRequireAuth={() => setAuthModal("signin")}
+                          onRequireAuth={() => setAuthModal("signin")}
                   reload={reload}
                   notify={notify}
                   analyze={analyze}
@@ -1271,8 +1266,7 @@ export default function X1Workspace() {
                   }
                   data={data}
                   workspace={workspace}
-                  isOwner={isOwner}
-                  sessionPending={authenticated === null}
+                          sessionPending={authenticated === null}
                   authenticated={isSignedIn && accepted === true}
                   onRequireAuth={() => setAuthModal("signin")}
                   reload={reload}
@@ -1449,7 +1443,6 @@ export default function X1Workspace() {
           initialAlerts={assetAlerts === asset}
           data={data}
           authenticated={isSignedIn && accepted === true}
-          isOwner={isOwner}
           inWatchlist={primaryWatchlistItems.includes(asset)}
           watchlistBusy={watchlistToggleBusy}
           onToggleWatchlist={(sym) => void toggleAssetWatchlist(sym)}
@@ -1598,8 +1591,7 @@ export default function X1Workspace() {
               <SettingsView
                 key={settingsSection ?? "all"}
                 initialSection={settingsSection}
-                isOwner={isOwner}
-                notify={notify}
+                      notify={notify}
                 onProfileSynced={handleProfileSynced}
                 onSignOut={() => void handleSignOut()}
                 onOpenNotification={(id) => { closeSettings(true); void openNotification(id); }}

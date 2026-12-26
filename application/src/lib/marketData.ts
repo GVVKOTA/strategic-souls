@@ -27,10 +27,10 @@ import {
   type IndianMcxCommodityContract,
 } from "../../backend/services/market-data/providers";
 import {
-  NIFTY_500_BY_ID,
-  NIFTY_500_IDS,
-  NIFTY_500_UNIVERSE,
-} from "./nifty500-universe";
+  NIFTY_50_BY_ID,
+  NIFTY_50_IDS,
+  NIFTY_50_UNIVERSE,
+} from "./nifty50-universe";
 
 export type MarketAssetClass = "INDEX" | "EQUITY" | "FUTURE" | "FX";
 export type MarketSessionTag = "OPEN" | "CLOSED" | "PRE_OPEN" | "HOLIDAY" | "UNKNOWN";
@@ -39,6 +39,7 @@ export interface MarketSymbolEntry {
   id: string;
   symbol: string;
   providerSymbol: string;
+  providerFallbacks?: readonly string[];
   label: string;
   name: string;
   exchange: "NSE" | "BSE" | "MCX" | "FX";
@@ -67,6 +68,7 @@ export interface MarketQuote {
   id: string;
   symbol: string;
   providerSymbol: string;
+  providerFallbacks?: readonly string[];
   label: string;
   name: string;
   exchange: MarketSymbolEntry["exchange"];
@@ -154,7 +156,11 @@ export const INDIANAPI_DOCS_URL = "https://indianapi.in/documentation/indian-sto
 const CACHE_KEY_PREFIX = "indianapi:";
 const USAGE_STATE_KEY = `${CACHE_KEY_PREFIX}usage_state`;
 const COMMODITIES_CACHE_KEY = `${CACHE_KEY_PREFIX}commodities:mcx`;
-export const FEATURED_NIFTY500_CACHE_KEY = `${CACHE_KEY_PREFIX}featured_nifty500:1d`;
+const BOOTSTRAP_CYCLE_KEY = `${CACHE_KEY_PREFIX}bootstrap_cycle`;
+export const FEATURED_NIFTY50_CACHE_KEY = `${CACHE_KEY_PREFIX}featured_nifty50:1d`;
+export const MCX_REFRESH_TTL_MS = 60 * 60 * 1000;
+const REFRESH_LOCK_KEY = "nifty50_global_refresh";
+const REFRESH_LOCK_TTL_MS = 120_000;
 
 const INDEX_AND_COMMODITY_ENTRIES: readonly MarketSymbolEntry[] = [
   {
@@ -304,12 +310,14 @@ function makeNseEquityEntry(
   name: string,
   sector?: string,
   extraAliases?: readonly string[],
+  providerFallbacks?: readonly string[],
 ): MarketSymbolEntry {
   const upper = symbol.toUpperCase();
   return {
     id: `NSE:${upper}`,
     symbol: upper,
     providerSymbol: upper,
+    ...(providerFallbacks?.length ? { providerFallbacks } : {}),
     label: upper,
     name: `${name} (NSE)`,
     exchange: "NSE",
@@ -327,17 +335,17 @@ function makeNseEquityEntry(
 
 export const MARKET_REGISTRY: readonly MarketSymbolEntry[] = Object.freeze([
   ...INDEX_AND_COMMODITY_ENTRIES,
-  ...NIFTY_500_UNIVERSE.map((entry) =>
-    makeNseEquityEntry(entry.symbol, entry.name, entry.sector, entry.aliases),
+  ...NIFTY_50_UNIVERSE.map((entry) =>
+    makeNseEquityEntry(entry.symbol, entry.name, entry.sector, entry.aliases, entry.providerFallbacks),
   ),
 ]);
 
-export const NIFTY_500_SCAN_UNIVERSE: readonly string[] = NIFTY_500_IDS;
-export const STARTER_SCAN_UNIVERSE: readonly string[] = NIFTY_500_IDS;
+export const NIFTY_50_SCAN_UNIVERSE: readonly string[] = NIFTY_50_IDS;
+export const STARTER_SCAN_UNIVERSE: readonly string[] = NIFTY_50_IDS;
 
-const NIFTY_50_LEADERS = new Set<string>(NIFTY_500_IDS.slice(0, 50));
+const NIFTY_50_LEADERS = new Set<string>(NIFTY_50_IDS);
 
-export { NIFTY_500_BY_ID, NIFTY_500_IDS, NIFTY_500_UNIVERSE };
+export { NIFTY_50_BY_ID, NIFTY_50_IDS, NIFTY_50_UNIVERSE };
 
 const REGISTRY_BY_ID = new Map<string, MarketSymbolEntry>();
 const REGISTRY_BY_SYMBOL = new Map<string, MarketSymbolEntry>();
@@ -479,15 +487,15 @@ export function canAccessExchangeMarketData(
   authenticated: boolean,
   environment: Record<string, unknown> = env as unknown as Record<string, unknown>,
 ): { allowed: boolean; mode: "private" | "public_licensed" | "disabled"; reason: string | null } {
-  const modeRaw = String(environment.MARKET_DATA_MODE ?? "private").trim().toLowerCase();
+  const modeRaw = String(environment.MARKET_DATA_MODE ?? "public_licensed").trim().toLowerCase();
   const mode =
-    modeRaw === "public_licensed"
-      ? "public_licensed"
+    modeRaw === "private"
+      ? "private"
       : modeRaw === "disabled"
         ? "disabled"
-        : "private";
+        : "public_licensed";
   const publicEnabled =
-    String(environment.ENABLE_PUBLIC_EXCHANGE_QUOTES ?? "false").trim().toLowerCase() === "true";
+    String(environment.ENABLE_PUBLIC_EXCHANGE_QUOTES ?? "true").trim().toLowerCase() === "true";
 
   if (mode === "disabled") {
     return {
@@ -505,7 +513,7 @@ export function canAccessExchangeMarketData(
   return {
     allowed: false,
     mode,
-    reason: "Sign in to access cached IndianAPI NSE & MCX data (public exchange redistribution is gated).",
+    reason: "Sign in to access cached IndianAPI NSE & MCX data.",
   };
 }
 
@@ -520,8 +528,11 @@ const IS_WORKERS_ISOLATE = typeof caches !== "undefined";
 const L1_CACHE = new Map<string, CacheEntry<unknown>>();
 const L1_MAX_ENTRIES = IS_WORKERS_ISOLATE ? 40 : 650;
 const IN_FLIGHT = new Map<string, Promise<unknown>>();
+const ISOLATE_LOCKS = new Map<string, { holderId: string; expiresAt: number }>();
 let d1TableEnsured = false;
 let usageTableEnsured = false;
+let refreshLockTableEnsured = false;
+let lastBootstrapCheckMs = 0;
 
 function l1Set<T>(key: string, value: T, updatedAt: number): void {
   if (L1_CACHE.size >= L1_MAX_ENTRIES) {
@@ -534,8 +545,11 @@ function l1Set<T>(key: string, value: T, updatedAt: number): void {
 export function clearMarketDataCache(): void {
   L1_CACHE.clear();
   IN_FLIGHT.clear();
+  ISOLATE_LOCKS.clear();
   d1TableEnsured = false;
   usageTableEnsured = false;
+  refreshLockTableEnsured = false;
+  lastBootstrapCheckMs = 0;
 }
 
 async function getD1(): Promise<D1Database | null> {
@@ -596,6 +610,80 @@ async function ensureUsageTable(db: D1Database): Promise<boolean> {
     return true;
   } catch {
     return false;
+  }
+}
+
+async function ensureRefreshLockTable(db: D1Database): Promise<boolean> {
+  if (refreshLockTableEnsured) return true;
+  try {
+    await db
+      .prepare(
+        `CREATE TABLE IF NOT EXISTS indianapi_refresh_lock (
+          lock_key TEXT PRIMARY KEY,
+          holder_id TEXT NOT NULL,
+          acquired_at INTEGER NOT NULL,
+          expires_at INTEGER NOT NULL
+        )`,
+      )
+      .run();
+    refreshLockTableEnsured = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function acquireGlobalRefreshLock(
+  lockKey = REFRESH_LOCK_KEY,
+  ttlMs = REFRESH_LOCK_TTL_MS,
+  nowMs = Date.now(),
+): Promise<string | null> {
+  const holderId = `${nowMs}-${Math.random().toString(36).slice(2, 12)}`;
+  const expiresAt = nowMs + Math.max(5_000, ttlMs);
+  const db = await getD1();
+  if (db) {
+    try {
+      if (await ensureRefreshLockTable(db)) {
+        const res = await db
+          .prepare(
+            `INSERT INTO indianapi_refresh_lock (lock_key, holder_id, acquired_at, expires_at)
+             VALUES (?, ?, ?, ?)
+             ON CONFLICT(lock_key) DO UPDATE SET
+               holder_id = excluded.holder_id,
+               acquired_at = excluded.acquired_at,
+               expires_at = excluded.expires_at
+             WHERE indianapi_refresh_lock.expires_at <= excluded.acquired_at`,
+          )
+          .bind(lockKey, holderId, nowMs, expiresAt)
+          .run();
+        return Number(res.meta?.changes ?? 0) === 1 ? holderId : null;
+      }
+    } catch {
+      // Fall through to in-isolate lock guard
+    }
+  }
+  const existing = ISOLATE_LOCKS.get(lockKey);
+  if (existing && existing.expiresAt > nowMs) return null;
+  ISOLATE_LOCKS.set(lockKey, { holderId, expiresAt });
+  return holderId;
+}
+
+export async function releaseGlobalRefreshLock(
+  holderId: string,
+  lockKey = REFRESH_LOCK_KEY,
+): Promise<void> {
+  const existing = ISOLATE_LOCKS.get(lockKey);
+  if (existing?.holderId === holderId) ISOLATE_LOCKS.delete(lockKey);
+  const db = await getD1();
+  if (!db) return;
+  try {
+    if (!(await ensureRefreshLockTable(db))) return;
+    await db
+      .prepare("DELETE FROM indianapi_refresh_lock WHERE lock_key = ? AND holder_id = ?")
+      .bind(lockKey, holderId)
+      .run();
+  } catch {
+    // Expiry automatically recovers stale locks
   }
 }
 
@@ -793,8 +881,8 @@ function hydrateUsageState(
     consecutiveFailures: Math.max(0, Math.floor(Number(raw.consecutiveFailures ?? 0))),
     warmCursor:
       typeof raw.warmCursor === "number" && Number.isFinite(raw.warmCursor)
-        ? ((Math.floor(raw.warmCursor) % NIFTY_500_IDS.length) + NIFTY_500_IDS.length) %
-          NIFTY_500_IDS.length
+        ? ((Math.floor(raw.warmCursor) % NIFTY_50_IDS.length) + NIFTY_50_IDS.length) %
+          NIFTY_50_IDS.length
         : 0,
     updatedAt: typeof raw.updatedAt === "number" ? raw.updatedAt : nowMs,
   };
@@ -931,11 +1019,11 @@ export function evaluateQuotaGuard(
       reason: `IndianAPI circuit breaker open (${state.lastError ?? "quota/auth backoff"}); retrying in ~${mins} min.`,
     };
   }
-  if (purpose === "background_warm" && state.estimatedRemaining <= state.safetyFloorRemaining) {
+  if (state.estimatedRemaining <= state.safetyFloorRemaining) {
     return {
       allowed: false,
       reasonCode: "QUOTA_FLOOR_REACHED",
-      reason: `Background warming paused at safety floor (${state.estimatedRemaining} est. remaining <= ${state.safetyFloorRemaining} reserved credits).`,
+      reason: `IndianAPI upstream calls blocked at safety floor (${state.estimatedRemaining} est. remaining <= ${state.safetyFloorRemaining} reserved credits).`,
     };
   }
   if (state.estimatedRemaining <= 0) {
@@ -1618,7 +1706,7 @@ export async function getMarketQuotes(
 }
 
 export async function getStarterScanOHLCV(
-  ids: readonly string[] = NIFTY_500_SCAN_UNIVERSE,
+  ids: readonly string[] = NIFTY_50_SCAN_UNIVERSE,
   interval = "1d",
   options: {
     concurrency?: number;
@@ -1635,7 +1723,8 @@ export async function getStarterScanOHLCV(
   }
   const nowMs = options.nowMs ?? Date.now();
   const unique = [...new Set(ids)];
-  const forceCacheOnly = options.cacheOnly === true || unique.length > 10;
+  // Default strictly to D1 cache-only so user/guest scans NEVER trigger upstream IndianAPI calls.
+  const forceCacheOnly = options.cacheOnly !== false;
 
   const keys = unique.map((id) => `${CACHE_KEY_PREFIX}history:${id}:1d`);
   const cachedMap = await readCacheBatch<MarketHistoryResult>(keys);
@@ -1675,7 +1764,7 @@ export async function getStarterScanOHLCV(
 }
 
 // ---------------------------------------------------------------------------
-// Nifty 500 IndianAPI Cache Coverage, Compact Packed Shards & Quota-Safe Warming
+// Nifty 50 IndianAPI Cache Coverage, Single-Row Packed Shards & Locked Warming
 // ---------------------------------------------------------------------------
 
 /** Ultra-compact packed daily tuple (NO synthetic OHLC!): [YYYY-MM-DD, close, volume | null] */
@@ -1685,34 +1774,34 @@ export type PackedCloseTuple = readonly [
   volume: number | null,
 ];
 
-export type PackedNifty500Tier = "short" | "full";
+export type PackedNifty50Tier = "short" | "full";
 
-export interface PackedNifty500Shard {
-  v: 2;
+export interface PackedNifty50Shard {
+  v: 3;
   provider: "indianapi";
   hasOhlc: false;
-  tier: PackedNifty500Tier;
+  tier: PackedNifty50Tier;
   shard: number;
   updatedAt: number;
   stocks: Record<string, PackedCloseTuple[]>;
 }
 
-export const NIFTY500_SHORT_SHARDS = 5;
-export const NIFTY500_FULL_SHARDS = 10;
-const SHORT_SHARD_SIZE = Math.ceil(NIFTY_500_IDS.length / NIFTY500_SHORT_SHARDS);
-const FULL_SHARD_SIZE = Math.ceil(NIFTY_500_IDS.length / NIFTY500_FULL_SHARDS);
+export const NIFTY50_SHORT_SHARDS = 1;
+export const NIFTY50_FULL_SHARDS = 1;
+const SHORT_SHARD_SIZE = NIFTY_50_IDS.length;
+const FULL_SHARD_SIZE = NIFTY_50_IDS.length;
 const SHORT_PACK_BARS = 80;
 
-const NIFTY_500_INDEX_BY_ID = new Map<string, number>(
-  NIFTY_500_IDS.map((id, idx) => [id, idx]),
+const NIFTY_50_INDEX_BY_ID = new Map<string, number>(
+  NIFTY_50_IDS.map((id, idx) => [id, idx]),
 );
 
-export function packShardKey(tier: PackedNifty500Tier, shard: number): string {
-  return `${CACHE_KEY_PREFIX}nifty500_pack_${tier}:${shard}`;
+export function packShardKey(tier: PackedNifty50Tier, shard = 0): string {
+  return `${CACHE_KEY_PREFIX}nifty50_pack_${tier}:${shard}`;
 }
 
-export function shardIndexForNifty500Id(id: string, tier: PackedNifty500Tier): number {
-  const idx = NIFTY_500_INDEX_BY_ID.get(id);
+export function shardIndexForNifty50Id(id: string, tier: PackedNifty50Tier): number {
+  const idx = NIFTY_50_INDEX_BY_ID.get(id);
   if (idx === undefined) return -1;
   return Math.floor(idx / (tier === "short" ? SHORT_SHARD_SIZE : FULL_SHARD_SIZE));
 }
@@ -1734,15 +1823,15 @@ export function packBarsToTuples(
   return out;
 }
 
-export async function readNifty500PackShard(
-  tier: PackedNifty500Tier,
-  shard: number,
-): Promise<PackedNifty500Shard | null> {
-  const rec = await readCache<PackedNifty500Shard>(packShardKey(tier, shard), true);
+export async function readNifty50PackShard(
+  tier: PackedNifty50Tier,
+  shard = 0,
+): Promise<PackedNifty50Shard | null> {
+  const rec = await readCache<PackedNifty50Shard>(packShardKey(tier, shard), true);
   if (
     !rec?.value ||
     rec.value.provider !== "indianapi" ||
-    rec.value.v !== 2 ||
+    rec.value.v !== 3 ||
     !rec.value.stocks ||
     typeof rec.value.stocks !== "object"
   ) {
@@ -1751,20 +1840,20 @@ export async function readNifty500PackShard(
   return rec.value;
 }
 
-async function mergeIntoNifty500PackShard(
-  tier: PackedNifty500Tier,
+async function mergeIntoNifty50PackShard(
+  tier: PackedNifty50Tier,
   shard: number,
   updates: Map<string, PackedCloseTuple[]>,
   nowMs: number,
 ): Promise<number> {
   if (updates.size === 0) return 0;
-  const existing = await readNifty500PackShard(tier, shard);
+  const existing = await readNifty50PackShard(tier, shard);
   const stocks: Record<string, PackedCloseTuple[]> = existing ? { ...existing.stocks } : {};
   for (const [id, tuples] of updates) {
     stocks[id] = tuples;
   }
-  const payload: PackedNifty500Shard = {
-    v: 2,
+  const payload: PackedNifty50Shard = {
+    v: 3,
     provider: "indianapi",
     hasOhlc: false,
     tier,
@@ -1775,7 +1864,7 @@ async function mergeIntoNifty500PackShard(
   await writeCache(
     packShardKey(tier, shard),
     "ohlcv",
-    `INDIANAPI_PACK_${tier.toUpperCase()}_${shard}`,
+    `INDIANAPI_NIFTY50_PACK_${tier.toUpperCase()}_${shard}`,
     payload,
     nowMs,
     true,
@@ -1783,14 +1872,14 @@ async function mergeIntoNifty500PackShard(
   return Object.keys(stocks).length;
 }
 
-export async function rebuildNifty500PackShard(
-  tier: PackedNifty500Tier,
-  shard: number,
+export async function rebuildNifty50PackShard(
+  tier: PackedNifty50Tier,
+  shard = 0,
   nowMs = Date.now(),
-): Promise<{ tier: PackedNifty500Tier; shard: number; stockCount: number; bytes: number }> {
+): Promise<{ tier: PackedNifty50Tier; shard: number; stockCount: number; bytes: number }> {
   const shardSize = tier === "short" ? SHORT_SHARD_SIZE : FULL_SHARD_SIZE;
   const start = shard * shardSize;
-  const ids = NIFTY_500_IDS.slice(start, start + shardSize);
+  const ids = NIFTY_50_IDS.slice(start, start + shardSize);
   const keys = ids.map((id) => `${CACHE_KEY_PREFIX}history:${id}:1d`);
   const cachedMap = await readCacheBatch<MarketHistoryResult>(keys, true);
   const stocks: Record<string, PackedCloseTuple[]> = {};
@@ -1803,8 +1892,8 @@ export async function rebuildNifty500PackShard(
       );
     }
   }
-  const payload: PackedNifty500Shard = {
-    v: 2,
+  const payload: PackedNifty50Shard = {
+    v: 3,
     provider: "indianapi",
     hasOhlc: false,
     tier,
@@ -1815,7 +1904,7 @@ export async function rebuildNifty500PackShard(
   await writeCache(
     packShardKey(tier, shard),
     "ohlcv",
-    `INDIANAPI_PACK_${tier.toUpperCase()}_${shard}`,
+    `INDIANAPI_NIFTY50_PACK_${tier.toUpperCase()}_${shard}`,
     payload,
     nowMs,
     true,
@@ -1828,7 +1917,7 @@ export async function rebuildNifty500PackShard(
   };
 }
 
-export interface Nifty500CacheStatus {
+export interface Nifty50CacheStatus {
   totalUniverse: number;
   cachedTotal: number;
   cachedFresh: number;
@@ -1840,11 +1929,11 @@ export interface Nifty500CacheStatus {
   updatedById: Map<string, number>;
 }
 
-export async function getNifty500CacheStatus(nowMs = Date.now()): Promise<Nifty500CacheStatus> {
-  const totalUniverse = NIFTY_500_IDS.length;
+export async function getNifty50CacheStatus(nowMs = Date.now()): Promise<Nifty50CacheStatus> {
+  const totalUniverse = NIFTY_50_IDS.length;
   const updatedById = new Map<string, number>();
   const db = await getD1();
-  const validSet = new Set(NIFTY_500_IDS);
+  const validSet = new Set(NIFTY_50_IDS);
   let latestBarDate: string | null = null;
 
   if (db) {
@@ -1874,7 +1963,7 @@ export async function getNifty500CacheStatus(nowMs = Date.now()): Promise<Nifty5
     }
   }
 
-  for (const id of NIFTY_500_IDS) {
+  for (const id of NIFTY_50_IDS) {
     if (!updatedById.has(id)) {
       const l1 = L1_CACHE.get(`${CACHE_KEY_PREFIX}history:${id}:1d`) as
         | CacheEntry<MarketHistoryResult>
@@ -1912,11 +2001,12 @@ export async function getNifty500CacheStatus(nowMs = Date.now()): Promise<Nifty5
   };
 }
 
-export interface Nifty500WarmBatchResult {
+export interface Nifty50WarmBatchResult {
   skipped: boolean;
   skipReason: string | null;
   totalUniverse: number;
   attempted: number;
+  attemptedIds: string[];
   warmed: number;
   failed: number;
   failedSymbols: string[];
@@ -1931,13 +2021,52 @@ export interface Nifty500WarmBatchResult {
   durationMs: number;
 }
 
+function istDayString(nowMs: number): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(nowMs));
+}
+
+async function readBootstrapCycle(
+  istDay: string,
+): Promise<{ istDay: string; attemptedIds: string[] }> {
+  const rec = await readCache<{ istDay: string; attemptedIds: string[] }>(BOOTSTRAP_CYCLE_KEY, true);
+  if (rec?.value && rec.value.istDay === istDay && Array.isArray(rec.value.attemptedIds)) {
+    return {
+      istDay,
+      attemptedIds: rec.value.attemptedIds.filter((x): x is string => typeof x === "string"),
+    };
+  }
+  return { istDay, attemptedIds: [] };
+}
+
+async function saveBootstrapCycle(
+  istDay: string,
+  attemptedIds: readonly string[],
+  nowMs: number,
+): Promise<void> {
+  await writeCache(
+    BOOTSTRAP_CYCLE_KEY,
+    "quote",
+    "BOOTSTRAP_CYCLE",
+    { istDay, attemptedIds: [...new Set(attemptedIds)] },
+    nowMs,
+    true,
+  );
+}
+
 /**
- * Quota-aware rotating Nifty 500 daily batch warmer using IndianAPI ONLY.
- * - Skips scheduled cron ticks on NSE weekends & holidays unless `ignoreMarketCalendar: true`.
- * - Stops immediately at hard credit safety floor or open circuit breaker (HTTP 429/402/403).
- * - Updates compact `indianapi:nifty500_pack_{short|full}` shards incrementally.
+ * Quota-aware rotating Nifty 50 daily batch warmer using IndianAPI ONLY.
+ * - Protected by an atomic D1 global lock (`indianapi_refresh_lock`) so concurrent isolates
+ *   never trigger duplicate upstream batches.
+ * - Hard-blocks every upstream call at the 75-credit safety floor or open circuit breaker.
+ * - Bounds each wave to <= 24 calls to stay safely within Cloudflare Workers' 50-subrequest limit.
+ * - Updates single-row `indianapi:nifty50_pack_{short|full}:0` shards & optionally MCX `/commodities`.
  */
-export async function warmNifty500DailyBatch(options: {
+export async function warmNifty50DailyBatch(options: {
   batchSize?: number;
   cursor?: number;
   concurrency?: number;
@@ -1946,34 +2075,28 @@ export async function warmNifty500DailyBatch(options: {
   nowMs?: number;
   maxFetchCalls?: number;
   ignoreMarketCalendar?: boolean;
+  includeMcx?: boolean;
+  excludeIds?: readonly string[];
   purpose?: "interactive" | "background_warm";
   environment?: Record<string, unknown>;
-} = {}): Promise<Nifty500WarmBatchResult> {
+} = {}): Promise<Nifty50WarmBatchResult> {
   const startedAt = Date.now();
   const nowMs = options.nowMs ?? startedAt;
   const environment = options.environment ?? (env as unknown as Record<string, unknown>);
   const purpose = options.purpose ?? "background_warm";
-  const statusBefore = await getNifty500CacheStatus(nowMs);
-  let usage = await getIndianApiUsageState(nowMs, environment);
 
-  const cursorBefore =
-    typeof options.cursor === "number" && Number.isFinite(options.cursor)
-      ? ((Math.floor(options.cursor) % NIFTY_500_IDS.length) + NIFTY_500_IDS.length) %
-        NIFTY_500_IDS.length
-      : usage.warmCursor;
-
-  const makeSkipped = async (reason: string): Promise<Nifty500WarmBatchResult> => {
-    const updated = hydrateUsageState(
-      { ...usage, lastSkipReason: reason, updatedAt: nowMs },
-      nowMs,
-      environment,
-    );
-    await saveIndianApiUsageState(updated);
+  const lockHolder = await acquireGlobalRefreshLock(REFRESH_LOCK_KEY, REFRESH_LOCK_TTL_MS, nowMs);
+  if (!lockHolder) {
+    const [statusBefore, usage] = await Promise.all([
+      getNifty50CacheStatus(nowMs),
+      getIndianApiUsageState(nowMs, environment),
+    ]);
     return {
       skipped: true,
-      skipReason: reason,
-      totalUniverse: NIFTY_500_IDS.length,
+      skipReason: "Global refresh lock already held.",
+      totalUniverse: NIFTY_50_IDS.length,
       attempted: 0,
+      attemptedIds: [],
       warmed: 0,
       failed: 0,
       failedSymbols: [],
@@ -1981,197 +2104,414 @@ export async function warmNifty500DailyBatch(options: {
       cachedTotalAfter: statusBefore.cachedTotal,
       cachedFreshAfter: statusBefore.cachedFresh,
       missingAfter: statusBefore.missingCount,
-      cursorBefore,
-      nextCursor: cursorBefore,
+      cursorBefore: usage.warmCursor,
+      nextCursor: usage.warmCursor,
       fetchCallsUsed: 0,
-      usage: updated,
+      usage,
       durationMs: Math.max(0, Date.now() - startedAt),
     };
-  };
-
-  // Skip scheduled background cron warming on NSE weekends & holidays
-  if (purpose === "background_warm" && !options.ignoreMarketCalendar && !isNseTradingDay(nowMs)) {
-    const nse = getIndianExchangeSession("NSE", nowMs);
-    return makeSkipped(`Skipped scheduled refresh on NSE non-trading day (${nse.label}).`);
   }
 
-  const guard = evaluateQuotaGuard(usage, purpose, nowMs, environment);
-  if (!guard.allowed) {
-    return makeSkipped(guard.reason ?? "Quota/circuit guard blocked refresh.");
-  }
+  try {
+    const statusBefore = await getNifty50CacheStatus(nowMs);
+    let usage = await getIndianApiUsageState(nowMs, environment);
 
-  const headroom =
-    purpose === "background_warm"
-      ? Math.max(0, usage.estimatedRemaining - usage.safetyFloorRemaining)
-      : Math.max(0, usage.estimatedRemaining);
-  const requestedBatch = Math.max(1, Math.min(36, Math.round(options.batchSize ?? 15)));
-  const maxFetchCalls = Math.min(
-    headroom,
-    Math.max(1, Math.min(40, Math.round(options.maxFetchCalls ?? requestedBatch))),
-  );
-  const batchSize = Math.min(requestedBatch, maxFetchCalls);
-  if (batchSize <= 0) {
-    return makeSkipped("Remaining credit headroom above safety floor is 0.");
-  }
+    const cursorBefore =
+      typeof options.cursor === "number" && Number.isFinite(options.cursor)
+        ? ((Math.floor(options.cursor) % NIFTY_50_IDS.length) + NIFTY_50_IDS.length) %
+          NIFTY_50_IDS.length
+        : usage.warmCursor;
 
-  const rotatedIds = [
-    ...NIFTY_500_IDS.slice(cursorBefore),
-    ...NIFTY_500_IDS.slice(0, cursorBefore),
-  ];
-  const missingIds = rotatedIds.filter((id) => !statusBefore.updatedById.has(id));
-  const staleIds = rotatedIds
-    .filter((id) => {
-      const ts = statusBefore.updatedById.get(id);
-      return ts !== undefined && nowMs - ts >= DAILY_OHLCV_TTL_MS;
-    })
-    .sort((a, b) => (statusBefore.updatedById.get(a) ?? 0) - (statusBefore.updatedById.get(b) ?? 0));
-
-  const picked: string[] = [];
-  const pickedSet = new Set<string>();
-  for (const list of [missingIds, staleIds]) {
-    for (const id of list) {
-      if (picked.length >= batchSize) break;
-      if (!pickedSet.has(id)) {
-        pickedSet.add(id);
-        picked.push(id);
-      }
-    }
-    if (picked.length >= batchSize) break;
-  }
-
-  if (picked.length === 0) {
-    return makeSkipped("All 500 Nifty 500 IndianAPI daily caches are fresh (<24h).");
-  }
-
-  const cfg = resolveIndianApiConfig(environment);
-  if (!cfg.key) return makeSkipped("INDIA_API_KEY is not configured.");
-
-  let fetchCallsUsed = 0;
-  let warmed = 0;
-  let circuitTripped = false;
-  const failedSymbols: string[] = [];
-  const shortShardUpdates = new Map<number, Map<string, PackedCloseTuple[]>>();
-  const fullShardUpdates = new Map<number, Map<string, PackedCloseTuple[]>>();
-  const perTimeout = Math.max(2_000, Math.min(7_000, options.timeoutMs ?? 5_000));
-
-  await mapWithConcurrency(picked, Math.min(4, options.concurrency ?? 3), async (id) => {
-    if (circuitTripped || fetchCallsUsed >= maxFetchCalls) return;
-    const entry = resolveMarketSymbol(id);
-    if (!entry) {
-      failedSymbols.push(id);
-      return;
-    }
-    fetchCallsUsed++;
-    try {
-      const prices = await indianDailyPrices(
-        entry.providerSymbol,
-        cfg.key!,
-        cfg.host,
-        options.fetchImpl ?? fetch,
-        "1yr",
-        perTimeout,
+    const makeSkipped = async (reason: string): Promise<Nifty50WarmBatchResult> => {
+      const updated = hydrateUsageState(
+        { ...usage, lastSkipReason: reason, updatedAt: nowMs },
+        nowMs,
+        environment,
       );
-      usage = await recordIndianApiCallOutcome({ ok: true, httpStatus: 200 }, nowMs, environment);
-      const fetchedAt = new Date(nowMs).toISOString();
-      const bars: DailyPriceBar[] = prices.map((p) => ({
-        date: p.date,
-        timestampUTC: `${p.date}T10:00:00.000Z`,
-        open: null,
-        high: null,
-        low: null,
-        close: p.close,
-        volume: p.volume,
-      }));
-      const hasVolume = bars.some((b) => b.volume !== null && b.volume >= 0);
-      const lineage: CacheLineage = {
-        provider: "indianapi",
-        fetchedAt,
-        latestBarDate: bars.at(-1)?.date ?? null,
-        barCount: bars.length,
-        hasVolume,
-        hasOhlc: false,
+      await saveIndianApiUsageState(updated);
+      return {
+        skipped: true,
+        skipReason: reason,
+        totalUniverse: NIFTY_50_IDS.length,
+        attempted: 0,
+        attemptedIds: [],
+        warmed: 0,
+        failed: 0,
+        failedSymbols: [],
+        cachedTotalBefore: statusBefore.cachedTotal,
+        cachedTotalAfter: statusBefore.cachedTotal,
+        cachedFreshAfter: statusBefore.cachedFresh,
+        missingAfter: statusBefore.missingCount,
+        cursorBefore,
+        nextCursor: cursorBefore,
+        fetchCallsUsed: 0,
+        usage: updated,
+        durationMs: Math.max(0, Date.now() - startedAt),
       };
-      const payload: MarketHistoryResult = {
-        entry,
-        interval: "1d",
-        bars,
-        quote: quoteFromDailyBars(entry, bars, fetchedAt, false, false, nowMs),
-        retrievedAtUTC: fetchedAt,
-        cached: false,
-        stale: false,
-        source: "IndianAPI",
-        hasOhlc: false,
-        hasVolume,
-        lineage,
-      };
-      await writeCache(`${CACHE_KEY_PREFIX}history:${entry.id}:1d`, "ohlcv", entry.id, payload, nowMs, true);
-      const shortIdx = shardIndexForNifty500Id(entry.id, "short");
-      if (shortIdx >= 0) {
-        let bucket = shortShardUpdates.get(shortIdx);
-        if (!bucket) {
-          bucket = new Map();
-          shortShardUpdates.set(shortIdx, bucket);
+    };
+
+    const guard = evaluateQuotaGuard(usage, purpose, nowMs, environment);
+    if (!guard.allowed) {
+      return makeSkipped(guard.reason ?? "Quota/circuit guard blocked refresh.");
+    }
+
+    // Allow first-boot (0/50) or completely stale (cachedFresh === 0) hydration even on weekends/holidays.
+    const needsBootstrapHydration =
+      statusBefore.cachedTotal < NIFTY_50_IDS.length && statusBefore.cachedFresh === 0;
+    if (
+      purpose === "background_warm" &&
+      !options.ignoreMarketCalendar &&
+      !needsBootstrapHydration &&
+      !isNseTradingDay(nowMs)
+    ) {
+      const nse = getIndianExchangeSession("NSE", nowMs);
+      return makeSkipped(`Skipped scheduled refresh on NSE non-trading day (${nse.label}).`);
+    }
+
+    const headroom = Math.max(0, usage.estimatedRemaining - usage.safetyFloorRemaining);
+    if (headroom <= 0) {
+      return makeSkipped(
+        `IndianAPI upstream calls blocked at safety floor (${usage.estimatedRemaining} est. remaining <= ${usage.safetyFloorRemaining} reserved credits).`,
+      );
+    }
+
+    const cfg = resolveIndianApiConfig(environment);
+    if (!cfg.key) return makeSkipped("INDIA_API_KEY is not configured.");
+
+    let fetchCallsUsed = 0;
+    let circuitTripped = false;
+
+    // Optionally refresh MCX commodities in 1 single API call if missing or older than 60 min
+    if (options.includeMcx !== false && headroom > 0) {
+      const mcxCached = await readCache<{ contracts: IndianMcxCommodityContract[]; fetchedAt: string }>(
+        COMMODITIES_CACHE_KEY,
+        true,
+      );
+      const mcxStale =
+        !mcxCached ||
+        !mcxCached.value?.contracts?.length ||
+        nowMs - mcxCached.updatedAt >= MCX_REFRESH_TTL_MS;
+      if (mcxStale) {
+        const mcxGuard = evaluateQuotaGuard(usage, "background_warm", nowMs, environment);
+        if (mcxGuard.allowed) {
+          fetchCallsUsed++;
+          try {
+            const contracts = await indianCommodities(
+              cfg.key,
+              cfg.host,
+              options.fetchImpl ?? fetch,
+              Math.max(2_500, Math.min(7_000, options.timeoutMs ?? 6_000)),
+            );
+            usage = await recordIndianApiCallOutcome({ ok: true, httpStatus: 200 }, nowMs, environment);
+            await writeCache(
+              COMMODITIES_CACHE_KEY,
+              "quote",
+              "MCX:COMMODITIES",
+              { contracts, fetchedAt: new Date(nowMs).toISOString() },
+              nowMs,
+              true,
+            );
+          } catch (err) {
+            usage = await recordIndianApiCallOutcome({ ok: false, err }, nowMs, environment);
+            if (usage.circuitOpen) circuitTripped = true;
+          }
         }
-        bucket.set(entry.id, packBarsToTuples(bars, SHORT_PACK_BARS));
-      }
-      const fullIdx = shardIndexForNifty500Id(entry.id, "full");
-      if (fullIdx >= 0) {
-        let bucket = fullShardUpdates.get(fullIdx);
-        if (!bucket) {
-          bucket = new Map();
-          fullShardUpdates.set(fullIdx, bucket);
-        }
-        bucket.set(entry.id, packBarsToTuples(bars));
-      }
-      warmed++;
-    } catch (err) {
-      usage = await recordIndianApiCallOutcome({ ok: false, err }, nowMs, environment);
-      failedSymbols.push(id);
-      if (usage.circuitOpen) {
-        circuitTripped = true;
       }
     }
+
+    if (circuitTripped) {
+      return makeSkipped(usage.lastError ?? "Circuit breaker tripped during MCX refresh.");
+    }
+
+    const remainingHeadroom = Math.max(0, usage.estimatedRemaining - usage.safetyFloorRemaining);
+    const requestedBatch = Math.max(1, Math.min(24, Math.round(options.batchSize ?? 20)));
+    const maxFetchCalls = Math.min(
+      remainingHeadroom,
+      Math.max(1, Math.min(24, Math.round(options.maxFetchCalls ?? requestedBatch))),
+    );
+    const batchSize = Math.min(requestedBatch, maxFetchCalls);
+    const waveCallBudget = Math.min(remainingHeadroom, Math.max(batchSize + 4, 24));
+    if (batchSize <= 0) {
+      return makeSkipped("Remaining credit headroom above safety floor is 0.");
+    }
+
+    const excludedSet = new Set(options.excludeIds ?? []);
+    const rotatedIds = [
+      ...NIFTY_50_IDS.slice(cursorBefore),
+      ...NIFTY_50_IDS.slice(0, cursorBefore),
+    ];
+    const missingIds = rotatedIds.filter(
+      (id) => !statusBefore.updatedById.has(id) && !excludedSet.has(id),
+    );
+    const staleIds = rotatedIds
+      .filter((id) => {
+        if (excludedSet.has(id)) return false;
+        const ts = statusBefore.updatedById.get(id);
+        return ts !== undefined && nowMs - ts >= DAILY_OHLCV_TTL_MS;
+      })
+      .sort((a, b) => (statusBefore.updatedById.get(a) ?? 0) - (statusBefore.updatedById.get(b) ?? 0));
+
+    const picked: string[] = [];
+    const pickedSet = new Set<string>();
+    for (const list of [missingIds, staleIds]) {
+      for (const id of list) {
+        if (picked.length >= batchSize) break;
+        if (!pickedSet.has(id)) {
+          pickedSet.add(id);
+          picked.push(id);
+        }
+      }
+      if (picked.length >= batchSize) break;
+    }
+
+    if (picked.length === 0) {
+      return makeSkipped("All 50 Nifty 50 IndianAPI daily caches are fresh (<24h).");
+    }
+
+    let warmed = 0;
+    const executedIds: string[] = [];
+    const failedSymbols: string[] = [];
+    const shortShardUpdates = new Map<number, Map<string, PackedCloseTuple[]>>();
+    const fullShardUpdates = new Map<number, Map<string, PackedCloseTuple[]>>();
+    const perTimeout = Math.max(2_000, Math.min(7_500, options.timeoutMs ?? 6_500));
+    const fetcher = options.fetchImpl ?? fetch;
+
+    const fetchWithSingleFallback = async (entry: MarketSymbolEntry) => {
+      const candidates = [entry.providerSymbol];
+      if (entry.providerFallbacks?.[0] && entry.providerFallbacks[0] !== entry.providerSymbol) {
+        candidates.push(entry.providerFallbacks[0]);
+      }
+      let lastErr: unknown = null;
+      let issuedForEntry = false;
+      for (let idx = 0; idx < candidates.length; idx++) {
+        const candidate = candidates[idx];
+        const perCallGuard = evaluateQuotaGuard(usage, "background_warm", nowMs, environment);
+        if (!perCallGuard.allowed) {
+          circuitTripped = true;
+          throw new Error(perCallGuard.reason ?? "Quota safety floor reached.");
+        }
+        if (fetchCallsUsed >= waveCallBudget) {
+          throw new Error("Wave fetch budget reached.");
+        }
+        fetchCallsUsed++;
+        if (!issuedForEntry) {
+          executedIds.push(entry.id);
+          issuedForEntry = true;
+        }
+        try {
+          const prices = await indianDailyPrices(
+            candidate,
+            cfg.key!,
+            cfg.host,
+            fetcher,
+            "1yr",
+            perTimeout,
+          );
+          usage = await recordIndianApiCallOutcome({ ok: true, httpStatus: 200 }, nowMs, environment);
+          return prices;
+        } catch (err) {
+          lastErr = err;
+          usage = await recordIndianApiCallOutcome({ ok: false, err }, nowMs, environment);
+          if (usage.circuitOpen) {
+            circuitTripped = true;
+            break;
+          }
+          const pf = err instanceof ProviderFailure ? err : null;
+          const safeFallback =
+            pf?.code === "UNSUPPORTED_ENDPOINT" || pf?.code === "INVALID_DATA";
+          if (!safeFallback || idx === candidates.length - 1) break;
+        }
+      }
+      throw lastErr ?? new Error(`IndianAPI failed for ${entry.id}`);
+    };
+
+    await mapWithConcurrency(picked, Math.min(4, options.concurrency ?? 3), async (id) => {
+      if (circuitTripped) return;
+      const entry = resolveMarketSymbol(id);
+      if (!entry) {
+        failedSymbols.push(id);
+        return;
+      }
+      try {
+        const prices = await fetchWithSingleFallback(entry);
+        const fetchedAt = new Date(nowMs).toISOString();
+        const bars: DailyPriceBar[] = prices.map((p) => ({
+          date: p.date,
+          timestampUTC: `${p.date}T10:00:00.000Z`,
+          open: null,
+          high: null,
+          low: null,
+          close: p.close,
+          volume: p.volume,
+        }));
+        const hasVolume = bars.some((b) => b.volume !== null && b.volume >= 0);
+        const lineage: CacheLineage = {
+          provider: "indianapi",
+          fetchedAt,
+          latestBarDate: bars.at(-1)?.date ?? null,
+          barCount: bars.length,
+          hasVolume,
+          hasOhlc: false,
+        };
+        const payload: MarketHistoryResult = {
+          entry,
+          interval: "1d",
+          bars,
+          quote: quoteFromDailyBars(entry, bars, fetchedAt, false, false, nowMs),
+          retrievedAtUTC: fetchedAt,
+          cached: false,
+          stale: false,
+          source: "IndianAPI",
+          hasOhlc: false,
+          hasVolume,
+          lineage,
+        };
+        await writeCache(`${CACHE_KEY_PREFIX}history:${entry.id}:1d`, "ohlcv", entry.id, payload, nowMs, true);
+        const shortIdx = shardIndexForNifty50Id(entry.id, "short");
+        if (shortIdx >= 0) {
+          let bucket = shortShardUpdates.get(shortIdx);
+          if (!bucket) {
+            bucket = new Map();
+            shortShardUpdates.set(shortIdx, bucket);
+          }
+          bucket.set(entry.id, packBarsToTuples(bars, SHORT_PACK_BARS));
+        }
+        const fullIdx = shardIndexForNifty50Id(entry.id, "full");
+        if (fullIdx >= 0) {
+          let bucket = fullShardUpdates.get(fullIdx);
+          if (!bucket) {
+            bucket = new Map();
+            fullShardUpdates.set(fullIdx, bucket);
+          }
+          bucket.set(entry.id, packBarsToTuples(bars));
+        }
+        warmed++;
+      } catch {
+        failedSymbols.push(id);
+      }
+    });
+
+    for (const [shardIdx, updates] of shortShardUpdates) {
+      await mergeIntoNifty50PackShard("short", shardIdx, updates, nowMs);
+    }
+    for (const [shardIdx, updates] of fullShardUpdates) {
+      await mergeIntoNifty50PackShard("full", shardIdx, updates, nowMs);
+    }
+
+    // Invalidate cached featured daily counts whenever new bars landed
+    if (warmed > 0) {
+      L1_CACHE.delete(FEATURED_NIFTY50_CACHE_KEY);
+      await writeCache(
+        FEATURED_NIFTY50_CACHE_KEY,
+        "ohlcv",
+        "FEATURED_NIFTY50",
+        { asOf: new Date(nowMs).toISOString(), universeCount: 0, items: [] },
+        0,
+        true,
+      );
+    }
+
+    const nextCursor = (cursorBefore + picked.length) % NIFTY_50_IDS.length;
+    usage = hydrateUsageState(
+      {
+        ...usage,
+        warmCursor: nextCursor,
+        lastWarmAt: new Date(nowMs).toISOString(),
+        lastSkipReason: circuitTripped ? usage.lastError : null,
+        updatedAt: nowMs,
+      },
+      nowMs,
+      environment,
+    );
+    await saveIndianApiUsageState(usage);
+    const statusAfter = await getNifty50CacheStatus(nowMs);
+
+    return {
+      skipped: false,
+      skipReason: circuitTripped ? usage.lastError : null,
+      totalUniverse: NIFTY_50_IDS.length,
+      attempted: executedIds.length,
+      attemptedIds: executedIds,
+      warmed,
+      failed: failedSymbols.length,
+      failedSymbols,
+      cachedTotalBefore: statusBefore.cachedTotal,
+      cachedTotalAfter: statusAfter.cachedTotal,
+      cachedFreshAfter: statusAfter.cachedFresh,
+      missingAfter: statusAfter.missingCount,
+      cursorBefore,
+      nextCursor,
+      fetchCallsUsed,
+      usage,
+      durationMs: Math.max(0, Date.now() - startedAt),
+    };
+  } finally {
+    await releaseGlobalRefreshLock(lockHolder, REFRESH_LOCK_KEY);
+  }
+}
+
+/**
+ * First-boot / >24h stale safety-net refresh.
+ * - Zero D1 reads if checked within the last 15s (unless `forceCheck: true`).
+ * - Tracks attempted Nifty 50 symbols per IST day so a 404 ticker never loops infinitely.
+ * - Runs at most ONE locked global batch (<= 20 stocks + MCX) protected by `indianapi_refresh_lock`.
+ */
+export async function maybeRunLockedBootstrapRefresh(options: {
+  forceCheck?: boolean;
+  nowMs?: number;
+  fetchImpl?: typeof fetch;
+  environment?: Record<string, unknown>;
+} = {}): Promise<{ triggered: boolean; reason: string; result?: Nifty50WarmBatchResult }> {
+  const nowMs = options.nowMs ?? Date.now();
+  if (!options.forceCheck && nowMs - lastBootstrapCheckMs < 15_000) {
+    return { triggered: false, reason: "Checked recently in this isolate." };
+  }
+  lastBootstrapCheckMs = nowMs;
+
+  const environment = options.environment ?? (env as unknown as Record<string, unknown>);
+  const [cache, usage] = await Promise.all([
+    getNifty50CacheStatus(nowMs),
+    getIndianApiUsageState(nowMs, environment),
+  ]);
+  const guard = evaluateQuotaGuard(usage, "background_warm", nowMs, environment);
+  if (!guard.allowed) {
+    return { triggered: false, reason: guard.reason ?? "Quota/circuit guard active." };
+  }
+
+  const todayIst = istDayString(nowMs);
+  const cycle = await readBootstrapCycle(todayIst);
+  const attemptedSet = new Set(cycle.attemptedIds);
+  const unattemptedMissing = NIFTY_50_IDS.filter(
+    (id) => !cache.updatedById.has(id) && !attemptedSet.has(id),
+  );
+  const needsRefresh =
+    cache.cachedTotal === 0 ||
+    cache.cachedFresh === 0 ||
+    (cache.cachedTotal < NIFTY_50_IDS.length && unattemptedMissing.length > 0);
+  if (!needsRefresh) {
+    return { triggered: false, reason: "Nifty 50 cache is fresh." };
+  }
+
+  const result = await warmNifty50DailyBatch({
+    batchSize: 20,
+    concurrency: 4,
+    timeoutMs: 6_500,
+    maxFetchCalls: 20,
+    ignoreMarketCalendar: true,
+    includeMcx: true,
+    excludeIds: cache.cachedFresh === 0 && cache.cachedTotal >= NIFTY_50_IDS.length ? [] : cycle.attemptedIds,
+    nowMs,
+    fetchImpl: options.fetchImpl,
+    environment,
   });
 
-  for (const [shardIdx, updates] of shortShardUpdates) {
-    await mergeIntoNifty500PackShard("short", shardIdx, updates, nowMs);
+  if (!result.skipped && result.attemptedIds.length > 0) {
+    await saveBootstrapCycle(todayIst, [...cycle.attemptedIds, ...result.attemptedIds], nowMs);
   }
-  for (const [shardIdx, updates] of fullShardUpdates) {
-    await mergeIntoNifty500PackShard("full", shardIdx, updates, nowMs);
-  }
-
-  const nextCursor = (cursorBefore + picked.length) % NIFTY_500_IDS.length;
-  usage = hydrateUsageState(
-    {
-      ...usage,
-      warmCursor: nextCursor,
-      lastWarmAt: new Date(nowMs).toISOString(),
-      lastSkipReason: circuitTripped ? usage.lastError : null,
-      updatedAt: nowMs,
-    },
-    nowMs,
-    environment,
-  );
-  await saveIndianApiUsageState(usage);
-  const statusAfter = await getNifty500CacheStatus(nowMs);
-
   return {
-    skipped: false,
-    skipReason: circuitTripped ? usage.lastError : null,
-    totalUniverse: NIFTY_500_IDS.length,
-    attempted: picked.length,
-    warmed,
-    failed: failedSymbols.length,
-    failedSymbols,
-    cachedTotalBefore: statusBefore.cachedTotal,
-    cachedTotalAfter: statusAfter.cachedTotal,
-    cachedFreshAfter: statusAfter.cachedFresh,
-    missingAfter: statusAfter.missingCount,
-    cursorBefore,
-    nextCursor,
-    fetchCallsUsed,
-    usage,
-    durationMs: Math.max(0, Date.now() - startedAt),
+    triggered: !result.skipped,
+    reason: result.skipped ? (result.skipReason ?? "Skipped") : `Warmed ${result.warmed}/${result.attempted} stocks.`,
+    result,
   };
 }
 

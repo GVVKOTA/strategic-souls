@@ -1,7 +1,7 @@
 /**
- * Strategic Souls — Worker-Safe Streaming Nifty 500 Packed Shard Evaluator (IndianAPI-Only).
- * Streams compact columnar daily Close+Volume shards (`indianapi:nifty500_pack_*`)
- * so peak Cloudflare Worker RAM stays <20 MB and never fabricates OHLC bars.
+ * Strategic Souls — Worker-Safe Single-Row Nifty 50 Packed Shard Evaluator (IndianAPI-Only).
+ * Reads a single compact columnar daily Close+Volume row (`indianapi:nifty50_pack_*`)
+ * so every scan costs strictly 1 D1 row read and never fabricates OHLC bars.
  */
 import {
   compileFormula,
@@ -12,11 +12,11 @@ import {
   type ScanResult,
 } from "../../engines/scan";
 import {
-  NIFTY500_FULL_SHARDS,
-  NIFTY500_SHORT_SHARDS,
-  readNifty500PackShard,
+  NIFTY50_FULL_SHARDS,
+  NIFTY50_SHORT_SHARDS,
+  readNifty50PackShard,
   type PackedCloseTuple,
-  type PackedNifty500Tier,
+  type PackedNifty50Tier,
 } from "../../../src/lib/marketData";
 
 function unpackTuplesToDataset(
@@ -24,15 +24,26 @@ function unpackTuplesToDataset(
   tuples: readonly PackedCloseTuple[],
   knownAtIso: string,
 ): ScanDataset {
-  const observations: ScanObservation[] = new Array(tuples.length);
+  const observations: ScanObservation[] = [];
   for (let i = 0; i < tuples.length; i++) {
     const t = tuples[i];
-    observations[i] = {
-      eventAt: `${t[0]}T10:00:00.000Z`,
+    if (
+      !t ||
+      typeof t[0] !== "string" ||
+      typeof t[1] !== "number" ||
+      !Number.isFinite(t[1]) ||
+      t[1] <= 0
+    ) {
+      continue;
+    }
+    const vol =
+      typeof t[2] === "number" && Number.isFinite(t[2]) && t[2] >= 0 ? t[2] : null;
+    observations.push({
+      eventAt: `${t[0].slice(0, 10)}T10:00:00.000Z`,
       knownAt: knownAtIso,
       close: t[1],
-      ...(t[2] !== null ? { volume: t[2] } : {}),
-    };
+      ...(vol !== null ? { volume: vol } : {}),
+    });
   }
   return {
     instrumentId,
@@ -45,7 +56,7 @@ function unpackTuplesToDataset(
   };
 }
 
-export async function evaluateNifty500PackedScan(
+export async function evaluateNifty50PackedScan(
   rules: readonly ReturnType<typeof compileFormula>[],
   options: {
     minimumBars: number;
@@ -53,7 +64,7 @@ export async function evaluateNifty500PackedScan(
     includeResults?: boolean;
   },
 ): Promise<{
-  tier: PackedNifty500Tier;
+  tier: PackedNifty50Tier;
   asOf: string;
   latestDate: string | null;
   universeCount: number;
@@ -61,8 +72,8 @@ export async function evaluateNifty500PackedScan(
   reports: ScanReport[];
 } | null> {
   if (rules.length === 0) return null;
-  const tier: PackedNifty500Tier = options.minimumBars > 60 ? "full" : "short";
-  const shardCount = tier === "short" ? NIFTY500_SHORT_SHARDS : NIFTY500_FULL_SHARDS;
+  const tier: PackedNifty50Tier = options.minimumBars > 60 ? "full" : "short";
+  const shardCount = tier === "short" ? NIFTY50_SHORT_SHARDS : NIFTY50_FULL_SHARDS;
   const asOf = options.asOf ?? new Date().toISOString();
   const keepRows = options.includeResults !== false;
 
@@ -82,27 +93,30 @@ export async function evaluateNifty500PackedScan(
   let loadedStocks = 0;
   let latestDate: string | null = null;
 
-  const processShard = (shard: Awaited<ReturnType<typeof readNifty500PackShard>>) => {
-    if (!shard) return;
+  for (let s = 0; s < shardCount; s++) {
+    const shard = await readNifty50PackShard(tier, s);
+    if (!shard) continue;
     const knownAtIso = new Date(shard.updatedAt || Date.now()).toISOString();
     const entries = Object.entries(shard.stocks);
-    if (entries.length === 0) return;
+    if (entries.length === 0) continue;
 
     const shardDatasets: ScanDataset[] = [];
     for (const [id, tuples] of entries) {
       if (!Array.isArray(tuples) || tuples.length === 0) continue;
+      const ds = unpackTuplesToDataset(id, tuples, knownAtIso);
+      if (ds.observations.length === 0) continue;
       memberIds.push(id);
       loadedStocks++;
-      const lastDay = tuples[tuples.length - 1]?.[0];
+      const lastDay = ds.observations[ds.observations.length - 1]?.eventAt.slice(0, 10);
       if (lastDay && (!latestDate || lastDay > latestDate)) latestDate = lastDay;
-      shardDatasets.push(unpackTuplesToDataset(id, tuples, knownAtIso));
+      shardDatasets.push(ds);
     }
-    if (shardDatasets.length === 0) return;
+    if (shardDatasets.length === 0) continue;
 
     for (let rIdx = 0; rIdx < rules.length; rIdx++) {
       const sub = evaluateScan(rules[rIdx], shardDatasets, asOf, {
         skipMetrics: !keepRows,
-        lightweightFailMetrics: keepRows,
+        lightweightFailMetrics: false,
       });
       const acc = accumulators[rIdx];
       acc.total += sub.total;
@@ -113,20 +127,6 @@ export async function evaluateNifty500PackedScan(
       if (keepRows) {
         for (const row of sub.results) acc.results.push(row);
       }
-    }
-  };
-
-  const parallelGroupSize = tier === "short" ? shardCount : 2;
-  for (let start = 0; start < shardCount; start += parallelGroupSize) {
-    const batchIndices: number[] = [];
-    for (let s = start; s < Math.min(shardCount, start + parallelGroupSize); s++) {
-      batchIndices.push(s);
-    }
-    const shards = await Promise.all(
-      batchIndices.map((s) => readNifty500PackShard(tier, s)),
-    );
-    for (const shard of shards) {
-      processShard(shard);
     }
   }
 

@@ -1,22 +1,22 @@
 import { resolveIndianApiConfig } from "../../../../backend/services/market-data/providers";
 import {
   getIndianApiUsageState,
-  getNifty500CacheStatus,
+  getNifty50CacheStatus,
   isPublicExchangeRedistributionEnabled,
   MARKET_REGISTRY,
-  NIFTY_500_SCAN_UNIVERSE,
+  NIFTY_50_SCAN_UNIVERSE,
 } from "../../../../src/lib/marketData";
 
 export const dynamic = "force-dynamic";
 const HEADERS = {
-  "Cache-Control": "private, no-store",
+  "Cache-Control": "public, max-age=60, s-maxage=300",
   "X-Content-Type-Options": "nosniff",
 };
 
 export async function GET(): Promise<Response> {
   const config = resolveIndianApiConfig();
   const [cache, usage] = await Promise.all([
-    getNifty500CacheStatus().catch(() => null),
+    getNifty50CacheStatus().catch(() => null),
     getIndianApiUsageState().catch(() => null),
   ]);
   const circuitOpen = Boolean(usage?.circuitOpen);
@@ -29,7 +29,7 @@ export async function GET(): Promise<Response> {
         ? "UNCONFIGURED"
         : circuitOpen
           ? "CIRCUIT_OPEN"
-          : (cache?.cachedTotal ?? 0) >= NIFTY_500_SCAN_UNIVERSE.length
+          : (cache?.cachedTotal ?? 0) >= NIFTY_50_SCAN_UNIVERSE.length
             ? "READY"
             : (cache?.cachedTotal ?? 0) > 0
               ? "PARTIAL"
@@ -39,7 +39,8 @@ export async function GET(): Promise<Response> {
       configured: config.configured,
       publicExchangeRedistributionEnabled: isPublicExchangeRedistributionEnabled(),
       registryCount: MARKET_REGISTRY.length,
-      nifty500Count: NIFTY_500_SCAN_UNIVERSE.length,
+      nifty50Count: NIFTY_50_SCAN_UNIVERSE.length,
+      cronSchedule: "15,20,25 10 * * 1-5 (15:45–15:55 IST Mon–Fri)",
       capabilities: {
         dailyCloseAndVolume: true,
         ohlc: false,
@@ -47,16 +48,27 @@ export async function GET(): Promise<Response> {
         mcxCommodities: true,
         indianIndices: false,
       },
-      cache: cache ?? {
-        total: NIFTY_500_SCAN_UNIVERSE.length,
-        cachedTotal: 0,
-        cachedFresh: 0,
-        cachedStale: 0,
-        missingCount: NIFTY_500_SCAN_UNIVERSE.length,
-        latestUpdatedAt: null,
-        latestBarDate: null,
-        pct: 0,
-      },
+      cache: cache
+        ? {
+            totalUniverse: cache.totalUniverse,
+            cachedTotal: cache.cachedTotal,
+            cachedFresh: cache.cachedFresh,
+            cachedStale: cache.cachedStale,
+            missingCount: cache.missingCount,
+            pct: cache.pct,
+            latestUpdatedAt: cache.latestUpdatedAt,
+            latestBarDate: cache.latestBarDate,
+          }
+        : {
+            totalUniverse: NIFTY_50_SCAN_UNIVERSE.length,
+            cachedTotal: 0,
+            cachedFresh: 0,
+            cachedStale: 0,
+            missingCount: NIFTY_50_SCAN_UNIVERSE.length,
+            latestUpdatedAt: null,
+            latestBarDate: null,
+            pct: 0,
+          },
       quota: usage
         ? {
             callsMade: usage.callsMade,
@@ -68,7 +80,7 @@ export async function GET(): Promise<Response> {
             circuitReason: usage.lastError,
           }
         : null,
-      quoteCacheTtlSeconds: 600,
+      quoteCacheTtlSeconds: 120,
       dailyHistoryCacheTtlSeconds: 86400,
       serverTimestampUTC: new Date().toISOString(),
     },

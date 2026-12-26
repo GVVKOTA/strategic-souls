@@ -9,7 +9,7 @@ import {
 
 export const dynamic = "force-dynamic";
 const HEADERS = {
-  "Cache-Control": "private, no-store",
+  "Cache-Control": "public, max-age=60, s-maxage=300",
   "X-Content-Type-Options": "nosniff",
 };
 
@@ -93,8 +93,8 @@ export async function GET(request: Request): Promise<Response> {
     }
 
     const includeSparkline = params.get("sparkline") === "1";
-    const cacheOnly = params.get("cacheOnly") === "1";
-    const quoteMap = await getMarketQuotes(ids, { includeSparkline, cacheOnly });
+    // Strictly D1 cache-only on interactive requests; never burn per-user IndianAPI credits.
+    const quoteMap = await getMarketQuotes(ids, { includeSparkline, cacheOnly: true });
     const quotes = [];
     const seen = new Set<string>();
     for (const raw of ids) {

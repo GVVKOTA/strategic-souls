@@ -7,7 +7,7 @@ import {
 
 export const dynamic = "force-dynamic";
 const HEADERS = {
-  "Cache-Control": "private, no-store",
+  "Cache-Control": "public, max-age=60, s-maxage=300",
   "X-Content-Type-Options": "nosniff",
 };
 
@@ -62,7 +62,7 @@ export async function GET(request: Request): Promise<Response> {
       );
     }
 
-    const history = await getHistoricalDailyPrices(resolved.id, interval);
+    const history = await getHistoricalDailyPrices(resolved.id, interval, { cacheOnly: true });
     if (!history || history.bars.length === 0) {
       return Response.json(
         { error: `Daily close history is currently unavailable for ${resolved.id}.` },

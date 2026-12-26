@@ -27,7 +27,6 @@ const formatSigned = (value: number | null | undefined, suffix = "") => {
 };
 
 type Props = {
-  isOwner?: boolean;
   authenticated?: boolean;
   exchangeFilter?: "ALL" | "EQUITIES" | "MCX";
   compact?: boolean;

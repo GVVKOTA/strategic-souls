@@ -509,7 +509,7 @@ export function buildMarketOverviewCards(
     const reasonCode = isIndianIndex
       ? "Indian index quotes are unavailable on the current IndianAPI plan."
       : isMcxCommodity && !exchangeAccessPermitted
-        ? "Sign in to view IndianAPI MCX commodity quotes (public exchange redistribution disabled)."
+        ? "Market data is temporarily unavailable."
         : "Quote temporarily unavailable from IndianAPI.";
     return {
       canonicalId: entry?.id ?? canonicalId,
@@ -546,7 +546,7 @@ export function buildMarketOverviewCards(
 export async function getMarketOverviewPayload(
   subject: string | null,
   overrideSnapshot?: MarketSnapshot,
-  cacheOnly = false,
+  cacheOnly = true,
 ) {
   const layoutPromise = getUserMarketLayout(subject);
   const now = new Date().toISOString();
@@ -554,9 +554,10 @@ export async function getMarketOverviewPayload(
   const marketQuotesPromise = layoutPromise.then(async ({ ids }) => {
     if (!exchangePermitted) return new Map<string, MarketQuote>();
     try {
+      // Strictly D1 cache-only on overview requests; Cron + locked bootstrap handle upstream refreshes.
       return await getMarketQuotes(ids, {
         includeSparkline: false,
-        cacheOnly,
+        cacheOnly: true,
         concurrency: 4,
         timeoutMs: 4_800,
       });
@@ -615,6 +616,6 @@ export async function getMarketOverviewPayload(
     ),
     catalog: allowedCatalog,
     disclosure:
-      "Official ECB FX and US Treasury yields remain public. IndianAPI powers MCX INR commodities and NSE daily close + volume history with server-side D1 caching; NSE/BSE index endpoints are unavailable on the current IndianAPI plan.",
+      "Official ECB FX, US Treasury yields, MCX INR commodities, and Nifty 50 daily close + volume history are served from D1 cache and refreshed automatically after NSE market close; NSE/BSE index endpoints are unavailable on the current IndianAPI plan.",
   };
 }

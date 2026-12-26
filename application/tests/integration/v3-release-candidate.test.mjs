@@ -381,6 +381,10 @@ test("V3 S02/S03/S04/S06: IndianAPI marketData adapter serves ordinary users A &
   });
   const alice = await registerUser("alice_shared@example.test", "StrongPass123!", "Alice Shared");
   const bob = await registerUser("bob_shared@example.test", "StrongPass456!", "Bob Shared");
+  const md = await imp("src/lib/marketData.ts");
+  for (const id of ["NSE:RELIANCE", "NSE:TCS", "NSE:INFY"]) {
+    await md.getHistoricalOHLCV(id, "1d");
+  }
   // Intraday 1h is honestly rejected on the current daily-only IndianAPI plan
   await assert.rejects(
     () =>

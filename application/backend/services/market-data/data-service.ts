@@ -16,7 +16,7 @@ import {
   getIndianApiUsageState,
   getMarketQuote,
   getMarketQuotes,
-  getNifty500CacheStatus,
+  getNifty50CacheStatus,
   getStarterScanOHLCV,
   INDIANAPI_DOCS_URL,
   MARKET_REGISTRY,
@@ -48,15 +48,6 @@ export function clearBrokerCandleCache(): void {
   clearMarketDataCache();
 }
 
-export function isDataOwner(subject: string): boolean {
-  const owner = environment().X2_OWNER_SUBJECT;
-  return typeof owner === "string" && owner.length > 0 && owner === subject;
-}
-
-export function requireDataOwner(subject: string): void {
-  if (!isDataOwner(subject)) throw new HttpError(404, "Settings not found.");
-}
-
 export async function providerConfigs(): Promise<ProviderConfig[]> {
   return [];
 }
@@ -65,7 +56,7 @@ export async function exchangeScanAvailable(subject?: string): Promise<boolean> 
   const access = canAccessExchangeMarketData(Boolean(subject && subject !== "guest"), environment());
   if (!access.allowed) return false;
   const cfg = resolveIndianApiConfig(environment());
-  const cache = await getNifty500CacheStatus();
+  const cache = await getNifty50CacheStatus();
   return cache.cachedTotal > 0 || cfg.configured;
 }
 
@@ -228,9 +219,9 @@ export async function assetResearch(
     );
   }
 
-  // MCX commodities have live/latest contract quotes via /commodities but no daily OHLCV history endpoint on free plan
+  // MCX commodities have live/latest contract quotes via /commodities (strictly D1 cache-only on reads)
   if (resolved.exchange === "MCX" && resolved.assetClass === "FUTURE") {
-    const quote = await getMarketQuote(resolved.id).catch(() => null);
+    const quote = await getMarketQuote(resolved.id, { cacheOnly: true }).catch(() => null);
     if (!quote) {
       return emptyAsset(
         resolved.id,
@@ -295,8 +286,8 @@ export async function assetResearch(
   }
 
   const [history, quote] = await Promise.all([
-    getHistoricalOHLCV(resolved.id, interval, { fromDate }).catch(() => null),
-    getMarketQuote(resolved.id).catch(() => null),
+    getHistoricalOHLCV(resolved.id, interval, { fromDate, cacheOnly: true }).catch(() => null),
+    getMarketQuote(resolved.id, { cacheOnly: true }).catch(() => null),
   ]);
   if (!history || history.bars.length === 0) {
     const usage = await getIndianApiUsageState().catch(() => null);
@@ -451,7 +442,7 @@ function selectUniverseIds(options: {
   universePreset?: ScanUniversePreset;
   limit?: number;
 }): string[] {
-  const maxLimit = Math.max(1, Math.min(500, options.limit ?? 500));
+  const maxLimit = Math.max(1, Math.min(50, options.limit ?? 50));
   if (options.instrumentIds && options.instrumentIds.length > 0) {
     return options.instrumentIds.slice(0, maxLimit);
   }
@@ -643,7 +634,7 @@ export async function researchUniverse(
   const histories = await getStarterScanOHLCV(targetIds, interval, {
     concurrency: 4,
     timeoutMs: 8_500,
-    ...(options.cacheOnly ? { cacheOnly: true } : {}),
+    cacheOnly: true,
   });
   const historyMap = new Map(histories.map((h) => [h.entry.id, h]));
 
@@ -755,7 +746,7 @@ export async function researchUniverse(
     excluded,
     discoveredCount: targetIds.length,
     authorizedCount: datasets.length,
-    source: `Nifty 500 (${datasets.length}/${targetIds.length} loaded · IndianAPI Daily Close)`,
+    source: `Nifty 50 (${datasets.length}/${targetIds.length} loaded · IndianAPI Daily Close)`,
     pointInTime: false,
     adjusted: false,
     rights: { analysis: datasets.length > 0, storage: datasets.length > 0 },
@@ -816,7 +807,7 @@ export async function loadExtendedMarketData(subject: string, ids?: string[]) {
   const [reference, quoteMap] = await Promise.all([
     loadOfficialReferences(),
     access.allowed
-      ? getMarketQuotes(wanted, { concurrency: 4, timeoutMs: 6_500 }).catch(() => new Map())
+      ? getMarketQuotes(wanted, { cacheOnly: true, concurrency: 4, timeoutMs: 6_500 }).catch(() => new Map())
       : Promise.resolve(new Map()),
   ]);
 

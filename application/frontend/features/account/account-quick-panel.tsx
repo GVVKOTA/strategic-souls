@@ -29,7 +29,6 @@ type Props = {
   onClose: () => void;
   triggerRef: React.RefObject<HTMLButtonElement | null>;
   signedIn: boolean;
-  isOwner?: boolean;
   displayName?: string | null;
   handle?: string | null;
   avatarId?: string | null;

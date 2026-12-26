@@ -29,7 +29,7 @@ export const releaseGates = [
     area: "Market-data feeds and attribution",
     status: "ACTIVE",
     evidence:
-      "Official daily ECB FX, US Treasury yields, USGS earthquakes, NASA EONET natural events, and cached IndianAPI NSE daily close + volume and MCX INR commodities are active with source attribution and graceful fallback to the last cached close when markets are closed.",
+      "Official daily ECB FX, US Treasury yields, USGS earthquakes, NASA EONET natural events, and cached IndianAPI Nifty 50 daily close + volume and MCX INR commodities are served equally to public visitors and signed-in accounts with source attribution and graceful fallback to the last cached close when markets are closed.",
   },
   {
     area: "Educational research boundary",
@@ -154,8 +154,8 @@ export const documents: Record<string, LegalDoc> = {
         body: "Daily ECB FX reference rates, US Treasury par yields, USGS M4.5+ earthquakes, NASA EONET natural hazard events, and NASA Blue/Black Marble 3D Earth textures are retrieved with attribution and cached safely.",
       },
       {
-        title: "IndianAPI exchange feed and rights gating",
-        body: "Authenticated NSE equity daily close + volume history and MCX INR commodity quotes flow exclusively through IndianAPI using configured server-side credentials. Every displayed price carries explicit attribution, exchange session state, and rights flags. Unavailable indices, OHLC-only rules, intraday intervals, or unentitled guest views fail closed honestly without fabricating prices.",
+        title: "IndianAPI exchange feed and equal read-only access",
+        body: "Nifty 50 equity daily close + volume history and MCX INR commodity quotes flow exclusively through IndianAPI into D1 cache, refreshed automatically after NSE market close. Both logged-out visitors and signed-in users get equal read-only access to cached quotes and Nifty 50 daily scans. Unavailable indices, OHLC-only rules, and intraday intervals fail closed honestly without fabricating prices.",
       },
       {
         title: "Optional TradingView viewing widgets",
@@ -170,7 +170,7 @@ export const documents: Record<string, LegalDoc> = {
     sections: [
       {
         title: "Daily scan timeframe and honest degradation",
-        body: "On the current IndianAPI plan, exchange scans evaluate completed Daily (1D) Close + Volume sessions across the Nifty 500 universe. Intraday intervals (30m, 1H, 3H, 6H) and OHLC-only indicators (such as ATR, ADX, Stochastic, Supertrend, and MFI) remain disabled or marked as requiring OHLC data until an OHLC/intraday plan is connected. Archived scans remain readable in GRAVEYARD.",
+        body: "On the current IndianAPI plan, exchange scans evaluate completed Daily (1D) Close + Volume sessions across the canonical Nifty 50 universe (50 NSE stocks), refreshed automatically after NSE market close. Intraday intervals (30m, 1H, 3H, 6H) and OHLC-only indicators (such as ATR, ADX, Stochastic, Supertrend, and MFI) remain disabled or marked as requiring OHLC data until an OHLC/intraday plan is connected. Archived scans remain readable in GRAVEYARD.",
       },
       {
         title: "Safe deterministic AST and reproducible lineage",

@@ -13,8 +13,8 @@ export async function approvedIndustryGroups() {
   return [...industries].sort(([a], [b]) => a.localeCompare(b)).map(([name, constituents], index): NseSectorIndex => ({
     groupType: "industry", id: "INDUSTRY:" + snapshot.version.slice(0, 10) + ":" + index, indexSymbol: name,
     name, shortName: name, description: "Equal-weighted change of constituents with matching completed sessions.",
-    reviewDate: snapshot.effectiveDate, sourceName: "Nifty 500 constituent classifications",
-    sourceUrl: "https://www.niftyindices.com/indices/equity/broad-based-indices/nifty-500",
+    reviewDate: snapshot.effectiveDate, sourceName: "Nifty 50 constituent classifications",
+    sourceUrl: "https://www.niftyindices.com/indices/equity/broad-based-indices/nifty-50",
     constituents, macroDrivers: [],
   }));
 }

@@ -36,8 +36,8 @@ function checkArtifact(expectedSha) {
   verify(config.version_metadata?.binding === "CF_VERSION_METADATA", "Worker version metadata is missing.");
   verify(
     config.vars?.INDIA_API_HOST === indiaApiHost &&
-      config.vars.MARKET_DATA_MODE === "private" &&
-      config.vars.ENABLE_PUBLIC_EXCHANGE_QUOTES === "false",
+      config.vars.MARKET_DATA_MODE === "public_licensed" &&
+      config.vars.ENABLE_PUBLIC_EXCHANGE_QUOTES === "true",
     "Required production configuration is missing.",
   );
   const server = dirname(configFile);
@@ -54,10 +54,10 @@ function checkVersion(version) {
   const binding = (name, type) => bindings.find((item) => item.name === name && item.type === type);
   verify(binding("DB", "d1")?.database_id === databaseId, "Uploaded Worker has a mismatched production D1 binding.");
   verify(binding("INDIA_API_HOST", "plain_text")?.text === indiaApiHost, "Uploaded Worker is missing the Indian API host.");
-  verify(binding("MARKET_DATA_MODE", "plain_text")?.text === "private", "Uploaded Worker must keep MARKET_DATA_MODE=private until exchange redistribution is licensed.");
-  verify(binding("ENABLE_PUBLIC_EXCHANGE_QUOTES", "plain_text")?.text === "false", "Uploaded Worker must keep ENABLE_PUBLIC_EXCHANGE_QUOTES=false.");
+  verify(binding("MARKET_DATA_MODE", "plain_text")?.text === "public_licensed", "Uploaded Worker must keep MARKET_DATA_MODE=public_licensed for equal public read-only access.");
+  verify(binding("ENABLE_PUBLIC_EXCHANGE_QUOTES", "plain_text")?.text === "true", "Uploaded Worker must keep ENABLE_PUBLIC_EXCHANGE_QUOTES=true for equal public read-only access.");
   verify(binding("CF_VERSION_METADATA", "version_metadata"), "Uploaded Worker is missing version metadata.");
-  for (const name of ["X2_OWNER_SUBJECT", "INDIA_API_KEY"]) {
+  for (const name of ["INDIA_API_KEY"]) {
     verify(binding(name, "secret_text"), `Uploaded Worker is missing the ${name} binding.`);
   }
   return { number: row.number, uploadedAtUtc: row.metadata?.created_on, tag: row.annotations?.["workers/tag"],
@@ -79,12 +79,24 @@ async function smoke(version, sha, override) {
     verify(attempt < 4, "The public hostname returned a different commit or Worker version after propagation checks.");
     await new Promise((done) => setTimeout(done, 2_000));
   }
-  const [overview, home] = await Promise.all([get("/api/market/overview?source=public-cache"), get("/")]);
+  const [overview, home, universe, privWrite, uniPost] = await Promise.all([
+    get("/api/market/overview?source=public-cache"),
+    get("/"),
+    get("/api/strategy/universe"),
+    fetch(origin + "/api/x1/workspace", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: "{}", redirect: "error", signal: AbortSignal.timeout(15_000) }),
+    fetch(origin + "/api/strategy/universe", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: "{}", redirect: "error", signal: AbortSignal.timeout(15_000) }),
+  ]);
   verify(overview.ok && home.ok, "Overview or homepage smoke test failed.");
+  verify(/\bpublic\b/i.test(overview.headers.get("Cache-Control") ?? ""), "Public overview did not emit public Cache-Control header.");
   const { cards } = await overview.json();
   verify(Array.isArray(cards) && cards.length === 8 && new Set(cards.map((card) => card.canonicalId)).size === 8,
     "Overview did not return eight distinct market cards.");
   verify(cards.every((card) => card.value === null || card.redistributable === true), "Guest saw a private market price.");
+  verify(universe.ok, "Public Nifty 50 universe endpoint failed.");
+  const uniJson = await universe.json();
+  verify(uniJson.universe === "NIFTY_50" && uniJson.membership?.expectedCount === 50, "Universe endpoint did not report canonical NIFTY_50 (50).");
+  verify(privWrite.status === 401, `Unauthenticated POST /api/x1/workspace returned ${privWrite.status} instead of 401.`);
+  verify(uniPost.status === 405, `POST /api/strategy/universe returned ${uniPost.status} instead of 405 (owner mutation removed).`);
   const html = await home.text();
   const htmlAssets = [...html.matchAll(/(?:href|src|srcSet)="(\/[^"\s]+\.(?:js|css|woff2|png|jpe?g|webp|svg))"/gi)].map(match => match[1]);
   verify(htmlAssets.some(path => path.startsWith("/_next/static/")), "Homepage did not reference generated static assets.");

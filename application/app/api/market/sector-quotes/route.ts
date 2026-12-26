@@ -51,7 +51,7 @@ function buildStarterSectorGroups(): NseSectorIndex[] {
 
 export async function GET(request: Request) {
   const headers = {
-    "Cache-Control": "private, no-store",
+    "Cache-Control": "public, max-age=60, s-maxage=300",
     "X-Content-Type-Options": "nosniff",
   };
   try {
@@ -165,7 +165,7 @@ export async function GET(request: Request) {
         quotes,
         groups: starterGroups,
         industryQuotes: quotes,
-        status: quotes.length > 0 ? null : "No cached IndianAPI NSE quotes available yet. Warm cache from Nifty 500.",
+        status: quotes.length > 0 ? null : "No cached IndianAPI Nifty 50 quotes available yet. Automated daily refresh is pending.",
       },
       { headers },
     );

@@ -9,10 +9,10 @@ This runbook documents the **exact verified production infrastructure** for **St
 | **Cloudflare Worker Name** | `strategic-souls` (script tag: `b0ad3e732c704e84a7aad4eff2aef4da`) |
 | **Cloudflare D1 Database Name** | `ss` |
 | **Cloudflare D1 Runtime Binding** | `DB` |
-| **Cloudflare D1 Physical UUID** | `1cda2b05-6b99-4d04-896f-b3542ad2ce7f` (live `0000`–`0022`; additive `0023_indianapi_usage_state.sql`) |
+| **Cloudflare D1 Physical UUID** | `1cda2b05-6b99-4d04-896f-b3542ad2ce7f` (live `0000`–`0023`; additive `0024_indianapi_refresh_lock.sql`) |
 | **Cloudflare Workers Builds Trigger** | `0727e904-48ad-4e75-9b26-1d2123ec5063` (GitHub `GVVKOTA/strategic-souls`, branch `main`) |
 | **Workers Builds Configuration** | Updated to `root_directory: "/application"`, `build_command: "pnpm run build"`, `deploy_command: "node ../operations/scripts/check-production-release.mjs stage"` |
-| **Known-Good Rollback Anchor** | Version `83abaade-41ea-463b-9117-189ef3a812ce` (`2e6b62c389bce1533a8f4f59fe82c42926fb117d`) |
+| **Known-Good Rollback Anchor** | Version #96 `8e3efe87-28db-48a1-aab9-12cfe0c18812` (`f8bb32caabdee596137f953530ffcd3fa3cf3143`) |
 > **CRITICAL:** Never create a new Worker, never create a new D1 database, never replace UUID `1cda2b05-6b99-4d04-896f-b3542ad2ce7f` with `00000000-0000-4000-8000-000000000000`, and never edit or re-run applied migrations `0000`–`0020` destructively on production D1.
 ## 2. How Production Deployment Works in This Repo
 1. Merge the reviewed, green PR into `main` only after confirming Cloudflare Workers Builds Root Directory is set to `application`. Feature branches run GitHub verification and do not change production traffic.
@@ -73,17 +73,16 @@ A `git push` or merge is **NOT** proof of deployment. After Workers Builds finis
 Production secrets are stored **only** in Cloudflare Worker Secrets (`Workers & Pages -> strategic-souls -> Settings -> Variables and Secrets`, or `wrangler secret put <NAME>`):
 | Secret Name | Purpose | Required Today? |
 | --- | --- | --- |
-| `INDIA_API_KEY` | Sole active exchange provider API key (IndianAPI NSE daily close + volume & MCX commodities) | Required in production |
-| `X2_OWNER_SUBJECT` | Verified owner account ID authorizing owner-only universe warm & usage probe actions | Required in production |
+| `INDIA_API_KEY` | Sole active exchange provider API key (IndianAPI Nifty 50 daily close + volume & MCX commodities) | Required in production |
 | `RESEND_API_KEY` | Outbound transactional email delivery (password reset & email verification) | Optional (or use `SS_EMAIL_WEBHOOK_URL`) |
 | `SS_EMAIL_WEBHOOK_URL` | Alternative HTTPS webhook transport for transactional auth emails | Optional alternative to `RESEND_API_KEY` |
 | `SS_NEWS_API_KEY` | Optional Marketaux/NewsAPI headlines key | Optional |
 | `UCDP_ACCESS_TOKEN` | Optional UCDP georeferenced conflict layer token | Optional |
 - Never commit secret values, never store them in D1 tables, and never paste them in chat or PRs.
 - Authentication uses first-party Cloudflare D1 email/password accounts only; Google OAuth routes and secrets are retired.
-- `INDIA_API_HOST=stock.indianapi.in` is a server variable tracked in `vite.config.ts`.
+- `INDIA_API_HOST=stock.indianapi.in`, `MARKET_DATA_MODE=public_licensed`, and `ENABLE_PUBLIC_EXCHANGE_QUOTES=true` are non-secret server variables tracked in `vite.config.ts`. Platform owner-only (`X2_OWNER_SUBJECT`) restrictions are removed.
 - App middleware logs `pathname` only. New password-reset and email-verification links place one-time codes in browser URL fragments. The recovery and security forms consume and scrub both current fragments and legacy query parameters. Verify Cloudflare Workers Logs query-string redaction in `strategic-souls` before enabling mail transport.
-- Scheduled Cron Triggers (`30 18 * * *` for 00:00 IST SOUL MEMORY reset + `*/15 * * * *` for scan job reaper & reference cache refresh) record heartbeats in `x9_system_heartbeats`, surfaced by `/api/health` and checked by `operations/monitoring/monitor.mjs`.
+- Scheduled Cron Triggers (`15,20,25 10 * * 1-5` UTC = 15:45–15:55 IST Mon–Fri for staggered post-NSE-close Nifty 50 daily refreshes; `30 18 * * *` for 00:00 IST SOUL MEMORY reset; `*/15 * * * *` for scan job reaper, reference cache refresh & safe bootstrap check) record heartbeats in `x9_system_heartbeats`, surfaced by `/api/health` and checked by `operations/monitoring/monitor.mjs`.
 ## 6. Instant Rollback & Cloudflare D1 Recovery
 ### Worker Code Rollback (Zero Data Loss, < 1 Minute)
 If a new release introduces any regression:
