@@ -2731,3 +2731,174 @@ dialog.x1-dialog::backdrop {
     font-size: 0.84rem;
   }
 }
+
+/* 12. Official TradingView Embedded Widgets (Obsidian #0B0C0E / #131518 / #262C36) */
+.x1-app .ve-tv-pulse-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: nowrap;
+  padding: 6px 12px;
+  border-radius: 12px;
+  border: 1px solid #262c36;
+  background: #131518;
+  min-width: 0;
+}
+.x1-app .ve-tv-ticker-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 46px;
+  overflow: hidden;
+  border-radius: 8px;
+}
+@media (max-width: 900px) {
+  .x1-app .ve-tv-pulse-bar {
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    gap: 10px;
+  }
+  .x1-app .ve-tv-ticker-wrap {
+    flex: 1 1 100%;
+    order: 2;
+  }
+  .x1-app .ve-tv-pulse-bar > .ve-pulse-cta {
+    order: 3;
+    width: 100%;
+    justify-content: center;
+  }
+}
+.x1-app .ve-tv-card-grid {
+  gap: 12px;
+}
+.x1-app .ve-tv-mcard {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px 8px !important;
+  background: #131518 !important;
+  border: 1px solid #262c36 !important;
+  border-radius: 14px;
+  min-width: 0;
+  overflow: hidden;
+  cursor: default;
+}
+.x1-app .ve-tv-mcard-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+  min-width: 0;
+}
+.x1-app .ve-tv-mcard-id {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+.x1-app .ve-tv-mcard-id .x51-mcard-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.x1-app .ve-tv-mcard-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid #262c36;
+  background: #0b0c0e;
+  color: #cad3dc;
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: border-color var(--ve-dur-micro) var(--ve-ease-micro), color var(--ve-dur-micro) var(--ve-ease-micro), background var(--ve-dur-micro) var(--ve-ease-micro);
+}
+.x1-app .ve-tv-mcard-open:hover,
+.x1-app .ve-tv-mcard-open:focus-visible {
+  border-color: rgba(118, 192, 255, 0.55);
+  color: #f3f4f6;
+  background: #1a1f28;
+}
+.x1-app .ve-tv-mcard-body {
+  width: 100%;
+  height: 166px;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #131518;
+}
+.x1-app .ve-tv-advanced-chart-wrap {
+  width: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid #262c36;
+  background: #131518;
+}
+@media (max-width: 520px) {
+  .x1-app .ve-tv-advanced-chart-wrap .tv-embed-shell {
+    height: 340px !important;
+  }
+  .x1-app .ve-tv-card-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+.x1-app .ve-tv-chart-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid #262c36;
+  background: #0b0c0e;
+  color: #cad3dc;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+.x1-app .tv-embed-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  text-align: center;
+  background: #131518;
+  color: #9ba3ae;
+  font-size: 0.82rem;
+}
+.x1-app .tv-embed-fallback-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.x1-app .ve-synced-rule-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid #262c36;
+  background: #0b0c0e;
+}
+.x1-app .ve-synced-rule-code {
+  display: block;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #131518;
+  border: 1px solid #22262c;
+  color: #e8edf2;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.82rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

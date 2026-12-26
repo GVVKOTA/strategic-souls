@@ -2,7 +2,6 @@ import { env } from "cloudflare:workers";
 import type { ScanUniversePreset } from "../research/research";
 import {
   getIndianApiUsageState,
-  getMarketQuotes,
   getNifty500CacheStatus,
   INDIANAPI_DOCS_URL,
   NIFTY_500_SCAN_UNIVERSE,
@@ -10,7 +9,6 @@ import {
   warmNifty500DailyBatch,
   type IndianApiUsageState,
 } from "../../../src/lib/marketData";
-import { getIndianExchangeSession } from "./exchange-calendar";
 import { resolveIndianApiConfig } from "./providers";
 import type {
   Candle,
@@ -341,18 +339,8 @@ export async function refreshSharedHistory(nowMs = Date.now()): Promise<{
   warmed: number;
   cachedTotal: number;
 }> {
-  // Refresh MCX commodities (1 single API credit) only when MCX is not on a full holiday/weekend
-  const mcxSession = getIndianExchangeSession("MCX", nowMs);
-  if (mcxSession.state === "OPEN") {
-    await getMarketQuotes(["MCX:GOLD", "MCX:SILVER", "MCX:CRUDEOIL"], {
-      concurrency: 1,
-      timeoutMs: 4_500,
-      purpose: "background_warm",
-      nowMs,
-    }).catch(() => {});
-  }
-
-  // Quota-aware bounded Nifty 500 batch: skips automatically on NSE weekends/holidays or at safety floor
+  // Quota-aware bounded Nifty 500 batch: skips automatically on NSE weekends/holidays or at safety floor.
+  // Dashboard market displays use official TradingView widgets (0 IndianAPI credits).
   const batch = await warmNifty500DailyBatch({
     batchSize: 15,
     concurrency: 3,

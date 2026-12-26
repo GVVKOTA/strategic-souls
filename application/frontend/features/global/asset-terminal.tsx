@@ -33,6 +33,13 @@ import { getEconomicCalendarEvents } from "../../../backend/services/market-data
 import { computeEventWindowReturn } from "../../../backend/engines/analytics";
 import { computeAssetTechnicalSnapshot } from "../../../backend/engines/signal-score";
 import { getCompanyEcosystem } from "../../../backend/services/market-data/sectors-and-ecosystem";
+import {
+  EMBED_WIDGET_SCRIPT,
+  advancedChartConfig,
+  resolveTradingViewSymbol,
+  widgetSource,
+} from "../../../backend/integrations/tradingview";
+import { TradingViewEmbed } from "../../components/tradingview-embed";
 import type { PublishedSoulCard } from "../../../backend/services/community/research-network";
 import type { NormalizedMarketQuote } from "../../../backend/services/market-data/data-types";
 import { fetchMarketQuotes } from "./private-market-client";
@@ -85,7 +92,7 @@ const emptyLayout: ChartLayout = {
 };
 function sanitizeProviderLabel(raw: string | null | undefined): string {
   if (!raw) return "Market data";
-  if (/angel\s*one|smartapi|private\s*owner|configured exchange feed/i.test(raw)) {
+  if (/private\s*owner|configured exchange feed/i.test(raw)) {
     return "Exchange data";
   }
   if (/ecb/i.test(raw)) return "ECB Reference";
@@ -259,6 +266,7 @@ const num = (v: number | null | undefined, digits = 2) =>
   v == null || !Number.isFinite(v)
     ? "—"
     : v.toLocaleString("en-IN", { maximumFractionDigits: digits });
+const normalizeZero = (v: number, eps = 0.05) => (Math.abs(v) < eps ? 0 : v);
 async function json<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(path, {
     ...init,
@@ -295,6 +303,12 @@ export default function AssetTerminal({
   const [infoOpen, setInfoOpen] = useState(false);
   const [indicatorsOpen, setIndicatorsOpen] = useState(false);
   const [chartFullscreen, setChartFullscreen] = useState(false);
+  const [chartEngine, setChartEngine] = useState<"tradingview" | "indianapi">("tradingview");
+  const tvSymbol = useMemo(() => resolveTradingViewSymbol(id), [id]);
+  const tvChartConfig = useMemo(
+    () => (tvSymbol ? advancedChartConfig(tvSymbol) : null),
+    [tvSymbol],
+  );
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -354,7 +368,6 @@ export default function AssetTerminal({
     observer.observe(el);
     return () => observer.disconnect();
   }, [chartFullscreen]);
-  // Reset hover and zoom cleanly when asset changes
   useEffect(() => {
     queueMicrotask(() => {
       setHover(null);
@@ -363,9 +376,10 @@ export default function AssetTerminal({
       setInfoOpen(false);
       setSaveMessage("");
       setTab("Overview");
+      setChartEngine("tradingview");
     });
   }, [id]);
-  // Fetch asset history + layout with stale-response protection
+  // Fetch cached IndianAPI asset history + layout with stale-response protection (0 live credits burned on modal open)
   useEffect(() => {
     const ctrl = new AbortController();
     let alive = true;
@@ -377,8 +391,9 @@ export default function AssetTerminal({
     });
     const timeout = setTimeout(() => ctrl.abort(), 12000);
     const endpoint = authenticated ? "/api/x2/data" : "/api/market/public";
+    const cacheQuery = authenticated ? "&cacheOnly=1" : "";
     json<{ asset: AssetResearch; layout: ChartLayout }>(
-      `${endpoint}?id=${encodeURIComponent(reqId)}&interval=${interval}`,
+      `${endpoint}?id=${encodeURIComponent(reqId)}&interval=${interval}${cacheQuery}`,
       { signal: ctrl.signal },
     )
       .then((v) => {
@@ -419,15 +434,15 @@ export default function AssetTerminal({
       clearTimeout(timeout);
     };
   }, [authenticated, id, interval, reload]);
-  // Fetch live/latest quote snapshot for market instruments
+  // Read cached quote snapshot for market instruments without burning IndianAPI credits on modal open
   useEffect(() => {
-    if (!id || id.startsWith("ECB:") || id.startsWith("UST:") || id.startsWith("TREASURY:")) {
+    if (!authenticated || !id || id.startsWith("ECB:") || id.startsWith("UST:") || id.startsWith("TREASURY:")) {
       queueMicrotask(() => setOwnerQuote(null));
       return;
     }
     let alive = true;
     const reqId = id;
-    fetchMarketQuotes([reqId])
+    fetchMarketQuotes([reqId], { cacheOnly: true })
       .then((res) => {
         if (alive && activeIdRef.current === reqId) {
           setOwnerQuote(res.quotes[0] ?? null);
@@ -439,7 +454,7 @@ export default function AssetTerminal({
     return () => {
       alive = false;
     };
-  }, [id, reload]);
+  }, [authenticated, id, reload]);
   // Fetch Ideas tab lazily
   useEffect(() => {
     if (tab !== "Ideas") return;
@@ -888,31 +903,52 @@ export default function AssetTerminal({
         <div className="ss-v31-asset-sub">{venueSubtitle(id, asset, ownerQuote)}</div>
         <h1 className="ss-v31-asset-title">{displayTitle}</h1>
         <div className="ss-v31-asset-price-row">
-          <strong className="ss-v31-asset-price">
-            {formatDisplayPrice(heroPrice, id, asset)}
-          </strong>
-          {sessionChangePct !== null && (
-            <span className={`ss-v31-hero-delta is-${sessionDir}`}>
-              {sessionChangeAbs !== null
-                ? `${sessionChangeAbs >= 0 ? "+" : ""}${num(sessionChangeAbs, id.startsWith("ECB:") ? 4 : 2)} `
-                : ""}
-              ({sessionChangePct >= 0 ? "+" : ""}
-              {sessionChangePct.toFixed(2)}%)
-              <small> Session</small>
+          {heroPrice !== null ? (
+            <strong className="ss-v31-asset-price">
+              {formatDisplayPrice(heroPrice, id, asset)}
+            </strong>
+          ) : tvSymbol ? (
+            <span className="x1-caption" style={{ fontSize: "0.86rem" }}>
+              Live interactive chart via TradingView ({tvSymbol})
             </span>
+          ) : (
+            <strong className="ss-v31-asset-price">—</strong>
           )}
+          {sessionChangePct !== null && (() => {
+            const cleanPct = normalizeZero(sessionChangePct, 0.005);
+            const cleanAbs = sessionChangeAbs !== null ? normalizeZero(sessionChangeAbs, 0.0005) : null;
+            return (
+              <span className={`ss-v31-hero-delta is-${cleanPct === 0 ? "flat" : sessionDir}`}>
+                {cleanAbs !== null
+                  ? `${cleanAbs > 0 ? "+" : ""}${num(cleanAbs, id.startsWith("ECB:") ? 4 : 2)} `
+                  : ""}
+                ({cleanPct > 0 ? "+" : ""}
+                {cleanPct.toFixed(2)}%)
+                <small> Session</small>
+              </span>
+            );
+          })()}
         </div>
         <div className="ss-v31-asset-meta-line">
-          <span>{formatStatusSummary(asset, ownerQuote, latestRow?.date ?? null, clockMs)}</span>
-          {rangeMetrics.pct !== null && (
-            <span className={`ss-v31-range-chip is-${rangeMetrics.dir}`}>
-              {range}: {rangeMetrics.pct >= 0 ? "+" : ""}
-              {rangeMetrics.pct.toFixed(2)}%
-            </span>
-          )}
+          <span>
+            {heroPrice !== null
+              ? formatStatusSummary(asset, ownerQuote, latestRow?.date ?? null, clockMs)
+              : tvSymbol
+                ? "Official TradingView real-time display"
+                : formatStatusSummary(asset, ownerQuote, latestRow?.date ?? null, clockMs)}
+          </span>
+          {rangeMetrics.pct !== null && (() => {
+            const cleanRangePct = normalizeZero(rangeMetrics.pct, 0.005);
+            return (
+              <span className={`ss-v31-range-chip is-${cleanRangePct === 0 ? "flat" : rangeMetrics.dir}`}>
+                {range}: {cleanRangePct > 0 ? "+" : ""}
+                {cleanRangePct.toFixed(2)}%
+              </span>
+            );
+          })()}
         </div>
       </div>
-      {error && (
+      {error && !tvSymbol && (
         <div role="alert" className="x2-error ss-v31-error-bar">
           <span>{error}</span>
           <button type="button" onClick={() => setReload((n) => n + 1)}>
@@ -938,13 +974,69 @@ export default function AssetTerminal({
           </p>
         </div>
       )}
-      {/* CHART-FIRST SECTION (Always immediately visible above the fold!) */}
+      {/* CHART-FIRST SECTION (Interactive TradingView Advanced Chart + IndianAPI Daily Close toggle) */}
       <div
         ref={chartBoxRef}
         className={
           "ss-v31-chart-card" + (chartFullscreen ? " is-fullscreen" : "")
         }
       >
+        {tvSymbol && tvChartConfig && chartEngine === "tradingview" ? (
+          <>
+            <div className="ss-v31-chart-head">
+              <div className="ss-v31-readout" aria-live="polite">
+                <span className="ve-tv-chart-pill">TradingView · {tvSymbol}</span>
+                {shown.length > 0 && (
+                  <button
+                    type="button"
+                    className="x1-text-button"
+                    style={{ fontSize: "0.78rem" }}
+                    onClick={() => setChartEngine("indianapi")}
+                  >
+                    Daily Close view
+                  </button>
+                )}
+              </div>
+              <div className="ss-v31-chart-mini-tools">
+                <button
+                  type="button"
+                  aria-label={chartFullscreen ? "Exit fullscreen chart" : "Fullscreen chart"}
+                  onClick={() => setChartFullscreen((v) => !v)}
+                >
+                  {chartFullscreen ? (
+                    <Minimize2 size={15} aria-hidden="true" />
+                  ) : (
+                    <Maximize2 size={15} aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+            </div>
+            <div className="ve-tv-advanced-chart-wrap">
+              <TradingViewEmbed
+                scriptUrl={EMBED_WIDGET_SCRIPT.advancedChart}
+                config={tvChartConfig}
+                title={`${displayTitle} Interactive Chart`}
+                height={chartFullscreen ? 520 : 400}
+                reloadKey={reload}
+                fallbackHref={widgetSource("chart", tvSymbol)}
+                fallbackLabel="Open on TradingView"
+              />
+            </div>
+          </>
+        ) : (
+        <>
+        {tvSymbol && (
+          <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 6 }}>
+            <button
+              type="button"
+              className="x1-text-button"
+              style={{ fontSize: "0.8rem" }}
+              onClick={() => setChartEngine("tradingview")}
+            >
+              Back to TradingView Interactive Chart
+            </button>
+          </div>
+        )}
         {loading && !asset ? (
           <div className="ss-v31-chart-empty" role="status" style={{ display: "flex", flexDirection: "column", gap: 10, padding: "18px 16px" }}>
             <div className="ve-skel" style={{ height: 18, width: "42%" }} />
@@ -1434,9 +1526,11 @@ export default function AssetTerminal({
             </div>
           </div>
         )}
+        </>
+        )}
       </div>
-      {/* Technical Snapshot 4-Pill Strip (Trend, Momentum RSI14, Volume vs 20D Avg, 20D Range) */}
-      {derivedAllowed && rows.length >= 2 && (
+      {/* Technical Snapshot 4-Pill Strip (Trend, Momentum RSI14, Volume vs 20D Avg, 20D Close Range) */}
+      {derivedAllowed && rows.length >= 2 ? (
         <section className="ve-tech-snapshot-strip" aria-label="Technical Snapshot">
           <div className="ve-tech-pill">
             <span className="ve-tech-pill-k">Trend</span>
@@ -1466,9 +1560,19 @@ export default function AssetTerminal({
           <div className="ve-tech-pill">
             <span className="ve-tech-pill-k">{techSnapshot.range20d.title}</span>
             <strong className="ve-tech-pill-v is-neutral">
-              {techSnapshot.range20d.supportPct !== null && techSnapshot.range20d.resistancePct !== null
-                ? `Low -${techSnapshot.range20d.supportPct.toFixed(1)}% · High +${techSnapshot.range20d.resistancePct.toFixed(1)}%`
-                : "Warm-up"}
+              {(() => {
+                if (
+                  techSnapshot.range20d.supportPct === null ||
+                  techSnapshot.range20d.resistancePct === null
+                ) {
+                  return "Warm-up";
+                }
+                const sup = normalizeZero(techSnapshot.range20d.supportPct, 0.05);
+                const res = normalizeZero(techSnapshot.range20d.resistancePct, 0.05);
+                const lowLabel = sup === 0 ? "Low 0.0%" : `Low -${sup.toFixed(1)}%`;
+                const highLabel = res === 0 ? "High 0.0%" : `High +${res.toFixed(1)}%`;
+                return `${lowLabel} · ${highLabel}`;
+              })()}
             </strong>
             <small className="ve-tech-pill-sub">
               {techSnapshot.range20d.low20 !== null && techSnapshot.range20d.high20 !== null
@@ -1479,7 +1583,30 @@ export default function AssetTerminal({
             </small>
           </div>
         </section>
-      )}
+      ) : !loading ? (
+        <section className="ve-tech-snapshot-strip" aria-label="Technical Snapshot">
+          <div className="ve-tech-pill">
+            <span className="ve-tech-pill-k">Trend</span>
+            <strong className="ve-tech-pill-v is-neutral">—</strong>
+            <small className="ve-tech-pill-sub">Not cached yet</small>
+          </div>
+          <div className="ve-tech-pill">
+            <span className="ve-tech-pill-k">Momentum</span>
+            <strong className="ve-tech-pill-v is-neutral">RSI —</strong>
+            <small className="ve-tech-pill-sub">Cached IndianAPI</small>
+          </div>
+          <div className="ve-tech-pill">
+            <span className="ve-tech-pill-k">Volume</span>
+            <strong className="ve-tech-pill-v is-neutral">Vol: N/A</strong>
+            <small className="ve-tech-pill-sub">20D average</small>
+          </div>
+          <div className="ve-tech-pill">
+            <span className="ve-tech-pill-k">20D Close Range</span>
+            <strong className="ve-tech-pill-v is-neutral">—</strong>
+            <small className="ve-tech-pill-sub">20-session close range</small>
+          </div>
+        </section>
+      ) : null}
       {/* Primary Action Strip: Blue Scan Asset + Teal Watchlist + Price alerts + Save Layout */}
       <div className="ss-v31-asset-cta-row">
         <button

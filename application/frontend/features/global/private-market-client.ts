@@ -98,7 +98,17 @@ export function fetchMarketInstruments(params: {
   if (params.limit) qs.set("limit", String(params.limit));
   return fetchMarketJson(`/api/market/instruments?${qs.toString()}`);
 }
-export function fetchMarketQuotes(ids?: readonly string[]): Promise<MarketQuoteResponse> {
-  const qs = ids && ids.length > 0 ? `?ids=${encodeURIComponent(ids.join(","))}` : "";
-  return fetchMarketJson<MarketQuoteResponse>(`/api/market/quote${qs}`, undefined, 15_000);
+export function fetchMarketQuotes(
+  ids?: readonly string[],
+  options: { cacheOnly?: boolean } = {},
+): Promise<MarketQuoteResponse> {
+  const qs = new URLSearchParams();
+  if (ids && ids.length > 0) qs.set("ids", ids.join(","));
+  if (options.cacheOnly) qs.set("cacheOnly", "1");
+  const query = qs.toString();
+  return fetchMarketJson<MarketQuoteResponse>(
+    `/api/market/quote${query ? `?${query}` : ""}`,
+    undefined,
+    15_000,
+  );
 }

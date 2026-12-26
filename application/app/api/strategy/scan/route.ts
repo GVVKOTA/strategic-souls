@@ -75,7 +75,7 @@ function guestRateKey(request: Request): string {
   return `guest-scan:${ip.slice(0, 48)}`;
 }
 
-async function computeFeaturedDailyCounts() {
+async function computeFeaturedDailyCounts(subject = "guest") {
   const nowMs = Date.now();
   const cached = await readMetaCache<{
     asOf: string;
@@ -113,7 +113,7 @@ async function computeFeaturedDailyCounts() {
     return computed;
   }
 
-  const data = await researchUniverse("guest", {
+  const data = await researchUniverse(subject, {
     interval: "1d",
     universePreset: "MARKET",
     limit: 500,
@@ -210,7 +210,7 @@ async function handle(request: Request): Promise<Response> {
           { headers },
         );
       }
-      const featured = await computeFeaturedDailyCounts();
+      const featured = await computeFeaturedDailyCounts(maybeUser?.userId ?? "guest");
       return Response.json(
         { ok: true, featured: { ...featured, source: "IndianAPI" } },
         { headers },

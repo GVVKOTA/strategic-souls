@@ -196,17 +196,21 @@ export default function ResearchNetworkShell({
   const [niftySetups, setNiftySetups] = useState<
     { id: string; label: string; formula: string; matched: number; eligible: number }[]
   >([]);
+  const [niftyUniverseCount, setNiftyUniverseCount] = useState<number>(0);
   const [niftySetupsLoading, setNiftySetupsLoading] = useState(true);
   useEffect(() => {
     const ctrl = new AbortController();
     void api<{
       featured?: {
+        universeCount?: number;
         items?: { id: string; label: string; formula: string; matched: number; eligible: number }[];
       };
     }>("/api/strategy/scan?featured=1", undefined, { signal: ctrl.signal })
       .then((res) => {
         if (!ctrl.signal.aborted && Array.isArray(res.featured?.items)) {
-          setNiftySetups(res.featured.items);
+          const valid = res.featured.items.filter((item) => item.eligible > 0);
+          setNiftySetups(valid);
+          setNiftyUniverseCount(res.featured.universeCount ?? valid[0]?.eligible ?? 0);
         }
       })
       .catch(() => {})
@@ -1298,10 +1302,14 @@ export default function ResearchNetworkShell({
                     Today&apos;s Top Nifty 500 Setups
                   </h2>
                   <p className="x1-caption" style={{ margin: "2px 0 0" }}>
-                    Live daily NSE scan matches across Nifty 500 stocks · tap any setup to inspect in Strategy
+                    {niftyUniverseCount > 0
+                      ? `IndianAPI · ${niftyUniverseCount} of 500 Nifty 500 cached · tap any setup to inspect in Strategy`
+                      : "Daily NSE scan matches across cached Nifty 500 stocks · tap any setup to inspect in Strategy"}
                   </p>
                 </div>
-                <span className="x51-pill x51-pill-green">1D · Nifty 500</span>
+                <span className="x51-pill x51-pill-green">
+                  {niftyUniverseCount > 0 ? `1D · ${niftyUniverseCount}/500` : "1D · Nifty 500"}
+                </span>
               </div>
               {niftySetupsLoading ? (
                 <div className="ve-nifty-setups-grid">
@@ -1312,26 +1320,29 @@ export default function ResearchNetworkShell({
                 </div>
               ) : (
                 <div className="ve-nifty-setups-grid">
-                  {niftySetups.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className="ve-nifty-setup-item"
-                      onClick={() => {
-                        notify(`Loaded "${item.label}" into Strategy Builder.`);
-                        onCopyToStrategy(item.formula);
-                      }}
-                    >
-                      <span className="ve-nifty-setup-meta">
-                        <strong>{item.label}</strong>
-                        <small>{item.matched} of {item.eligible} Nifty 500 matched</small>
-                      </span>
-                      <span className="ve-nifty-setup-badge">
-                        <Play size={11} aria-hidden="true" />
-                        <span>{item.matched}/{item.eligible}</span>
-                      </span>
-                    </button>
-                  ))}
+                  {niftySetups.map((item) => {
+                    const denom = item.eligible || niftyUniverseCount;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className="ve-nifty-setup-item"
+                        onClick={() => {
+                          notify(`Loaded "${item.label}" into Strategy Builder.`);
+                          onCopyToStrategy(item.formula);
+                        }}
+                      >
+                        <span className="ve-nifty-setup-meta">
+                          <strong>{item.label}</strong>
+                          <small>{item.matched} of {denom} cached</small>
+                        </span>
+                        <span className="ve-nifty-setup-badge">
+                          <Play size={11} aria-hidden="true" />
+                          <span>{item.matched}/{denom}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </section>

@@ -250,8 +250,9 @@ test("Sections 1, 2, 4 & 5 UI & CSS contracts: Classic jargon stripped, 2x2 mobi
   assert.match(assetSrc, /ve-tech-snapshot-strip/);
   assert.match(assetSrc, /Technical Snapshot/);
 
-  // Section 5 Bug 1 & Bug 2: Market Pulse spacing & Portfolio P&L specificity override
-  assert.match(pulseSrc, /ve-pulse-label/);
+  // Section 5 Bug 1 & Bug 2: Market Pulse TradingView bar & Portfolio P&L specificity override
+  assert.match(pulseSrc, /ve-tv-pulse-bar/);
+  assert.match(pulseSrc, /ve-tv-ticker-wrap/);
   assert.match(pulseSrc, /ve-primary-emerald ve-pulse-cta/);
   assert.match(veCss, /\.x1-app \.ve-pulse-chip\s*\{[^}]*flex-shrink:\s*0;[^}]*white-space:\s*nowrap;/s);
   assert.match(veCss, /\.x1-app \.ve-pulse-chip > \*\s*\{[^}]*flex-shrink:\s*0;/s);

@@ -261,78 +261,48 @@ export default function Strategy({
   const scanSource = chosenScope;
   const exchangeScopeUnavailable = !exchangeAvailable && scanSource === "MARKET";
   const [watchlistId, setWatchlistId] = useState<string>(initialWatchlistId ?? "");
-  // Timeframe: strictly 30m, 1H, 3H, 6H, 24H (default 24H / 1d)
   const [interval, setInterval] = useState<UserTimeframe>("1d");
-  // Restore saved guest/member draft on initial mount when no explicit formula/instrument was passed
+  const draftHydratedRef = useRef(false);
+  // Hydrate saved draft once on initial mount (never re-overwrites active state on workspace reloads or traps user in stale Advanced draft)
   useEffect(() => {
+    if (draftHydratedRef.current) return;
+    draftHydratedRef.current = true;
     if (initialFormula || initialInstrument || initialUniversePreset) return;
     try {
       const raw = window.localStorage.getItem(STRATEGY_DRAFT_STORAGE_KEY);
       if (!raw) return;
       const parsed = JSON.parse(raw) as Partial<{
-        scanTier: ScanTierMode;
         classicPresetId: string;
         classicFormula: string;
-        advancedFormula: string;
         chosenScope: "MARKET" | "MY_WATCHLIST";
-        interval: UserTimeframe;
-        name: string;
       }>;
       queueMicrotask(() => {
-        // Smart default: never trap users in Advanced + empty Watchlist on landing
-        if (parsed.scanTier === "CLASSIC" || (parsed.scanTier === "ADVANCED" && authenticated)) {
-          setScanTier(parsed.scanTier);
-        }
-        if (typeof parsed.classicPresetId === "string" && findClassicPresetById(parsed.classicPresetId)) {
-          setClassicPresetId(parsed.classicPresetId);
-        }
-        if (typeof parsed.classicFormula === "string" && parsed.classicFormula.trim()) {
-          setClassicFormula(parsed.classicFormula);
-        }
-        const effectiveAdv =
-          typeof parsed.advancedFormula === "string" && parsed.advancedFormula.trim()
-            ? parsed.advancedFormula.trim()
-            : DEFAULT_ADVANCED_FORMULA;
-        if (typeof parsed.advancedFormula === "string" && parsed.advancedFormula.trim()) {
-          setAdvancedFormula(parsed.advancedFormula);
-          const parsedTree = treeFromFormula(parsed.advancedFormula);
-          if (parsedTree) {
-            setTree(parsedTree);
-            setDslTreeSynced(true);
-          } else {
-            setDslTreeSynced(false);
-          }
+        const matchedPreset =
+          typeof parsed.classicPresetId === "string"
+            ? findClassicPresetById(parsed.classicPresetId)
+            : null;
+        const restoredFormula =
+          typeof parsed.classicFormula === "string" && parsed.classicFormula.trim()
+            ? parsed.classicFormula.trim()
+            : matchedPreset?.formula ?? initialClassic.formula;
+        if (matchedPreset) setClassicPresetId(matchedPreset.id);
+        setClassicFormula(restoredFormula);
+        setAdvancedFormula(restoredFormula);
+        const parsedTree = treeFromFormula(restoredFormula);
+        if (parsedTree) {
+          setTree(parsedTree);
+          setDslTreeSynced(true);
+        } else {
+          setDslTreeSynced(false);
         }
         if (parsed.chosenScope === "MARKET") {
           setScanSource("MARKET");
-        } else if (parsed.chosenScope === "MY_WATCHLIST" && authenticated && (workspace?.records.some((r) => r.kind === "watchlist" && (r.payload.items?.length ?? 0) > 0))) {
-          setScanSource("MY_WATCHLIST");
-        }
-        const restoredTier: ScanTierMode =
-          parsed.scanTier === "ADVANCED" && authenticated ? "ADVANCED" : "CLASSIC";
-        if (
-          parsed.interval === "30m" ||
-          parsed.interval === "1h" ||
-          parsed.interval === "1d" ||
-          (restoredTier === "ADVANCED" && (parsed.interval === "3h" || parsed.interval === "6h"))
-        ) {
-          setInterval(parsed.interval);
-        }
-        if (restoredTier === "ADVANCED") {
-          const derived = deriveSoulNameFromFormula(effectiveAdv);
-          const savedName = typeof parsed.name === "string" ? parsed.name.trim() : "";
-          const staleEmaMismatch =
-            savedName === "EMA 20 Breakout" &&
-            !/ema\(\s*close\s*,\s*20\s*\)/i.test(effectiveAdv);
-          setName(savedName && !staleEmaMismatch ? savedName : derived);
-        } else if (typeof parsed.name === "string") {
-          setName(parsed.name);
         }
       });
     } catch {
       /* Ignore storage failures */
     }
-  }, [initialFormula, initialInstrument, initialUniversePreset, authenticated, workspace]);
+  }, [initialFormula, initialInstrument, initialUniversePreset, initialClassic.formula]);
   // Fetch live Nifty 50 match counts for One-Tap Daily Featured Scans
   useEffect(() => {
     const ctrl = new AbortController();
@@ -525,6 +495,14 @@ export default function Strategy({
     queueMicrotask(() => {
       if (!alive) return;
       const matched = findClassicPresetByFormula(clean);
+      const parsed = treeFromFormula(clean);
+      if (parsed) {
+        setTree(parsed);
+        setDslTreeSynced(true);
+      } else {
+        setDslTreeSynced(false);
+      }
+      setAdvancedFormula(clean);
       if (matched) {
         setScanTier("CLASSIC");
         setClassicPresetId(matched.id);
@@ -535,14 +513,6 @@ export default function Strategy({
       } else {
         setScanTier("ADVANCED");
         setAdvancedEntry("BUILD");
-        setAdvancedFormula(clean);
-        const parsed = treeFromFormula(clean);
-        if (parsed) {
-          setTree(parsed);
-          setDslTreeSynced(true);
-        } else {
-          setDslTreeSynced(false);
-        }
         nameManualRef.current = false;
         setName(deriveSoulNameFromFormula(clean));
       }
@@ -661,8 +631,18 @@ export default function Strategy({
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
   }
+  function syncRuleTree(formula: string) {
+    const parsed = treeFromFormula(formula);
+    if (parsed) {
+      setTree(parsed);
+      setDslTreeSynced(true);
+    } else {
+      setDslTreeSynced(false);
+    }
+  }
   function selectMode(nextTier: ScanTierMode) {
     const switchingFromClassic = scanTier === "CLASSIC" && nextTier === "ADVANCED";
+    const switchingFromAdvanced = scanTier === "ADVANCED" && nextTier === "CLASSIC";
     setScanTier(nextTier);
     setScanError("");
     setNameError("");
@@ -673,13 +653,7 @@ export default function Strategy({
       if (switchingFromClassic && targetFormula) {
         setAdvancedFormula(targetFormula);
       }
-      const parsed = treeFromFormula(targetFormula);
-      if (parsed) {
-        setTree(parsed);
-        setDslTreeSynced(true);
-      } else {
-        setDslTreeSynced(false);
-      }
+      syncRuleTree(targetFormula);
       if (switchingFromClassic) {
         nameManualRef.current = false;
         setName(deriveSoulNameFromFormula(targetFormula, displayClassicTitle));
@@ -689,6 +663,14 @@ export default function Strategy({
     } else {
       if (interval === "3h" || interval === "6h") {
         setInterval("1d");
+      }
+      if (switchingFromAdvanced && advancedFormula.trim()) {
+        const matched = findClassicPresetByFormula(advancedFormula.trim());
+        if (matched) {
+          setClassicPresetId(matched.id);
+          setClassicFormula(matched.formula);
+          setClassicCustomLabel(null);
+        }
       }
       if (!nameManualRef.current) {
         setName("");
@@ -700,13 +682,7 @@ export default function Strategy({
     setAdvancedEntry(nextEntry);
     setScanError("");
     if (nextEntry === "BUILD") {
-      const parsed = treeFromFormula(advancedFormula);
-      if (parsed) {
-        setTree(parsed);
-        setDslTreeSynced(true);
-      } else {
-        setDslTreeSynced(false);
-      }
+      syncRuleTree(advancedFormula);
       if (!nameManualRef.current) {
         setName(deriveSoulNameFromFormula(advancedFormula));
       }
@@ -714,27 +690,20 @@ export default function Strategy({
     scrollStrategyTop();
   }
   function applyClassicPreset(preset: ClassicPreset) {
+    setClassicPresetId(preset.id);
+    setClassicCustomLabel(null);
+    setClassicFormula(preset.formula);
+    setAdvancedFormula(preset.formula);
+    syncRuleTree(preset.formula);
+    setScanError("");
     if (scanTier === "ADVANCED") {
-      setAdvancedFormula(preset.formula);
-      const parsed = treeFromFormula(preset.formula);
-      if (parsed) {
-        setTree(parsed);
-        setDslTreeSynced(true);
-      } else {
-        setDslTreeSynced(false);
-      }
       if (!nameManualRef.current) {
         setName(deriveSoulNameFromFormula(preset.formula, preset.label));
       }
       setAdvancedEntry("BUILD");
-      setScanError("");
       return;
     }
-    setClassicPresetId(preset.id);
-    setClassicCustomLabel(null);
-    setClassicFormula(preset.formula);
     if (!nameManualRef.current) setName("");
-    setScanError("");
   }
   function handleScopeChange(nextScope: "MARKET" | "MY_WATCHLIST") {
     if (nextScope !== scanSource) setScopedInstrument("");
@@ -956,8 +925,12 @@ export default function Strategy({
   }
   async function executeScan(overrideClassic?: { formula: string; label: string; presetId?: string }) {
     if (sessionPending) return;
-    const targetFormula = overrideClassic ? overrideClassic.formula : effectiveFormula;
     const targetTier: ScanTierMode = overrideClassic ? "CLASSIC" : scanTier;
+    const targetFormula = overrideClassic
+      ? overrideClassic.formula
+      : targetTier === "CLASSIC"
+        ? classicFormula
+        : advancedFormula;
     const targetSource: ScanUniversePreset = overrideClassic ? "MARKET" : scanSource;
     const targetInterval: X3Timeframe = overrideClassic ? "1d" : interval;
     // Allow guests zero-friction Classic preset previews on Nifty 50; prompt sign-in for Advanced or Watchlist.
@@ -1355,6 +1328,8 @@ export default function Strategy({
                 if (matchedPreset) setClassicPresetId(matchedPreset.id);
                 setClassicCustomLabel(chip.label);
                 setClassicFormula(chip.formula);
+                setAdvancedFormula(chip.formula);
+                syncRuleTree(chip.formula);
                 nameManualRef.current = false;
                 setName(chip.label);
                 setScanError("");
@@ -1504,9 +1479,10 @@ export default function Strategy({
                               if (nextVal === "" || /^\d*\.?\d*$/.test(nextVal)) {
                                 setParamDrafts((prev) => ({ ...prev, [param.id]: nextVal }));
                                 if (/^\d+(?:\.\d+)?$/.test(nextVal)) {
-                                  setClassicFormula((cur) =>
-                                    replaceFormulaToken(cur, param, nextVal),
-                                  );
+                                  const updatedFormula = replaceFormulaToken(classicFormula, param, nextVal);
+                                  setClassicFormula(updatedFormula);
+                                  setAdvancedFormula(updatedFormula);
+                                  syncRuleTree(updatedFormula);
                                   setClassicCustomLabel(null);
                                   setScanError("");
                                 }
@@ -1541,6 +1517,8 @@ export default function Strategy({
                       className="ss-v31-tool-btn ve-secondary-action"
                       onClick={() => {
                         setClassicFormula(activePreset.formula);
+                        setAdvancedFormula(activePreset.formula);
+                        syncRuleTree(activePreset.formula);
                         setClassicCustomLabel(null);
                         setScanError("");
                       }}
@@ -1738,28 +1716,53 @@ export default function Strategy({
                         setScanError("");
                       }}>Reset rules</button>
                     </div>
-                    {!dslTreeSynced && (
-                      <div className="ve-amber-notice" role="status">
-                        Custom formula active — the Rule expression below is the active rule. Visual Rule Builder updates automatically for standard threshold rules.
+                    {dslTreeSynced ? (
+                      <RuleEditor
+                        tree={tree}
+                        onChange={(nextTree) => {
+                          setTree(nextTree);
+                          setDslTreeSynced(true);
+                          setScanError("");
+                          try {
+                            const compiled = compileTree(nextTree).formula;
+                            setAdvancedFormula(compiled);
+                            if (!nameManualRef.current) {
+                              setName(deriveSoulNameFromFormula(compiled));
+                            }
+                          } catch {
+                            setAdvancedFormula("");
+                          }
+                        }}
+                      />
+                    ) : (
+                      <div className="ve-synced-rule-box" role="region" aria-label="Synced expression rule">
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                          <strong style={{ fontSize: "0.86rem", color: "#F0EFEA" }}>
+                            Synced rule expression
+                          </strong>
+                          <button
+                            type="button"
+                            className="x1-secondary"
+                            style={{ minHeight: 34, padding: "4px 10px", fontSize: "0.78rem" }}
+                            onClick={() => {
+                              setTree(DEFAULT_ADVANCED_TREE);
+                              setAdvancedFormula(DEFAULT_ADVANCED_FORMULA);
+                              setDslTreeSynced(true);
+                              if (!nameManualRef.current) {
+                                setName(deriveSoulNameFromFormula(DEFAULT_ADVANCED_FORMULA));
+                              }
+                              setScanError("");
+                            }}
+                          >
+                            Switch to visual blocks
+                          </button>
+                        </div>
+                        <code className="ve-synced-rule-code">{advancedFormula}</code>
+                        <span className="x1-caption" style={{ fontSize: "0.78rem" }}>
+                          Synchronized 1:1 with the Rule expression editor below. Edit crossover or multi-indicator formulas directly in DSL.
+                        </span>
                       </div>
                     )}
-                    <RuleEditor
-                      tree={tree}
-                      onChange={(nextTree) => {
-                        setTree(nextTree);
-                        setDslTreeSynced(true);
-                        setScanError("");
-                        try {
-                          const compiled = compileTree(nextTree).formula;
-                          setAdvancedFormula(compiled);
-                          if (!nameManualRef.current) {
-                            setName(deriveSoulNameFromFormula(compiled));
-                          }
-                        } catch {
-                          setAdvancedFormula("");
-                        }
-                      }}
-                    />
                     <div className="x54-field-group">
                       <label
                         className="x54-field-label"
@@ -2538,6 +2541,8 @@ export default function Strategy({
                                 setScanTier("CLASSIC");
                                 setClassicCustomLabel("Close above EMA(20)");
                                 setClassicFormula("close > ema(close, 20)");
+                                setAdvancedFormula("close > ema(close, 20)");
+                                syncRuleTree("close > ema(close, 20)");
                                 setScanError("");
                               }}
                             >
@@ -2556,6 +2561,8 @@ export default function Strategy({
                                   setClassicCustomLabel("RSI(14) below 50");
                                 }
                                 setClassicFormula("rsi(close, 14) < 50");
+                                setAdvancedFormula("rsi(close, 14) < 50");
+                                syncRuleTree("rsi(close, 14) < 50");
                                 setScanError("");
                               }}
                             >

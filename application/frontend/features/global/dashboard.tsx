@@ -137,7 +137,7 @@ type Props = {
   selectedEvent?: string;
 };
 type ResearchQuote = { id: string; name: string; assetClass: string; currency: string; providerId: string;
-  value: number; pctChange: number | null; latestDate: string; quality: string; attribution: { label: string } };
+  value: number; pctChange: number | null; changePct?: number | null; latestDate: string; quality: string; attribution: { label: string } };
 export function assetName(id: string, data: MarketSnapshot | null) {
   return (
     [...(data?.quotes || []), ...(data?.yields || [])].find((q) => q.id === id)
@@ -382,6 +382,7 @@ export default function Global({
     0,
   );
   const [scopedQuotes, setScopedQuotes] = useState<ResearchQuote[]>([]);
+  const [scopedQuotesLoading, setScopedQuotesLoading] = useState(false);
   const [scopedQuoteError, setScopedQuoteError] = useState("");
   const quoteKey = [...new Set([
     ...(["DASHBOARD", "WATCHLISTS"].includes(globalView) ? activeList?.payload.items ?? [] : []),
@@ -391,6 +392,9 @@ export default function Global({
   useEffect(() => {
     if (!authenticated || !quoteKey || refreshing) return;
     const controller = new AbortController();
+    queueMicrotask(() => {
+      if (!controller.signal.aborted) setScopedQuotesLoading(true);
+    });
     const ids = quoteKey.split(",");
     const fetchChunk = (start: number) => api<{ quotes: ResearchQuote[] }>(
       "/api/market/quote?" + new URLSearchParams({ scope: "shared", ids: ids.slice(start, start + 50).join(",") }),
@@ -403,7 +407,8 @@ export default function Global({
           setScopedQuoteError("");
         }
       })
-      .catch((err: Error) => { if (!controller.signal.aborted) { setScopedQuoteError(err.message); } });
+      .catch((err: Error) => { if (!controller.signal.aborted) { setScopedQuoteError(err.message); } })
+      .finally(() => { if (!controller.signal.aborted) setScopedQuotesLoading(false); });
     return () => controller.abort();
   }, [authenticated, quoteKey, refreshing, marketAsOf]);
   const quotes = new Map<string, ResearchQuote>();
@@ -876,9 +881,8 @@ export default function Global({
                           const q = quotes.get(symId) ?? quotes.get(symId.toUpperCase());
                           const matchedToday = matchedTodayIds.has(symId.toUpperCase());
                           const label = symId.includes(":") ? symId.split(":")[1] : symId;
-                          const pct = typeof (q as { changePct?: number | null } | undefined)?.changePct === "number"
-                            ? (q as { changePct?: number | null }).changePct!
-                            : null;
+                          const rawPct = q?.changePct ?? q?.pctChange;
+                          const pct = typeof rawPct === "number" && Number.isFinite(rawPct) ? rawPct : null;
                           return (
                             <button
                               key={symId}
@@ -900,6 +904,12 @@ export default function Global({
                                       </span>
                                     )}
                                   </>
+                                ) : scopedQuotesLoading ? (
+                                  <span
+                                    className="ve-skel"
+                                    style={{ display: "inline-block", width: 72, height: 14, borderRadius: 4 }}
+                                    aria-label="Loading quote"
+                                  />
                                 ) : (
                                   <span style={{ color: "#9BA3AE" }}>—</span>
                                 )}

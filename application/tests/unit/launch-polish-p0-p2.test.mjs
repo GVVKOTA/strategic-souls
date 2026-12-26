@@ -137,7 +137,7 @@ test("P1/P2 UI contracts: holiday market pulse, Formula Lab notice, Portfolio de
   const pulseSrc = readFileSync(resolve("frontend/features/global/market-grid.tsx"), "utf8");
   assert.ok(pulseSrc.includes("getIndianExchangeSession"));
   assert.ok(pulseSrc.includes("Closed (Holiday)"));
-  assert.ok(pulseSrc.includes("#8496B6"));
+  assert.ok(pulseSrc.includes("TradingViewEmbed") && pulseSrc.includes("tickerTapeConfig"));
 
   const formulaSrc = readFileSync(resolve("frontend/features/strategy/formula-lab.tsx"), "utf8");
   assert.ok(formulaSrc.includes("Available data starts on"));

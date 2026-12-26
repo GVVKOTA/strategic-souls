@@ -86,7 +86,7 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
   const [frequency, setFrequency] = useState("1d");
   const [corrError, setCorrError] = useState("");
   const request = useRef<AbortController | null>(null);
-  const { instruments, error: catalogError } = useAssetCatalog(calculator === "Correlation Lab" || calculator === "Historical Investment");
+  const { instruments, error: catalogError, loading: catalogLoading } = useAssetCatalog(calculator === "Correlation Lab" || calculator === "Historical Investment");
   const [historicalAsset, setHistoricalAsset] = useState("");
   const [histAmount, setHistAmount] = useState("10000");
   const [histBuyPrice, setHistBuyPrice] = useState("250");
@@ -289,6 +289,17 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
           ))}
         </div>
         {calculator === "Correlation Lab" ? (
+          catalogLoading && instruments.length === 0 ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }} role="status" aria-live="polite">
+              <div className="x1-form-grid">
+                <div className="ve-skel" style={{ height: 64, borderRadius: 10 }} />
+                <div className="ve-skel" style={{ height: 64, borderRadius: 10 }} />
+                <div className="ve-skel" style={{ height: 56, borderRadius: 10 }} />
+                <div className="ve-skel" style={{ height: 56, borderRadius: 10 }} />
+              </div>
+              <p className="x1-caption" style={{ margin: 0 }}>Loading Formula Lab instruments…</p>
+            </div>
+          ) : (
           <div className="x1-form">
             <div className="x1-form-grid">
               <AssetPicker label="Asset A" value={corrA} instruments={instruments}
@@ -347,6 +358,7 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
               <ArrowRight size={16} />
             </button>
           </div>
+          )
         ) : (
         <form key={calculator} className="x1-form" onSubmit={calculate}>
           {calculator === "Options & Greeks" ||

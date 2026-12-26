@@ -163,6 +163,7 @@ export async function assetResearch(
   interval: Interval = "1d",
   _includeDetails = true,
   fromDate?: string,
+  options: { cacheOnly?: boolean; skipQuote?: boolean; preferPrimaryCache?: boolean } = {},
 ): Promise<AssetResearch> {
   void _includeDetails;
   if (id.startsWith("ECB:") || id.startsWith("UST:") || id.startsWith("TREASURY:")) {
@@ -230,7 +231,7 @@ export async function assetResearch(
 
   // MCX commodities have live/latest contract quotes via /commodities but no daily OHLCV history endpoint on free plan
   if (resolved.exchange === "MCX" && resolved.assetClass === "FUTURE") {
-    const quote = await getMarketQuote(resolved.id).catch(() => null);
+    const quote = await getMarketQuote(resolved.id, { cacheOnly: options.cacheOnly }).catch(() => null);
     if (!quote) {
       return emptyAsset(
         resolved.id,
@@ -295,8 +296,12 @@ export async function assetResearch(
   }
 
   const [history, quote] = await Promise.all([
-    getHistoricalOHLCV(resolved.id, interval, { fromDate }).catch(() => null),
-    getMarketQuote(resolved.id).catch(() => null),
+    getHistoricalOHLCV(resolved.id, interval, {
+      fromDate,
+      cacheOnly: options.cacheOnly,
+      preferPrimaryCache: options.preferPrimaryCache,
+    }).catch(() => null),
+    options.skipQuote ? Promise.resolve(null) : getMarketQuote(resolved.id, { cacheOnly: options.cacheOnly }).catch(() => null),
   ]);
   if (!history || history.bars.length === 0) {
     const usage = await getIndianApiUsageState().catch(() => null);
@@ -816,7 +821,7 @@ export async function loadExtendedMarketData(subject: string, ids?: string[]) {
   const [reference, quoteMap] = await Promise.all([
     loadOfficialReferences(),
     access.allowed
-      ? getMarketQuotes(wanted, { concurrency: 4, timeoutMs: 6_500 }).catch(() => new Map())
+      ? getMarketQuotes(wanted, { cacheOnly: true, concurrency: 4, timeoutMs: 4_500 }).catch(() => new Map())
       : Promise.resolve(new Map()),
   ]);
 

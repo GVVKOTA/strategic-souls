@@ -982,16 +982,20 @@ export default function X1Workspace() {
                               if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
                               return `${Math.floor(diffSec / 86400)}d ago`;
                             })() : "";
+                            const eventLabel = item.label || notificationLabel(item.kind);
+                            const hasActor = Boolean(item.actorDisplayName || item.actorHandle);
                             const actorLine = item.actorDisplayName
                               ? `${item.actorDisplayName}${item.actorHandle ? ` @${item.actorHandle}` : ""}`
                               : item.actorHandle
                                 ? `@${item.actorHandle}`
-                                : item.label || notificationLabel(item.kind);
-                            const snippet = item.preview
-                              ? item.preview
-                              : item.actorDisplayName || item.actorHandle
-                                ? item.label || notificationLabel(item.kind)
-                                : "";
+                                : eventLabel;
+                            const cleanPreview = item.preview?.trim() ?? "";
+                            const snippet = cleanPreview && cleanPreview !== eventLabel ? cleanPreview : "";
+                            const metaLine = hasActor
+                              ? relTime
+                                ? `${relTime} · ${eventLabel}`
+                                : eventLabel
+                              : relTime;
                             return (
                               <button
                                 type="button"
@@ -1011,9 +1015,9 @@ export default function X1Workspace() {
                                         {snippet}
                                       </span>
                                     )}
-                                    {relTime && (
+                                    {metaLine && (
                                       <span style={{ fontSize: "0.75rem", color: "#7C8694" }}>
-                                        {relTime} · {item.label || notificationLabel(item.kind)}
+                                        {metaLine}
                                       </span>
                                     )}
                                   </div>

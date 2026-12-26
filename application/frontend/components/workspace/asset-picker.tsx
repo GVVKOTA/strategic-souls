@@ -7,15 +7,20 @@ const CATEGORIES = ["All", "Stocks", "Indices", "Sectors", "Commodities", "Forex
 export function useAssetCatalog(enabled: boolean) {
   const [instruments, setInstruments] = useState<CatalogInstrument[]>([]);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
+    queueMicrotask(() => {
+      if (!controller.signal.aborted) setLoading(true);
+    });
     void api<{ instruments: CatalogInstrument[] }>("/api/compare?catalog=1", undefined, { signal: controller.signal })
       .then((value) => { if (!controller.signal.aborted) setInstruments(value.instruments); })
-      .catch(() => { if (!controller.signal.aborted) setError("Instrument catalog unavailable. Reopen this tool to retry."); });
+      .catch(() => { if (!controller.signal.aborted) setError("Instrument catalog unavailable. Reopen this tool to retry."); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [enabled]);
-  return { instruments, error };
+  return { instruments, error, loading };
 }
 export function AssetPicker({ label, value, onChange, instruments, onlySectors = false, placeholder = "Choose or type to search instrument…" }: {
   label: string; value: string; onChange: (id: string) => void;

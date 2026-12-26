@@ -7,14 +7,34 @@ import {
 import {
   DEFAULT_NINE_CARD_IDS,
   getMarketOverviewPayload,
+  getUserMarketLayout,
   saveUserMarketLayout,
 } from "../../../../backend/services/market-data/nine-card-markets";
 export const dynamic = "force-dynamic";
 export async function GET(request: Request): Promise<Response> {
   const startedAt = Date.now();
   try {
-    const cacheOnly = new URL(request.url).searchParams.get("source") === "public-cache";
+    const params = new URL(request.url).searchParams;
+    const layoutOnly = params.get("layoutOnly") === "1";
+    const cacheOnly = params.get("source") === "public-cache";
     const user = cacheOnly ? null : await getAuthenticatedUser(request).catch(() => null);
+    if (layoutOnly) {
+      const layout = await getUserMarketLayout(user?.userId ?? null);
+      return Response.json(
+        {
+          asOf: new Date().toISOString(),
+          layout,
+          cards: [],
+          disclosure: "Dashboard market displays are powered by official TradingView widgets (0 exchange API credits).",
+        },
+        {
+          headers: {
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+          },
+        },
+      );
+    }
     const payload = await getMarketOverviewPayload(user?.userId ?? null, undefined, cacheOnly);
     return Response.json(payload, {
       headers: {
@@ -58,6 +78,17 @@ export async function POST(request: Request): Promise<Response> {
       input.action === "reset" ? [...DEFAULT_NINE_CARD_IDS] : input.ids;
     const expectedVersion = Number(input.expectedVersion ?? input.version ?? 0);
     const layout = await saveUserMarketLayout(user.userId, expectedVersion, ids);
+    if (input.layoutOnly === true) {
+      return Response.json(
+        { ok: true, layout, cards: [], asOf: new Date().toISOString() },
+        {
+          headers: {
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+          },
+        },
+      );
+    }
     const overview = await getMarketOverviewPayload(user.userId);
     return Response.json(
       { ok: true, layout, cards: overview.cards, asOf: overview.asOf },

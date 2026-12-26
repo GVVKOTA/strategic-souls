@@ -466,10 +466,10 @@ test("V3.1 UI & Release Contracts: zero 'Last available', clean chart-first Asse
   const gridSrc = readFileSync("frontend/features/global/market-grid.tsx", "utf8");
   assert.doesNotMatch(gridSrc, /Last available/i, "Repetitive 'Last available' badge must be removed");
   assert.doesNotMatch(gridSrc, /SharedLiveClock|Live market clock/);
-  assert.match(gridSrc, /Checked/);
-  assert.match(gridSrc, /As of/);
-  assert.match(gridSrc, /#(42CF91|22C55E)/);
-  assert.match(gridSrc, /#(EF666A|EF4444)/);
+  assert.match(gridSrc, /TradingViewEmbed/);
+  assert.match(gridSrc, /tickerTapeConfig/);
+  assert.match(gridSrc, /miniOverviewConfig/);
+  assert.match(gridSrc, /layoutOnly=1/);
   const assetSrc = readFileSync("frontend/features/global/asset-terminal.tsx", "utf8");
   assert.match(assetSrc, /Scan Asset/);
   assert.match(assetSrc, /"1D",\s*\n\s*"1W",\s*\n\s*"1M",\s*\n\s*"3M",\s*\n\s*"1Y",\s*\n\s*"ALL"/);

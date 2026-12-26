@@ -96,7 +96,7 @@ const worker = {
     secured.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
     secured.headers.set(
       "Content-Security-Policy",
-      "default-src 'self'; script-src 'self' 'unsafe-inline' https://s3.tradingview.com" +
+      "default-src 'self'; script-src 'self' 'unsafe-inline' https://s3.tradingview.com https://www.tradingview-widget.com" +
         (import.meta.env.DEV ? " 'unsafe-eval'" : "") +
         "; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://gibs.earthdata.nasa.gov; font-src 'self'; connect-src 'self' https://gibs.earthdata.nasa.gov" +
         (import.meta.env.DEV ? " ws: wss:" : "") +

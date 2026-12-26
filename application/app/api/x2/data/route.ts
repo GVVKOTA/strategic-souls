@@ -45,11 +45,12 @@ async function handle(request: Request) {
           { headers },
         );
       const id = params.get("id") ?? "",
-        interval = (params.get("interval") ?? "1d") as Interval;
+        interval = (params.get("interval") ?? "1d") as Interval,
+        cacheOnly = params.get("cacheOnly") === "1";
       if (!id || id.length > 80)
         throw new HttpError(400, "Choose an instrument.");
       const [asset, layout] = await Promise.all([
-        assetResearch(id, user.userId, interval),
+        assetResearch(id, user.userId, interval, true, undefined, { cacheOnly }),
         chartLayout(user.userId, id),
       ]);
       return Response.json({ asset, layout }, { headers });
