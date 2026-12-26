@@ -517,9 +517,7 @@ export function canAccessExchangeMarketData(
   };
 }
 
-// ---------------------------------------------------------------------------
 // Two-tier Cache (Isolate L1 + D1 `market_data_cache`, strictly `indianapi:*`)
-// ---------------------------------------------------------------------------
 
 type CacheKind = "quote" | "ohlcv" | "intraday";
 type CacheEntry<T> = { value: T; updatedAt: number };
@@ -794,9 +792,7 @@ async function singleFlight<T>(key: string, task: () => Promise<T>): Promise<T> 
   return promise;
 }
 
-// ---------------------------------------------------------------------------
 // D1-Persisted IndianAPI Quota & Circuit Breaker State
-// ---------------------------------------------------------------------------
 
 function parseEnvInt(
   environment: Record<string, unknown>,
@@ -1043,13 +1039,49 @@ async function recordIndianApiCallOutcome(
   nowMs = Date.now(),
   environment: Record<string, unknown> = env as unknown as Record<string, unknown>,
 ): Promise<IndianApiUsageState> {
-  const state = await getIndianApiUsageState(nowMs, environment);
-  const callsMade = state.callsMade + 1;
+  const defaults = defaultUsageState(nowMs, environment);
+  const db = await getD1();
   if (outcome.ok) {
+    if (db && (await ensureUsageTable(db))) {
+      try {
+        await db
+          .prepare(
+            `INSERT INTO indianapi_usage_state (
+              id, provider, host, plan_credit_budget, safety_floor_remaining, calls_made,
+              usage_endpoint_supported, remote_remaining_credits, last_usage_check_at,
+              circuit_open_until, consecutive_failures, last_http_status, last_error,
+              warm_cursor, last_warm_at, last_skip_reason, updated_at
+            ) VALUES ('default', 'indianapi', ?, ?, ?, 1, 0, NULL, NULL, NULL, 0, ?, NULL, 0, NULL, NULL, ?)
+            ON CONFLICT(id) DO UPDATE SET
+              host = excluded.host,
+              plan_credit_budget = excluded.plan_credit_budget,
+              safety_floor_remaining = excluded.safety_floor_remaining,
+              calls_made = indianapi_usage_state.calls_made + 1,
+              remote_remaining_credits = CASE
+                WHEN indianapi_usage_state.remote_remaining_credits IS NOT NULL
+                THEN MAX(0, indianapi_usage_state.remote_remaining_credits - 1)
+                ELSE NULL
+              END,
+              consecutive_failures = 0,
+              circuit_open_until = NULL,
+              last_http_status = excluded.last_http_status,
+              last_error = NULL,
+              updated_at = excluded.updated_at`,
+          )
+          .bind(defaults.host, defaults.planCreditBudget, defaults.safetyFloorRemaining, outcome.httpStatus ?? 200, nowMs)
+          .run();
+        const fresh = await getIndianApiUsageState(nowMs, environment);
+        await writeCache(USAGE_STATE_KEY, "quote", "INDIANAPI_USAGE_STATE", fresh, nowMs, true);
+        return fresh;
+      } catch {
+        // Fall through to non-SQL fallback
+      }
+    }
+    const state = await getIndianApiUsageState(nowMs, environment);
     const next = hydrateUsageState(
       {
         ...state,
-        callsMade,
+        callsMade: state.callsMade + 1,
         remoteRemainingCredits:
           state.remoteRemainingCredits !== null
             ? Math.max(0, state.remoteRemainingCredits - 1)
@@ -1067,6 +1099,7 @@ async function recordIndianApiCallOutcome(
     return next;
   }
 
+  const state = await getIndianApiUsageState(nowMs, environment);
   const pf = outcome.err instanceof ProviderFailure ? outcome.err : null;
   const status = pf?.httpStatus ?? null;
   const openCircuit =
@@ -1083,14 +1116,46 @@ async function recordIndianApiCallOutcome(
         15 * 60_000 * Math.pow(2, Math.min(3, consecutiveFailures - 1)),
       )
     : 0;
+  const errMsg = pf ? `${pf.code}: ${pf.message}` : "IndianAPI request failed.";
+  const circuitUntil = openCircuit ? nowMs + backoffMs : state.circuitOpenUntil;
+  if (db && (await ensureUsageTable(db))) {
+    try {
+      await db
+        .prepare(
+          `INSERT INTO indianapi_usage_state (
+            id, provider, host, plan_credit_budget, safety_floor_remaining, calls_made,
+            usage_endpoint_supported, remote_remaining_credits, last_usage_check_at,
+            circuit_open_until, consecutive_failures, last_http_status, last_error,
+            warm_cursor, last_warm_at, last_skip_reason, updated_at
+          ) VALUES ('default', 'indianapi', ?, ?, ?, 1, 0, NULL, NULL, ?, 1, ?, ?, 0, NULL, NULL, ?)
+          ON CONFLICT(id) DO UPDATE SET
+            host = excluded.host,
+            plan_credit_budget = excluded.plan_credit_budget,
+            safety_floor_remaining = excluded.safety_floor_remaining,
+            calls_made = indianapi_usage_state.calls_made + 1,
+            consecutive_failures = indianapi_usage_state.consecutive_failures + 1,
+            circuit_open_until = COALESCE(excluded.circuit_open_until, indianapi_usage_state.circuit_open_until),
+            last_http_status = excluded.last_http_status,
+            last_error = excluded.last_error,
+            updated_at = excluded.updated_at`,
+        )
+        .bind(defaults.host, defaults.planCreditBudget, defaults.safetyFloorRemaining, circuitUntil, status, errMsg, nowMs)
+        .run();
+      const fresh = await getIndianApiUsageState(nowMs, environment);
+      await writeCache(USAGE_STATE_KEY, "quote", "INDIANAPI_USAGE_STATE", fresh, nowMs, true);
+      return fresh;
+    } catch {
+      // Fall through to non-SQL fallback
+    }
+  }
   const next = hydrateUsageState(
     {
       ...state,
-      callsMade,
+      callsMade: state.callsMade + 1,
       consecutiveFailures,
-      circuitOpenUntil: openCircuit ? nowMs + backoffMs : state.circuitOpenUntil,
+      circuitOpenUntil: circuitUntil,
       lastHttpStatus: status,
-      lastError: pf ? `${pf.code}: ${pf.message}` : "IndianAPI request failed.",
+      lastError: errMsg,
       updatedAt: nowMs,
     },
     nowMs,
@@ -1127,9 +1192,7 @@ export async function refreshIndianApiUsageStatus(
   return next;
 }
 
-// ---------------------------------------------------------------------------
 // Helpers & Session Classification
-// ---------------------------------------------------------------------------
 
 export async function mapWithConcurrency<T, R>(
   items: readonly T[],
@@ -1361,9 +1424,7 @@ async function fetchOrReadMcxCommodities(options: {
   });
 }
 
-// ---------------------------------------------------------------------------
 // Public Market Data API (IndianAPI-Only)
-// ---------------------------------------------------------------------------
 
 export async function getHistoricalOHLCV(
   rawId: string,
@@ -1371,6 +1432,7 @@ export async function getHistoricalOHLCV(
   options: {
     forceRefresh?: boolean;
     cacheOnly?: boolean;
+    preferPrimaryCache?: boolean;
     timeoutMs?: number;
     fetchImpl?: typeof fetch;
     nowMs?: number;
@@ -1391,11 +1453,13 @@ export async function getHistoricalOHLCV(
 
   const nowMs = options.nowMs ?? Date.now();
   const environment = options.environment ?? (env as unknown as Record<string, unknown>);
-  const period: IndianApiPeriod =
+  const primaryKey = `${CACHE_KEY_PREFIX}history:${entry.id}:1d`;
+  const requestedPeriod: IndianApiPeriod =
     options.periodOverride ?? indianApiPeriodForStartDate(options.fromDate, nowMs);
+  const period: IndianApiPeriod = options.preferPrimaryCache ? "1yr" : requestedPeriod;
   const cacheKey =
     period === "1yr"
-      ? `${CACHE_KEY_PREFIX}history:${entry.id}:1d`
+      ? primaryKey
       : `${CACHE_KEY_PREFIX}history:${entry.id}:1d:${period}`;
 
   const cached = await readCache<MarketHistoryResult>(cacheKey);
@@ -1409,6 +1473,24 @@ export async function getHistoricalOHLCV(
     return { ...cached.value, cached: true, stale: false };
   }
 
+  const primaryCached =
+    cacheKey !== primaryKey ? await readCache<MarketHistoryResult>(primaryKey) : cached;
+  if (
+    !options.forceRefresh &&
+    primaryCached &&
+    primaryCached.value.lineage?.provider === "indianapi" &&
+    primaryCached.value.bars.length > 0 &&
+    (options.cacheOnly ||
+      period === "1m" ||
+      period === "6m" ||
+      (options.fromDate && (primaryCached.value.bars[0]?.date ?? "9999-99-99") <= options.fromDate))
+  ) {
+    const stale = nowMs - primaryCached.updatedAt >= DAILY_OHLCV_TTL_MS;
+    if (!stale || options.cacheOnly) {
+      return { ...primaryCached.value, cached: true, stale };
+    }
+  }
+
   if (options.cacheOnly) {
     if (cached && cached.value.lineage?.provider === "indianapi" && cached.value.bars.length > 0) {
       return { ...cached.value, cached: true, stale: true };
@@ -1420,19 +1502,30 @@ export async function getHistoricalOHLCV(
     const state = await getIndianApiUsageState(nowMs, environment);
     const guard = evaluateQuotaGuard(state, options.purpose ?? "interactive", nowMs, environment);
     const cfg = resolveIndianApiConfig(environment);
+    const fallbackCached = () => {
+      if (cached && cached.value.lineage?.provider === "indianapi" && cached.value.bars.length > 0) {
+        return { ...cached.value, cached: true, stale: true };
+      }
+      if (primaryCached && primaryCached.value.lineage?.provider === "indianapi" && primaryCached.value.bars.length > 0) {
+        return {
+          ...primaryCached.value,
+          cached: true,
+          stale: nowMs - primaryCached.updatedAt >= DAILY_OHLCV_TTL_MS,
+        };
+      }
+      return null;
+    };
     if (!guard.allowed || !cfg.key) {
-      return cached && cached.value.lineage?.provider === "indianapi" && cached.value.bars.length > 0
-        ? { ...cached.value, cached: true, stale: true }
-        : null;
+      return fallbackCached();
     }
 
-    try {
+    const fetchAndStore = async (targetPeriod: IndianApiPeriod, targetKey: string): Promise<MarketHistoryResult> => {
       const prices = await indianDailyPrices(
         entry.providerSymbol,
-        cfg.key,
+        cfg.key!,
         cfg.host,
         options.fetchImpl ?? fetch,
-        period,
+        targetPeriod,
         options.timeoutMs ?? 7_500,
       );
       await recordIndianApiCallOutcome({ ok: true, httpStatus: 200 }, nowMs, environment);
@@ -1470,12 +1563,26 @@ export async function getHistoricalOHLCV(
         hasVolume,
         lineage,
       };
-      await writeCache(cacheKey, "ohlcv", entry.id, result, nowMs);
+      await writeCache(targetKey, "ohlcv", entry.id, result, nowMs);
       return result;
+    };
+
+    try {
+      return await fetchAndStore(period, cacheKey);
     } catch (err) {
       await recordIndianApiCallOutcome({ ok: false, err }, nowMs, environment);
-      if (cached && cached.value.lineage?.provider === "indianapi" && cached.value.bars.length > 0) {
-        return { ...cached.value, cached: true, stale: true };
+      const cachedHit = fallbackCached();
+      if (cachedHit) return cachedHit;
+      if (period !== "1yr") {
+        const retryState = await getIndianApiUsageState(nowMs, environment);
+        const retryGuard = evaluateQuotaGuard(retryState, options.purpose ?? "interactive", nowMs, environment);
+        if (retryGuard.allowed) {
+          try {
+            return await fetchAndStore("1yr", primaryKey);
+          } catch (fallbackErr) {
+            await recordIndianApiCallOutcome({ ok: false, err: fallbackErr }, nowMs, environment);
+          }
+        }
       }
       return null;
     }
@@ -1838,38 +1945,6 @@ export async function readNifty50PackShard(
     return null;
   }
   return rec.value;
-}
-
-async function mergeIntoNifty50PackShard(
-  tier: PackedNifty50Tier,
-  shard: number,
-  updates: Map<string, PackedCloseTuple[]>,
-  nowMs: number,
-): Promise<number> {
-  if (updates.size === 0) return 0;
-  const existing = await readNifty50PackShard(tier, shard);
-  const stocks: Record<string, PackedCloseTuple[]> = existing ? { ...existing.stocks } : {};
-  for (const [id, tuples] of updates) {
-    stocks[id] = tuples;
-  }
-  const payload: PackedNifty50Shard = {
-    v: 3,
-    provider: "indianapi",
-    hasOhlc: false,
-    tier,
-    shard,
-    updatedAt: nowMs,
-    stocks,
-  };
-  await writeCache(
-    packShardKey(tier, shard),
-    "ohlcv",
-    `INDIANAPI_NIFTY50_PACK_${tier.toUpperCase()}_${shard}`,
-    payload,
-    nowMs,
-    true,
-  );
-  return Object.keys(stocks).length;
 }
 
 export async function rebuildNifty50PackShard(
@@ -2391,33 +2466,34 @@ export async function warmNifty50DailyBatch(options: {
       }
     });
 
-    for (const [shardIdx, updates] of shortShardUpdates) {
-      await mergeIntoNifty50PackShard("short", shardIdx, updates, nowMs);
+    for (const shardIdx of shortShardUpdates.keys()) {
+      await rebuildNifty50PackShard("short", shardIdx, nowMs);
     }
-    for (const [shardIdx, updates] of fullShardUpdates) {
-      await mergeIntoNifty50PackShard("full", shardIdx, updates, nowMs);
+    for (const shardIdx of fullShardUpdates.keys()) {
+      await rebuildNifty50PackShard("full", shardIdx, nowMs);
     }
 
     // Invalidate cached featured daily counts whenever new bars landed
     if (warmed > 0) {
       L1_CACHE.delete(FEATURED_NIFTY50_CACHE_KEY);
-      await writeCache(
-        FEATURED_NIFTY50_CACHE_KEY,
-        "ohlcv",
-        "FEATURED_NIFTY50",
-        { asOf: new Date(nowMs).toISOString(), universeCount: 0, items: [] },
-        0,
-        true,
-      );
+      const db = await getD1();
+      if (db) {
+        await db
+          .prepare("DELETE FROM market_data_cache WHERE cache_key = ?")
+          .bind(FEATURED_NIFTY50_CACHE_KEY)
+          .run()
+          .catch(() => {});
+      }
     }
 
+    const latestUsage = await getIndianApiUsageState(nowMs, environment);
     const nextCursor = (cursorBefore + picked.length) % NIFTY_50_IDS.length;
     usage = hydrateUsageState(
       {
-        ...usage,
+        ...latestUsage,
         warmCursor: nextCursor,
         lastWarmAt: new Date(nowMs).toISOString(),
-        lastSkipReason: circuitTripped ? usage.lastError : null,
+        lastSkipReason: circuitTripped ? latestUsage.lastError : null,
         updatedAt: nowMs,
       },
       nowMs,

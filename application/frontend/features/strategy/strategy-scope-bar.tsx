@@ -101,7 +101,7 @@ export default function StrategyScopeBar({
             {isWatchlist && watchlistItemCount > 0 ? ` (${watchlistItemCount})` : ""}
           </button>
         </div>
-        {!isWatchlist && (exchangeScopeUnavailable || universeReadiness?.planBlocker) && (
+        {!isWatchlist && (exchangeScopeUnavailable || universeReadiness?.planBlocker || universeReadiness?.quota?.circuitOpen) && (
           <div className="x1-callout" role="status">
             <span>
               {universeReadiness?.planBlocker ||
@@ -114,7 +114,7 @@ export default function StrategyScopeBar({
           <p className="x1-caption" style={{ margin: "4px 0 0", fontSize: "0.75rem" }}>
             {universeReadiness.source || "IndianAPI"} ·{" "}
             {universeReadiness.coverage.loaded ?? universeReadiness.coverage.fetched ?? 0}/
-            {universeReadiness.coverage.mapped ?? universeReadiness.coverage.expected ?? 50} NSE stocks cached
+            {universeReadiness.coverage.mapped ?? universeReadiness.coverage.expected ?? 50} Nifty 50 cached
             {universeReadiness.coverage.latestDate
               ? ` · Latest ${universeReadiness.coverage.latestDate}`
               : ""}

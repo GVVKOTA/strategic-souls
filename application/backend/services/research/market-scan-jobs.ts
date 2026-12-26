@@ -337,7 +337,9 @@ async function assertExchangeHistory(definition: ResearchDefinition, members: st
 export async function preflightNiftyScan(subject: string, raw: Record<string, unknown>) {
   const input = parseInput(raw);
   const { definition } = input;
-  if (definition.universePreset !== "NIFTY_500") throw new HttpError(400, "Choose the Nifty 500 scope.");
+  if (definition.universePreset !== "NIFTY_50" && definition.universePreset !== "NIFTY_500") {
+    throw new HttpError(400, "Choose the Nifty 50 scope.");
+  }
   const scope = await resolveScope(subject, definition);
   await assertExchangeHistory(definition, scope.members);
   const rule = compileFormula(definition.formula);

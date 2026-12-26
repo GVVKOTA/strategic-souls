@@ -164,7 +164,7 @@ export const PROVIDER_READINESS_MATRIX: readonly ProviderReadinessEntry[] = Obje
   {
     id: "india-market-feed",
     provider: "IndianAPI (NSE Daily Close + Volume & MCX Commodities)",
-    features: "NSE Nifty 500 Daily Close + Volume History & MCX INR Commodity Quotes",
+    features: "NSE Nifty 50 Daily Close + Volume History & MCX INR Commodity Quotes",
     secretVars: ["INDIA_API_KEY"],
     requiresPaidOrCommercialLicense: true,
     requiresStaticIp: false,

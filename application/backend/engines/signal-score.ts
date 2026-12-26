@@ -394,14 +394,16 @@ export function computeAssetTechnicalSnapshot(
     if (Number.isFinite(minL) && Number.isFinite(maxH)) {
       low20 = Math.round(minL * 100) / 100;
       high20 = Math.round(maxH * 100) / 100;
-      supportPct = Math.round(((latest - minL) / latest) * 1000) / 10;
-      resistancePct = Math.round(((maxH - latest) / latest) * 1000) / 10;
+      const rawSup = Math.round(((latest - minL) / latest) * 1000) / 10;
+      const rawRes = Math.round(((maxH - latest) / latest) * 1000) / 10;
+      supportPct = Math.abs(rawSup) < 0.05 ? 0 : rawSup;
+      resistancePct = Math.abs(rawRes) < 0.05 ? 0 : rawRes;
     }
   }
 
   const rangeLabel =
     supportPct !== null && resistancePct !== null
-      ? `+${supportPct.toFixed(1)}% low · ${resistancePct.toFixed(1)}% high`
+      ? `${supportPct === 0 ? "0.0%" : `+${supportPct.toFixed(1)}%`} low · ${resistancePct.toFixed(1)}% high`
       : "—";
 
   return {

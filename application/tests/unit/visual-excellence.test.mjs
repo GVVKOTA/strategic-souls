@@ -23,9 +23,9 @@ test("Visual Excellence CSS is imported last in layout.tsx and defines tonal & 3
 });
 test("Signature Experiences (Globe shader, Soul Scan progress, SOUL MEMORY constellation) preserve honesty & accessibility", () => {
   const grid = readFileSync(resolve("frontend/features/global/market-grid.tsx"), "utf8");
-  assert.match(grid, /has-live-value/);
-  assert.match(grid, /is-unavailable/);
-  assert.match(grid, /if \(\s*!hasValue \|\|/, "Unavailable market tiles must not receive 3D tilt animation");
+  assert.match(grid, /TradingViewEmbed/);
+  assert.match(grid, /DASHBOARD_MARKET_CARDS/);
+  assert.doesNotMatch(grid, /Unavailable on current IndianAPI plan/i, "Global dashboard must use live TradingView embeds, never IndianAPI unavailable placeholders");
   const globe = readFileSync(resolve("frontend/features/global/globe-canvas.tsx"), "utf8");
   assert.match(globe, /fresnelOuter/);
   assert.match(globe, /uSunDir/);

@@ -79,7 +79,7 @@ function guestRateKey(request: Request): string {
   return `guest-scan:${ip.slice(0, 48)}`;
 }
 
-async function computeFeaturedDailyCounts() {
+async function computeFeaturedDailyCounts(subject = "guest") {
   const nowMs = Date.now();
   const cached = await readMetaCache<{
     asOf: string;
@@ -117,7 +117,7 @@ async function computeFeaturedDailyCounts() {
     return computed;
   }
 
-  const data = await researchUniverse("public-read", {
+  const data = await researchUniverse(subject === "guest" ? "public-read" : subject, {
     interval: "1d",
     universePreset: "MARKET",
     limit: 50,
@@ -214,7 +214,7 @@ async function handle(request: Request): Promise<Response> {
           { headers },
         );
       }
-      const featured = await computeFeaturedDailyCounts();
+      const featured = await computeFeaturedDailyCounts(maybeUser?.userId ?? "guest");
       return Response.json(
         { ok: true, featured: { ...featured, source: "IndianAPI" } },
         { headers: { ...PUBLIC_CACHE_HEADERS, "X-Scan-Trace-Id": traceId } },

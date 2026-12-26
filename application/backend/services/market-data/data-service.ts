@@ -154,6 +154,7 @@ export async function assetResearch(
   interval: Interval = "1d",
   _includeDetails = true,
   fromDate?: string,
+  options: { cacheOnly?: boolean; skipQuote?: boolean; preferPrimaryCache?: boolean } = {},
 ): Promise<AssetResearch> {
   void _includeDetails;
   if (id.startsWith("ECB:") || id.startsWith("UST:") || id.startsWith("TREASURY:")) {
@@ -286,8 +287,12 @@ export async function assetResearch(
   }
 
   const [history, quote] = await Promise.all([
-    getHistoricalOHLCV(resolved.id, interval, { fromDate, cacheOnly: true }).catch(() => null),
-    getMarketQuote(resolved.id, { cacheOnly: true }).catch(() => null),
+    getHistoricalOHLCV(resolved.id, interval, {
+      fromDate,
+      cacheOnly: true,
+      preferPrimaryCache: options.preferPrimaryCache,
+    }).catch(() => null),
+    options.skipQuote ? Promise.resolve(null) : getMarketQuote(resolved.id, { cacheOnly: true }).catch(() => null),
   ]);
   if (!history || history.bars.length === 0) {
     const usage = await getIndianApiUsageState().catch(() => null);
@@ -807,7 +812,7 @@ export async function loadExtendedMarketData(subject: string, ids?: string[]) {
   const [reference, quoteMap] = await Promise.all([
     loadOfficialReferences(),
     access.allowed
-      ? getMarketQuotes(wanted, { cacheOnly: true, concurrency: 4, timeoutMs: 6_500 }).catch(() => new Map())
+      ? getMarketQuotes(wanted, { cacheOnly: true, concurrency: 4, timeoutMs: 4_500 }).catch(() => new Map())
       : Promise.resolve(new Map()),
   ]);
 

@@ -254,7 +254,7 @@ export default function UniversalSearch({
         const payload = await api<{ instruments: SearchableInstrument[] }>(
           "/api/market/instruments?q=" + encodeURIComponent(q) + "&limit=20",
           undefined,
-          { signal: controller.signal, timeoutMs: 6_000 },
+          { signal: controller.signal, timeoutMs: 3_500 },
         );
         if (!Array.isArray(payload?.instruments)) throw new Error("Invalid instruments");
         if (!controller.signal.aborted) {
@@ -263,7 +263,7 @@ export default function UniversalSearch({
       } catch {
         if (!controller.signal.aborted) setRemote({ key: remoteKey, items: [], failed: true });
       }
-    }, 160);
+    }, 100);
     return () => {
       window.clearTimeout(timer);
       controller.abort();
@@ -359,7 +359,7 @@ export default function UniversalSearch({
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       const wantsBodies = socialKind === "all" || socialKind === "bodies";
-      const searchOptions = { signal: controller.signal, timeoutMs: 6_000 };
+      const searchOptions = { signal: controller.signal, timeoutMs: 3_500 };
       const [publicSearch, privateSearch] = await Promise.allSettled([
         wantsBodies
           ? api<{ researchers: SocialResults["bodies"] }>(
@@ -397,7 +397,7 @@ export default function UniversalSearch({
         failed: (wantsBodies && !Array.isArray(publicResults?.researchers)) ||
           (authenticated && privateSearch.status === "rejected"),
       });
-    }, 170);
+    }, 110);
     return () => {
       window.clearTimeout(timer);
       controller.abort();
@@ -772,7 +772,7 @@ export default function UniversalSearch({
                 <UserPlus size={14} />
               </button>
             )}
-          {pending && <p role="status">Searching…</p>}
+          {pending && totalCount === 0 && <p role="status">Searching…</p>}
           {failed && (
             <div className="x2-search-recovery">
               <p role="status">

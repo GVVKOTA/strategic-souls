@@ -12,7 +12,7 @@ This runbook documents the **exact verified production infrastructure** for **St
 | **Cloudflare D1 Physical UUID** | `1cda2b05-6b99-4d04-896f-b3542ad2ce7f` (live `0000`–`0023`; additive `0024_indianapi_refresh_lock.sql`) |
 | **Cloudflare Workers Builds Trigger** | `0727e904-48ad-4e75-9b26-1d2123ec5063` (GitHub `GVVKOTA/strategic-souls`, branch `main`) |
 | **Workers Builds Configuration** | Updated to `root_directory: "/application"`, `build_command: "pnpm run build"`, `deploy_command: "node ../operations/scripts/check-production-release.mjs stage"` |
-| **Known-Good Rollback Anchor** | Version #96 `8e3efe87-28db-48a1-aab9-12cfe0c18812` (`f8bb32caabdee596137f953530ffcd3fa3cf3143`) |
+| **Known-Good Rollback Anchor** | Version `f3dce4de-00a6-4592-9a89-f078beadb0c4` (`511e0143a5e02e2657ac07fbde0e89a66355bb39`) |
 > **CRITICAL:** Never create a new Worker, never create a new D1 database, never replace UUID `1cda2b05-6b99-4d04-896f-b3542ad2ce7f` with `00000000-0000-4000-8000-000000000000`, and never edit or re-run applied migrations `0000`–`0020` destructively on production D1.
 ## 2. How Production Deployment Works in This Repo
 1. Merge the reviewed, green PR into `main` only after confirming Cloudflare Workers Builds Root Directory is set to `application`. Feature branches run GitHub verification and do not change production traffic.
