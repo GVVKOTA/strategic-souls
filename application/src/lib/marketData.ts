@@ -951,13 +951,49 @@ async function recordIndianApiCallOutcome(
   nowMs = Date.now(),
   environment: Record<string, unknown> = env as unknown as Record<string, unknown>,
 ): Promise<IndianApiUsageState> {
-  const state = await getIndianApiUsageState(nowMs, environment);
-  const callsMade = state.callsMade + 1;
+  const defaults = defaultUsageState(nowMs, environment);
+  const db = await getD1();
   if (outcome.ok) {
+    if (db && (await ensureUsageTable(db))) {
+      try {
+        await db
+          .prepare(
+            `INSERT INTO indianapi_usage_state (
+              id, provider, host, plan_credit_budget, safety_floor_remaining, calls_made,
+              usage_endpoint_supported, remote_remaining_credits, last_usage_check_at,
+              circuit_open_until, consecutive_failures, last_http_status, last_error,
+              warm_cursor, last_warm_at, last_skip_reason, updated_at
+            ) VALUES ('default', 'indianapi', ?, ?, ?, 1, 0, NULL, NULL, NULL, 0, ?, NULL, 0, NULL, NULL, ?)
+            ON CONFLICT(id) DO UPDATE SET
+              host = excluded.host,
+              plan_credit_budget = excluded.plan_credit_budget,
+              safety_floor_remaining = excluded.safety_floor_remaining,
+              calls_made = indianapi_usage_state.calls_made + 1,
+              remote_remaining_credits = CASE
+                WHEN indianapi_usage_state.remote_remaining_credits IS NOT NULL
+                THEN MAX(0, indianapi_usage_state.remote_remaining_credits - 1)
+                ELSE NULL
+              END,
+              consecutive_failures = 0,
+              circuit_open_until = NULL,
+              last_http_status = excluded.last_http_status,
+              last_error = NULL,
+              updated_at = excluded.updated_at`,
+          )
+          .bind(defaults.host, defaults.planCreditBudget, defaults.safetyFloorRemaining, outcome.httpStatus ?? 200, nowMs)
+          .run();
+        const fresh = await getIndianApiUsageState(nowMs, environment);
+        await writeCache(USAGE_STATE_KEY, "quote", "INDIANAPI_USAGE_STATE", fresh, nowMs, true);
+        return fresh;
+      } catch {
+        // Fall through to non-SQL fallback
+      }
+    }
+    const state = await getIndianApiUsageState(nowMs, environment);
     const next = hydrateUsageState(
       {
         ...state,
-        callsMade,
+        callsMade: state.callsMade + 1,
         remoteRemainingCredits:
           state.remoteRemainingCredits !== null
             ? Math.max(0, state.remoteRemainingCredits - 1)
@@ -975,6 +1011,7 @@ async function recordIndianApiCallOutcome(
     return next;
   }
 
+  const state = await getIndianApiUsageState(nowMs, environment);
   const pf = outcome.err instanceof ProviderFailure ? outcome.err : null;
   const status = pf?.httpStatus ?? null;
   const openCircuit =
@@ -991,14 +1028,46 @@ async function recordIndianApiCallOutcome(
         15 * 60_000 * Math.pow(2, Math.min(3, consecutiveFailures - 1)),
       )
     : 0;
+  const errMsg = pf ? `${pf.code}: ${pf.message}` : "IndianAPI request failed.";
+  const circuitUntil = openCircuit ? nowMs + backoffMs : state.circuitOpenUntil;
+  if (db && (await ensureUsageTable(db))) {
+    try {
+      await db
+        .prepare(
+          `INSERT INTO indianapi_usage_state (
+            id, provider, host, plan_credit_budget, safety_floor_remaining, calls_made,
+            usage_endpoint_supported, remote_remaining_credits, last_usage_check_at,
+            circuit_open_until, consecutive_failures, last_http_status, last_error,
+            warm_cursor, last_warm_at, last_skip_reason, updated_at
+          ) VALUES ('default', 'indianapi', ?, ?, ?, 1, 0, NULL, NULL, ?, 1, ?, ?, 0, NULL, NULL, ?)
+          ON CONFLICT(id) DO UPDATE SET
+            host = excluded.host,
+            plan_credit_budget = excluded.plan_credit_budget,
+            safety_floor_remaining = excluded.safety_floor_remaining,
+            calls_made = indianapi_usage_state.calls_made + 1,
+            consecutive_failures = indianapi_usage_state.consecutive_failures + 1,
+            circuit_open_until = COALESCE(excluded.circuit_open_until, indianapi_usage_state.circuit_open_until),
+            last_http_status = excluded.last_http_status,
+            last_error = excluded.last_error,
+            updated_at = excluded.updated_at`,
+        )
+        .bind(defaults.host, defaults.planCreditBudget, defaults.safetyFloorRemaining, circuitUntil, status, errMsg, nowMs)
+        .run();
+      const fresh = await getIndianApiUsageState(nowMs, environment);
+      await writeCache(USAGE_STATE_KEY, "quote", "INDIANAPI_USAGE_STATE", fresh, nowMs, true);
+      return fresh;
+    } catch {
+      // Fall through to non-SQL fallback
+    }
+  }
   const next = hydrateUsageState(
     {
       ...state,
-      callsMade,
+      callsMade: state.callsMade + 1,
       consecutiveFailures,
-      circuitOpenUntil: openCircuit ? nowMs + backoffMs : state.circuitOpenUntil,
+      circuitOpenUntil: circuitUntil,
       lastHttpStatus: status,
-      lastError: pf ? `${pf.code}: ${pf.message}` : "IndianAPI request failed.",
+      lastError: errMsg,
       updatedAt: nowMs,
     },
     nowMs,
@@ -2164,13 +2233,14 @@ export async function warmNifty500DailyBatch(options: {
     }
   }
 
+  const latestUsage = await getIndianApiUsageState(nowMs, environment);
   const nextCursor = (cursorBefore + picked.length) % NIFTY_500_IDS.length;
   usage = hydrateUsageState(
     {
-      ...usage,
+      ...latestUsage,
       warmCursor: nextCursor,
       lastWarmAt: new Date(nowMs).toISOString(),
-      lastSkipReason: circuitTripped ? usage.lastError : null,
+      lastSkipReason: circuitTripped ? latestUsage.lastError : null,
       updatedAt: nowMs,
     },
     nowMs,

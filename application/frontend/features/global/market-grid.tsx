@@ -139,7 +139,9 @@ export default function MarketOverviewGrid({
         ? "Pre-Open · IST"
         : nseSession?.state === "HOLIDAY"
           ? "Closed (Holiday) · IST"
-          : "Closed · IST";
+          : /weekend/i.test(nseSession?.reason ?? "")
+            ? "Closed (Weekend) · IST"
+            : "Closed · IST";
   const isLiveSession = nseSession?.state === "OPEN";
 
   function openCustomize() {

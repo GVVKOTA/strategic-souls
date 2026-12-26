@@ -180,19 +180,19 @@ test("CSP allows TradingView scripts & frames and TradingView integration resolv
   assert.deepEqual(
     cards.map((c) => c.tvSymbol),
     [
-      "NSE:NIFTY",
+      "BSE:NIFTYBEES",
       "BSE:SENSEX",
-      "NSE:BANKNIFTY",
-      "NSE:NIFTY_MID_SELECT",
+      "BSE:BANKBEES",
+      "BSE:MID150BEES",
       "TVC:GOLD",
       "TVC:SILVER",
       "TVC:USOIL",
       "FX_IDC:USDINR",
     ],
   );
-  assert.equal(tv.resolveTradingViewSymbol("NSE:RELIANCE"), "NSE:RELIANCE");
-  assert.equal(tv.resolveTradingViewSymbol("NSE:M&M"), "NSE:M_M");
-  assert.equal(tv.resolveTradingViewSymbol("NSE:BAJAJ-AUTO"), "NSE:BAJAJ_AUTO");
+  assert.equal(tv.resolveTradingViewSymbol("NSE:RELIANCE"), "BSE:RELIANCE");
+  assert.equal(tv.resolveTradingViewSymbol("NSE:M&M"), "BSE:M_M");
+  assert.equal(tv.resolveTradingViewSymbol("NSE:BAJAJ-AUTO"), "BSE:BAJAJ_AUTO");
   assert.equal(tv.resolveTradingViewSymbol("ECB:USDINR"), "FX_IDC:USDINR");
   assert.equal(tv.resolveTradingViewSymbol("UST:10Y"), "TVC:US10Y");
   assert.equal(tv.resolveTradingViewSymbol("<script>alert(1)</script>"), null);
@@ -203,18 +203,24 @@ test("CSP allows TradingView scripts & frames and TradingView integration resolv
   assert.equal(tape.isTransparent, true);
   assert.ok(tape.symbols.length >= 7);
 
-  const mini = tv.miniOverviewConfig("NSE:NIFTY");
-  assert.equal(mini.symbol, "NSE:NIFTY");
+  const mini = tv.miniOverviewConfig("BSE:SENSEX");
+  assert.equal(mini.symbol, "BSE:SENSEX");
+  assert.equal(mini.dateRange, "12M");
   assert.equal(mini.isTransparent, true);
 
-  const adv = tv.advancedChartConfig("NSE:RELIANCE");
-  assert.equal(adv.symbol, "NSE:RELIANCE");
+  const adv = tv.advancedChartConfig("BSE:RELIANCE");
+  assert.equal(adv.symbol, "BSE:RELIANCE");
   assert.equal(adv.theme, "dark");
   assert.ok(
     Object.values(tv.EMBED_WIDGET_SCRIPT).every((u) =>
       u.startsWith("https://s3.tradingview.com/external-embedding/"),
     ),
   );
+
+  const embedSrc = readFileSync(resolve(appRoot, "frontend/components/tradingview-embed.tsx"), "utf8");
+  assert.match(embedSrc, /frame\.style\.colorScheme = "light"/);
+  const veCss = readFileSync(resolve(appRoot, "frontend/styles/visual-excellence.css"), "utf8");
+  assert.match(veCss, /\.tv-embed-shell iframe[\s\S]*color-scheme:\s*light/);
 });
 
 test("Negative-zero protection in Technical Snapshot & Asset Detail Modal", async () => {
@@ -298,6 +304,7 @@ test("Priority-tiered Nifty 50 warm-up packs pre-cached + new Tier-0 stocks and 
   });
   assert.equal(res.warmed, 5, "Should warm exactly 5 missing Tier-0 Nifty 50 stocks");
   assert.equal(res.cachedTotalAfter, 7, "Total cached should include 2 pre-seeded + 5 newly warmed");
+  assert.equal(res.usage.callsMade, 5, "Atomic D1 calls_made counter must record all 5 concurrent calls accurately");
 
   const nifty50Set = new Set(md.NIFTY_500_SCAN_UNIVERSE.slice(0, 50));
   const packRow = h.sql

@@ -18,19 +18,20 @@ export type DashboardMarketCardMeta={
  venue:string;
 };
 export const DASHBOARD_PULSE_SYMBOLS=[
- {proName:'NSE:NIFTY',title:'NIFTY 50'},
+ {proName:'BSE:NIFTYBEES',title:'NIFTY 50 ETF'},
  {proName:'BSE:SENSEX',title:'SENSEX'},
- {proName:'NSE:BANKNIFTY',title:'BANK NIFTY'},
+ {proName:'BSE:BANKBEES',title:'BANK NIFTY ETF'},
+ {proName:'BSE:MID150BEES',title:'MIDCAP 150 ETF'},
  {proName:'TVC:GOLD',title:'Gold'},
  {proName:'TVC:SILVER',title:'Silver'},
  {proName:'TVC:USOIL',title:'Crude Oil'},
  {proName:'FX_IDC:USDINR',title:'USD/INR'},
 ] as const;
 export const DASHBOARD_MARKET_CARDS:Record<string,DashboardMarketCardMeta>={
- 'NSE:NIFTY':{canonicalId:'NSE:NIFTY',tvSymbol:'NSE:NIFTY',title:'NIFTY 50',venue:'NSE'},
+ 'NSE:NIFTY':{canonicalId:'NSE:NIFTY',tvSymbol:'BSE:NIFTYBEES',title:'NIFTY 50',venue:'BSE ETF'},
  'BSE:SENSEX':{canonicalId:'BSE:SENSEX',tvSymbol:'BSE:SENSEX',title:'SENSEX',venue:'BSE'},
- 'NSE:BANKNIFTY':{canonicalId:'NSE:BANKNIFTY',tvSymbol:'NSE:BANKNIFTY',title:'BANK NIFTY',venue:'NSE'},
- 'NSE:MIDCPNIFTY':{canonicalId:'NSE:MIDCPNIFTY',tvSymbol:'NSE:NIFTY_MID_SELECT',title:'Nifty Midcap Select',venue:'NSE'},
+ 'NSE:BANKNIFTY':{canonicalId:'NSE:BANKNIFTY',tvSymbol:'BSE:BANKBEES',title:'BANK NIFTY',venue:'BSE ETF'},
+ 'NSE:MIDCPNIFTY':{canonicalId:'NSE:MIDCPNIFTY',tvSymbol:'BSE:MID150BEES',title:'Nifty Midcap',venue:'BSE ETF'},
  'MCX:GOLD':{canonicalId:'MCX:GOLD',tvSymbol:'TVC:GOLD',title:'Gold',venue:'Global Spot'},
  'MCX:SILVER':{canonicalId:'MCX:SILVER',tvSymbol:'TVC:SILVER',title:'Silver',venue:'Global Spot'},
  'MCX:CRUDEOIL':{canonicalId:'MCX:CRUDEOIL',tvSymbol:'TVC:USOIL',title:'Crude Oil',venue:'WTI'},
@@ -43,10 +44,10 @@ export function resolveTradingViewSymbol(rawId:string):string|null{
  const card=DASHBOARD_MARKET_CARDS[id];
  if(card)return card.tvSymbol;
  const aliases:Record<string,string>={
-  'NSE:NIFTY50':'NSE:NIFTY',
-  'NSE:NIFTYMIDCAP100':'NSE:CNXMIDCAP',
-  'NSE:NIFTY_MID_SELECT':'NSE:NIFTY_MID_SELECT',
-  'NSE:INDIAVIX':'NSE:INDIAVIX',
+  'NSE:NIFTY50':'BSE:NIFTYBEES',
+  'NSE:NIFTYMIDCAP100':'BSE:MID150BEES',
+  'NSE:NIFTY_MID_SELECT':'BSE:MID150BEES',
+  'NSE:INDIAVIX':'BSE:SENSEX',
   'COMEX:GOLD':'TVC:GOLD',
   'COMEX:SILVER':'TVC:SILVER',
   'GLOBAL:CL':'TVC:USOIL',
@@ -62,7 +63,7 @@ export function resolveTradingViewSymbol(rawId:string):string|null{
   'UST:02Y':'TVC:US02Y',
   'TREASURY:10Y':'TVC:US10Y',
   'TREASURY:2Y':'TVC:US02Y',
-  'NSE:ZOMATO':'NSE:ETERNAL',
+  'NSE:ZOMATO':'BSE:ETERNAL',
  };
  if(aliases[id])return aliases[id];
  if(id.startsWith('ECB:')){
@@ -72,9 +73,10 @@ export function resolveTradingViewSymbol(rawId:string):string|null{
  if(id.startsWith('MCX:GOLD'))return 'TVC:GOLD';
  if(id.startsWith('MCX:SILVER'))return 'TVC:SILVER';
  if(id.startsWith('MCX:CRUDEOIL'))return 'TVC:USOIL';
+ // TradingView blocks NSE:* feeds in external embeds; map NSE equities to dual-listed BSE:* tickers which render live 1D OHLCV candles.
  const eq=/^(NSE|BSE):([A-Z0-9._&-]{1,24})$/.exec(id);
  if(eq){
-  const tvSym=`${eq[1]}:${eq[2].replace(/[&-]/g,'_')}`;
+  const tvSym=`BSE:${eq[2].replace(/[&-]/g,'_')}`;
   return SAFE_TV_SYMBOL.test(tvSym)?tvSym:null;
  }
  return SAFE_TV_SYMBOL.test(id)?id:null;
@@ -96,7 +98,7 @@ export function miniOverviewConfig(tvSymbol:string):Record<string,unknown>{
   width:'100%',
   height:'100%',
   locale:'en',
-  dateRange:'1M',
+  dateRange:'12M',
   colorTheme:'dark',
   isTransparent:true,
   autosize:true,

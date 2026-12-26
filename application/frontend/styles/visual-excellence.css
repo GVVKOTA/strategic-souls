@@ -2733,6 +2733,11 @@ dialog.x1-dialog::backdrop {
 }
 
 /* 12. Official TradingView Embedded Widgets (Obsidian #0B0C0E / #131518 / #262C36) */
+.x1-app .tv-embed-shell iframe {
+  color-scheme: light;
+  background: transparent;
+  border: 0;
+}
 .x1-app .ve-tv-pulse-bar {
   display: flex;
   align-items: center;
