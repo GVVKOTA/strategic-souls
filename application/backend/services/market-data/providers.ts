@@ -4,10 +4,8 @@ export type { IndianReportPeriod } from "./indian-report-periods";
 import type {
   Instrument,
   ProviderConfig,
-  ProviderHealth,
   ProviderId,
   Rights,
-  SharedHistoryGrant,
 } from "./data-types";
 
 export const INDIAN_API_HOSTS = [
@@ -26,30 +24,6 @@ export function isValidIndianApiHost(host: unknown): host is string {
   );
 }
 
-export const PROVIDERS = {
-  INDIANAPI: {
-    label: "IndianAPI · NSE daily close, volume & MCX commodities",
-    secret: "INDIA_API_KEY",
-    docs: "https://indianapi.in/documentation/indian-stock-market",
-    rightsUrl: "https://indianapi.in/legal/terms",
-    markets: ["NSE", "MCX"],
-    datasets: ["prices", "fundamentals"],
-    status: "Sole active exchange market-data provider (daily close + volume; MCX commodities)",
-  },
-} as const;
-
-export const EMPTY_HEALTH: ProviderHealth = {
-  state: "NOT_CONFIGURED",
-  checkedAt: null,
-  lastEventAt: null,
-  message: "Configure INDIA_API_KEY server secret to enable IndianAPI market data.",
-  accepted: [],
-  rejected: [],
-  callsToday: 0,
-  quotaRemaining: 0,
-  latencyMs: null,
-};
-
 const string = (v: unknown, min: number, max: number) => {
   if (typeof v !== "string" || v.trim().length < min || v.trim().length > max) {
     throw new Error(`Enter ${min}–${max} characters.`);
@@ -59,7 +33,9 @@ const string = (v: unknown, min: number, max: number) => {
 
 export function providerId(v: unknown): ProviderId {
   if (v !== "INDIANAPI") {
-    throw new Error("Only INDIANAPI is supported as an exchange market-data provider.");
+    throw new Error(
+      "Only INDIANAPI is supported as an exchange market-data provider.",
+    );
   }
   return v;
 }
@@ -74,8 +50,16 @@ function validSecret(value: unknown): value is string {
 }
 
 export function resolveIndianApiConfig(
-  environment: Record<string, unknown> = env as unknown as Record<string, unknown>,
-): { configured: boolean; key: string | null; host: string; keyStatus: "CONFIGURED" | "MISSING" | "MALFORMED" } {
+  environment: Record<string, unknown> = env as unknown as Record<
+    string,
+    unknown
+  >,
+): {
+  configured: boolean;
+  key: string | null;
+  host: string;
+  keyStatus: "CONFIGURED" | "MISSING" | "MALFORMED";
+} {
   const rawKey = environment.INDIA_API_KEY;
   const keyStatus =
     rawKey === undefined || rawKey === null || rawKey === ""
@@ -84,7 +68,9 @@ export function resolveIndianApiConfig(
         ? "CONFIGURED"
         : "MALFORMED";
   const rawHost = environment.INDIA_API_HOST;
-  const host = isValidIndianApiHost(rawHost) ? rawHost.trim() : DEFAULT_INDIAN_API_HOST;
+  const host = isValidIndianApiHost(rawHost)
+    ? rawHost.trim()
+    : DEFAULT_INDIAN_API_HOST;
   return {
     configured: keyStatus === "CONFIGURED",
     key: keyStatus === "CONFIGURED" ? (rawKey as string) : null,
@@ -105,7 +91,8 @@ export function inspectProviderSecretStatus(
   provider: ProviderId,
   environment: Record<string, unknown>,
 ) {
-  const cfg = provider === "INDIANAPI" ? resolveIndianApiConfig(environment) : null;
+  const cfg =
+    provider === "INDIANAPI" ? resolveIndianApiConfig(environment) : null;
   return {
     configured: cfg?.configured === true,
     source: cfg?.configured ? "INDIA_API_KEY" : "MISSING",
@@ -113,7 +100,10 @@ export function inspectProviderSecretStatus(
   } as const;
 }
 
-export function validateInstrument(value: unknown, provider: ProviderId): Instrument {
+export function validateInstrument(
+  value: unknown,
+  provider: ProviderId,
+): Instrument {
   if (provider !== "INDIANAPI") {
     throw new Error("Only INDIANAPI instrument mappings are supported.");
   }
@@ -162,33 +152,6 @@ export function validateInstrument(value: unknown, provider: ProviderId): Instru
   };
 }
 
-export function verifiedCreditWindow(window: SharedHistoryGrant["creditWindow"]) {
-  if (!window || typeof window.startsAt !== "string" || typeof window.endsAt !== "string") {
-    return null;
-  }
-  const start = Date.parse(window.startsAt);
-  const end = Date.parse(window.endsAt);
-  if (
-    !Number.isFinite(start) ||
-    !Number.isFinite(end) ||
-    end <= start ||
-    end - start > 366 * 86_400_000 ||
-    !Number.isInteger(window.availableCredits) ||
-    window.availableCredits < 1 ||
-    window.availableCredits > 1_000_000 ||
-    !Number.isInteger(window.callsPerMinute) ||
-    window.callsPerMinute < 1 ||
-    window.callsPerMinute > 600
-  ) {
-    return null;
-  }
-  return {
-    ...window,
-    startsAt: new Date(start).toISOString(),
-    endsAt: new Date(end).toISOString(),
-  };
-}
-
 export function rightsActive(
   config: ProviderConfig,
   need: "display" | "analysis" | "storage",
@@ -198,14 +161,16 @@ export function rightsActive(
     config.enabled &&
     config.rights.verified &&
     config.rights[need] &&
-    (!config.constituentGrant || Date.parse(config.constituentGrant.expiresAt) > now) &&
+    (!config.constituentGrant ||
+      Date.parse(config.constituentGrant.expiresAt) > now) &&
     Date.parse(config.rights.expiresAt) > now
   );
 }
 
 export function validateConfig(value: unknown): ProviderConfig {
   const v = value as ProviderConfig;
-  if (!v || typeof v !== "object") throw new Error("Provider configuration required.");
+  if (!v || typeof v !== "object")
+    throw new Error("Provider configuration required.");
   const p = providerId(v.provider);
   const r = v.rights as Rights;
   if (
@@ -220,10 +185,16 @@ export function validateConfig(value: unknown): ProviderConfig {
     !/^\d{4}-\d{2}-\d{2}T/.test(r.expiresAt) ||
     !Number.isFinite(Date.parse(r.expiresAt))
   ) {
-    throw new Error("Record explicit rights, expiry and a 0–900 second cache allowance.");
+    throw new Error(
+      "Record explicit rights, expiry and a 0–900 second cache allowance.",
+    );
   }
   const contractReference = string(r.contractReference, 3, 200);
-  if (!Array.isArray(v.instruments) || v.instruments.length < 1 || v.instruments.length > 800) {
+  if (
+    !Array.isArray(v.instruments) ||
+    v.instruments.length < 1 ||
+    v.instruments.length > 800
+  ) {
     throw new Error("Map 1–800 exact instruments.");
   }
   const instruments = v.instruments.map((i) => validateInstrument(i, p));
@@ -281,7 +252,10 @@ export async function fetchProviderJson(
     url.password ||
     url.port
   ) {
-    throw new ProviderFailure("INVALID_DATA", "Provider address is not permitted.");
+    throw new ProviderFailure(
+      "INVALID_DATA",
+      "Provider address is not permitted.",
+    );
   }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -342,11 +316,17 @@ export async function fetchProviderJson(
       );
     }
     if (Number(response.headers.get("content-length") || 0) > 1_200_000) {
-      throw new ProviderFailure("INVALID_DATA", "IndianAPI response exceeds the data budget.");
+      throw new ProviderFailure(
+        "INVALID_DATA",
+        "IndianAPI response exceeds the data budget.",
+      );
     }
     const reader = response.body?.getReader();
     if (!reader) {
-      throw new ProviderFailure("INVALID_DATA", "IndianAPI returned an empty response.");
+      throw new ProviderFailure(
+        "INVALID_DATA",
+        "IndianAPI returned an empty response.",
+      );
     }
     const chunks: Uint8Array[] = [];
     let size = 0;
@@ -356,7 +336,10 @@ export async function fetchProviderJson(
       size += value.length;
       if (size > 1_200_000) {
         await reader.cancel().catch(() => {});
-        throw new ProviderFailure("INVALID_DATA", "IndianAPI response exceeds the data budget.");
+        throw new ProviderFailure(
+          "INVALID_DATA",
+          "IndianAPI response exceeds the data budget.",
+        );
       }
       chunks.push(value);
     }
@@ -369,7 +352,10 @@ export async function fetchProviderJson(
     try {
       return JSON.parse(new TextDecoder("utf8", { fatal: true }).decode(all));
     } catch {
-      throw new ProviderFailure("INVALID_DATA", "IndianAPI returned invalid JSON.");
+      throw new ProviderFailure(
+        "INVALID_DATA",
+        "IndianAPI returned invalid JSON.",
+      );
     }
   } catch (e) {
     if (e instanceof ProviderFailure) throw e;
@@ -388,9 +374,13 @@ export type IndianDailyPrice = {
   volume: number | null;
 };
 
-export type IndianApiPeriod = "1m" | "6m" | "1yr" | "3yr" | "5yr" | "10yr" | "max";
+export type IndianApiPeriod =
+  "1m" | "6m" | "1yr" | "3yr" | "5yr" | "10yr" | "max";
 
-export function indianApiPeriodForStartDate(fromDate?: string, nowMs = Date.now()): IndianApiPeriod {
+export function indianApiPeriodForStartDate(
+  fromDate?: string,
+  nowMs = Date.now(),
+): IndianApiPeriod {
   if (!fromDate || !/^\d{4}-\d{2}-\d{2}$/.test(fromDate)) return "1yr";
   const ms = Date.parse(`${fromDate}T00:00:00Z`);
   if (!Number.isFinite(ms)) return "1yr";
@@ -469,7 +459,10 @@ export async function indianDailyPrices(
     (series.length === 1 ? series[0] : undefined);
   const rows = preferred?.values;
   if (!Array.isArray(rows) || !rows.length || rows.length > 4000) {
-    throw new ProviderFailure("INVALID_DATA", "Daily NSE price history is unavailable.");
+    throw new ProviderFailure(
+      "INVALID_DATA",
+      "Daily NSE price history is unavailable.",
+    );
   }
   const volume = new Map<string, number>();
   const volumeSeries = body.datasets?.filter(
@@ -493,12 +486,15 @@ export async function indianDailyPrices(
       }
     }
   }
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(Date.now());
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+  }).format(Date.now());
   const prices: IndianDailyPrice[] = [];
   for (const pair of rows) {
     const [day, raw] = Array.isArray(pair) ? pair : [];
     const close =
-      typeof raw === "number" || (typeof raw === "string" && /^\d+(?:\.\d+)?$/.test(raw))
+      typeof raw === "number" ||
+      (typeof raw === "string" && /^\d+(?:\.\d+)?$/.test(raw))
         ? Number(raw)
         : NaN;
     const stamp = typeof day === "string" ? Date.parse(day) : NaN;
@@ -511,7 +507,10 @@ export async function indianDailyPrices(
       close <= 0 ||
       (prices.length && day <= prices[prices.length - 1].date)
     ) {
-      throw new ProviderFailure("INVALID_DATA", "Invalid or unordered daily price history.");
+      throw new ProviderFailure(
+        "INVALID_DATA",
+        "Invalid or unordered daily price history.",
+      );
     }
     prices.push({ date: day, close, volume: volume.get(day) ?? null });
   }
@@ -566,13 +565,19 @@ export async function indianStockQuote(
     timeoutMs,
   )) as Record<string, unknown>;
   if (!data || typeof data !== "object" || typeof data.error === "string") {
-    throw new ProviderFailure("INVALID_DATA", "Stock quote not found on IndianAPI.");
+    throw new ProviderFailure(
+      "INVALID_DATA",
+      "Stock quote not found on IndianAPI.",
+    );
   }
   const cp = (data.currentPrice ?? {}) as Record<string, unknown>;
   const priceNse = parsePositiveFloat(cp.NSE);
   const priceBse = parsePositiveFloat(cp.BSE);
   if (priceNse === null && priceBse === null) {
-    throw new ProviderFailure("INVALID_DATA", "No valid NSE/BSE price returned by IndianAPI.");
+    throw new ProviderFailure(
+      "INVALID_DATA",
+      "No valid NSE/BSE price returned by IndianAPI.",
+    );
   }
   return {
     symbol: symbol.toUpperCase(),
@@ -633,20 +638,30 @@ export async function indianCommodities(
     throw new ProviderFailure("INVALID_DATA", "Invalid IndianAPI hostname.");
   }
   const url = new URL("/commodities", `https://${host}`);
-  const data = await fetchProviderJson(url, { "X-API-Key": secret }, fetcher, timeoutMs);
+  const data = await fetchProviderJson(
+    url,
+    { "X-API-Key": secret },
+    fetcher,
+    timeoutMs,
+  );
   if (!Array.isArray(data)) {
-    throw new ProviderFailure("INVALID_DATA", "Unexpected IndianAPI commodities payload.");
+    throw new ProviderFailure(
+      "INVALID_DATA",
+      "Unexpected IndianAPI commodities payload.",
+    );
   }
   const out: IndianMcxCommodityContract[] = [];
   for (const raw of data) {
     if (!raw || typeof raw !== "object") continue;
     const row = raw as Record<string, unknown>;
-    const product = typeof row.product === "string" ? row.product.trim().toUpperCase() : "";
+    const product =
+      typeof row.product === "string" ? row.product.trim().toUpperCase() : "";
     const ltp = parsePositiveFloat(row.last_traded_price);
     if (!product || ltp === null) continue;
     out.push({
       product,
-      productMonth: typeof row.product_month === "string" ? row.product_month.trim() : "",
+      productMonth:
+        typeof row.product_month === "string" ? row.product_month.trim() : "",
       expiry: typeof row.expiry === "string" ? row.expiry.trim() : "",
       expiryIso: parseMcxExpiryIso(row.expiry),
       ltp,
@@ -658,11 +673,19 @@ export async function indianCommodities(
       changePct: parseSignedFloat(row.per_change),
       volume: parseSignedFloat(row.total_quantity_traded),
       openInterest: parseSignedFloat(row.open_interest),
-      unit: typeof row.price_quotation_unit === "string" ? row.price_quotation_unit.trim() : "INR",
-      quotationLot: typeof row.quotation_lot === "string" ? row.quotation_lot.trim() : "1",
+      unit:
+        typeof row.price_quotation_unit === "string"
+          ? row.price_quotation_unit.trim()
+          : "INR",
+      quotationLot:
+        typeof row.quotation_lot === "string" ? row.quotation_lot.trim() : "1",
       lastTradedTimeIst:
-        typeof row.last_traded_time === "string" ? row.last_traded_time.trim() : null,
-      lastTradedTimeUtc: parseMcxIstTimestamp(row.last_traded_time ?? row.messageTime),
+        typeof row.last_traded_time === "string"
+          ? row.last_traded_time.trim()
+          : null,
+      lastTradedTimeUtc: parseMcxIstTimestamp(
+        row.last_traded_time ?? row.messageTime,
+      ),
     });
   }
   return out;
@@ -700,7 +723,9 @@ export async function indianUsageProbe(
     const rem = parseSignedFloat(
       body?.remaining ?? body?.remaining_credits ?? body?.credits_remaining,
     );
-    const lim = parseSignedFloat(body?.limit ?? body?.credit_limit ?? body?.total_credits);
+    const lim = parseSignedFloat(
+      body?.limit ?? body?.credit_limit ?? body?.total_credits,
+    );
     return {
       supported: true,
       remainingCredits: rem !== null ? Math.max(0, Math.floor(rem)) : null,

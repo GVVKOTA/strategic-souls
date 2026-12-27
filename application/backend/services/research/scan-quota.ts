@@ -11,7 +11,6 @@ export type QuotaDb = ReturnType<typeof database>;
 export const CLASSIC_DAILY_LIMIT = 20;
 export const ADVANCED_DAILY_LIMIT = 20;
 export const ADVANCED_ROLLING_LIMIT = ADVANCED_DAILY_LIMIT;
-export const ADVANCED_ROLLING_WINDOW_MS = 24 * 60 * 60 * 1000;
 export const RESERVATION_LEASE_MS = 90 * 1000;
 export type ScanQuotaTier = "CLASSIC" | "ADVANCED";
 export type ScanQuotaSummary = {

@@ -146,11 +146,17 @@ async function loadTs(filePath) {
   await mod.evaluate();
   return mod;
 }
-const pulseMod = (await loadTs("backend/services/market-data/daily-pulse.ts")).namespace;
-const communityMod = (await loadTs("backend/services/community/community.ts")).namespace;
-const networkMod = (await loadTs("backend/services/community/research-network.ts")).namespace;
-const prefsMod = (await loadTs("backend/services/user/preferences-store.ts")).namespace;
-const profileMod = (await loadTs("backend/services/profile/profile.ts")).namespace;
+const pulseMod = (await loadTs("backend/services/market-data/daily-pulse.ts"))
+  .namespace;
+const communityMod = (await loadTs("backend/services/community/community.ts"))
+  .namespace;
+const networkMod = (
+  await loadTs("backend/services/community/research-network.ts")
+).namespace;
+const prefsMod = (await loadTs("backend/services/user/preferences-store.ts"))
+  .namespace;
+const profileMod = (await loadTs("backend/services/profile/profile.ts"))
+  .namespace;
 function seedUser(subject, handle, displayName, discoverable = 1) {
   const now = new Date(nowMs).toISOString();
   sql
@@ -186,20 +192,46 @@ test("[19] Daily Market Pulse: zero-vote 0% (no NaN), concurrent double-vote rac
   assert.ok(nifty.tallies.every((t) => t.pct === 0 && !Number.isNaN(t.pct)));
   // Concurrent double-vote race from same account
   await Promise.all([
-    pulseMod.castDailyPulseVote("user-a", { pollId: nifty.pollId, choice: "STRONG_RISE" }, nowMs),
-    pulseMod.castDailyPulseVote("user-a", { pollId: nifty.pollId, choice: "SLIGHT_RISE" }, nowMs),
+    pulseMod.castDailyPulseVote(
+      "user-a",
+      { pollId: nifty.pollId, choice: "STRONG_RISE" },
+      nowMs,
+    ),
+    pulseMod.castDailyPulseVote(
+      "user-a",
+      { pollId: nifty.pollId, choice: "SLIGHT_RISE" },
+      nowMs,
+    ),
   ]);
   const afterA = await pulseMod.getDailyPulsePolls("user-a", nowMs);
   const niftyA = afterA.polls.find((p) => p.underlying === "NIFTY50");
-  assert.equal(niftyA.totalVotes, 1, "Same account must hold at most 1 effective vote");
+  assert.equal(
+    niftyA.totalVotes,
+    1,
+    "Same account must hold at most 1 effective vote",
+  );
   // Second user votes -> 2 total votes, 50% / 50%
-  await pulseMod.castDailyPulseVote("user-a", { pollId: nifty.pollId, choice: "STRONG_RISE" }, nowMs);
-  await pulseMod.castDailyPulseVote("user-b", { pollId: nifty.pollId, choice: "STRONG_FALL" }, nowMs);
+  await pulseMod.castDailyPulseVote(
+    "user-a",
+    { pollId: nifty.pollId, choice: "STRONG_RISE" },
+    nowMs,
+  );
+  await pulseMod.castDailyPulseVote(
+    "user-b",
+    { pollId: nifty.pollId, choice: "STRONG_FALL" },
+    nowMs,
+  );
   const afterBoth = await pulseMod.getDailyPulsePolls("user-a", nowMs);
   const niftyBoth = afterBoth.polls.find((p) => p.underlying === "NIFTY50");
   assert.equal(niftyBoth.totalVotes, 2);
-  assert.equal(niftyBoth.tallies.find((t) => t.choice === "STRONG_RISE").pct, 50);
-  assert.equal(niftyBoth.tallies.find((t) => t.choice === "STRONG_FALL").pct, 50);
+  assert.equal(
+    niftyBoth.tallies.find((t) => t.choice === "STRONG_RISE").pct,
+    50,
+  );
+  assert.equal(
+    niftyBoth.tallies.find((t) => t.choice === "STRONG_FALL").pct,
+    50,
+  );
   // Strict server-time cutoff gate: 09:15 IST (03:45 UTC) on 2026-11-23 rejects vote for 2026-11-23 poll!
   const atSessionOpenMs = Date.parse("2026-11-23T03:45:00.000Z");
   await assert.rejects(
@@ -214,7 +246,11 @@ test("[19] Daily Market Pulse: zero-vote 0% (no NaN), concurrent double-vote rac
   // During live NSE trading hours (11:30 IST), next-session poll (2026-11-25, skipping Nov 24 holiday) is UPCOMING/CLOSED until 15:30 IST!
   const duringMarketMs = Date.parse("2026-11-23T06:00:00.000Z");
   const nextSpec = pulseMod.resolveActivePollSpec("NIFTY50", duringMarketMs);
-  assert.equal(nextSpec.sessionDate, "2026-11-25", "Should skip NSE holiday 2026-11-24");
+  assert.equal(
+    nextSpec.sessionDate,
+    "2026-11-25",
+    "Should skip NSE holiday 2026-11-24",
+  );
   await assert.rejects(
     () =>
       pulseMod.castDailyPulseVote(
@@ -226,8 +262,13 @@ test("[19] Daily Market Pulse: zero-vote 0% (no NaN), concurrent double-vote rac
   );
   // After 15:30 IST (10:01 UTC) on 2026-11-23, the 2026-11-25 poll opens cleanly!
   const afterCloseMs = Date.parse("2026-11-23T10:01:00.000Z");
-  const afterCloseSnapshot = await pulseMod.getDailyPulsePolls("user-a", afterCloseMs);
-  const niftyNext = afterCloseSnapshot.polls.find((p) => p.underlying === "NIFTY50");
+  const afterCloseSnapshot = await pulseMod.getDailyPulsePolls(
+    "user-a",
+    afterCloseMs,
+  );
+  const niftyNext = afterCloseSnapshot.polls.find(
+    (p) => p.underlying === "NIFTY50",
+  );
   assert.equal(niftyNext.sessionDate, "2026-11-25");
   assert.equal(niftyNext.status, "OPEN");
 });
@@ -327,23 +368,35 @@ test("[30] Post Preview: blocks Test CSV, permits real NSE & ECB scans, and crea
       .run(id, name, JSON.stringify(payload), `rk-${id}`, now);
   };
   insertScan("scan-nse-1", "NSE Momentum Check", {
-    source: "Yahoo Finance (Cached OHLCV)",
+    source: "IndianAPI (Cached Daily Close + Volume)",
     research: { universe: "CONNECTED_MARKETS", interval: "1d" },
     rule: { formula: "close > sma(close, 20)" },
-    results: { total: 5, matches: 1, results: [{ instrumentId: "NSE:SBIN", status: "PASS" }] },
+    results: {
+      total: 5,
+      matches: 1,
+      results: [{ instrumentId: "NSE:SBIN", status: "PASS" }],
+    },
   });
   insertScan("scan-testcsv-1", "Test Fixture Run", {
     source: "Private user CSV",
     description: "Simulated 5-stock Indian equity test CSV fixture (TEST DATA)",
     research: { universe: "CUSTOM_CSV", interval: "1d" },
     rule: { formula: "close > sma(close, 20)" },
-    results: { total: 5, matches: 2, results: [{ instrumentId: "CSV:NSE:TCS", status: "PASS" }] },
+    results: {
+      total: 5,
+      matches: 2,
+      results: [{ instrumentId: "CSV:NSE:TCS", status: "PASS" }],
+    },
   });
   insertScan("scan-ecb-1", "ECB Momentum Check", {
     source: "European Central Bank daily FX",
     research: { universe: "ECB_DAILY", interval: "1d" },
     rule: { formula: "close > sma(close, 20)" },
-    results: { total: 10, matches: 3, results: [{ instrumentId: "ECB:USDINR", status: "PASS" }] },
+    results: {
+      total: 10,
+      matches: 3,
+      results: [{ instrumentId: "ECB:USDINR", status: "PASS" }],
+    },
   });
   const nsePrev = await networkMod.previewSoulPublish("user-a", {
     scanId: "scan-nse-1",
@@ -383,7 +436,11 @@ test("[11][24] Search History & Watch Regions: per-user isolation, favorites, an
   const bHist = await prefsMod.getSearchHistory("user-b");
   assert.equal(aHist.recents.length, 1);
   assert.equal(aHist.favorites.length, 1);
-  assert.equal(bHist.recents.length, 0, "User B must never read User A history");
+  assert.equal(
+    bHist.recents.length,
+    0,
+    "User B must never read User A history",
+  );
   // Opt-out clears recents and suppresses new recording
   const optedOut = await prefsMod.mutateSearchHistory("user-a", {
     action: "set-opt-out",
@@ -430,14 +487,24 @@ test("Profile Privacy: age stays hidden publicly unless showAge=true and rejects
     age: 29,
     showAge: false,
   });
-  const pubHidden = await networkMod.getPublicResearcherProfile("user-b", "alice_quant");
-  assert.equal(pubHidden.profile.age, null, "Age must stay hidden when showAge=false");
+  const pubHidden = await networkMod.getPublicResearcherProfile(
+    "user-b",
+    "alice_quant",
+  );
+  assert.equal(
+    pubHidden.profile.age,
+    null,
+    "Age must stay hidden when showAge=false",
+  );
   await profileMod.mutatePrivateProfile(userObj, {
     action: "update-profile",
     displayName: "Alice Quant",
     age: 29,
     showAge: true,
   });
-  const pubVisible = await networkMod.getPublicResearcherProfile("user-b", "alice_quant");
+  const pubVisible = await networkMod.getPublicResearcherProfile(
+    "user-b",
+    "alice_quant",
+  );
   assert.equal(pubVisible.profile.age, 29);
 });

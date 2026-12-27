@@ -1,8 +1,8 @@
 # Database Ownership Area (`database/`)
-**Owns:** Cloudflare D1 (SQLite) Drizzle ORM table schemas, runtime D1 connection binding (`getDb(env)`), and reusable parameterized query helpers (`X5.5`).
+**Owns:** Cloudflare D1 (SQLite) Drizzle ORM table schemas and reusable parameterized query helpers (`X5.5`).
 ## 1. What Belongs Here vs. What Does Not
 ### What Belongs Here
-- Drizzle ORM SQLite schema definitions under `database/schemas/` (`index.ts`, `schema.ts`, `x1-workspace.ts`, `x1-community.ts`, `x2-data.ts`, `x2-social.ts`, `x51-research-network.ts`, `x52-intelligence.ts`, `profile.ts`).
+- Drizzle ORM SQLite schema definitions under `database/schemas/` (`schema.ts`, `x1-workspace.ts`, `x1-community.ts`, `x2-data.ts`, `x2-social.ts`, `x51-research-network.ts`, `x52-intelligence.ts`, `profile.ts`).
 - Parameterized query and retention helpers under `database/queries/` (`repository.ts`, `notebook-repository.ts`).
 ### What Does Not Belong Here
 - Applied chronological Cloudflare D1 SQL migration files (`0000`–`0020`) — these live in top-level [`database/migrations/`](../../database/migrations/) and are referenced by `drizzle.config.ts`, `tooling/local-preview.mjs`, `operations/scripts/backup-*.mjs`, `verify-logical-backup.mjs`, and 19 integration test files.
@@ -11,7 +11,6 @@
 ## 2. Key Entrypoints & Directory Map
 | Path | Responsibility |
 | --- | --- |
-| `database/schemas/index.ts` | `getDb(env)` helper binding Drizzle ORM to Cloudflare Worker `env.DB`. |
 | `database/schemas/schema.ts` | Core tables (`accounts`, `auth_users`, `auth_sessions`, `souls`, `ownership`, `outcomes`, `support_requests`, `rate_limits`, `workspace_records`, `notebook_souls`, `notebook_events`) and full schema barrel export. |
 | `database/schemas/x1-workspace.ts` | Workspace persistence (`x1_records`, `x1_ledger`, `x1_scans`, `x1_scan_events`). |
 | `database/schemas/x1-community.ts` | Community & Rooms tables (`x1_bodies`, `x1_groups`, `x1_memberships`, `x1_invitations`, `x1_group_souls`, `x1_soul_revisions`, `x1_group_posts`, `x1_supers`, `x1_comments`, `x1_reports`). |

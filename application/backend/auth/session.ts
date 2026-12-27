@@ -1,5 +1,4 @@
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 import { database } from "../../database/queries/repository";
 import { HttpError } from "../middleware/security";
 import { APP_RELEASE } from "../services/release-meta";
@@ -43,7 +42,10 @@ function hexToBytes(hex: string): Uint8Array {
 function bytesToBase64Url(bytes: Uint8Array): string {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  return btoa(binary)
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/g, "");
 }
 function timingSafeEqualBytes(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
@@ -139,7 +141,10 @@ export function validatePassword(value: unknown): string {
 }
 export function validateDisplayName(value: unknown, email: string): string {
   if (value === undefined || value === null || String(value).trim() === "") {
-    const local = email.split("@")[0].replace(/[^A-Za-z0-9._ -]/g, "").trim();
+    const local = email
+      .split("@")[0]
+      .replace(/[^A-Za-z0-9._ -]/g, "")
+      .trim();
     return (local || "Researcher").slice(0, 40);
   }
   if (typeof value !== "string") {
@@ -243,7 +248,9 @@ export async function createSession(
   const ipHint = extractIpHint(request);
   await db.batch([
     db
-      .prepare("DELETE FROM auth_sessions WHERE user_id = ? AND expires_at <= ?")
+      .prepare(
+        "DELETE FROM auth_sessions WHERE user_id = ? AND expires_at <= ?",
+      )
       .bind(userId, nowMs),
     db
       .prepare(
@@ -275,12 +282,6 @@ export async function revokeSessionFromRequest(
   await database()
     .prepare("DELETE FROM auth_sessions WHERE token_hash = ?")
     .bind(tokenHash)
-    .run();
-}
-export async function revokeAllUserSessions(userId: string): Promise<void> {
-  await database()
-    .prepare("DELETE FROM auth_sessions WHERE user_id = ?")
-    .bind(userId)
     .run();
 }
 export async function registerEmailUser(input: {
@@ -319,7 +320,16 @@ export async function registerEmailUser(input: {
         .prepare(
           "INSERT INTO auth_users (id, email, display_name, password_hash, password_salt, auth_provider, avatar_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'email', ?, ?, ?)",
         )
-        .bind(id, email, displayName, hashHex, saltHex, initialAvatarId, now, now)
+        .bind(
+          id,
+          email,
+          displayName,
+          hashHex,
+          saltHex,
+          initialAvatarId,
+          now,
+          now,
+        )
         .run();
     } catch (colErr) {
       if (/no column named avatar_id/i.test(String(colErr))) {
@@ -422,10 +432,14 @@ export async function getAuthenticatedUser(
       const db = database();
       await db.batch([
         db
-          .prepare("UPDATE auth_sessions SET last_seen_at = ? WHERE token_hash = ?")
+          .prepare(
+            "UPDATE auth_sessions SET last_seen_at = ? WHERE token_hash = ?",
+          )
           .bind(nowIso, tokenHash),
         db
-          .prepare("UPDATE v3_session_meta SET last_seen_at = ? WHERE token_hash = ?")
+          .prepare(
+            "UPDATE v3_session_meta SET last_seen_at = ? WHERE token_hash = ?",
+          )
           .bind(nowIso, tokenHash),
       ]);
     } catch {
@@ -440,19 +454,20 @@ export async function getAuthenticatedUser(
     authProvider: "email",
   };
 }
-export async function requireAuthenticatedUser(
-  returnTo: string,
-): Promise<AuthenticatedUser> {
-  const user = await getAuthenticatedUser();
-  if (user) return user;
-  redirect(signInPath(returnTo));
-}
 export function signInPath(returnTo = "/"): string {
   const safeReturnTo = safeRelativeReturnPath(returnTo);
   return `${SIGN_IN_PATH}?return_to=${encodeURIComponent(safeReturnTo)}`;
 }
-export function safeRelativeReturnPath(value: string | null | undefined): string {
-  if (!value || !value.startsWith("/") || value.startsWith("//") || /[\r\n\t\\]/.test(value)) return "/";
+export function safeRelativeReturnPath(
+  value: string | null | undefined,
+): string {
+  if (
+    !value ||
+    !value.startsWith("/") ||
+    value.startsWith("//") ||
+    /[\r\n\t\\]/.test(value)
+  )
+    return "/";
   let url: URL;
   try {
     url = new URL(value, "https://app.local");
@@ -578,7 +593,8 @@ export async function revokeSessionBySafeId(
     .run();
   return {
     revoked: true,
-    revokedCurrent: currentTokenHash !== null && matchedHash === currentTokenHash,
+    revokedCurrent:
+      currentTokenHash !== null && matchedHash === currentTokenHash,
   };
 }
 export async function revokeOtherUserSessions(
@@ -830,7 +846,10 @@ export async function requestEmailChange(
     currentPassword.length === 0 ||
     currentPassword.length > 128
   ) {
-    throw new HttpError(400, "Enter your current password to verify email changes.");
+    throw new HttpError(
+      400,
+      "Enter your current password to verify email changes.",
+    );
   }
   const newEmail = normalizeEmail(rawNewEmail);
   const db = database();
@@ -885,7 +904,14 @@ export async function requestEmailChange(
            (id, user_id, purpose, token_hash, target_email, expires_at, consumed_at, created_at)
          VALUES (?, ?, 'EMAIL_VERIFY', ?, ?, ?, NULL, ?)`,
       )
-      .bind(crypto.randomUUID(), userId, tokenHash, newEmail, expiresAt, nowIso),
+      .bind(
+        crypto.randomUUID(),
+        userId,
+        tokenHash,
+        newEmail,
+        expiresAt,
+        nowIso,
+      ),
   ]);
   const verifyUrl = `${origin.replace(/\/$/, "")}/?settings=security#verify_email=${encodeURIComponent(rawToken)}`;
   const delivery = await sendSecurityEmail({
@@ -952,7 +978,12 @@ export async function confirmEmailChange(
       expires_at: number;
       consumed_at: string | null;
     }>();
-  if (!row || !row.target_email || row.consumed_at !== null || row.expires_at <= nowMs) {
+  if (
+    !row ||
+    !row.target_email ||
+    row.consumed_at !== null ||
+    row.expires_at <= nowMs
+  ) {
     throw new HttpError(400, "Verification token is invalid or has expired.");
   }
   const taken = await db
@@ -1003,7 +1034,10 @@ export async function confirmEmailChange(
   }
   const [consumed] = await db.batch(stmts);
   if (!consumed.meta.changes) {
-    throw new HttpError(400, "Verification token has already been used or expired.");
+    throw new HttpError(
+      400,
+      "Verification token has already been used or expired.",
+    );
   }
   return { email: row.target_email, verifiedAt: nowIso };
 }
@@ -1040,7 +1074,7 @@ export async function getEmailVerificationStatus(
       verRow!.verified_email!.toLowerCase() === currentEmail.toLowerCase();
     return {
       verified,
-      verifiedAt: verified ? verRow?.verified_at ?? null : null,
+      verifiedAt: verified ? (verRow?.verified_at ?? null) : null,
       pendingEmail: pendingRow?.target_email ?? null,
       emailDeliveryConfigured: configured,
     };

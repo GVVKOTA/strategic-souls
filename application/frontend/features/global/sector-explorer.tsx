@@ -608,15 +608,14 @@ export default function SectorExplorer({
                     {hm.connectedCount > 0 &&
                     hm.advancers !== null &&
                     hm.decliners !== null
-                      ? hm.connectedCount > 4
-                        ? `${hm.advancers}↑ ${hm.decliners}↓ · +${hm.connectedCount - 4} more`
-                        : `${hm.advancers}↑ ${hm.decliners}↓ ${hm.connectedCount - hm.advancers - hm.decliners} flat · ${hm.connectedCount}/${hm.connectedCount}`
+                      ? `${hm.advancers}↑ ${hm.decliners}↓ ${Math.max(0, hm.connectedCount - hm.advancers - hm.decliners)} flat · ${hm.connectedCount}/${hm.connectedCount}`
                       : "—"}
                   </span>
                   <a
                     href={sec.sourceUrl}
                     target="_blank"
                     rel="noreferrer"
+                    className="ve-sector-nse-link"
                     style={{
                       color: "var(--x1-title-blue)",
                       textDecoration: "none",

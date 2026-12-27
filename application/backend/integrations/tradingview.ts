@@ -14,8 +14,6 @@ export const EMBED_WIDGET_SCRIPT = {
     "https://s3.tradingview.com/external-embedding/embed-widget-ticker-tape.js",
   miniOverview:
     "https://s3.tradingview.com/external-embedding/embed-widget-mini-symbol-overview.js",
-  singleQuote:
-    "https://s3.tradingview.com/external-embedding/embed-widget-single-quote.js",
   advancedChart:
     "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js",
 } as const;

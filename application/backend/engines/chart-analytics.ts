@@ -182,13 +182,6 @@ export function drawdown(values: Values): Values {
     return (v / peak - 1) * 100;
   });
 }
-export function relativeStrength(a: Reference[], b: Reference[]): Reference[] {
-  const map = new Map(b.map((x) => [x.date, x.close]));
-  return a.flatMap((x) => {
-    const v = map.get(x.date);
-    return v && v > 0 ? [{ ...x, close: x.close / v }] : [];
-  });
-}
 /** Same-date normalized price context; this neither FX-converts nor invents total-return adjustments. */
 export function normalizedComparison(a: Reference[], b: Reference[]) {
   const peer = new Map(b.map((p) => [p.date, p.close]));
@@ -207,10 +200,7 @@ export function normalizedComparison(a: Reference[], b: Reference[]) {
       }))
     : [];
 }
-export function calendarPeriodKey(
-  date: string,
-  interval: "1wk" | "1mo",
-) {
+export function calendarPeriodKey(date: string, interval: "1wk" | "1mo") {
   if (interval === "1mo") return date.slice(0, 7);
   const monday = new Date(date);
   monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
@@ -222,7 +212,8 @@ export function aggregateReferences(
 ): Reference[] {
   if (interval !== "1wk" && interval !== "1mo") return rows;
   const groups = new Map<string, Reference>();
-  for (const row of rows) groups.set(calendarPeriodKey(row.date, interval), row);
+  for (const row of rows)
+    groups.set(calendarPeriodKey(row.date, interval), row);
   return [...groups.values()];
 }
 export function aggregateCandles(rows: Candle[], interval: Interval): Candle[] {

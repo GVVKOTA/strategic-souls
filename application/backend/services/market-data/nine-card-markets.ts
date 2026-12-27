@@ -66,13 +66,26 @@ const BROKER_SESSIONS: Record<
   PRE_OPEN: { state: "PREMARKET", label: "Pre-open" },
   SCHEDULE_UNKNOWN: { state: "UNKNOWN", label: "Market hours" },
 };
-function usablePrivateQuote(quote: NormalizedMarketQuote | null): quote is NormalizedMarketQuote {
-  return !!quote && typeof quote.id === "string" &&
-    (quote.sourceMode === "INDIANAPI_PRIVATE" || quote.sourceMode === "INDIANAPI_PUBLIC") &&
-    ["NSE", "BSE", "MCX"].includes(quote.exchange) && typeof quote.currency === "string" && typeof quote.unit === "string" &&
-    typeof quote.ltp === "number" && Number.isFinite(quote.ltp) && quote.ltp > 0 &&
-    Object.hasOwn(BROKER_SESSIONS, quote.marketState) && Object.hasOwn(BROKER_QUOTE_QUALITY, quote.quality) &&
-    (quote.quality !== "VERIFIED_REAL_LIVE" || !!quote.exchangeTimestampUTC && Number.isFinite(Date.parse(quote.exchangeTimestampUTC)));
+function usablePrivateQuote(
+  quote: NormalizedMarketQuote | null,
+): quote is NormalizedMarketQuote {
+  return (
+    !!quote &&
+    typeof quote.id === "string" &&
+    (quote.sourceMode === "INDIANAPI_PRIVATE" ||
+      quote.sourceMode === "INDIANAPI_PUBLIC") &&
+    ["NSE", "BSE", "MCX"].includes(quote.exchange) &&
+    typeof quote.currency === "string" &&
+    typeof quote.unit === "string" &&
+    typeof quote.ltp === "number" &&
+    Number.isFinite(quote.ltp) &&
+    quote.ltp > 0 &&
+    Object.hasOwn(BROKER_SESSIONS, quote.marketState) &&
+    Object.hasOwn(BROKER_QUOTE_QUALITY, quote.quality) &&
+    (quote.quality !== "VERIFIED_REAL_LIVE" ||
+      (!!quote.exchangeTimestampUTC &&
+        Number.isFinite(Date.parse(quote.exchangeTimestampUTC))))
+  );
 }
 function resolveSession(
   canonicalId: string,
@@ -114,10 +127,13 @@ function sparklineReturn(points: readonly number[] | null): number | null {
   if (!points || points.length < 2) return null;
   const first = points[0];
   const last = points[points.length - 1];
-  if (!Number.isFinite(first) || !Number.isFinite(last) || first <= 0) return null;
+  if (!Number.isFinite(first) || !Number.isFinite(last) || first <= 0)
+    return null;
   return Math.round(((last - first) / first) * 10000) / 100;
 }
-function formatContractMonth(expiryIso: string | null | undefined): string | null {
+function formatContractMonth(
+  expiryIso: string | null | undefined,
+): string | null {
   if (!expiryIso || !/^\d{4}-\d{2}-\d{2}$/.test(expiryIso)) return null;
   const ms = Date.parse(`${expiryIso}T00:00:00Z`);
   if (!Number.isFinite(ms)) return null;
@@ -141,7 +157,10 @@ export function validateNineCardIds(raw: unknown): string[] {
   const seen = new Set<string>();
   for (const item of raw) {
     if (typeof item !== "string") {
-      throw new HttpError(400, "Each market slot must be a canonical instrument ID.");
+      throw new HttpError(
+        400,
+        "Each market slot must be a canonical instrument ID.",
+      );
     }
     const entry = registryInstrument(normalizeMarketTileId(item));
     if (!entry || !ALLOWED_GLOBAL_MARKET_IDS.has(entry.id)) {
@@ -161,7 +180,6 @@ export function validateNineCardIds(raw: unknown): string[] {
   }
   return normalized;
 }
-export const validateMarketGridIds = validateNineCardIds;
 export async function getUserMarketLayout(
   subject: string | null,
 ): Promise<MarketLayoutRecord> {
@@ -249,7 +267,9 @@ export async function saveUserMarketLayout(
       )
       .run();
     const inserted = await db
-      .prepare("SELECT version, payload, updated_at FROM x1_records WHERE id=? AND subject=?")
+      .prepare(
+        "SELECT version, payload, updated_at FROM x1_records WHERE id=? AND subject=?",
+      )
       .bind(id, subject)
       .first<{ version: number; payload: string; updated_at: string }>();
     if (!inserted || inserted.version !== 1) {
@@ -295,7 +315,10 @@ function mapMarketQuoteToCard(
   entry: ReturnType<typeof registryInstrument>,
   quote: MarketQuote,
 ): MarketOverviewCard {
-  const sessionMap: Record<MarketQuote["marketState"], { state: MarketSessionState; label: string }> = {
+  const sessionMap: Record<
+    MarketQuote["marketState"],
+    { state: MarketSessionState; label: string }
+  > = {
     OPEN: { state: "OPEN", label: "Open" },
     CLOSED: { state: "CLOSED", label: "Closed" },
     HOLIDAY: { state: "CLOSED", label: "Holiday" },
@@ -303,7 +326,10 @@ function mapMarketQuoteToCard(
     UNKNOWN: { state: "UNKNOWN", label: "Market hours" },
   };
   const session = sessionMap[quote.marketState] ?? sessionMap.UNKNOWN;
-  const spark = quote.sparkline && quote.sparkline.length >= 2 ? quote.sparkline.slice(-30) : null;
+  const spark =
+    quote.sparkline && quote.sparkline.length >= 2
+      ? quote.sparkline.slice(-30)
+      : null;
   const quality: QuoteQuality = quote.isLive
     ? "REAL_TIME"
     : session.state === "CLOSED"
@@ -338,8 +364,13 @@ function mapMarketQuoteToCard(
     quality,
     marketSession: session.state,
     sessionLabel: session.label,
-    reasonCode: quote.stale ? "Last cached IndianAPI quote" : quote.isLive ? "Live IndianAPI quote" : "Latest IndianAPI quote",
-    redistributable: canonicalId.startsWith("ECB:") || isPublicExchangeRedistributionEnabled(),
+    reasonCode: quote.stale
+      ? "Last cached IndianAPI quote"
+      : quote.isLive
+        ? "Live IndianAPI quote"
+        : "Latest IndianAPI quote",
+    redistributable:
+      canonicalId.startsWith("ECB:") || isPublicExchangeRedistributionEnabled(),
   };
 }
 export function buildMarketOverviewCards(
@@ -355,8 +386,12 @@ export function buildMarketOverviewCards(
   const reconciled = reconcileGlobalMarketIds(ids);
   const allPoints = [...snapshot.quotes, ...snapshot.yields];
   const pointMap = new Map(allPoints.map((p) => [p.id.toUpperCase(), p]));
-  const histMap = new Map(snapshot.fxHistory.map((h) => [h.id.toUpperCase(), h]));
-  const privateQuoteMap = new Map(privateQuotes.filter(usablePrivateQuote).map((quote) => [quote.id, quote]));
+  const histMap = new Map(
+    snapshot.fxHistory.map((h) => [h.id.toUpperCase(), h]),
+  );
+  const privateQuoteMap = new Map(
+    privateQuotes.filter(usablePrivateQuote).map((quote) => [quote.id, quote]),
+  );
   return reconciled.map((canonicalId) => {
     const entry = registryInstrument(canonicalId);
     const liveQuote = liveQuotes.get(canonicalId);
@@ -374,7 +409,8 @@ export function buildMarketOverviewCards(
           privateSparklines.get(canonicalId) ??
           privateSparklines.get(resolvedQuoteId) ??
           null;
-        const spark = rawSpark && rawSpark.length >= 2 ? rawSpark.slice(-30) : null;
+        const spark =
+          rawSpark && rawSpark.length >= 2 ? rawSpark.slice(-30) : null;
         return {
           canonicalId,
           shortLabel: entry?.label ?? privateQuote.symbol,
@@ -393,18 +429,24 @@ export function buildMarketOverviewCards(
           sparklineReturnPct: sparklineReturn(spark),
           contractLabel: formatContractMonth(privateQuote.expiry),
           marketTimezone: "Asia/Kolkata",
-          isLive: privateQuote.isLive && quality === "REAL_TIME" && session.state === "OPEN",
+          isLive:
+            privateQuote.isLive &&
+            quality === "REAL_TIME" &&
+            session.state === "OPEN",
           provider: "IndianAPI",
           sourceUrl: entry?.sourceUrl ?? "https://indianapi.in/",
           sourceObservedAtUTC: privateQuote.exchangeTimestampUTC,
-          sourceObservedPrecision: privateQuote.exchangeTimestampUTC ? "TIMESTAMP" : "UNAVAILABLE",
+          sourceObservedPrecision: privateQuote.exchangeTimestampUTC
+            ? "TIMESTAMP"
+            : "UNAVAILABLE",
           ingestedAtUTC: privateQuote.retrievalTimestampUTC,
           quality,
           marketSession: session.state,
           sessionLabel: session.label,
-          reasonCode: typeof privateQuote.freshnessReason === "string"
-            ? privateQuote.freshnessReason
-            : "IndianAPI observation received.",
+          reasonCode:
+            typeof privateQuote.freshnessReason === "string"
+              ? privateQuote.freshnessReason
+              : "IndianAPI observation received.",
           redistributable: privateQuote.sourceMode === "INDIANAPI_PUBLIC",
         };
       }
@@ -414,14 +456,22 @@ export function buildMarketOverviewCards(
     const market = entry?.market ?? canonicalId.split(":")[0] ?? "GLOBAL";
     const session = resolveSession(canonicalId, market, snapshot.asOf);
     if (point && point.value !== null) {
-      const pts = hist?.points.map((p) => p.close) ?? sharedSparklines.get(canonicalId) ?? null;
+      const pts =
+        hist?.points.map((p) => p.close) ??
+        sharedSparklines.get(canonicalId) ??
+        null;
       const spark = pts && pts.length >= 10 ? pts.slice(-30) : null;
       // Chart points may skip a trading session. Only the quote source knows the daily basis.
-      const prevClose = point.previousSessionClose !== undefined ? point.previousSessionClose
-        : point.change === null ? null
-        : hist && hist.points.at(-1)?.date === point.sourceDate ? hist.points.at(-2)?.close ?? null
-        : point.changeUnit === "%" && point.change > -100 ? point.value / (1 + point.change / 100)
-        : null;
+      const prevClose =
+        point.previousSessionClose !== undefined
+          ? point.previousSessionClose
+          : point.change === null
+            ? null
+            : hist && hist.points.at(-1)?.date === point.sourceDate
+              ? (hist.points.at(-2)?.close ?? null)
+              : point.changeUnit === "%" && point.change > -100
+                ? point.value / (1 + point.change / 100)
+                : null;
       const absChange =
         prevClose !== null && Number.isFinite(prevClose)
           ? point.value - prevClose
@@ -429,7 +479,8 @@ export function buildMarketOverviewCards(
       const quality: QuoteQuality =
         point.state === "STALE"
           ? "STALE"
-          : point.frequency === "DAILY_REFERENCE" || point.frequency === "DAILY_YIELD"
+          : point.frequency === "DAILY_REFERENCE" ||
+              point.frequency === "DAILY_YIELD"
             ? "REFERENCE"
             : "PUBLISHED_EOD";
       return {
@@ -497,7 +548,7 @@ export function buildMarketOverviewCards(
           ? "SILVER (MCX)"
           : upper === "MCX:CRUDEOIL"
             ? "CRUDE OIL (MCX)"
-            : entry?.label ?? canonicalId.split(":")[1] ?? canonicalId;
+            : (entry?.label ?? canonicalId.split(":")[1] ?? canonicalId);
     const fallbackName =
       upper === "MCX:GOLD"
         ? "MCX Gold Futures (INR)"
@@ -505,7 +556,7 @@ export function buildMarketOverviewCards(
           ? "MCX Silver Futures (INR)"
           : upper === "MCX:CRUDEOIL"
             ? "MCX Crude Oil Futures (INR)"
-            : entry?.name ?? canonicalId;
+            : (entry?.name ?? canonicalId);
     const reasonCode = isIndianIndex
       ? "Indian index quotes are unavailable on the current IndianAPI plan."
       : isMcxCommodity && !exchangeAccessPermitted
@@ -517,7 +568,8 @@ export function buildMarketOverviewCards(
       name: fallbackName,
       venue: isMcxCommodity ? "MCX" : market,
       assetClass: isMcxCommodity ? "FUTURE" : (entry?.assetClass ?? "INDEX"),
-      currency: isMcxCommodity || isIndianIndex ? "INR" : (entry?.currency ?? "INR"),
+      currency:
+        isMcxCommodity || isIndianIndex ? "INR" : (entry?.currency ?? "INR"),
       quoteUnit: resolvedUnit,
       value: null,
       absoluteChange: null,
@@ -550,7 +602,9 @@ export async function getMarketOverviewPayload(
 ) {
   const layoutPromise = getUserMarketLayout(subject);
   const now = new Date().toISOString();
-  const exchangePermitted = canAccessExchangeMarketData(Boolean(subject)).allowed;
+  const exchangePermitted = canAccessExchangeMarketData(
+    Boolean(subject),
+  ).allowed;
   const marketQuotesPromise = layoutPromise.then(async ({ ids }) => {
     if (!exchangePermitted) return new Map<string, MarketQuote>();
     try {
@@ -562,7 +616,10 @@ export async function getMarketOverviewPayload(
         timeoutMs: 4_800,
       });
     } catch {
-      console.warn({ event: "market_overview_source_unavailable", source: "indianapi" });
+      console.warn({
+        event: "market_overview_source_unavailable",
+        source: "indianapi",
+      });
       return new Map<string, MarketQuote>();
     }
   });
@@ -570,10 +627,21 @@ export async function getMarketOverviewPayload(
     layoutPromise,
     (async () => {
       try {
-        return overrideSnapshot ?? await loadOfficialReferences(cacheOnly);
+        return overrideSnapshot ?? (await loadOfficialReferences(cacheOnly));
       } catch {
-        console.warn({ event: "market_overview_source_unavailable", source: "official_references" });
-        return { asOf: now, quotes: [], fxHistory: [], yields: [], providers: [], disclosure: "", nextRefreshAfter: now };
+        console.warn({
+          event: "market_overview_source_unavailable",
+          source: "official_references",
+        });
+        return {
+          asOf: now,
+          quotes: [],
+          fxHistory: [],
+          yields: [],
+          providers: [],
+          disclosure: "",
+          nextRefreshAfter: now,
+        };
       }
     })(),
     marketQuotesPromise,

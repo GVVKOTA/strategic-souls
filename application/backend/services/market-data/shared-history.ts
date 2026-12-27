@@ -10,38 +10,9 @@ import {
   type IndianApiUsageState,
 } from "../../../src/lib/marketData";
 import { resolveIndianApiConfig } from "./providers";
-import type {
-  Candle,
-  Instrument,
-  Interval,
-  ProviderConfig,
-  SharedErrorCode,
-  SharedHistoryGrant,
-  SharedRightsMode,
-} from "./data-types";
+import type { Interval, SharedErrorCode, SharedRightsMode } from "./data-types";
 
-export { SHARED_HISTORY_LABEL } from "./data-types";
 export type NativeHistoryInterval = "1d";
-export type SharedGrant = ProviderConfig & { sharedHistory: SharedHistoryGrant };
-export type SharedHistory = {
-  config: SharedGrant;
-  instrument: Instrument;
-  row: {
-    instrument_id: string;
-    interval: string;
-    provider: string;
-    config_version: number;
-    first_event: string;
-    last_event: string;
-    bar_count: number;
-    payload: string;
-    received_at: number;
-    expires_at: number;
-  };
-  candles: Candle[];
-  prices: Array<{ date: string; close: number; volume: number | null }> | null;
-  state: "PUBLISHED_EOD" | "STALE";
-};
 
 export type SharedUniverseReadiness = {
   status: "READY" | "PARTIAL" | "WARMING" | "UNAVAILABLE";
@@ -78,7 +49,18 @@ export type SharedUniverseReadiness = {
   providers: Array<Record<string, unknown>>;
 };
 
-const VALID_INTERVALS = new Set<string>(["1min", "5m", "15m", "30m", "1h", "3h", "6h", "1d", "1wk", "1mo"]);
+const VALID_INTERVALS = new Set<string>([
+  "1min",
+  "5m",
+  "15m",
+  "30m",
+  "1h",
+  "3h",
+  "6h",
+  "1d",
+  "1wk",
+  "1mo",
+]);
 
 export async function canScanExchange(
   subjectOrInterval: string,
@@ -90,21 +72,20 @@ export async function canScanExchange(
     : typeof intervalOrIds === "string" && VALID_INTERVALS.has(intervalOrIds)
       ? (intervalOrIds as Interval)
       : (intervalArg ?? "1d");
-  if (interval !== "1d" && interval !== "1wk" && interval !== "1mo") return false;
+  if (interval !== "1d" && interval !== "1wk" && interval !== "1mo")
+    return false;
   const cfg = resolveIndianApiConfig();
   const cache = await getNifty50CacheStatus();
   return cache.cachedTotal > 0 || cfg.configured;
 }
 
-export async function scanScopeInstruments(preset: ScanUniversePreset, _interval: Interval): Promise<string[]> {
+export async function scanScopeInstruments(
+  preset: ScanUniversePreset,
+  _interval: Interval,
+): Promise<string[]> {
   void _interval;
   if (preset === "ECB_DAILY") return ["ECB:USDINR", "ECB:EURINR", "ECB:EURUSD"];
   return [...STARTER_SCAN_UNIVERSE];
-}
-
-export async function hasLegacySharedCommercialConfig(_now = Date.now()): Promise<boolean> {
-  void _now;
-  return false;
 }
 
 export const nativeInterval = (_interval: Interval): NativeHistoryInterval => {
@@ -112,119 +93,13 @@ export const nativeInterval = (_interval: Interval): NativeHistoryInterval => {
   return "1d";
 };
 
-export function hasSharedDerivedRights(config: ProviderConfig, now = Date.now()): config is SharedGrant {
-  return (
-    config.enabled &&
-    config.rights.verified &&
-    config.rights.analysis &&
-    config.rights.storage &&
-    config.rights.derivedDisplay === true &&
-    Date.parse(config.rights.expiresAt) > now &&
-    Boolean(config.sharedHistory)
-  );
-}
-
-export function hasSharedDisplayRights(config: ProviderConfig, now = Date.now()): config is SharedGrant {
-  return hasSharedDerivedRights(config, now) && config.rights.display && config.rights.redistribution;
-}
-
-export function hasSharedRights(
-  config: ProviderConfig,
-  now = Date.now(),
-  purpose: "display" | "dashboard" | "scan" | "ingestion" = "scan",
-): config is SharedGrant {
-  return purpose === "display"
-    ? hasSharedDisplayRights(config, now)
-    : hasSharedDerivedRights(config, now);
-}
-
-export function sharedRightsMode(config: ProviderConfig, now = Date.now()): SharedRightsMode {
-  if (hasSharedDisplayRights(config, now)) return "DISPLAY_AND_DERIVED";
-  if (hasSharedDerivedRights(config, now)) return "DERIVED_ONLY";
-  return "NONE";
-}
-
-export async function sharedHistoryGrants(): Promise<SharedGrant[]> {
-  return [];
-}
-
-export function sharedDailyEventAt(_instrument: Instrument, day: string): string {
-  void _instrument;
-  return `${day.slice(0, 10)}T10:00:00.000Z`;
-}
-
-export function normalizedSharedBars(raw: Candle[]): Candle[] {
-  return raw;
-}
-
-export function eligibleSharedPeriods<T extends { date: string }>(rows: T[]): T[] {
-  return rows;
-}
-
-export async function readSharedHistoryBatch(): Promise<Map<string, SharedHistory>> {
-  return new Map();
-}
-
-export async function readSharedHistory(): Promise<SharedHistory | null> {
-  return null;
-}
-
-export const activeContract = (_instrument: Instrument, _at: number) => {
-  void _instrument;
-  void _at;
-  return true;
-};
-
-export async function readSharedDailyQuotes() {
-  return new Map<
-    string,
-    {
-      id: string;
-      instrument: Instrument;
-      providerId: string;
-      value: number;
-      priorClose: number | null;
-      pctChange: number | null;
-      latestDate: string;
-      referenceDate: string | null;
-      unit: string;
-      quality: "PUBLISHED_EOD" | "STALE";
-      receivedAt: string;
-      expiresAt: number;
-      attribution: { label: string; url: string };
-    }
-  >();
-}
-
-export async function hasReadySharedHistory(): Promise<boolean> {
-  const cache = await getNifty50CacheStatus();
-  return cache.cachedTotal > 0;
-}
-
-export async function sharedIngestionHealth() {
-  const [cache, usage] = await Promise.all([
-    getNifty50CacheStatus(),
-    getIndianApiUsageState(),
-  ]);
-  const cfg = resolveIndianApiConfig();
-  return {
-    ready: cache.cachedTotal > 0,
-    configured: cfg.configured,
-    provider: "IndianAPI",
-    universeCount: STARTER_SCAN_UNIVERSE.length,
-    cachedCount: cache.cachedTotal,
-    freshCount: cache.cachedFresh,
-    staleCount: cache.cachedStale,
-    circuitOpen: usage.circuitOpen,
-    refreshedAt: cache.latestUpdatedAt,
-  };
-}
-
 /**
  * Dynamically computed readiness strictly from real IndianAPI config, D1 cache, and quota state.
  * Never hardcodes READY or 100% coverage when cache is empty or quota/circuit blocked.
  */
-export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedUniverseReadiness> {
+export async function sharedUniverseReadiness(
+  now = Date.now(),
+): Promise<SharedUniverseReadiness> {
   const [cache, usage] = await Promise.all([
     getNifty50CacheStatus(now),
     getIndianApiUsageState(now),
@@ -234,8 +109,10 @@ export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedU
   const iso = new Date(now).toISOString();
   const today = iso.slice(0, 10);
   const publicEnabled =
-    String((env as unknown as Record<string, unknown>).ENABLE_PUBLIC_EXCHANGE_QUOTES ?? "true")
-      .toLowerCase() === "true";
+    String(
+      (env as unknown as Record<string, unknown>)
+        .ENABLE_PUBLIC_EXCHANGE_QUOTES ?? "true",
+    ).toLowerCase() === "true";
 
   let status: SharedUniverseReadiness["status"] = "UNAVAILABLE";
   let reasonCode: SharedErrorCode | null = null;
@@ -273,20 +150,30 @@ export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedU
   }
 
   const sourceQuality: SharedUniverseReadiness["sourceQuality"] =
-    cache.cachedFresh > 0 ? "PUBLISHED_EOD" : cache.cachedStale > 0 ? "STALE" : "UNAVAILABLE";
+    cache.cachedFresh > 0
+      ? "PUBLISHED_EOD"
+      : cache.cachedStale > 0
+        ? "STALE"
+        : "UNAVAILABLE";
 
   return {
     status,
     reasonCode,
     reason,
     rightsMode: publicEnabled ? "DISPLAY_AND_DERIVED" : "DERIVED_ONLY",
-    warming: cfg.configured && !usage.circuitOpen && cache.missingCount > 0 && usage.estimatedRemaining > usage.safetyFloorRemaining,
+    warming:
+      cfg.configured &&
+      !usage.circuitOpen &&
+      cache.missingCount > 0 &&
+      usage.estimatedRemaining > usage.safetyFloorRemaining,
     sourceQuality,
     eligibleIntervals: ["1d"],
     latestEventDate: cache.latestBarDate,
     lastRefreshAt: cache.latestUpdatedAt,
     nextRefreshAt: null,
-    pausedUntil: usage.circuitOpenUntil ? new Date(usage.circuitOpenUntil).toISOString() : null,
+    pausedUntil: usage.circuitOpenUntil
+      ? new Date(usage.circuitOpenUntil).toISOString()
+      : null,
     attribution: {
       label: "IndianAPI · NSE Daily Close & Volume",
       url: INDIANAPI_DOCS_URL,
@@ -322,10 +209,6 @@ export async function sharedUniverseReadiness(now = Date.now()): Promise<SharedU
       },
     ],
   };
-}
-
-export async function purgeExpiredSharedHistory(_now = Date.now()): Promise<void> {
-  void _now;
 }
 
 export async function refreshSharedHistory(nowMs = Date.now()): Promise<{

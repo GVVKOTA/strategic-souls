@@ -17,7 +17,6 @@ import {
 } from "../../../backend/services/market-data/nine-card-types";
 import { registryInstrument } from "../../../backend/services/market-data/instrument-registry";
 import { getIndianExchangeSession } from "../../../backend/services/market-data/exchange-calendar";
-import type { MarketSnapshot } from "../../../backend/services/market-data/market-data";
 import {
   DASHBOARD_MARKET_CARDS,
   EMBED_WIDGET_SCRIPT,
@@ -35,7 +34,6 @@ type LayoutResponse = {
 
 type Props = {
   authenticated: boolean;
-  market: MarketSnapshot | null;
   onOpenAsset: (id: string) => void;
   onRequireAuth?: () => void;
   onOpenStrategyScan?: () => void;
@@ -150,7 +148,9 @@ export default function MarketOverviewGrid({
         ? "Pre-Open · IST"
         : nseSession?.state === "HOLIDAY"
           ? "Closed (Holiday) · IST"
-          : /weekend/i.test(nseSession?.reason ?? "")
+          : /weekend/i.test(
+                `${nseSession?.label ?? ""} ${nseSession?.reason ?? ""}`,
+              )
             ? "Closed (Weekend) · IST"
             : "Closed · IST";
   const isLiveSession = nseSession?.state === "OPEN";

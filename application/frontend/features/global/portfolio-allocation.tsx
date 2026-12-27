@@ -20,7 +20,6 @@ type Props = {
     quantity: number;
     basis: number;
   }[];
-  onRecordDeposit?: () => void;
 };
 /**
  * Portfolio Cost-Basis Allocation — Interactive Vivid SVG Donut + Accessible Table Fallback.
@@ -54,7 +53,8 @@ export default function PortfolioAllocation({
       if (val.byPosition.length <= 8) return val.byPosition;
       const top = val.byPosition.slice(0, 7);
       const rest = val.byPosition.slice(7);
-      const otherAmount = Math.round(rest.reduce((sum, s) => sum + s.amount, 0) * 100) / 100;
+      const otherAmount =
+        Math.round(rest.reduce((sum, s) => sum + s.amount, 0) * 100) / 100;
       const otherWeight =
         val.allocationDenominator > 0
           ? Math.round((otherAmount / val.allocationDenominator) * 10000) / 100
@@ -90,7 +90,8 @@ export default function PortfolioAllocation({
       }[]
     >((acc, s, idx) => {
       const offset = acc.length > 0 ? acc[acc.length - 1]._nextOffset : 0;
-      const frac = s.weightPct !== null ? Math.max(0, Math.min(1, s.weightPct / 100)) : 0;
+      const frac =
+        s.weightPct !== null ? Math.max(0, Math.min(1, s.weightPct / 100)) : 0;
       const isFullCircle = slices.length === 1 && frac >= 0.999;
       const len = frac * circumference;
       acc.push({
@@ -109,7 +110,10 @@ export default function PortfolioAllocation({
   const activeSlice =
     segments.find((s) => s.key === hoveredKey) ?? segments[0] ?? null;
   return (
-    <div className="x52-alloc-card" aria-label="Portfolio cost-basis allocation">
+    <div
+      className="x52-alloc-card"
+      aria-label="Portfolio cost-basis allocation"
+    >
       <div
         style={{
           display: "flex",
@@ -120,7 +124,9 @@ export default function PortfolioAllocation({
         }}
       >
         <div>
-          <strong style={{ fontSize: "0.96rem", color: "var(--x1-title-blue)" }}>
+          <strong
+            style={{ fontSize: "0.96rem", color: "var(--x1-title-blue)" }}
+          >
             Allocation
           </strong>{" "}
           <span className="x51-pill">Cost basis</span>
@@ -150,7 +156,9 @@ export default function PortfolioAllocation({
             onClick={() => setTableView((v) => !v)}
           >
             {tableView ? <PieChart size={13} /> : <Table2 size={13} />}
-            <span style={{ marginLeft: 4 }}>{tableView ? "Chart" : "Table"}</span>
+            <span style={{ marginLeft: 4 }}>
+              {tableView ? "Chart" : "Table"}
+            </span>
           </button>
         </div>
       </div>
@@ -174,7 +182,11 @@ export default function PortfolioAllocation({
                 <tr key={s.key}>
                   <td>{s.label}</td>
                   <td>{formatCurrency(s.amount, currency)}</td>
-                  <td>{s.weightPct !== null ? `${s.weightPct.toFixed(1)}%` : "N/A"}</td>
+                  <td>
+                    {s.weightPct !== null
+                      ? `${s.weightPct.toFixed(1)}%`
+                      : "N/A"}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -210,7 +222,10 @@ export default function PortfolioAllocation({
                   strokeWidth={hoveredKey === seg.key ? 21 : 18}
                   strokeDasharray={seg.dashArray}
                   strokeDashoffset={seg.dashOffset}
-                  style={{ cursor: "pointer", transition: "stroke-width 140ms ease" }}
+                  style={{
+                    cursor: "pointer",
+                    transition: "stroke-width 140ms ease",
+                  }}
                   onMouseEnter={() => setHoveredKey(seg.key)}
                   onMouseLeave={() => setHoveredKey(null)}
                 />
@@ -251,18 +266,35 @@ export default function PortfolioAllocation({
                 onFocus={() => setHoveredKey(seg.key)}
                 onBlur={() => setHoveredKey(null)}
               >
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 7, minWidth: 0 }}>
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 7,
+                    minWidth: 0,
+                  }}
+                >
                   <span
                     className="x52-alloc-dot"
                     style={{ background: seg.color }}
                     aria-hidden="true"
                   />
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <span
+                    style={{
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
                     {seg.label}
                   </span>
                 </span>
                 <span style={{ flexShrink: 0 }}>
-                  <strong>{seg.weightPct !== null ? `${seg.weightPct.toFixed(1)}%` : "N/A"}</strong>{" "}
+                  <strong>
+                    {seg.weightPct !== null
+                      ? `${seg.weightPct.toFixed(1)}%`
+                      : "N/A"}
+                  </strong>{" "}
                   <span className="x1-caption">
                     ({formatCurrency(seg.amount, currency)})
                   </span>

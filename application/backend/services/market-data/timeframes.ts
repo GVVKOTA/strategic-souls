@@ -11,7 +11,6 @@
  * Legacy intervals (`1wk`, `1mo`) remain supported for reading/replaying archived research
  * without being reinterpreted as daily or offered as new scan choices.
  */
-import type { ScanObservation } from "../../engines/scan";
 import type { Candle, Interval } from "./data-types";
 import {
   getExchangeSessionWindowMinutes,
@@ -20,13 +19,8 @@ import {
 } from "./exchange-calendar";
 export type ActiveScanInterval = "30m" | "1h" | "3h" | "6h" | "1d";
 export type NativeHistoryInterval = "30m" | "1h" | "1d";
-export const ACTIVE_SCAN_INTERVALS: readonly ActiveScanInterval[] = Object.freeze([
-  "30m",
-  "1h",
-  "3h",
-  "6h",
-  "1d",
-]);
+export const ACTIVE_SCAN_INTERVALS: readonly ActiveScanInterval[] =
+  Object.freeze(["30m", "1h", "3h", "6h", "1d"]);
 export const SCAN_TIMEFRAME_SPEC: Readonly<
   Record<
     ActiveScanInterval,
@@ -113,13 +107,20 @@ export function normalizeIntervalInput(raw: unknown): Interval | null {
   }
 }
 export function isIntradayInterval(interval: Interval): boolean {
-  return interval === "30m" || interval === "1h" || interval === "3h" || interval === "6h";
+  return (
+    interval === "30m" ||
+    interval === "1h" ||
+    interval === "3h" ||
+    interval === "6h"
+  );
 }
 /**
  * Exhaustive mapping from logical interval to native storage/fetch interval.
  * Never falls back silently to "1d" on unknown values.
  */
-export function resolveNativeInterval(interval: Interval): NativeHistoryInterval {
+export function resolveNativeInterval(
+  interval: Interval,
+): NativeHistoryInterval {
   switch (interval) {
     case "30m":
       return "30m";
@@ -133,7 +134,9 @@ export function resolveNativeInterval(interval: Interval): NativeHistoryInterval
       return "1d";
     default: {
       const exhaustive: never = interval;
-      throw new Error(`Unsupported market-data interval: ${String(exhaustive)}`);
+      throw new Error(
+        `Unsupported market-data interval: ${String(exhaustive)}`,
+      );
     }
   }
 }
@@ -141,7 +144,10 @@ export function resolveNativeInterval(interval: Interval): NativeHistoryInterval
  * Subtracts `months` calendar months in UTC with end-of-month clamping
  * (e.g., 2026-03-31 minus 1 month -> 2026-02-28; 2024-03-31 minus 1 month -> 2024-02-29).
  */
-export function subtractCalendarMonthsClamped(utcMs: number, months: number): number {
+export function subtractCalendarMonthsClamped(
+  utcMs: number,
+  months: number,
+): number {
   const d = new Date(utcMs);
   const year = d.getUTCFullYear();
   const month = d.getUTCMonth();
@@ -154,7 +160,9 @@ export function subtractCalendarMonthsClamped(utcMs: number, months: number): nu
   const targetYear = Math.floor(totalMonths / 12);
   const targetMonth = ((totalMonths % 12) + 12) % 12;
   // Day 0 of targetMonth + 1 gives last valid day of targetMonth
-  const daysInTargetMonth = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+  const daysInTargetMonth = new Date(
+    Date.UTC(targetYear, targetMonth + 1, 0),
+  ).getUTCDate();
   const clampedDay = Math.min(day, daysInTargetMonth);
   return Date.UTC(targetYear, targetMonth, clampedDay, hh, mm, ss, ms);
 }
@@ -239,10 +247,18 @@ function isValidOhlcvBar(bar: {
   ) {
     return false;
   }
-  if (bar.high < Math.max(bar.open, bar.close) || bar.low > Math.min(bar.open, bar.close) || bar.low > bar.high) {
+  if (
+    bar.high < Math.max(bar.open, bar.close) ||
+    bar.low > Math.min(bar.open, bar.close) ||
+    bar.low > bar.high
+  ) {
     return false;
   }
-  if (bar.volume !== null && bar.volume !== undefined && (!Number.isFinite(bar.volume) || bar.volume < 0)) {
+  if (
+    bar.volume !== null &&
+    bar.volume !== undefined &&
+    (!Number.isFinite(bar.volume) || bar.volume < 0)
+  ) {
     return false;
   }
   return true;
@@ -298,14 +314,20 @@ export function aggregateIntradayCandles(
   }
   for (const dup of duplicates) dedup.delete(dup);
   const buckets = new Map<string, ParsedHourly[]>();
-  for (const [startMs, bar] of [...dedup.entries()].sort((a, b) => a[0] - b[0])) {
+  for (const [startMs, bar] of [...dedup.entries()].sort(
+    (a, b) => a[0] - b[0],
+  )) {
     let bucketKey: string;
     let slotIndex: number;
     let closeMs: number;
     if (exchange === "NSE" || exchange === "BSE" || exchange === "MCX") {
       const { dateIST, minutesIST } = getIstDateAndMinutes(startMs);
       const session = getExchangeSessionWindowMinutes(exchange, dateIST);
-      if (!session || minutesIST < session.openMinutes || minutesIST >= session.closeMinutes) {
+      if (
+        !session ||
+        minutesIST < session.openMinutes ||
+        minutesIST >= session.closeMinutes
+      ) {
         excludedOutOfSessionBars++;
         continue;
       }
@@ -322,7 +344,10 @@ export function aggregateIntradayCandles(
       }
       const bucketIdx = Math.floor(offsetMin / bucketMinutes);
       // Ensure the full bucket fits within the scheduled trading session
-      if (session.openMinutes + (bucketIdx + 1) * bucketMinutes > session.closeMinutes) {
+      if (
+        session.openMinutes + (bucketIdx + 1) * bucketMinutes >
+        session.closeMinutes
+      ) {
         excludedOutOfSessionBars++;
         continue;
       }
@@ -390,52 +415,6 @@ export function aggregateIntradayCandles(
     bars: out,
     excludedIncompleteBuckets,
     excludedOutOfSessionBars,
-  };
-}
-/**
- * Aggregates completed 1h ScanObservations into session-anchored 3h or 6h ScanObservations.
- */
-export function aggregateIntradayObservations(
-  hourlyObservations: readonly ScanObservation[],
-  targetInterval: "3h" | "6h",
-  exchange: ExchangeCode | "GLOBAL",
-  cutoffMs: number,
-): IntradayAggregationResult<ScanObservation> {
-  const asCandles: Candle[] = [];
-  for (const o of hourlyObservations) {
-    if (typeof o.close !== "number" || !Number.isFinite(o.close)) continue;
-    const close = o.close;
-    asCandles.push({
-      date: o.eventAt,
-      open: typeof o.open === "number" && Number.isFinite(o.open) ? o.open : close,
-      high: typeof o.high === "number" && Number.isFinite(o.high) ? o.high : close,
-      low: typeof o.low === "number" && Number.isFinite(o.low) ? o.low : close,
-      close,
-      adjustedClose: null,
-      volume: typeof o.volume === "number" && Number.isFinite(o.volume) ? o.volume : null,
-      openInterest:
-        typeof o.fields?.openinterest === "number" && Number.isFinite(o.fields.openinterest)
-          ? o.fields.openinterest
-          : null,
-      knownAt: o.knownAt,
-      adjustment: "RAW",
-      provider: "AGGREGATED",
-    });
-  }
-  const agg = aggregateIntradayCandles(asCandles, targetInterval, exchange, cutoffMs);
-  return {
-    bars: agg.bars.map((c) => ({
-      eventAt: c.date,
-      knownAt: c.knownAt,
-      open: c.open,
-      high: c.high,
-      low: c.low,
-      close: c.close,
-      volume: c.volume,
-      fields: { openinterest: c.openInterest },
-    })),
-    excludedIncompleteBuckets: agg.excludedIncompleteBuckets,
-    excludedOutOfSessionBars: agg.excludedOutOfSessionBars,
   };
 }
 export function validateWarmupCoverage(

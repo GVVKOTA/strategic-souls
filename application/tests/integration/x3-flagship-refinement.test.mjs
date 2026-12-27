@@ -32,7 +32,9 @@ class FixedClock extends Date {
 function createHarness(envOverrides = {}, customFetch = null) {
   const sql = new DatabaseSync(":memory:");
   sql.exec("PRAGMA foreign_keys = ON;");
-  for (const file of readdirSync(d1MigrationsDir).filter((f) => f.endsWith(".sql")).sort()) {
+  for (const file of readdirSync(d1MigrationsDir)
+    .filter((f) => f.endsWith(".sql"))
+    .sort()) {
     sql.exec(readFileSync(resolve(d1MigrationsDir, file), "utf8"));
   }
   class Statement {
@@ -46,10 +48,13 @@ function createHarness(envOverrides = {}, customFetch = null) {
     async first(col) {
       const row = sql.prepare(this.query).get(...this.args);
       if (!row) return null;
-      return col ? row[col] ?? null : row;
+      return col ? (row[col] ?? null) : row;
     }
     async all() {
-      return { results: sql.prepare(this.query).all(...this.args), success: true };
+      return {
+        results: sql.prepare(this.query).all(...this.args),
+        success: true,
+      };
     }
     execute() {
       const r = sql.prepare(this.query).run(...this.args);
@@ -75,18 +80,26 @@ function createHarness(envOverrides = {}, customFetch = null) {
   };
   const env = {
     DB,
-    X2_OWNER_SUBJECT: "owner-flagship",
     INDIA_API_KEY: "FIXTURE_INDIANAPI_FLAGSHIP_KEY",
     INDIA_API_HOST: "stock.indianapi.in",
     MARKET_DATA_MODE: "private",
     ENABLE_PUBLIC_EXCHANGE_QUOTES: "false",
     ...envOverrides,
   };
-  let activeUser = { userId: "alice-std", email: "alice@example.test", displayName: "Alice" };
+  let activeUser = {
+    userId: "alice-std",
+    email: "alice@example.test",
+    displayName: "Alice",
+  };
   const warnings = [];
   const customConsole = {
     ...console,
-    warn: (...args) => warnings.push(args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" ")),
+    warn: (...args) =>
+      warnings.push(
+        args
+          .map((a) => (typeof a === "string" ? a : JSON.stringify(a)))
+          .join(" "),
+      ),
   };
   const context = vm.createContext({
     console: customConsole,
@@ -128,9 +141,13 @@ function createHarness(envOverrides = {}, customFetch = null) {
     Promise,
     Symbol,
     process,
-    fetch: customFetch ?? (async () => {
-      throw new Error("Unexpected external network fetch in offline flagship test.");
-    }),
+    fetch:
+      customFetch ??
+      (async () => {
+        throw new Error(
+          "Unexpected external network fetch in offline flagship test.",
+        );
+      }),
   });
   const cache = new Map();
   function resolveFile(spec, from) {
@@ -139,7 +156,13 @@ function createHarness(envOverrides = {}, customFetch = null) {
     if (spec === "next/server") return "virtual:server";
     if (spec === "next/navigation") return "virtual:navigation";
     const base = resolve(dirname(from), spec);
-    for (const cand of [base, base + ".ts", base + ".tsx", base + ".js", base + "/index.ts"]) {
+    for (const cand of [
+      base,
+      base + ".ts",
+      base + ".tsx",
+      base + ".js",
+      base + "/index.ts",
+    ]) {
       if (existsSync(cand)) return cand;
     }
     throw new Error("Cannot resolve " + spec + " from " + from);
@@ -148,39 +171,67 @@ function createHarness(envOverrides = {}, customFetch = null) {
     if (cache.has(path)) return cache.get(path);
     let mod;
     if (path === "virtual:cloudflare") {
-      mod = new vm.SyntheticModule(["env"], function () {
-        this.setExport("env", env);
-      }, { context });
+      mod = new vm.SyntheticModule(
+        ["env"],
+        function () {
+          this.setExport("env", env);
+        },
+        { context },
+      );
     } else if (path === "virtual:headers") {
-      mod = new vm.SyntheticModule(["headers", "cookies"], function () {
-        this.setExport("headers", async () => new Headers());
-        this.setExport("cookies", async () => ({ get: () => undefined, getAll: () => [] }));
-      }, { context });
+      mod = new vm.SyntheticModule(
+        ["headers", "cookies"],
+        function () {
+          this.setExport("headers", async () => new Headers());
+          this.setExport("cookies", async () => ({
+            get: () => undefined,
+            getAll: () => [],
+          }));
+        },
+        { context },
+      );
     } else if (path === "virtual:navigation") {
-      mod = new vm.SyntheticModule(["redirect"], function () {
-        this.setExport("redirect", (u) => {
-          throw new Error(`REDIRECT:${u}`);
-        });
-      }, { context });
+      mod = new vm.SyntheticModule(
+        ["redirect"],
+        function () {
+          this.setExport("redirect", (u) => {
+            throw new Error(`REDIRECT:${u}`);
+          });
+        },
+        { context },
+      );
     } else if (path === "virtual:server") {
-      mod = new vm.SyntheticModule(["NextResponse"], function () {
-        this.setExport("NextResponse", {
-          json: (d, i = {}) =>
-            new Response(JSON.stringify(d), {
-              ...i,
-              headers: { "Content-Type": "application/json", ...i.headers },
-            }),
-        });
-      }, { context });
-    } else if (path.endsWith("backend\\auth\\session.ts") || path.endsWith("backend/auth/session.ts")) {
+      mod = new vm.SyntheticModule(
+        ["NextResponse"],
+        function () {
+          this.setExport("NextResponse", {
+            json: (d, i = {}) =>
+              new Response(JSON.stringify(d), {
+                ...i,
+                headers: { "Content-Type": "application/json", ...i.headers },
+              }),
+          });
+        },
+        { context },
+      );
+    } else if (
+      path.endsWith("backend\\auth\\session.ts") ||
+      path.endsWith("backend/auth/session.ts")
+    ) {
       const src = readFileSync(path, "utf8");
       const js = ts.transpileModule(src, {
-        compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+        compilerOptions: {
+          module: ts.ModuleKind.ESNext,
+          target: ts.ScriptTarget.ES2022,
+        },
       }).outputText;
       mod = new vm.SourceTextModule(js, { context, identifier: path });
     } else {
       const js = ts.transpileModule(readFileSync(path, "utf8"), {
-        compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+        compilerOptions: {
+          module: ts.ModuleKind.ESNext,
+          target: ts.ScriptTarget.ES2022,
+        },
       }).outputText;
       mod = new vm.SourceTextModule(js, { context, identifier: path });
     }
@@ -191,7 +242,9 @@ function createHarness(envOverrides = {}, customFetch = null) {
     const abs = resolve(rel);
     const mod = getModule(abs);
     if (mod.status === "unlinked") {
-      await mod.link((spec, refer) => getModule(resolveFile(spec, refer.identifier)));
+      await mod.link((spec, refer) =>
+        getModule(resolveFile(spec, refer.identifier)),
+      );
     }
     if (mod.status === "linked") {
       await mod.evaluate();
@@ -254,12 +307,18 @@ test("R02 / D-001: Canonical INDIA_API_KEY resolves strictly for INDIANAPI witho
     INDIA_API_HOST: "stock.indianapi.in",
   });
   const providers = await h.load("backend/services/market-data/providers.ts");
-  assert.equal(providers.secretFrom("INDIANAPI", h.env), "FIXTURE_INDIANAPI_KEY_9999");
+  assert.equal(
+    providers.secretFrom("INDIANAPI", h.env),
+    "FIXTURE_INDIANAPI_KEY_9999",
+  );
   const status = providers.inspectProviderSecretStatus("INDIANAPI", h.env);
   assert.equal(status.configured, true);
   assert.equal(status.source, "INDIA_API_KEY");
   assert.equal(status.envVar, "INDIA_API_KEY");
-  assert.equal(JSON.stringify(status).includes("FIXTURE_INDIANAPI_KEY_9999"), false);
+  assert.equal(
+    JSON.stringify(status).includes("FIXTURE_INDIANAPI_KEY_9999"),
+    false,
+  );
 });
 test("Selected IndianAPI credentials fail closed on missing or malformed values without leaking secrets", async () => {
   const h = createHarness({ INDIA_API_KEY: "" });
@@ -273,21 +332,34 @@ test("Selected IndianAPI credentials fail closed on missing or malformed values 
   ]) {
     h.env.INDIA_API_KEY = value;
     assert.equal(providers.secretFrom("INDIANAPI", h.env), null);
-    assert.equal(providers.inspectProviderSecretStatus("INDIANAPI", h.env).envVar, "INDIA_API_KEY");
-    assert.equal(providers.inspectProviderSecretStatus("INDIANAPI", h.env).configured, false);
+    assert.equal(
+      providers.inspectProviderSecretStatus("INDIANAPI", h.env).envVar,
+      "INDIA_API_KEY",
+    );
+    assert.equal(
+      providers.inspectProviderSecretStatus("INDIANAPI", h.env).configured,
+      false,
+    );
   }
   h.env.INDIA_API_KEY = "FIXTURE_REPLACEMENT_KEY_1234";
-  assert.equal(providers.secretFrom("INDIANAPI", h.env), "FIXTURE_REPLACEMENT_KEY_1234");
+  assert.equal(
+    providers.secretFrom("INDIANAPI", h.env),
+    "FIXTURE_REPLACEMENT_KEY_1234",
+  );
   assert.throws(() => providers.providerId("TRUEDATA"), /Only INDIANAPI/i);
 });
 test("R03–R06 / D-002 / D-003 / D-011 / D-014: IndianAPI daily Markets scan succeeds end-to-end and intraday intervals fail closed honestly", async () => {
   const mockIndianFetch = async (url) => {
     const href = String(url);
     if (!href.includes("stock.indianapi.in/historical_data")) {
-      return new Response(JSON.stringify({ detail: "Not found" }), { status: 404 });
+      return new Response(JSON.stringify({ detail: "Not found" }), {
+        status: 404,
+      });
     }
     const parsed = new URL(href);
-    const sym = (parsed.searchParams.get("stock_name") || "RELIANCE").toUpperCase();
+    const sym = (
+      parsed.searchParams.get("stock_name") || "RELIANCE"
+    ).toUpperCase();
     const trendUp = sym !== "TCS";
     const bars = makeDailyBars(45, "2026-11-27", trendUp);
     return new Response(
@@ -330,7 +402,14 @@ test("R03–R06 / D-002 / D-003 / D-011 / D-014: IndianAPI daily Markets scan su
     instrumentIds: ["NSE:RELIANCE", "NSE:TCS", "NSE:HDFCBANK", "NSE:INFY"],
     interval: "1d",
     partialPolicy: "ALLOW_UNKNOWN",
-    outcome: { family: "POSITIVE_RETURN", horizon: 10, threshold: 0, target: 5, stop: 3, costBps: 0 },
+    outcome: {
+      family: "POSITIVE_RETURN",
+      horizon: 10,
+      threshold: 0,
+      target: 5,
+      stop: 3,
+      costBps: 0,
+    },
     requestId: randomUUID(),
   });
   assert.equal(dailyJob.state, "QUEUED");
@@ -360,7 +439,14 @@ test("R03–R06 / D-002 / D-003 / D-011 / D-014: IndianAPI daily Markets scan su
           instrumentIds: ["NSE:RELIANCE"],
           interval,
           partialPolicy: "ALLOW_UNKNOWN",
-          outcome: { family: "POSITIVE_RETURN", horizon: 10, threshold: 0, target: 5, stop: 3, costBps: 0 },
+          outcome: {
+            family: "POSITIVE_RETURN",
+            horizon: 10,
+            threshold: 0,
+            target: 5,
+            stop: 3,
+            costBps: 0,
+          },
           requestId: randomUUID(),
         }),
       /intraday|daily/i,
@@ -395,7 +481,14 @@ test("R07: Watchlist scope strictly uses server-owned watchlist and blocks cross
         instrumentIds: ["NSE:RELIANCE"],
         interval: "1d",
         partialPolicy: "ALLOW_UNKNOWN",
-        outcome: { family: "POSITIVE_RETURN", horizon: 10, threshold: 0, target: 5, stop: 3, costBps: 0 },
+        outcome: {
+          family: "POSITIVE_RETURN",
+          horizon: 10,
+          threshold: 0,
+          target: 5,
+          stop: 3,
+          costBps: 0,
+        },
         requestId: randomUUID(),
       }),
     (err) => err.status === 404,
@@ -423,26 +516,64 @@ test("R10: Password reset & email verification enforce single-use tokens, sessio
     sent.push(msg);
     return { delivered: true, configured: true, provider: "test" };
   });
-  const resetReq = await session.requestPasswordReset("resetter@example.test", "https://strategic-souls.example");
-  const nonExistentReq = await session.requestPasswordReset("nobody@example.test", "https://strategic-souls.example");
+  const resetReq = await session.requestPasswordReset(
+    "resetter@example.test",
+    "https://strategic-souls.example",
+  );
+  const nonExistentReq = await session.requestPasswordReset(
+    "nobody@example.test",
+    "https://strategic-souls.example",
+  );
   assert.equal(resetReq.accepted, true);
-  assert.equal(resetReq.message, nonExistentReq.message, "Forgot-password response must be non-enumerating");
+  assert.equal(
+    resetReq.message,
+    nonExistentReq.message,
+    "Forgot-password response must be non-enumerating",
+  );
   assert.equal(sent.length, 1);
-  assert.equal(JSON.stringify(resetReq).includes(sent[0].token), false, "Raw token must NEVER appear in response");
+  assert.equal(
+    JSON.stringify(resetReq).includes(sent[0].token),
+    false,
+    "Raw token must NEVER appear in response",
+  );
   const resetLink = new URL(sent[0].actionUrl);
   assert.equal(resetLink.pathname, "/signin");
-  assert.equal(resetLink.search, "", "Reset token must stay out of HTTP request URLs");
-  assert.equal(new URLSearchParams(resetLink.hash.slice(1)).get("reset_token"), sent[0].token);
+  assert.equal(
+    resetLink.search,
+    "",
+    "Reset token must stay out of HTTP request URLs",
+  );
+  assert.equal(
+    new URLSearchParams(resetLink.hash.slice(1)).get("reset_token"),
+    sent[0].token,
+  );
   // 2. Complete reset atomically -> revokes all existing sessions & rejects second reuse
-  const completed = await session.completePasswordReset(sent[0].token, "NewStrongPass!2027");
+  const completed = await session.completePasswordReset(
+    sent[0].token,
+    "NewStrongPass!2027",
+  );
   assert.equal(completed.reset, true);
-  const sessionsLeft = h.sql.prepare("SELECT count(*) AS n FROM auth_sessions WHERE user_id=?").get(regUser.userId);
-  assert.equal(sessionsLeft.n, 0, "Password reset must revoke all active sessions");
-  await assert.rejects(() => session.completePasswordReset(sent[0].token, "AnotherStrong!2028"));
+  const sessionsLeft = h.sql
+    .prepare("SELECT count(*) AS n FROM auth_sessions WHERE user_id=?")
+    .get(regUser.userId);
+  assert.equal(
+    sessionsLeft.n,
+    0,
+    "Password reset must revoke all active sessions",
+  );
+  await assert.rejects(() =>
+    session.completePasswordReset(sent[0].token, "AnotherStrong!2028"),
+  );
   // 3. Transport failure logs sanitized warning (zero emails or raw tokens!)
   transport.setTestSecurityEmailTransport(async (msg) => {
     sent.push(msg);
-    return { delivered: false, configured: true, provider: "resend", statusCode: 502, errorCode: "RESEND_HTTP_502" };
+    return {
+      delivered: false,
+      configured: true,
+      provider: "resend",
+      statusCode: 502,
+      errorCode: "RESEND_HTTP_502",
+    };
   });
   const emailChg = await session.requestEmailChange(
     regUser.userId,
@@ -454,45 +585,108 @@ test("R10: Password reset & email verification enforce single-use tokens, sessio
   assert.equal(emailChg.delivered, false);
   assert.match(emailChg.message, /temporarily unavailable/i);
   const verifyLink = new URL(sent[1].actionUrl);
-  assert.equal(verifyLink.search, "?settings=security", "Only the settings destination belongs in the HTTP request URL");
-  assert.equal(new URLSearchParams(verifyLink.hash.slice(1)).get("verify_email"), sent[1].token);
+  assert.equal(
+    verifyLink.search,
+    "?settings=security",
+    "Only the settings destination belongs in the HTTP request URL",
+  );
+  assert.equal(
+    new URLSearchParams(verifyLink.hash.slice(1)).get("verify_email"),
+    sent[1].token,
+  );
   assert.ok(h.warnings.length > 0);
   for (const w of h.warnings) {
-    assert.equal(w.includes("newaddr@example.test"), false, "Sanitized logs must never leak emails");
-    assert.equal(w.includes("resetter@example.test"), false, "Sanitized logs must never leak emails");
+    assert.equal(
+      w.includes("newaddr@example.test"),
+      false,
+      "Sanitized logs must never leak emails",
+    );
+    assert.equal(
+      w.includes("resetter@example.test"),
+      false,
+      "Sanitized logs must never leak emails",
+    );
   }
   transport.setTestSecurityEmailTransport(null);
 });
 test("R19–R22: Portfolio exact decimal + IST date, heatmap honesty, 60 avatars / 30 banners, and notification routing", async () => {
   const h = createHarness();
   const portfolio = await h.load("backend/engines/portfolio.ts");
-  const sectors = await h.load("backend/services/market-data/sectors-and-ecosystem.ts");
+  const sectors = await h.load(
+    "backend/services/market-data/sectors-and-ecosystem.ts",
+  );
   const avatars = await h.load("backend/services/profile/avatars.ts");
   const banners = await h.load("backend/services/profile/banners.ts");
-  const notify = await h.load("backend/services/community/notification-target.ts");
+  const notify = await h.load(
+    "backend/services/community/notification-target.ts",
+  );
   // R19: Fractional closure 0.3 - 0.1 - 0.2 === 0 & IST date boundary (2026-11-27T19:00:00Z is 2026-11-28 00:30 IST!)
   const summary = portfolio.summarizePortfolio(
     [
-      { kind: "BUY", symbol: "NSE:TCS", quantity: 0.3, price: 100, fees: 0, currency: "INR", date: "2026-11-25" },
-      { kind: "SELL", symbol: "NSE:TCS", quantity: 0.1, price: 110, fees: 0, currency: "INR", date: "2026-11-26" },
-      { kind: "SELL", symbol: "NSE:TCS", quantity: 0.2, price: 120, fees: 0, currency: "INR", date: "2026-11-27" },
+      {
+        kind: "BUY",
+        symbol: "NSE:TCS",
+        quantity: 0.3,
+        price: 100,
+        fees: 0,
+        currency: "INR",
+        date: "2026-11-25",
+      },
+      {
+        kind: "SELL",
+        symbol: "NSE:TCS",
+        quantity: 0.1,
+        price: 110,
+        fees: 0,
+        currency: "INR",
+        date: "2026-11-26",
+      },
+      {
+        kind: "SELL",
+        symbol: "NSE:TCS",
+        quantity: 0.2,
+        price: 120,
+        fees: 0,
+        currency: "INR",
+        date: "2026-11-27",
+      },
     ],
     "INR",
     "2026-11-27T11:30:00.000Z",
   );
   assert.equal(summary.holdings[0].quantity, 0);
   assert.equal(summary.holdings[0].basis, 0);
-  assert.equal(portfolio.istCalendarDate("2026-11-27T19:00:00.000Z"), "2026-11-28");
+  assert.equal(
+    portfolio.istCalendarDate("2026-11-27T19:00:00.000Z"),
+    "2026-11-28",
+  );
   assert.throws(() =>
     portfolio.validateTransaction(
-      { kind: "BUY", symbol: "NSE:TCS", quantity: 1, price: 100, fees: 0, currency: "INR", date: "2026-11-28" },
+      {
+        kind: "BUY",
+        symbol: "NSE:TCS",
+        quantity: 1,
+        price: 100,
+        fees: 0,
+        currency: "INR",
+        date: "2026-11-28",
+      },
       "2026-11-27T18:00:00.000Z", // 23:30 IST on 2026-11-27 -> 2026-11-28 is future!
     ),
   );
   // R20: Heatmap never fabricates colored squares for unavailable or stale quotes
   const hm = sectors.buildSectorHeatmaps(
     new Map([
-      ["NSE:HDFCBANK", { value: 1650, pctChange: 1.8, unit: "INR", provider: "Licensed", quality: "STALE" }],
+      [
+        "NSE:HDFCBANK",
+        {
+          value: 1650,
+          pctChange: 1.8,
+          unit: "INR",
+          provider: "Licensed",
+          quality: "STALE",
+        },
+      ],
     ]),
   );
   const bank = hm.find((s) => s.sectorId === "NSE:BANKNIFTY");
@@ -502,22 +696,41 @@ test("R19–R22: Portfolio exact decimal + IST date, heatmap honesty, 60 avatars
   // R21: 60 avatar assets on disk & 30 banners (24 dark + 6 light)
   assert.equal(avatars.AVATAR_CATALOG.length, 60);
   for (const av of avatars.AVATAR_CATALOG) {
-    assert.ok(existsSync(resolve("public", av.assetPath.replace(/^\//, ""))), `Missing avatar asset ${av.assetPath}`);
+    assert.ok(
+      existsSync(resolve("public", av.assetPath.replace(/^\//, ""))),
+      `Missing avatar asset ${av.assetPath}`,
+    );
   }
   assert.equal(banners.BANNER_PRESETS.length, 30);
-  assert.equal(banners.BANNER_PRESETS.filter((b) => b.theme === "dark").length, 24);
-  assert.equal(banners.BANNER_PRESETS.filter((b) => b.theme === "light").length, 6);
+  assert.equal(
+    banners.BANNER_PRESETS.filter((b) => b.theme === "dark").length,
+    24,
+  );
+  assert.equal(
+    banners.BANNER_PRESETS.filter((b) => b.theme === "light").length,
+    6,
+  );
   // R22: Notification deep links route accurately & reject malformed IDs
   assert.equal(
-    notify.notificationHref(notify.notificationTarget("MESSAGE", "thread_12345678")),
+    notify.notificationHref(
+      notify.notificationTarget("MESSAGE", "thread_12345678"),
+    ),
     "/?view=community&tab=chats&thread=thread_12345678",
   );
   assert.equal(
-    notify.notificationHref(notify.notificationTarget("SOUL_COMMENT", "post_12345678", "c:comment_9999")),
+    notify.notificationHref(
+      notify.notificationTarget(
+        "SOUL_COMMENT",
+        "post_12345678",
+        "c:comment_9999",
+      ),
+    ),
     "/?view=community&tab=souls&post=post_12345678&anchor=comment_9999",
   );
   assert.equal(
-    notify.notificationHref(notify.notificationTarget("SCAN_COMPLETE", "scan_12345678")),
+    notify.notificationHref(
+      notify.notificationTarget("SCAN_COMPLETE", "scan_12345678"),
+    ),
     "/?view=strategy&scan=scan_12345678",
   );
   assert.equal(notify.notificationTarget("SOUL_LIKE", "bad"), null);

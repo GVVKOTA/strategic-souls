@@ -145,7 +145,6 @@ export default function X1Workspace() {
     [initialUniversePreset, setInitialUniversePreset] = useState<
       ScanUniversePreset | undefined
     >(undefined),
-    [sharedFormula, setSharedFormula] = useState(""),
     [strategyPanel, setStrategyPanel] = useState<StrategyPanel>("scan"),
     [busy, setBusy] = useState(false),
     [sessionError, setSessionError] = useState(""),
@@ -853,7 +852,6 @@ export default function X1Workspace() {
       setMarketUnavailable(false);
       setInitialProfileHandle(null);
       setCommunitySearch("");
-      setSharedFormula("");
       setInitialFormula("");
       setInitialInstrument("");
       setAsset("");
@@ -1058,7 +1056,7 @@ export default function X1Workspace() {
           )}
           {/* UNIFIED HEADER UTILITY CLUSTER: Bell + Help + Account (never wraps to orphan row) */}
           <div className="x11-header-actions">
-            {(isSignedIn || view === "Community") && (
+            {isSignedIn && (
               <div className="x51-topbar-right">
                 <div className="x51-bell-wrap" ref={bellAnchor}>
                   <button
@@ -1587,7 +1585,6 @@ export default function X1Workspace() {
                     (initialUniversePreset ?? "") +
                     initialScanWatchlist
                   }
-                  data={data}
                   workspace={workspace}
                   sessionPending={authenticated === null}
                   authenticated={isSignedIn && accepted === true}
@@ -1612,22 +1609,13 @@ export default function X1Workspace() {
                     navigate("Global");
                     selectGlobalView("WATCHLISTS");
                   }}
-                  share={(formula) => {
-                    setSharedFormula(formula);
-                    setCommunityTab("groups");
-                    setCommunityTabNonce((n) => n + 1);
-                    navigate("Community");
-                    notify(
-                      "Method ready. Open a Room to create a shared Soul.",
-                    );
-                  }}
                 />
               ) : (
                 <CommunityNetwork
                   authenticated={isSignedIn && accepted === true}
                   onRequireAuth={() => setAuthModal("signin")}
                   notify={notify}
-                  sharedFormula={sharedFormula}
+                  sharedFormula=""
                   searchQuery={communitySearch}
                   currentUser={authUser}
                   profileRevision={profileRevision}

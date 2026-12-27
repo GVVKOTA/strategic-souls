@@ -51,7 +51,6 @@ import {
   type ScanUniversePreset,
 } from "../../../backend/services/research/research";
 import { formatIstTime } from "../../../backend/services/research/scan-quota";
-import type { MarketSnapshot } from "../../../backend/services/market-data/market-data";
 import { TradingViewWidget } from "../../components/tradingview-widget";
 import {
   Empty,
@@ -102,7 +101,6 @@ import "./strategy-workspace.css";
 const FormulaLab = lazy(() => import("./formula-lab"));
 const PatternDrawCanvas = lazy(() => import("./draw-canvas"));
 type Props = {
-  data: MarketSnapshot | null;
   workspace: WorkspaceState | null;
   authenticated?: boolean;
   sessionPending: boolean;
@@ -110,7 +108,6 @@ type Props = {
   reload: () => Promise<void>;
   notify: Notice;
   openAsset: (id: string) => void;
-  share: (formula: string) => void;
   onOpenCommunityWeb?: () => void;
   onOpenWatchlist?: () => void;
   initialFormula: string;

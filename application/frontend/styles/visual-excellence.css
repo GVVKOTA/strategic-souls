@@ -3101,3 +3101,25 @@ dialog.x1-dialog::backdrop {
   white-space: pre-wrap;
   word-break: break-word;
 }
+.x1-app .x52-formula-grid {
+  grid-auto-rows: 1fr;
+}
+.x1-app .x52-formula-tab {
+  min-height: 44px;
+  height: 100%;
+  padding: 8px 8px;
+  font-size: clamp(0.74rem, 0.82vw, 0.82rem);
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  .x1-app .x52-formula-tab {
+    white-space: normal;
+    line-height: 1.25;
+  }
+}
+.x1-app .ve-sector-nse-link {
+  min-height: 44px;
+  min-width: 44px;
+  justify-content: flex-end;
+  padding-inline: 4px;
+}

@@ -819,7 +819,6 @@ export default function Global({
           {/* BLOCK A: Centered "Strategic Dashboard" + 8 Market Tiles */}
           <MarketOverviewGrid
             authenticated={authenticated}
-            market={data}
             onOpenAsset={openAsset}
             onRequireAuth={onRequireAuth}
             onOpenStrategyScan={() => onNavigate?.("Strategy")}
@@ -1940,7 +1939,6 @@ export default function Global({
                   quantity: h.quantity,
                   basis: h.basis,
                 }))}
-                onRecordDeposit={() => openEditor("transaction", "DEPOSIT")}
               />
               <Panel title="Live & completed-session valuation">
                 {scopedQuoteError && <p role="status">{scopedQuoteError}</p>}
@@ -2262,14 +2260,7 @@ export default function Global({
               onScan={(id) => analyze(undefined, id)}
             />
           </Suspense>
-          <MarketExplorer
-            data={data}
-            authenticated={authenticated}
-            onRequireAuth={onRequireAuth}
-            openAsset={openAsset}
-            analyze={analyze}
-            notify={notify}
-          />
+          <MarketExplorer data={data} openAsset={openAsset} analyze={analyze} />
         </>
       )}
       {removeTransaction && portfolio && (
@@ -2751,11 +2742,8 @@ function MarketExplorer({
   analyze,
 }: {
   data: MarketSnapshot | null;
-  authenticated?: boolean;
-  onRequireAuth?: () => void;
   openAsset: (id: string) => void;
   analyze: (formula?: string, instrumentId?: string) => void;
-  notify?: Notice;
 }) {
   const [tab, setTab] = useState("FX");
   return (

@@ -4,11 +4,8 @@
  * Never holds API keys or calls exchange providers directly from the browser.
  */
 import type {
-  ExchangeCode,
-  InstrumentMasterEntry,
   MarketErrorResponse,
   MarketQuoteResponse,
-  SegmentType,
 } from "../../../backend/services/market-data/data-types";
 export class MarketClientError extends Error {
   constructor(
@@ -80,23 +77,6 @@ async function fetchMarketJson<T>(
   } finally {
     clearTimeout(timer);
   }
-}
-export function fetchMarketInstruments(params: {
-  q?: string;
-  exchange?: ExchangeCode | "ALL";
-  segment?: SegmentType | "ALL";
-  limit?: number;
-} = {}): Promise<{
-  source: "LIVE_MASTER" | "IDENTITY_SEED";
-  accessScope: string;
-  instruments: InstrumentMasterEntry[];
-}> {
-  const qs = new URLSearchParams();
-  if (params.q) qs.set("q", params.q);
-  if (params.exchange) qs.set("exchange", params.exchange);
-  if (params.segment) qs.set("segment", params.segment);
-  if (params.limit) qs.set("limit", String(params.limit));
-  return fetchMarketJson(`/api/market/instruments?${qs.toString()}`);
 }
 export function fetchMarketQuotes(
   ids?: readonly string[],

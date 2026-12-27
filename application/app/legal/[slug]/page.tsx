@@ -82,9 +82,9 @@ export default async function LegalPage({
       </section>
       <nav className="legal-links" aria-label="Legal and support documents">
         {Object.entries(documents).map(([id, d]) => (
-          <a key={id} href={"/legal/" + id}>
+          <Link key={id} href={"/legal/" + id}>
             {d.title}
-          </a>
+          </Link>
         ))}
         <Link href="/legal/compliance">Compliance report</Link>
         <Link href="/contact">Help &amp; Contact</Link>

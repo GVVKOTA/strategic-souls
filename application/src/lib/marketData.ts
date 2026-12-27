@@ -1105,7 +1105,7 @@ async function saveIndianApiUsageState(
 
 export function evaluateQuotaGuard(
   state: IndianApiUsageState,
-  purpose: "interactive" | "background_warm",
+  _purpose: "interactive" | "background_warm",
   nowMs = Date.now(),
   environment: Record<string, unknown> = env as unknown as Record<
     string,

@@ -325,3 +325,129 @@ test("Section 3 & 4: Layout polish, Watchlist/Calendar skeletons, Sector Heatmap
     );
   }
 });
+
+test("Round 2 Section A & B: Legal/trust copy accuracy, weekend pill, INR formatting, sector footer, Formula Lab, guest header bell, touch targets, timeframe order, and dead-file removal", () => {
+  const contentSrc = readFileSync(
+    resolve(appRoot, "backend/services/content.ts"),
+    "utf8",
+  );
+  assert.doesNotMatch(contentSrc, /1 Advanced\/60m/);
+  assert.match(contentSrc, /20 Advanced\/IST day/);
+  assert.doesNotMatch(contentSrc, /Updated 28 November 2026/);
+  assert.doesNotMatch(contentSrc, /load only on explicit action/i);
+  assert.match(
+    contentSrc,
+    /Official TradingView display widgets render on the Global dashboard/,
+  );
+
+  const v3LegalSrc = readFileSync(
+    resolve(appRoot, "backend/services/v3/legal.ts"),
+    "utf8",
+  );
+  assert.doesNotMatch(v3LegalSrc, /only when you open them/i);
+  assert.match(
+    v3LegalSrc,
+    /Official TradingView display widgets render on the Global dashboard/,
+  );
+
+  const gridSrc = readFileSync(
+    resolve(appRoot, "frontend/features/global/market-grid.tsx"),
+    "utf8",
+  );
+  assert.match(
+    gridSrc,
+    /\/weekend\/i\.test\(\s*`\$\{nseSession\?\.label \?\? ""\} \$\{nseSession\?\.reason \?\? ""\}`/,
+  );
+  assert.doesNotMatch(gridSrc, /\bmarket:\s*MarketSnapshot\b/);
+
+  const assetPageSrc = readFileSync(
+    resolve(appRoot, "app/asset/[label]/page.tsx"),
+    "utf8",
+  );
+  assert.match(
+    assetPageSrc,
+    /bar\.close\.toLocaleString\("en-IN",\s*\{\s*minimumFractionDigits:\s*2,\s*maximumFractionDigits:\s*2,?\s*\}\)/,
+  );
+
+  const sectorSrc = readFileSync(
+    resolve(appRoot, "frontend/features/global/sector-explorer.tsx"),
+    "utf8",
+  );
+  assert.doesNotMatch(sectorSrc, /\+\$\{hm\.connectedCount - 4\} more/);
+  assert.match(sectorSrc, /className="ve-sector-nse-link"/);
+
+  const veCss = readFileSync(
+    resolve(appRoot, "frontend/styles/visual-excellence.css"),
+    "utf8",
+  );
+  assert.match(
+    veCss,
+    /\.x1-app \.x52-formula-grid\s*\{[^}]*grid-auto-rows:\s*1fr;/s,
+  );
+  assert.match(
+    veCss,
+    /\.x1-app \.x52-formula-tab\s*\{[^}]*white-space:\s*nowrap;/s,
+  );
+  assert.match(
+    veCss,
+    /\.x1-app \.ve-sector-nse-link\s*\{[^}]*min-height:\s*44px;[^}]*min-width:\s*44px;/s,
+  );
+
+  const shellSrc = readFileSync(
+    resolve(appRoot, "frontend/components/workspace/workspace.tsx"),
+    "utf8",
+  );
+  assert.doesNotMatch(
+    shellSrc,
+    /\{\(isSignedIn \|\| view === "Community"\) && \(/,
+  );
+
+  const legalPageSrc = readFileSync(
+    resolve(appRoot, "app/legal/[slug]/page.tsx"),
+    "utf8",
+  );
+  assert.doesNotMatch(
+    legalPageSrc,
+    /<a key=\{id\} href=\{"\/legal\/" \+ id\}>/,
+  );
+  assert.match(legalPageSrc, /<Link key=\{id\} href=\{"\/legal\/" \+ id\}>/);
+
+  const ssV3Css = readFileSync(
+    resolve(appRoot, "frontend/styles/ss-v3.css"),
+    "utf8",
+  );
+  assert.match(
+    ssV3Css,
+    /\.legal-page \.legal-brand\s*\{[^}]*min-height:\s*44px;/s,
+  );
+  assert.match(
+    ssV3Css,
+    /\.legal-page \.legal-links a\s*\{[^}]*min-width:\s*44px;/s,
+  );
+
+  const scopeSrc = readFileSync(
+    resolve(appRoot, "frontend/features/strategy/strategy-scope-bar.tsx"),
+    "utf8",
+  );
+  const classicBlock =
+    scopeSrc.match(/CLASSIC_TIMEFRAME_OPTIONS[\s\S]*?\];/)?.[0] ?? "";
+  assert.ok(
+    classicBlock.indexOf('"30m"') < classicBlock.indexOf('"1h"') &&
+      classicBlock.indexOf('"1h"') < classicBlock.indexOf('"1d"'),
+    "Classic timeframe options must use ascending order matching Advanced (30m -> 1H -> 1D)",
+  );
+
+  for (const deadFile of [
+    "frontend/features/global/private-market-panel.tsx",
+    "backend/services/market-data/candle-sessions.ts",
+    "backend/services/market-data/industry-heatmap.ts",
+    "backend/services/market-data/provider-budget.ts",
+    "database/schemas/index.ts",
+  ]) {
+    assert.equal(
+      existsSync(resolve(appRoot, deadFile)),
+      false,
+      `Verified dead file must stay deleted: ${deadFile}`,
+    );
+  }
+});

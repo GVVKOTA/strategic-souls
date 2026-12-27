@@ -21,9 +21,9 @@ export const CLASSIC_TIMEFRAME_OPTIONS: readonly {
   readonly label: string;
   readonly windowHint: string;
 }[] = [
-  { value: "1d", label: "1D", windowHint: "12 months" },
-  { value: "1h", label: "1H", windowHint: "14 days" },
   { value: "30m", label: "30m", windowHint: "7 days" },
+  { value: "1h", label: "1H", windowHint: "14 days" },
+  { value: "1d", label: "1D", windowHint: "12 months" },
 ];
 
 type WatchlistSummary = {
@@ -67,22 +67,33 @@ export default function StrategyScopeBar({
 }: Props) {
   const isWatchlist = scanSource === "MY_WATCHLIST";
   const isClassic = scanTier === "CLASSIC";
-  const timeframeOptions = isClassic ? CLASSIC_TIMEFRAME_OPTIONS : X3_TIMEFRAME_OPTIONS;
+  const timeframeOptions = isClassic
+    ? CLASSIC_TIMEFRAME_OPTIONS
+    : X3_TIMEFRAME_OPTIONS;
 
   return (
-    <div className={isClassic ? "ve-scope-compact-stack" : "ve-scope-advanced-stack"}>
+    <div
+      className={
+        isClassic ? "ve-scope-compact-stack" : "ve-scope-advanced-stack"
+      }
+    >
       <div className="x54-field-group">
         {!isClassic && (
           <div className="x54-field-label">
             <span>Universe</span>
             {isWatchlist && (
               <span className="x1-caption">
-                {watchlistItemCount} instrument{watchlistItemCount === 1 ? "" : "s"}
+                {watchlistItemCount} instrument
+                {watchlistItemCount === 1 ? "" : "s"}
               </span>
             )}
           </div>
         )}
-        <div className="ss-x3-source-grid-2" role="group" aria-label="Scan universe">
+        <div
+          className="ss-x3-source-grid-2"
+          role="group"
+          aria-label="Scan universe"
+        >
           <button
             type="button"
             aria-pressed={!isWatchlist}
@@ -98,23 +109,37 @@ export default function StrategyScopeBar({
             onClick={() => onSelectSource("MY_WATCHLIST")}
           >
             <span>Watchlist</span>
-            {isWatchlist && watchlistItemCount > 0 ? ` (${watchlistItemCount})` : ""}
+            {isWatchlist && watchlistItemCount > 0
+              ? ` (${watchlistItemCount})`
+              : ""}
           </button>
         </div>
-        {!isWatchlist && (exchangeScopeUnavailable || universeReadiness?.planBlocker || universeReadiness?.quota?.circuitOpen) && (
-          <div className="x1-callout" role="status">
-            <span>
-              {universeReadiness?.planBlocker ||
-                universeReadiness?.reason ||
-                "IndianAPI Nifty 50 cache is warming. Retry in a moment."}
-            </span>
-          </div>
-        )}
+        {!isWatchlist &&
+          (exchangeScopeUnavailable ||
+            universeReadiness?.planBlocker ||
+            universeReadiness?.quota?.circuitOpen) && (
+            <div className="x1-callout" role="status">
+              <span>
+                {universeReadiness?.planBlocker ||
+                  universeReadiness?.reason ||
+                  "IndianAPI Nifty 50 cache is warming. Retry in a moment."}
+              </span>
+            </div>
+          )}
         {!isWatchlist && universeReadiness?.coverage && (
-          <p className="x1-caption" style={{ margin: "4px 0 0", fontSize: "0.75rem" }}>
+          <p
+            className="x1-caption"
+            style={{ margin: "4px 0 0", fontSize: "0.75rem" }}
+          >
             {universeReadiness.source || "IndianAPI"} ·{" "}
-            {universeReadiness.coverage.loaded ?? universeReadiness.coverage.fetched ?? 0}/
-            {universeReadiness.coverage.mapped ?? universeReadiness.coverage.expected ?? 50} Nifty 50 cached
+            {universeReadiness.coverage.loaded ??
+              universeReadiness.coverage.fetched ??
+              0}
+            /
+            {universeReadiness.coverage.mapped ??
+              universeReadiness.coverage.expected ??
+              50}{" "}
+            Nifty 50 cached
             {universeReadiness.coverage.latestDate
               ? ` · Latest ${universeReadiness.coverage.latestDate}`
               : ""}
@@ -139,7 +164,9 @@ export default function StrategyScopeBar({
         )}
         {isWatchlist && authenticated && watchlistItemCount === 0 && (
           <div className="x54-quota-popover" role="note">
-            <div>Your Watchlist is empty. Add symbols or switch to Nifty 50.</div>
+            <div>
+              Your Watchlist is empty. Add symbols or switch to Nifty 50.
+            </div>
             <div className="x1-actions" style={{ marginTop: 8, gap: 8 }}>
               <button
                 type="button"
@@ -185,7 +212,9 @@ export default function StrategyScopeBar({
                     ? "Daily (1D) on current plan"
                     : `${tf.label} (${tf.windowHint})`
                 }
-                className={"ss-v3-seg-btn" + (interval === tf.value ? " is-active" : "")}
+                className={
+                  "ss-v3-seg-btn" + (interval === tf.value ? " is-active" : "")
+                }
                 onClick={() => onSelectInterval(tf.value)}
               >
                 {tf.label}
@@ -194,7 +223,10 @@ export default function StrategyScopeBar({
           })}
         </div>
         {dailyOnlyScope && (
-          <p className="x1-caption" style={{ margin: "4px 0 0", fontSize: "0.74rem" }}>
+          <p
+            className="x1-caption"
+            style={{ margin: "4px 0 0", fontSize: "0.74rem" }}
+          >
             Daily (1D) on current plan
           </p>
         )}

@@ -24,7 +24,9 @@ export default async function AssetPage({
     publicAllowed && entry.supportedByIndianApi
       ? await Promise.all([
           getMarketQuote(entry.id, { cacheOnly: true }).catch(() => null),
-          getHistoricalDailyPrices(entry.id, "1d", { cacheOnly: true }).catch(() => null),
+          getHistoricalDailyPrices(entry.id, "1d", { cacheOnly: true }).catch(
+            () => null,
+          ),
         ])
       : [null, null];
   const currencyPrefix = entry.assetClass === "INDEX" ? "" : "₹";
@@ -59,7 +61,8 @@ export default async function AssetPage({
               · {quote.unit}
             </>
           ) : !entry.supportedByIndianApi ? (
-            entry.unsupportedReason ?? "Unavailable on current IndianAPI plan."
+            (entry.unsupportedReason ??
+            "Unavailable on current IndianAPI plan.")
           ) : !publicAllowed ? (
             "Sign in inside the workspace to view IndianAPI market data."
           ) : (
@@ -71,7 +74,9 @@ export default async function AssetPage({
       <section className="panel">
         <div className="panel-heading">
           <h2>Recent Daily Close & Volume (IndianAPI)</h2>
-          <span className="badge">{history?.bars.length ?? 0} sessions cached</span>
+          <span className="badge">
+            {history?.bars.length ?? 0} sessions cached
+          </span>
         </div>
         {history && history.bars.length > 0 ? (
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
@@ -89,9 +94,16 @@ export default async function AssetPage({
                 .map((bar) => (
                   <tr key={bar.date}>
                     <td>{bar.date}</td>
-                    <td style={{ textAlign: "right" }}>{bar.close.toFixed(2)}</td>
                     <td style={{ textAlign: "right" }}>
-                      {bar.volume !== null ? bar.volume.toLocaleString("en-IN") : "N/A"}
+                      {bar.close.toLocaleString("en-IN", {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}
+                    </td>
+                    <td style={{ textAlign: "right" }}>
+                      {bar.volume !== null
+                        ? bar.volume.toLocaleString("en-IN")
+                        : "N/A"}
                     </td>
                   </tr>
                 ))}
@@ -100,7 +112,8 @@ export default async function AssetPage({
         ) : (
           <p>
             {!entry.supportedByIndianApi
-              ? (entry.unsupportedReason ?? "Unavailable on current IndianAPI plan.")
+              ? (entry.unsupportedReason ??
+                "Unavailable on current IndianAPI plan.")
               : "Daily close history is currently unavailable for this symbol."}
           </p>
         )}

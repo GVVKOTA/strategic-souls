@@ -6,12 +6,14 @@ import {
   calendarPeriodKey,
 } from "../../engines/chart-analytics";
 import type { ScanDataset, ScanObservation } from "../../engines/scan";
-import type { ScanSourceExclusion, ScanUniversePreset } from "../research/research";
+import type {
+  ScanSourceExclusion,
+  ScanUniversePreset,
+} from "../research/research";
 import type { DataPoint } from "./market-data";
 import { loadOfficialReferences } from "./official-references";
 import {
   canAccessExchangeMarketData,
-  clearMarketDataCache,
   getHistoricalOHLCV,
   getIndianApiUsageState,
   getMarketQuote,
@@ -36,41 +38,26 @@ import type {
 } from "./data-types";
 
 function toMarketCode(exchange: string): Market {
-  return exchange === "NSE" || exchange === "BSE" || exchange === "MCX" ? exchange : "GLOBAL";
+  return exchange === "NSE" || exchange === "BSE" || exchange === "MCX"
+    ? exchange
+    : "GLOBAL";
 }
 
 export const PRIVATE_EXCHANGE_FEED_LABEL = "IndianAPI";
-export const SHARED_EXCHANGE_FEED_LABEL = "IndianAPI";
 
 const environment = () => env as unknown as Record<string, unknown>;
 
-export function clearBrokerCandleCache(): void {
-  clearMarketDataCache();
-}
-
-export async function providerConfigs(): Promise<ProviderConfig[]> {
-  return [];
-}
-
-export async function exchangeScanAvailable(subject?: string): Promise<boolean> {
-  const access = canAccessExchangeMarketData(Boolean(subject && subject !== "guest"), environment());
+export async function exchangeScanAvailable(
+  subject?: string,
+): Promise<boolean> {
+  const access = canAccessExchangeMarketData(
+    Boolean(subject && subject !== "guest"),
+    environment(),
+  );
   if (!access.allowed) return false;
   const cfg = resolveIndianApiConfig(environment());
   const cache = await getNifty50CacheStatus();
   return cache.cachedTotal > 0 || cfg.configured;
-}
-
-export async function canScanExchange(subject?: string, interval: Interval = "1d"): Promise<boolean> {
-  if (isIntradayInterval(interval)) return false;
-  return exchangeScanAvailable(subject);
-}
-
-export async function scanScopeInstruments(preset: ScanUniversePreset, _interval: Interval) {
-  void _interval;
-  if (preset === "ECB_DAILY") {
-    return ["ECB:USDINR", "ECB:EURINR", "ECB:EURUSD"];
-  }
-  return [...STARTER_SCAN_UNIVERSE];
 }
 
 export async function instrumentRegistry(_subject?: string) {
@@ -88,13 +75,18 @@ export async function instrumentRegistry(_subject?: string) {
     aliases: [...entry.aliases],
     sourceUrl: entry.sourceUrl,
     mappingStatus: "VERIFIED_REGISTRY",
-    availabilityState: entry.supportedByIndianApi || entry.id.startsWith("ECB:")
-      ? ("DATA_CONNECTED" as const)
-      : ("UNSUPPORTED" as const),
+    availabilityState:
+      entry.supportedByIndianApi || entry.id.startsWith("ECB:")
+        ? ("DATA_CONNECTED" as const)
+        : ("UNSUPPORTED" as const),
   }));
 }
 
-function emptyAsset(id: string, interval: Interval, limitation?: string): AssetResearch {
+function emptyAsset(
+  id: string,
+  interval: Interval,
+  limitation?: string,
+): AssetResearch {
   const entry = resolveMarketSymbol(id);
   return {
     schemaVersion: "x2-data-1",
@@ -154,15 +146,25 @@ export async function assetResearch(
   interval: Interval = "1d",
   _includeDetails = true,
   fromDate?: string,
-  options: { cacheOnly?: boolean; skipQuote?: boolean; preferPrimaryCache?: boolean } = {},
+  options: {
+    cacheOnly?: boolean;
+    skipQuote?: boolean;
+    preferPrimaryCache?: boolean;
+  } = {},
 ): Promise<AssetResearch> {
   void _includeDetails;
-  if (id.startsWith("ECB:") || id.startsWith("UST:") || id.startsWith("TREASURY:")) {
+  if (
+    id.startsWith("ECB:") ||
+    id.startsWith("UST:") ||
+    id.startsWith("TREASURY:")
+  ) {
     const m = await loadOfficialReferences();
     const q = [...m.quotes, ...m.yields].find((p) => p.id === id);
     const h = m.fxHistory.find((p) => p.id === id);
-    if (!q) return emptyAsset(id, interval, "Official reference series unavailable.");
-    const refInterval = interval === "1wk" || interval === "1mo" ? interval : "1d";
+    if (!q)
+      return emptyAsset(id, interval, "Official reference series unavailable.");
+    const refInterval =
+      interval === "1wk" || interval === "1mo" ? interval : "1d";
     return {
       schemaVersion: "x2-data-1",
       id,
@@ -202,13 +204,25 @@ export async function assetResearch(
     };
   }
 
-  const access = canAccessExchangeMarketData(Boolean(subject && subject !== "guest"), environment());
+  const access = canAccessExchangeMarketData(
+    Boolean(subject && subject !== "guest"),
+    environment(),
+  );
   if (!access.allowed) {
-    return emptyAsset(id, interval, access.reason ?? "Sign in required for IndianAPI exchange data.");
+    return emptyAsset(
+      id,
+      interval,
+      access.reason ?? "Sign in required for IndianAPI exchange data.",
+    );
   }
 
   const resolved = resolveMarketSymbol(id);
-  if (!resolved) return emptyAsset(id, interval, "Instrument symbol not found in market registry.");
+  if (!resolved)
+    return emptyAsset(
+      id,
+      interval,
+      "Instrument symbol not found in market registry.",
+    );
   if (!resolved.supportedByIndianApi) {
     return emptyAsset(resolved.id, interval, resolved.unsupportedReason);
   }
@@ -222,7 +236,9 @@ export async function assetResearch(
 
   // MCX commodities have live/latest contract quotes via /commodities (strictly D1 cache-only on reads)
   if (resolved.exchange === "MCX" && resolved.assetClass === "FUTURE") {
-    const quote = await getMarketQuote(resolved.id, { cacheOnly: true }).catch(() => null);
+    const quote = await getMarketQuote(resolved.id, { cacheOnly: true }).catch(
+      () => null,
+    );
     if (!quote) {
       return emptyAsset(
         resolved.id,
@@ -292,7 +308,9 @@ export async function assetResearch(
       cacheOnly: true,
       preferPrimaryCache: options.preferPrimaryCache,
     }).catch(() => null),
-    options.skipQuote ? Promise.resolve(null) : getMarketQuote(resolved.id, { cacheOnly: true }).catch(() => null),
+    options.skipQuote
+      ? Promise.resolve(null)
+      : getMarketQuote(resolved.id, { cacheOnly: true }).catch(() => null),
   ]);
   if (!history || history.bars.length === 0) {
     const usage = await getIndianApiUsageState().catch(() => null);
@@ -378,7 +396,9 @@ export async function currentDisplayRights(
   void _instrumentId;
   void _configuration;
   void _version;
-  const upper = String(provider ?? "").trim().toUpperCase();
+  const upper = String(provider ?? "")
+    .trim()
+    .toUpperCase();
   if (
     upper === "ECB" ||
     upper === "CUSTOM_CSV" ||
@@ -479,7 +499,9 @@ export async function researchUniverse(
   const interval = options.interval ?? "1d";
   const intraday = isIntradayInterval(interval);
   const nowIso = new Date().toISOString();
-  const cutoffMs = options.eventCutoff ? Date.parse(options.eventCutoff) : Date.now();
+  const cutoffMs = options.eventCutoff
+    ? Date.parse(options.eventCutoff)
+    : Date.now();
 
   if (options.provider === "ECB") {
     const m = await loadOfficialReferences();
@@ -503,9 +525,14 @@ export async function researchUniverse(
       const pts =
         interval === "1wk" || interval === "1mo"
           ? (() => {
-              const currentPeriod = calendarPeriodKey(nowIso.slice(0, 10), interval);
+              const currentPeriod = calendarPeriodKey(
+                nowIso.slice(0, 10),
+                interval,
+              );
               const firstDate = h.points[0]?.date ?? "";
-              const firstPeriod = firstDate ? calendarPeriodKey(firstDate, interval) : "";
+              const firstPeriod = firstDate
+                ? calendarPeriodKey(firstDate, interval)
+                : "";
               const firstIsComplete =
                 interval === "1mo"
                   ? firstDate.endsWith("-01")
@@ -519,14 +546,21 @@ export async function researchUniverse(
             })()
           : rawPts;
       const observations: ScanObservation[] = pts
-        .filter((p) => !options.eventCutoff || Date.parse(`${p.date}T00:00:00Z`) <= cutoffMs)
+        .filter(
+          (p) =>
+            !options.eventCutoff ||
+            Date.parse(`${p.date}T00:00:00Z`) <= cutoffMs,
+        )
         .map((p) => ({
           eventAt: `${p.date}T00:00:00.000Z`,
           knownAt: p.knownAt,
           close: p.close,
         }));
       if (!observations.length) {
-        excluded.push({ id, reason: "No eligible ECB observations before cutoff." });
+        excluded.push({
+          id,
+          reason: "No eligible ECB observations before cutoff.",
+        });
         continue;
       }
       datasets.push({
@@ -577,14 +611,18 @@ export async function researchUniverse(
   }
 
   const targetIds = selectUniverseIds(options);
-  const access = canAccessExchangeMarketData(Boolean(subject && subject !== "guest"), environment());
+  const access = canAccessExchangeMarketData(
+    Boolean(subject && subject !== "guest"),
+    environment(),
+  );
   if (!access.allowed) {
     return {
       datasets: [],
       excluded: targetIds.map((id) => ({
         id,
         kind: "unavailable",
-        reason: access.reason ?? "Sign in required for IndianAPI exchange scans.",
+        reason:
+          access.reason ?? "Sign in required for IndianAPI exchange scans.",
       })),
       discoveredCount: targetIds.length,
       authorizedCount: 0,
@@ -613,7 +651,8 @@ export async function researchUniverse(
       excluded: targetIds.map((id) => ({
         id,
         kind: "unavailable",
-        reason: "Daily (1D) on current plan — intraday bars are unavailable from IndianAPI.",
+        reason:
+          "Daily (1D) on current plan — intraday bars are unavailable from IndianAPI.",
       })),
       discoveredCount: targetIds.length,
       authorizedCount: 0,
@@ -654,7 +693,9 @@ export async function researchUniverse(
       excluded.push({
         id,
         kind: "unavailable",
-        reason: resolved.unsupportedReason ?? "Unsupported on current IndianAPI plan.",
+        reason:
+          resolved.unsupportedReason ??
+          "Unsupported on current IndianAPI plan.",
       });
       continue;
     }
@@ -703,7 +744,8 @@ export async function researchUniverse(
       excluded.push({
         id,
         kind: "unavailable",
-        reason: "No IndianAPI observations available within the requested lookback.",
+        reason:
+          "No IndianAPI observations available within the requested lookback.",
       });
       continue;
     }
@@ -770,7 +812,10 @@ export async function researchUniverse(
   };
 }
 
-export async function chartLayout(subject: string, id: string): Promise<ChartLayout> {
+export async function chartLayout(
+  subject: string,
+  id: string,
+): Promise<ChartLayout> {
   const r = await database()
     .prepare(
       "SELECT version,payload,updated_at FROM x2_chart_layouts WHERE subject=? AND instrument_id=?",
@@ -808,11 +853,18 @@ export async function loadExtendedMarketData(subject: string, ids?: string[]) {
     throw new HttpError(400, "Choose at most eight exact market instruments.");
   }
   const wanted = ids && ids.length > 0 ? ids : [...DEFAULT_EIGHT_CARD_IDS];
-  const access = canAccessExchangeMarketData(Boolean(subject && subject !== "guest"), environment());
+  const access = canAccessExchangeMarketData(
+    Boolean(subject && subject !== "guest"),
+    environment(),
+  );
   const [reference, quoteMap] = await Promise.all([
     loadOfficialReferences(),
     access.allowed
-      ? getMarketQuotes(wanted, { cacheOnly: true, concurrency: 4, timeoutMs: 4_500 }).catch(() => new Map())
+      ? getMarketQuotes(wanted, {
+          cacheOnly: true,
+          concurrency: 4,
+          timeoutMs: 4_500,
+        }).catch(() => new Map())
       : Promise.resolve(new Map()),
   ]);
 
@@ -837,7 +889,9 @@ export async function loadExtendedMarketData(subject: string, ids?: string[]) {
       retrievedAt: q.retrievedAtUTC,
       state: q.stale ? "STALE" : "PUBLISHED_EOD",
       frequency: q.lineage.hasOhlc ? "DAILY_OHLC" : "DAILY_CLOSE",
-      reason: q.stale ? "Last cached IndianAPI close." : "Latest IndianAPI observation.",
+      reason: q.stale
+        ? "Last cached IndianAPI close."
+        : "Latest IndianAPI observation.",
       derivation: q.contractLabel ?? null,
       change: q.changePct,
       changeUnit: "%",

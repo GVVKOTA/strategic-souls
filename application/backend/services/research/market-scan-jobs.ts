@@ -24,7 +24,11 @@ import {
   researchUniverse,
   type ResearchUniverse,
 } from "../market-data/data-service";
-import { EXPLICIT_SCOPE_VERSION, niftyUniverse, niftyUniverseRightsActive } from "../market-data/nifty-500";
+import {
+  EXPLICIT_SCOPE_VERSION,
+  niftyUniverse,
+  niftyUniverseRightsActive,
+} from "../market-data/nifty-500";
 import {
   canScanExchange,
   scanScopeInstruments,
@@ -43,7 +47,6 @@ import {
   type ResearchDefinition,
 } from "./research";
 import {
-  getScanQuotaSummary,
   istCalendarDay,
   releaseScanReservation,
   reserveScanSlot,
@@ -82,7 +85,8 @@ type Input = {
   rerunOfScanId?: string;
   rerunMode?: RerunMode;
 };
-type State = "QUEUED" | "RUNNING" | "COMPLETE" | "PARTIAL" | "FAILED" | "CANCELLED";
+type State =
+  "QUEUED" | "RUNNING" | "COMPLETE" | "PARTIAL" | "FAILED" | "CANCELLED";
 type Job = {
   id: string;
   subject: string;
@@ -103,10 +107,21 @@ type Job = {
   attempts: number;
   scan_id: string | null;
 };
-type Classification = "matched" | "unmatched" | "insufficient" | "deniedOrFailed" | "deferred";
-type Coverage = Record<Classification, number> & { selected: number; evaluated: number };
-type Outcome = ScanResult & { patternFit?: number; classification?: Classification };
-type Batch = { rows: Outcome[]; lineage: ResearchUniverse["lineage"]; drawReport?: DrawScanReport };
+type Classification =
+  "matched" | "unmatched" | "insufficient" | "deniedOrFailed" | "deferred";
+type Coverage = Record<Classification, number> & {
+  selected: number;
+  evaluated: number;
+};
+type Outcome = ScanResult & {
+  patternFit?: number;
+  classification?: Classification;
+};
+type Batch = {
+  rows: Outcome[];
+  lineage: ResearchUniverse["lineage"];
+  drawReport?: DrawScanReport;
+};
 const startingCoverage = (selected: number): Coverage => ({
   selected,
   evaluated: 0,
@@ -121,15 +136,22 @@ function recordCoverage(coverage: Coverage, rows: Outcome[]): Coverage {
   for (const row of rows) {
     const group =
       row.classification ??
-      (row.status === "PASS" ? "matched" : row.status === "FAIL" ? "unmatched" : "insufficient");
+      (row.status === "PASS"
+        ? "matched"
+        : row.status === "FAIL"
+          ? "unmatched"
+          : "insufficient");
     if (group !== "deferred") next[group]++;
   }
   next.evaluated = next.matched + next.unmatched;
-  next.deferred = next.selected - next.evaluated - next.insufficient - next.deniedOrFailed;
+  next.deferred =
+    next.selected - next.evaluated - next.insufficient - next.deniedOrFailed;
   return next;
 }
 async function jobStatus(job: Job) {
-  const coverage: Coverage = job.coverage ? JSON.parse(job.coverage) : startingCoverage(job.selected_count);
+  const coverage: Coverage = job.coverage
+    ? JSON.parse(job.coverage)
+    : startingCoverage(job.selected_count);
   const { matched, unmatched, ...counts } = coverage;
   let derivedVisible = false;
   let redactionMode: "NONE" | "DERIVED_ONLY" | "WITHHELD" = "NONE";
@@ -139,7 +161,10 @@ async function jobStatus(job: Job) {
       .bind(job.scan_id, job.subject)
       .first<{ payload: string }>();
     if (record) {
-      const view = await projectResearchSnapshot(JSON.parse(record.payload), false);
+      const view = await projectResearchSnapshot(
+        JSON.parse(record.payload),
+        false,
+      );
       derivedVisible = view.redaction.derivedInstrumentIds.length === 0;
       redactionMode = !view.redaction.applied
         ? "NONE"
@@ -156,9 +181,10 @@ async function jobStatus(job: Job) {
     universeVersion: job.universe_version,
     cutoff: job.cutoff,
     redactionMode,
-    progress: coverage.selected > 0
-      ? Math.round((processed * 100) / coverage.selected)
-      : 100,
+    progress:
+      coverage.selected > 0
+        ? Math.round((processed * 100) / coverage.selected)
+        : 100,
     coverage: {
       ...counts,
       requested: coverage.selected,
@@ -171,8 +197,11 @@ async function jobStatus(job: Job) {
   };
 }
 function parseInput(raw: Record<string, unknown>): Input {
-  const chosen = raw.universePreset ?? (raw.universe === "NIFTY_500" ? "NIFTY_500" : "MARKET");
-  if (!isScanUniversePreset(chosen)) throw new HttpError(400, "Choose a supported scan scope.");
+  const chosen =
+    raw.universePreset ??
+    (raw.universe === "NIFTY_500" ? "NIFTY_500" : "MARKET");
+  if (!isScanUniversePreset(chosen))
+    throw new HttpError(400, "Choose a supported scan scope.");
   const definitionInput = {
     ...raw,
     universe: scanUniverseForPreset(chosen),
@@ -183,7 +212,8 @@ function parseInput(raw: Record<string, unknown>): Input {
   };
   try {
     validateScanRequestScope(raw);
-    if (chosen === "CUSTOM_CSV") throw new Error("Use the private CSV research workflow.");
+    if (chosen === "CUSTOM_CSV")
+      throw new Error("Use the private CSV research workflow.");
     if (raw.action === "run-draw-scan") {
       if (!Array.isArray(raw.strokePoints) || raw.strokePoints.length > 400)
         throw new Error("Draw a shape or choose a pattern template.");
@@ -196,14 +226,22 @@ function parseInput(raw: Record<string, unknown>): Input {
         ...definitionInput,
         mode: "ADVANCED",
         formula: "close > 0",
-        outcome: { family: "POSITIVE_RETURN", horizon: 10, threshold: 0, target: 5, stop: 3, costBps: 0 },
+        outcome: {
+          family: "POSITIVE_RETURN",
+          horizon: 10,
+          threshold: 0,
+          target: 5,
+          stop: 3,
+          costBps: 0,
+        },
       });
       evaluateScan(rule, [], new Date().toISOString());
       return { definition, origin: "DRAW", draw };
     }
     const definition = validateResearch(definitionInput);
     const rerunOfScanId =
-      typeof raw.rerunOfScanId === "string" && /^[a-zA-Z0-9_-]{8,80}$/.test(raw.rerunOfScanId)
+      typeof raw.rerunOfScanId === "string" &&
+      /^[a-zA-Z0-9_-]{8,80}$/.test(raw.rerunOfScanId)
         ? raw.rerunOfScanId
         : undefined;
     const rerunMode: RerunMode | undefined =
@@ -230,11 +268,21 @@ function parseInput(raw: Record<string, unknown>): Input {
 async function resolveScope(subject: string, definition: ResearchDefinition) {
   const preset = definition.universePreset ?? "MARKET";
   if (preset === "NIFTY_500" || preset === "NIFTY_50") {
-    const canonicalIds = await scanScopeInstruments("MARKET", definition.interval);
-    const requested = new Set(definition.instrumentIds.map((id) => id.toUpperCase()));
-    const members = requested.size ? canonicalIds.filter((id) => requested.has(id)) : canonicalIds;
+    const canonicalIds = await scanScopeInstruments(
+      "MARKET",
+      definition.interval,
+    );
+    const requested = new Set(
+      definition.instrumentIds.map((id) => id.toUpperCase()),
+    );
+    const members = requested.size
+      ? canonicalIds.filter((id) => requested.has(id))
+      : canonicalIds;
     if (requested.size && members.length !== requested.size) {
-      throw new HttpError(422, "Every requested instrument must belong to the canonical Nifty 50 universe. No scan allowance was used.");
+      throw new HttpError(
+        422,
+        "Every requested instrument must belong to the canonical Nifty 50 universe. No scan allowance was used.",
+      );
     }
     return {
       version: "nifty-50-v1",
@@ -243,7 +291,13 @@ async function resolveScope(subject: string, definition: ResearchDefinition) {
     };
   }
   if (preset === "MARKET" && definition.instrumentIds.length === 0) {
-    const unified = [...new Set((await scanScopeInstruments("MARKET", definition.interval)).map((id) => id.trim().toUpperCase()).filter(Boolean))];
+    const unified = [
+      ...new Set(
+        (await scanScopeInstruments("MARKET", definition.interval))
+          .map((id) => id.trim().toUpperCase())
+          .filter(Boolean),
+      ),
+    ];
     if (!unified.length) {
       throw new ScanActionError(
         503,
@@ -265,20 +319,32 @@ async function resolveScope(subject: string, definition: ResearchDefinition) {
       .prepare(
         "SELECT payload FROM x1_records WHERE subject=? AND kind='watchlist' AND archived=0 AND (? IS NULL OR id=?) ORDER BY created_at,id LIMIT 1",
       )
-      .bind(subject, definition.watchlistId ?? null, definition.watchlistId ?? null)
+      .bind(
+        subject,
+        definition.watchlistId ?? null,
+        definition.watchlistId ?? null,
+      )
       .first<{ payload: string }>();
-    if (!list && definition.watchlistId) throw new HttpError(404, "Watchlist not found.");
+    if (!list && definition.watchlistId)
+      throw new HttpError(404, "Watchlist not found.");
     const items = list ? JSON.parse(list.payload).items : [];
     members = Array.isArray(items)
-      ? items.filter((id: unknown): id is string =>
-          typeof id === "string" && /^[A-Z0-9]+:[A-Z0-9._&^-]{1,60}$/.test(id),
+      ? items.filter(
+          (id: unknown): id is string =>
+            typeof id === "string" &&
+            /^[A-Z0-9]+:[A-Z0-9._&^-]{1,60}$/.test(id),
         )
       : [];
     if (definition.instrumentIds.length) {
-      const selected = new Set(definition.instrumentIds.map((id) => id.toUpperCase()));
+      const selected = new Set(
+        definition.instrumentIds.map((id) => id.toUpperCase()),
+      );
       members = [...new Set(members)].filter((id) => selected.has(id));
       if (members.length !== selected.size) {
-        throw new HttpError(422, "Every requested instrument must belong to the selected watchlist. No scan allowance was used.");
+        throw new HttpError(
+          422,
+          "Every requested instrument must belong to the selected watchlist. No scan allowance was used.",
+        );
       }
     }
   } else if (definition.instrumentIds.length > 0) {
@@ -298,19 +364,39 @@ async function resolveScope(subject: string, definition: ResearchDefinition) {
     );
   }
   checkScopeBudget(members);
-  return { version: EXPLICIT_SCOPE_VERSION, members, storeExplicitMembers: true };
+  return {
+    version: EXPLICIT_SCOPE_VERSION,
+    members,
+    storeExplicitMembers: true,
+  };
 }
 function checkScopeBudget(members: readonly string[]) {
   if (members.length > MAX_SCAN_INSTRUMENTS) {
-    throw new HttpError(422, "This scope exceeds the supported 1,000-instrument budget. Choose a smaller scope. No scan allowance was used.");
+    throw new HttpError(
+      422,
+      "This scope exceeds the supported 1,000-instrument budget. Choose a smaller scope. No scan allowance was used.",
+    );
   }
 }
-async function assertExchangeHistory(definition: ResearchDefinition, members: string[]) {
-  if (members.some((id) => !id.startsWith("ECB:")) && await canScanExchange(definition.interval, members)) return;
+async function assertExchangeHistory(
+  definition: ResearchDefinition,
+  members: string[],
+) {
+  if (
+    members.some((id) => !id.startsWith("ECB:")) &&
+    (await canScanExchange(definition.interval, members))
+  )
+    return;
   const readiness = await sharedUniverseReadiness();
   const intraday = isIntradayInterval(definition.interval);
-  const intervalSupported = readiness.eligibleIntervals.includes(definition.interval);
-  if (intraday && readiness.eligibleIntervals.length > 0 && !intervalSupported) {
+  const intervalSupported = readiness.eligibleIntervals.includes(
+    definition.interval,
+  );
+  if (
+    intraday &&
+    readiness.eligibleIntervals.length > 0 &&
+    !intervalSupported
+  ) {
     throw new ScanActionError(
       422,
       `Intraday ${definition.interval} candles are not supported by the active shared market-data feed. Choose 24H (Daily). Your scan quota was not charged.`,
@@ -321,58 +407,49 @@ async function assertExchangeHistory(definition: ResearchDefinition, members: st
   const warming = intraday && intervalSupported && readiness.status === "READY";
   const code: SharedErrorCode = warming
     ? "PENDING_INITIAL_INGEST"
-    : readiness.reasonCode ?? (readiness.status === "READY" ? "INSUFFICIENT_HISTORY" : "MISSING_PERMISSION");
-  const retryable = code === "PENDING_INITIAL_INGEST" || code === "PROVIDER_RATE_LIMITED" || code === "SOURCE_DELAYED";
+    : (readiness.reasonCode ??
+      (readiness.status === "READY"
+        ? "INSUFFICIENT_HISTORY"
+        : "MISSING_PERMISSION"));
+  const retryable =
+    code === "PENDING_INITIAL_INGEST" ||
+    code === "PROVIDER_RATE_LIMITED" ||
+    code === "SOURCE_DELAYED";
   const reason = warming
     ? `Intraday ${definition.interval} snapshots are still warming for this universe. Retry shortly.`
     : readiness.status === "READY"
       ? "Completed, entitled history is unavailable for the selected instruments and timeframe."
       : readiness.reason;
-  throw new ScanActionError(503, `${reason} No scan allowance was used.`, code, retryable, {
-    coverage: readiness.coverage,
-    status: readiness.status,
-    pausedUntil: readiness.pausedUntil,
-  });
-}
-export async function preflightNiftyScan(subject: string, raw: Record<string, unknown>) {
-  const input = parseInput(raw);
-  const { definition } = input;
-  if (definition.universePreset !== "NIFTY_50" && definition.universePreset !== "NIFTY_500") {
-    throw new HttpError(400, "Choose the Nifty 50 scope.");
-  }
-  const scope = await resolveScope(subject, definition);
-  await assertExchangeHistory(definition, scope.members);
-  const rule = compileFormula(definition.formula);
-  const quota = await getScanQuotaSummary(database(), subject);
-  const allowance = input.origin === "CLASSIC" ? quota.classic : quota.advanced;
-  return {
-    preflight: {
-      check: "CACHED_HISTORY_AVAILABLE",
-      universeVersion: scope.version,
-      requested: scope.members.length,
-      timeframe: definition.interval,
-      partialPolicy: definition.partialPolicy,
-      eligible: null,
-      minimumBars: requiredScanBars(rule.ast),
-      requiredFields: rule.dependencies,
-      quotaRemaining: allowance.remaining,
-      blocked: allowance.remaining === 0,
-      reason: allowance.remaining === 0
-        ? "Your scan allowance is in use or exhausted. No scan allowance was used."
-        : "Entitled cached history exists in the selected scope. Rule coverage is determined during the scan.",
+  throw new ScanActionError(
+    503,
+    `${reason} No scan allowance was used.`,
+    code,
+    retryable,
+    {
+      coverage: readiness.coverage,
+      status: readiness.status,
+      pausedUntil: readiness.pausedUntil,
     },
-  };
+  );
 }
-export async function submitMarketScan(subject: string, raw: Record<string, unknown>) {
+export async function submitMarketScan(
+  subject: string,
+  raw: Record<string, unknown>,
+) {
   const requestKey = raw.requestId;
-  if (typeof requestKey !== "string" || !/^[a-zA-Z0-9_-]{16,80}$/.test(requestKey))
+  if (
+    typeof requestKey !== "string" ||
+    !/^[a-zA-Z0-9_-]{16,80}$/.test(requestKey)
+  )
     throw new HttpError(400, "Stable request ID required.");
   const input = parseInput(raw);
   const signature = await digest(input);
   const db = database();
   const prior = () =>
     db
-      .prepare("SELECT * FROM x78_market_scan_jobs WHERE subject=? AND request_key=?")
+      .prepare(
+        "SELECT * FROM x78_market_scan_jobs WHERE subject=? AND request_key=?",
+      )
       .bind(subject, requestKey)
       .first<Job>();
   const confirm = (job: Job) => {
@@ -394,11 +471,15 @@ export async function submitMarketScan(subject: string, raw: Record<string, unkn
   const scope = await resolveScope(subject, input.definition);
   const isIntraday = isIntradayInterval(input.definition.interval);
   const refInterval = !isIntraday;
-  const referenceIds = refInterval ? scope.members.filter((id) => id.startsWith("ECB:")) : [];
+  const referenceIds = refInterval
+    ? scope.members.filter((id) => id.startsWith("ECB:"))
+    : [];
   const allowsReference = referenceIds.length > 0;
   const hasExchange = scope.members.some((id) => !id.startsWith("ECB:"));
-  if (!allowsReference) await assertExchangeHistory(input.definition, scope.members);
-  const tier: ScanQuotaTier = input.origin === "CLASSIC" ? "CLASSIC" : "ADVANCED";
+  if (!allowsReference)
+    await assertExchangeHistory(input.definition, scope.members);
+  const tier: ScanQuotaTier =
+    input.origin === "CLASSIC" ? "CLASSIC" : "ADVANCED";
   try {
     const reservation = await reserveScanSlot(db, subject, tier, requestKey);
     if (reservation.reusedCompletedScanId)
@@ -422,11 +503,16 @@ export async function submitMarketScan(subject: string, raw: Record<string, unkn
       }
       const acceptedInput = JSON.stringify(input);
       if (new TextEncoder().encode(acceptedInput).byteLength > 1_300_000)
-        throw new HttpError(413, "The reference snapshot exceeds the scan storage limit. Choose fewer assets.");
+        throw new HttpError(
+          413,
+          "The reference snapshot exceeds the scan storage limit. Choose fewer assets.",
+        );
       const cutoff = new Date().toISOString();
       const deadline = new Date(Date.parse(cutoff) + JOB_MS).toISOString();
       const id = crypto.randomUUID();
-      const holdUntil = new Date(Date.parse(deadline) + 86_400_000).toISOString();
+      const holdUntil = new Date(
+        Date.parse(deadline) + 86_400_000,
+      ).toISOString();
       const [queued] = await db.batch([
         db
           .prepare(
@@ -462,11 +548,17 @@ export async function submitMarketScan(subject: string, raw: Record<string, unkn
           .bind(holdUntil, reservation.id, id),
       ]);
       if (!queued.meta.changes) {
-        const reserved = await db.prepare(
-          "SELECT 1 FROM x51_scan_reservations WHERE id=? AND state='RESERVED' AND lease_expires_at>=?",
-        ).bind(reservation.id, cutoff).first();
+        const reserved = await db
+          .prepare(
+            "SELECT 1 FROM x51_scan_reservations WHERE id=? AND state='RESERVED' AND lease_expires_at>=?",
+          )
+          .bind(reservation.id, cutoff)
+          .first();
         if (reserved) throw activeJobLimitError();
-        throw new HttpError(409, "The scan reservation expired. Retry the request.");
+        throw new HttpError(
+          409,
+          "The scan reservation expired. Retry the request.",
+        );
       }
       return {
         jobId: id,
@@ -488,13 +580,21 @@ export async function submitMarketScan(subject: string, raw: Record<string, unkn
     throw err;
   }
 }
-export async function marketScanStatus(subject: string, id: unknown, advanceInline = false) {
+export async function marketScanStatus(
+  subject: string,
+  id: unknown,
+  advanceInline = false,
+) {
   const job = await ownedJob(subject, id);
   if (advanceInline && (job.state === "QUEUED" || job.state === "RUNNING")) {
     // Advance up to 2 cached D1 batches bounded under 3 seconds so cached scans complete rapidly even between cron ticks.
     const stopAt = Date.now() + 2_500;
     for (let step = 0; step < 2 && Date.now() < stopAt; step++) {
-      const progressed = await processMarketScanBatch(undefined, DEFAULT_BATCH_SIZE, job.id);
+      const progressed = await processMarketScanBatch(
+        undefined,
+        DEFAULT_BATCH_SIZE,
+        job.id,
+      );
       if (!progressed) break;
       const latest = await ownedJob(subject, job.id);
       if (latest.state !== "QUEUED" && latest.state !== "RUNNING") {
@@ -507,14 +607,18 @@ export async function marketScanStatus(subject: string, id: unknown, advanceInli
 }
 export async function listActiveMarketScans(subject: string) {
   const rows = await database()
-    .prepare("SELECT * FROM x78_market_scan_jobs WHERE subject=? AND state IN ('QUEUED','RUNNING') ORDER BY cutoff")
+    .prepare(
+      "SELECT * FROM x78_market_scan_jobs WHERE subject=? AND state IN ('QUEUED','RUNNING') ORDER BY cutoff",
+    )
     .bind(subject)
     .all<Job>();
   return Promise.all(
     rows.results.map(async (job) => {
       const status = await jobStatus(job);
       try {
-        const { name, interval, universePreset } = (JSON.parse(job.input) as Input).definition;
+        const { name, interval, universePreset } = (
+          JSON.parse(job.input) as Input
+        ).definition;
         return { ...status, name, interval, universePreset };
       } catch {
         return status;
@@ -571,7 +675,8 @@ export function evaluateMarketBatch(
     .map((d) => ({
       ...d,
       observations: d.observations.filter(
-        (bar) => Date.parse(bar.eventAt) <= cut && Date.parse(bar.knownAt) <= cut,
+        (bar) =>
+          Date.parse(bar.eventAt) <= cut && Date.parse(bar.knownAt) <= cut,
       ),
     }));
   const bySource = new Map(data.excluded.map((item) => [item.id, item]));
@@ -579,8 +684,12 @@ export function evaluateMarketBatch(
   let drawReport: DrawScanReport | undefined;
   if (input.draw) {
     drawReport = evaluateScan(compileDrawRule(input.draw), datasets, cutoff);
-    const matches = new Map(drawReport.matches.map((row) => [row.instrumentId, row]));
-    const excluded = new Map(drawReport.excluded.map((row) => [row.instrumentId, row.reason]));
+    const matches = new Map(
+      drawReport.matches.map((row) => [row.instrumentId, row]),
+    );
+    const excluded = new Map(
+      drawReport.excluded.map((row) => [row.instrumentId, row.reason]),
+    );
     for (const dataset of datasets) {
       const id = dataset.instrumentId;
       const match = matches.get(id);
@@ -588,29 +697,47 @@ export function evaluateMarketBatch(
       rows.set(id, {
         instrumentId: id,
         status: reason ? "UNKNOWN" : match ? "PASS" : "FAIL",
-        reasons: [reason ?? match?.explanation ?? "The completed window is below the similarity threshold."],
+        reasons: [
+          reason ??
+            match?.explanation ??
+            "The completed window is below the similarity threshold.",
+        ],
         latestEventAt: dataset.observations.at(-1)?.eventAt ?? null,
         source: dataset.source,
-        ...(match ? { patternFit: match.patternFit, metrics: computeScanMetrics(dataset.observations) } : {}),
+        ...(match
+          ? {
+              patternFit: match.patternFit,
+              metrics: computeScanMetrics(dataset.observations),
+            }
+          : {}),
       });
     }
   } else {
-    const result = evaluateScan(compileFormula(input.definition.formula), datasets, cutoff);
+    const result = evaluateScan(
+      compileFormula(input.definition.formula),
+      datasets,
+      cutoff,
+    );
     for (const row of result.results) rows.set(row.instrumentId, row);
   }
   return {
-    rows: ids.map((id) =>
-      rows.get(id) ?? {
-        instrumentId: id,
-        status: "UNKNOWN",
-        reasons: [bySource.get(id)?.reason ?? "Completed market history was unavailable."],
-        classification:
-          bySource.get(id)?.kind === "denied" || bySource.get(id)?.kind === "error"
-            ? "deniedOrFailed"
-            : "insufficient",
-        latestEventAt: null,
-        source: data.source,
-      },
+    rows: ids.map(
+      (id) =>
+        rows.get(id) ?? {
+          instrumentId: id,
+          status: "UNKNOWN",
+          reasons: [
+            bySource.get(id)?.reason ??
+              "Completed market history was unavailable.",
+          ],
+          classification:
+            bySource.get(id)?.kind === "denied" ||
+            bySource.get(id)?.kind === "error"
+              ? "deniedOrFailed"
+              : "insufficient",
+          latestEventAt: null,
+          source: data.source,
+        },
     ),
     lineage: data.lineage
       .filter((row) => members.has(row.instrumentId))
@@ -639,11 +766,17 @@ function summarize(rows: Outcome[], formula: string, asOf: string): ScanReport {
 async function finalize(job: Job, input: Input, ids: string[], now: string) {
   const db = database();
   const { results: prior } = await db
-    .prepare("SELECT payload FROM x78_market_scan_batches WHERE job_id=? ORDER BY cursor")
+    .prepare(
+      "SELECT payload FROM x78_market_scan_batches WHERE job_id=? ORDER BY cursor",
+    )
     .bind(job.id)
     .all<{ payload: string }>();
   const batches = prior.map((row) => JSON.parse(row.payload) as Batch);
-  const outcomes = new Map(batches.flatMap((batch) => batch.rows.map((row) => [row.instrumentId, row] as const)));
+  const outcomes = new Map(
+    batches.flatMap((batch) =>
+      batch.rows.map((row) => [row.instrumentId, row] as const),
+    ),
+  );
   const definition = input.definition;
   const formula = input.draw
     ? `drawPattern(window=${input.draw.windowBars}, minFit=${input.draw.minPatternFit})`
@@ -654,7 +787,9 @@ async function finalize(job: Job, input: Input, ids: string[], now: string) {
         outcomes.get(id) ?? {
           instrumentId: id,
           status: "UNKNOWN",
-          reasons: ["The scan could not reach this instrument before its processing deadline."],
+          reasons: [
+            "The scan could not reach this instrument before its processing deadline.",
+          ],
           latestEventAt: null,
           source: "Unavailable",
           classification: "deferred",
@@ -663,12 +798,23 @@ async function finalize(job: Job, input: Input, ids: string[], now: string) {
     formula,
     job.cutoff,
   );
-  const coverage = recordCoverage(startingCoverage(ids.length), results.results);
-  const disallowsUnknown = definition.partialPolicy === "STRICT" && results.unknown > 0;
-  const state: State = !results.eligible || disallowsUnknown ? "FAILED" : results.unknown ? "PARTIAL" : "COMPLETE";
+  const coverage = recordCoverage(
+    startingCoverage(ids.length),
+    results.results,
+  );
+  const disallowsUnknown =
+    definition.partialPolicy === "STRICT" && results.unknown > 0;
+  const state: State =
+    !results.eligible || disallowsUnknown
+      ? "FAILED"
+      : results.unknown
+        ? "PARTIAL"
+        : "COMPLETE";
   const id = state === "FAILED" ? null : job.id;
   const chargeQuota = state === "COMPLETE";
-  const reports = batches.flatMap((batch) => (batch.drawReport ? [batch.drawReport] : []));
+  const reports = batches.flatMap((batch) =>
+    batch.drawReport ? [batch.drawReport] : [],
+  );
   const drawReport = reports[0] && {
     ...reports[0],
     evaluated: results.eligible,
@@ -750,7 +896,8 @@ async function finalize(job: Job, input: Input, ids: string[], now: string) {
     sourceSnapshot: job.cutoff,
     source: "Shared licensed market history",
     sourceLineage: lineageEntries,
-    knownAtPolicy: "Completed observations whose event and availability times are at or before scan acceptance.",
+    knownAtPolicy:
+      "Completed observations whose event and availability times are at or before scan acceptance.",
     ...(input.draw ? { patternRecipe: input.draw } : {}),
     ...(drawReport ? { drawReport } : {}),
     requestDigest: job.request_digest,
@@ -795,7 +942,15 @@ async function finalize(job: Job, input: Input, ids: string[], now: string) {
         `UPDATE x78_market_scan_jobs SET state=?,scan_id=?,cursor=?,evaluated=?,coverage=?,lease=NULL,lease_until=NULL,input='{}'
          WHERE id=? AND lease=? AND state='RUNNING'`,
       )
-      .bind(state, id, ids.length, results.eligible, JSON.stringify(coverage), job.id, job.lease),
+      .bind(
+        state,
+        id,
+        ids.length,
+        results.eligible,
+        JSON.stringify(coverage),
+        job.id,
+        job.lease,
+      ),
     db
       .prepare(
         `DELETE FROM x78_market_scan_batches WHERE job_id=? AND EXISTS
@@ -835,7 +990,11 @@ async function finalize(job: Job, input: Input, ids: string[], now: string) {
 }
 async function failUnusableJob(job: Job) {
   const db = database();
-  const coverage = { ...startingCoverage(job.selected_count), deniedOrFailed: job.selected_count, deferred: 0 };
+  const coverage = {
+    ...startingCoverage(job.selected_count),
+    deniedOrFailed: job.selected_count,
+    deferred: 0,
+  };
   await db.batch([
     db
       .prepare(
@@ -889,15 +1048,24 @@ export async function processMarketScanBatch(
   if (!job) return false;
   try {
     const input = JSON.parse(job.input) as Input;
-    if (job.scope_members && job.universe_version !== EXPLICIT_SCOPE_VERSION &&
-      !await niftyUniverseRightsActive(job.universe_version)) {
+    if (
+      job.scope_members &&
+      job.universe_version !== EXPLICIT_SCOPE_VERSION &&
+      !(await niftyUniverseRightsActive(job.universe_version))
+    ) {
       await failUnusableJob(job);
       return true;
     }
     const ids: string[] | undefined = job.scope_members
       ? JSON.parse(job.scope_members)
-      : (await niftyUniverse(job.universe_version))?.constituents.map((row) => row.id);
-    if (!Array.isArray(ids) || ids.length !== job.selected_count || !input.definition) {
+      : (await niftyUniverse(job.universe_version))?.constituents.map(
+          (row) => row.id,
+        );
+    if (
+      !Array.isArray(ids) ||
+      ids.length !== job.selected_count ||
+      !input.definition
+    ) {
       await failUnusableJob(job);
       return true;
     }
@@ -907,7 +1075,9 @@ export async function processMarketScanBatch(
     }
     const budget = Math.max(5, Math.min(100, batchSize));
     const batchIds = ids.slice(job.cursor, job.cursor + budget);
-    const minimumBars = input.draw?.windowBars ?? requiredScanBars(compileFormula(input.definition.formula).ast);
+    const minimumBars =
+      input.draw?.windowBars ??
+      requiredScanBars(compileFormula(input.definition.formula).ast);
     let batch: Batch;
     try {
       const options = {
@@ -920,19 +1090,24 @@ export async function processMarketScanBatch(
       const reference = batchIds.filter((id) => id.startsWith("ECB:"));
       const exchange = batchIds.filter((id) => !id.startsWith("ECB:"));
       const isNiftyOnly = input.definition.universePreset === "NIFTY_500";
-      const isDefaultMarket = input.definition.universePreset === "MARKET" || isNiftyOnly;
+      const isDefaultMarket =
+        input.definition.universePreset === "MARKET" || isNiftyOnly;
       const sources = await Promise.all([
         ...(exchange.length
           ? [
               loadHistory(job.subject, {
                 ...options,
                 provider: isDefaultMarket ? "SHARED" : "CONNECTED_MARKETS",
-                universePreset: isNiftyOnly ? "INDIAN_EQUITIES" : input.definition.universePreset,
+                universePreset: isNiftyOnly
+                  ? "INDIAN_EQUITIES"
+                  : input.definition.universePreset,
                 instrumentIds: exchange,
               }),
             ]
           : []),
-        ...(reference.length && input.referenceSnapshot ? [Promise.resolve(input.referenceSnapshot)] : []),
+        ...(reference.length && input.referenceSnapshot
+          ? [Promise.resolve(input.referenceSnapshot)]
+          : []),
       ]);
       const data: ResearchUniverse = {
         ...sources[0],
@@ -940,7 +1115,8 @@ export async function processMarketScanBatch(
         excluded: sources.flatMap((source) => source.excluded),
         lineage: sources.flatMap((source) => source.lineage),
       };
-      if (!sources.length) throw new Error("The reference snapshot is unavailable.");
+      if (!sources.length)
+        throw new Error("The reference snapshot is unavailable.");
       if (
         !data.datasets.length &&
         data.diagnostics?.failureCategory === "UPSTREAM_UNAVAILABLE" &&
@@ -965,7 +1141,9 @@ export async function processMarketScanBatch(
     }
     const next = job.cursor + batchIds.length;
     const coverage = recordCoverage(
-      job.coverage ? (JSON.parse(job.coverage) as Coverage) : startingCoverage(job.selected_count),
+      job.coverage
+        ? (JSON.parse(job.coverage) as Coverage)
+        : startingCoverage(job.selected_count),
       batch.rows,
     );
     const [stored] = await db.batch([
@@ -974,13 +1152,29 @@ export async function processMarketScanBatch(
           `INSERT INTO x78_market_scan_batches (job_id,cursor,payload) SELECT ?,?,?
            WHERE EXISTS (SELECT 1 FROM x78_market_scan_jobs WHERE id=? AND lease=? AND state='RUNNING' AND lease_until>?)`,
         )
-        .bind(job.id, job.cursor, JSON.stringify(batch), job.id, lease, new Date().toISOString()),
+        .bind(
+          job.id,
+          job.cursor,
+          JSON.stringify(batch),
+          job.id,
+          lease,
+          new Date().toISOString(),
+        ),
       db
         .prepare(
           `UPDATE x78_market_scan_jobs SET cursor=?,evaluated=?,coverage=?,attempts=0,lease=NULL,lease_until=NULL,last_batch_at=?
            WHERE id=? AND lease=? AND EXISTS (SELECT 1 FROM x78_market_scan_batches WHERE job_id=? AND cursor=?)`,
         )
-        .bind(next, coverage.evaluated, JSON.stringify(coverage), new Date().toISOString(), job.id, lease, job.id, job.cursor),
+        .bind(
+          next,
+          coverage.evaluated,
+          JSON.stringify(coverage),
+          new Date().toISOString(),
+          job.id,
+          lease,
+          job.id,
+          job.cursor,
+        ),
     ]);
     return stored.meta.changes > 0;
   } catch (err) {
@@ -991,7 +1185,11 @@ export async function processMarketScanBatch(
       attempt: job.attempts + 1,
       error: err instanceof Error ? err.name : "UnknownError",
     });
-    if (err instanceof SyntaxError || job.attempts >= MAX_ATTEMPTS - 1 || job.deadline <= now) {
+    if (
+      err instanceof SyntaxError ||
+      job.attempts >= MAX_ATTEMPTS - 1 ||
+      job.deadline <= now
+    ) {
       await failUnusableJob(job);
       return true;
     }
@@ -1012,7 +1210,9 @@ export async function processMarketScanBatch(
  * Reaps any abandoned queued/running jobs whose hard deadline has elapsed so no job
  * remains spinning permanently and its quota reservation is cleanly released.
  */
-export async function reapExpiredScanJobs(nowIso = new Date().toISOString()): Promise<number> {
+export async function reapExpiredScanJobs(
+  nowIso = new Date().toISOString(),
+): Promise<number> {
   const db = database();
   const expired = await db
     .prepare(

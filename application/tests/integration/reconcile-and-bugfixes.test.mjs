@@ -86,7 +86,6 @@ function createHarness(envOverrides = {}) {
   };
   const env = {
     DB,
-    X2_OWNER_SUBJECT: "owner-subj",
     INDIA_API_KEY: "FIXTURE_INDIANAPI_RECONCILE_KEY",
     MARKET_DATA_MODE: "private",
     ENABLE_PUBLIC_EXCHANGE_QUOTES: "false",

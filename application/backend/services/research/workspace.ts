@@ -1599,7 +1599,7 @@ export async function mutateWorkspace(
           "Interactive Draw similarity evaluated strictly on closed historical bars prior to as-of cutoff. Pattern Fit is descriptive geometry, not a forward probability.",
         billing: { charged: 0 },
       };
-      // Hard D1 compactness guard for large Nifty 500 pattern scans: keep persisted x1_scans.payload strictly < 40 KB.
+      // Hard D1 compactness guard for large pattern scans: keep persisted x1_scans.payload strictly < 40 KB.
       let serializedDrawPayload = JSON.stringify(payload);
       if (
         isLargeDrawUniverse &&
@@ -2004,7 +2004,7 @@ export async function mutateWorkspace(
           : "Historical publication instants are not certified. Known-at is conservatively the retrieval time; this is a current data filter, not a point-in-time historical backtest.",
         billing: { charged: 0 },
       };
-      // Hard D1 compactness guard for large Nifty 500 scans: keep persisted x1_scans.payload strictly < 40 KB.
+      // Hard D1 compactness guard for large market scans: keep persisted x1_scans.payload strictly < 40 KB.
       let serializedPayload = JSON.stringify(payload);
       if (
         isLargeUniverse &&

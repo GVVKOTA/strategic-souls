@@ -193,7 +193,9 @@ body,
   color: var(--x1-text-primary);
   text-align: left;
   cursor: pointer;
-  transition: border-color 140ms ease, background 140ms ease;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease;
 }
 .ss-v3-welcome-step:hover {
   border-color: var(--x1-title-blue);
@@ -256,7 +258,10 @@ body,
   color: var(--x1-text-secondary);
   cursor: pointer;
   flex-shrink: 0;
-  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+  transition:
+    border-color 140ms ease,
+    color 140ms ease,
+    background 140ms ease;
 }
 .ss-v3-pin-btn:hover,
 .ss-v3-pin-btn:focus-visible {
@@ -292,7 +297,10 @@ body,
   font-size: 0.9rem;
   font-weight: 600;
   cursor: pointer;
-  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease,
+    color 140ms ease;
 }
 .ss-v3-seg-btn:hover {
   border-color: var(--x1-title-blue);
@@ -319,7 +327,9 @@ body,
   justify-content: center;
   gap: 8px;
   cursor: pointer;
-  transition: background 150ms ease, transform 120ms ease;
+  transition:
+    background 150ms ease,
+    transform 120ms ease;
 }
 .ss-v3-run-cta:hover:not(:disabled) {
   background: rgba(118, 192, 255, 0.28);
@@ -518,7 +528,10 @@ body,
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
-  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+  transition:
+    border-color 140ms ease,
+    color 140ms ease,
+    background 140ms ease;
 }
 .ss-v3-post-stat-btn:hover {
   border-color: var(--x1-title-blue);
@@ -765,7 +778,11 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(7, 8, 9, 0.1) 0%, rgba(7, 8, 9, 0.78) 100%);
+  background: linear-gradient(
+    180deg,
+    rgba(7, 8, 9, 0.1) 0%,
+    rgba(7, 8, 9, 0.78) 100%
+  );
   pointer-events: none;
 }
 .ss-v3-banner-tile > span {
@@ -1047,7 +1064,10 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
   background: var(--ss-card);
   color: var(--ss-text-strong);
   cursor: pointer;
-  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease,
+    color 140ms ease;
 }
 .ss-v31-icon-btn:hover,
 .ss-v31-icon-btn:focus-visible {
@@ -1200,7 +1220,8 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
   border-radius: 0;
   border: 0;
   background: var(--ss-bg);
-  padding: calc(14px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 16px
+    calc(16px + env(safe-area-inset-bottom, 0px));
   justify-content: center;
 }
 .ss-v31-chart-head {
@@ -1278,7 +1299,10 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
   font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
-  transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
+  transition:
+    border-color 120ms ease,
+    color 120ms ease,
+    background 120ms ease;
 }
 .ss-v31-range-btn.is-active {
   border-color: var(--ss-teal);
@@ -1400,7 +1424,9 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-  transition: color 140ms ease, border-color 140ms ease;
+  transition:
+    color 140ms ease,
+    border-color 140ms ease;
 }
 .ss-v31-underline-tab:hover {
   color: var(--ss-text-strong);
@@ -1548,7 +1574,9 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
   justify-content: center;
   gap: 8px;
   cursor: pointer;
-  transition: background 140ms ease, border-color 140ms ease;
+  transition:
+    background 140ms ease,
+    border-color 140ms ease;
 }
 .ss-v31-browse-cta:hover,
 .ss-v31-browse-cta:focus-visible {
@@ -1694,7 +1722,9 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
   background: var(--ss-bg);
   color: var(--ss-text-body);
   cursor: pointer;
-  transition: border-color 140ms ease, background 140ms ease;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease;
 }
 .ss-v31-tpl-card:hover {
   border-color: var(--ss-teal-border);
@@ -2187,7 +2217,9 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
   cursor: pointer;
 }
 /* Keep the lightweight atlas and the dashboard heading visible together. */
-.x53-dashboard-head { padding-top: 0; }
+.x53-dashboard-head {
+  padding-top: 0;
+}
 .ss-market-overview-lead {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(160px, 32%);
@@ -2198,8 +2230,10 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
 }
 .x1-app .ss-market-overview-lead .x53-dashboard-title {
   text-align: left;
-  font: 500 clamp(2rem, 4vw, 3.65rem) / 1.02 "Space Grotesk", sans-serif;
-  letter-spacing: -.055em;
+  font:
+    500 clamp(2rem, 4vw, 3.65rem) / 1.02 "Space Grotesk",
+    sans-serif;
+  letter-spacing: -0.055em;
   text-wrap: balance;
 }
 .ss-market-atlas {
@@ -2223,34 +2257,77 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
   justify-content: center;
   flex-wrap: wrap;
   gap: 4px;
-  font-size: .85rem;
+  font-size: 0.85rem;
   text-align: center;
 }
-#x53-globe-heading { scroll-margin-top: 144px; }
+#x53-globe-heading {
+  scroll-margin-top: 144px;
+}
 .ss-v3-market-grid-8 > .ss-v31-mcard {
-  position: relative; isolation: isolate; overflow: hidden;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   min-height: 148px;
-  background: linear-gradient(150deg, color-mix(in srgb, var(--x1-divider-strong) 18%, var(--x1-bg)) 0%, var(--x1-bg) 90%);
+  background: linear-gradient(
+    150deg,
+    color-mix(in srgb, var(--x1-divider-strong) 18%, var(--x1-bg)) 0%,
+    var(--x1-bg) 90%
+  );
 }
 .ss-v3-market-grid-8 > .ss-v31-mcard::before {
-  position: absolute; content: ""; inset: 0 12% auto 12%; height: 1px; pointer-events: none;
-  background: linear-gradient(90deg, transparent, var(--x1-divider-strong), transparent);
+  position: absolute;
+  content: "";
+  inset: 0 12% auto 12%;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--x1-divider-strong),
+    transparent
+  );
 }
-.x1-main > .x3-skeleton { min-block-size: calc(100svh - 56px); }
-@media (min-width: 768px) { .x1-app button.x11-market-expand { display: none !important; } }
+.x1-main > .x3-skeleton {
+  min-block-size: calc(100svh - 56px);
+}
+@media (min-width: 768px) {
+  .x1-app button.x11-market-expand {
+    display: none !important;
+  }
+}
 @media (max-width: 767px) {
-  .ss-market-overview-lead { grid-template-columns: minmax(0, 1fr) minmax(92px, 37%); }
-  .x1-app .ss-market-overview-lead .x53-dashboard-title { font-size: clamp(1.55rem, 6.5vw, 2.7rem); }
+  .ss-market-overview-lead {
+    grid-template-columns: minmax(0, 1fr) minmax(92px, 37%);
+  }
+  .x1-app .ss-market-overview-lead .x53-dashboard-title {
+    font-size: clamp(1.55rem, 6.5vw, 2.7rem);
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   @media (hover: hover) {
-    .x1-app:not([data-motion="minimal"]) .ss-v31-mcard { transition: transform 180ms ease, border-color 180ms ease; }
-    .x1-app:not([data-motion="minimal"]) button.ss-v31-mcard:hover { transform: translateY(-2px); border-color: var(--x1-text-muted); }
+    .x1-app:not([data-motion="minimal"]) .ss-v31-mcard {
+      transition:
+        transform 180ms ease,
+        border-color 180ms ease;
+    }
+    .x1-app:not([data-motion="minimal"]) button.ss-v31-mcard:hover {
+      transform: translateY(-2px);
+      border-color: var(--x1-text-muted);
+    }
   }
 }
-.ss-scan-progress { display: block; width: min(100%, 32rem); height: 5px; margin-top: 10px; accent-color: var(--ss-section-accent, var(--ss-accent, #76c0ff)); }
-.x1-sidebar nav a.is-active { box-shadow: inset 2px 0 0 var(--ss-section-accent, var(--x1-title-blue)); }
-.ss-v3-strategy-head, .ss-v3-comm-header {
+.ss-scan-progress {
+  display: block;
+  width: min(100%, 32rem);
+  height: 5px;
+  margin-top: 10px;
+  accent-color: var(--ss-section-accent, var(--ss-accent, #76c0ff));
+}
+.x1-sidebar nav a.is-active {
+  box-shadow: inset 2px 0 0 var(--ss-section-accent, var(--x1-title-blue));
+}
+.ss-v3-strategy-head,
+.ss-v3-comm-header {
   border-bottom: 1px solid var(--x1-divider-strong);
   padding-bottom: 12px;
 }
@@ -2389,7 +2466,9 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
   color: var(--x1-text-primary);
   text-align: left;
   cursor: pointer;
-  transition: background 140ms ease, color 140ms ease;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
 }
 .ss-x3-settings-row:last-child {
   border-bottom: 0;
@@ -2486,6 +2565,12 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
   align-items: center;
 }
 /* X3-133: Legal Pages Footer & Accessible Link Targets */
+.legal-page .legal-brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 8px;
+}
 .legal-page .legal-note {
   font-size: 12.5px;
   line-height: 1.55;
@@ -2519,7 +2604,9 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
   background: var(--x1-surface-1);
 }
 .x1-app .x11-reference-card strong {
-  font: 500 clamp(1.25rem, 2vw, 2rem)/1.15 "IBM Plex Mono", monospace;
+  font:
+    500 clamp(1.25rem, 2vw, 2rem)/1.15 "IBM Plex Mono",
+    monospace;
   overflow-wrap: anywhere;
 }
 .x1-app .x11-reference-card:focus-visible {
@@ -2534,8 +2621,10 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
 }
 .x1-app .ss-v3-comm-header h1,
 .x1-app #ss-v3-strategy-heading {
-  font: 500 clamp(1.75rem, 3vw, 2.5rem)/1.1 "Space Grotesk", sans-serif;
-  letter-spacing: -.045em;
+  font:
+    500 clamp(1.75rem, 3vw, 2.5rem)/1.1 "Space Grotesk",
+    sans-serif;
+  letter-spacing: -0.045em;
   color: var(--x1-text-primary);
 }
 .x1-app .ss-x3-soul-memory-strip {
@@ -2561,7 +2650,8 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
   box-shadow: inset 0 -2px var(--ss-section-accent);
 }
 .x1-app .ss-market-atlas:focus-visible,
-.x1-app[data-section="community"] :is(.ss-v3-comm-tab, .x1-secondary, .x54-my-strip-main):focus-visible {
+.x1-app[data-section="community"]
+  :is(.ss-v3-comm-tab, .x1-secondary, .x54-my-strip-main):focus-visible {
   outline: 2px solid var(--ss-section-accent);
   outline-offset: 2px;
 }
@@ -2571,8 +2661,12 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 700px) {
-  .x1-app .x11-reference-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .x1-app .x11-reference-card { padding: 12px; }
+  .x1-app .x11-reference-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .x1-app .x11-reference-card {
+    padding: 12px;
+  }
 }
 /* X3-005 & X3-007: Guarantee zero accidental Strategy brand-blue (#76c0ff) leakage inside Global, Community & Settings headings */
 .x1-app[data-section="community"] main :is(h1, h2, h3),
@@ -2624,7 +2718,10 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
 .x1-app .x1-footer > div a {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   min-height: 44px;
+  min-width: 44px;
+  padding-inline: 4px;
   font-size: 0.78rem;
   color: var(--x1-text-secondary);
   white-space: nowrap;
@@ -2661,10 +2758,15 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
   }
 }
 .legal-page .legal-links a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   white-space: nowrap;
   word-break: normal;
   overflow-wrap: normal;
   min-height: 44px;
+  min-width: 44px;
+  padding-inline: 6px;
 }
 /* R14 & R31 & M02/M03: Strictly Neutral Inactive Nav + Active Section Accent */
 .x1-app .x1-mobile-nav a:not([aria-current="page"]),
@@ -2680,7 +2782,9 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
 }
 .x1-app .x1-mobile-nav a {
   position: relative;
-  transition: color var(--ss-dur-ui) var(--ss-ease-enter), transform var(--ss-dur-micro) var(--ss-ease-enter);
+  transition:
+    color var(--ss-dur-ui) var(--ss-ease-enter),
+    transform var(--ss-dur-micro) var(--ss-ease-enter);
 }
 .x1-app .x1-mobile-nav a[aria-current="page"],
 .x1-app .x1-mobile-nav a[aria-current="page"] span,
@@ -2688,7 +2792,9 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
   color: var(--ss-section-accent);
 }
 .x1-app .x1-mobile-nav a::before {
-  transition: transform var(--ss-dur-ui) var(--ss-ease-settle), opacity var(--ss-dur-ui) var(--ss-ease-enter);
+  transition:
+    transform var(--ss-dur-ui) var(--ss-ease-settle),
+    opacity var(--ss-dur-ui) var(--ss-ease-enter);
 }
 .x1-app .x1-mobile-nav a:not([aria-current="page"])::before {
   opacity: 0;
@@ -2729,7 +2835,9 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
   border-bottom: 1px solid var(--ss-hairline-quiet);
 }
 .x1-app .ss-market-overview-lead .x53-dashboard-title {
-  font: 500 clamp(1.6rem, 3.6vw, 2.95rem) / 1.06 "Space Grotesk", sans-serif;
+  font:
+    500 clamp(1.6rem, 3.6vw, 2.95rem) / 1.06 "Space Grotesk",
+    sans-serif;
   letter-spacing: -0.045em;
   color: var(--x1-text-primary);
 }
@@ -2737,7 +2845,11 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
   padding: 6px 10px 10px;
   border-radius: 12px;
   border: 1px solid var(--ss-hairline-quiet);
-  background: linear-gradient(160deg, rgba(110, 231, 183, 0.05) 0%, var(--ss-surface-tonal) 100%);
+  background: linear-gradient(
+    160deg,
+    rgba(110, 231, 183, 0.05) 0%,
+    var(--ss-surface-tonal) 100%
+  );
   transition:
     transform var(--ss-dur-ui) var(--ss-ease-settle),
     border-color var(--ss-dur-ui) var(--ss-ease-enter);
@@ -2782,12 +2894,16 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   .x1-app:not([data-motion="minimal"]) .ss-x3-tilt-card {
-    transform: perspective(900px) rotateX(var(--tilt-rx, 0deg)) rotateY(var(--tilt-ry, 0deg));
-    transition: transform var(--ss-dur-ui) var(--ss-ease-settle), border-color var(--ss-dur-ui) var(--ss-ease-enter);
+    transform: perspective(900px) rotateX(var(--tilt-rx, 0deg))
+      rotateY(var(--tilt-ry, 0deg));
+    transition:
+      transform var(--ss-dur-ui) var(--ss-ease-settle),
+      border-color var(--ss-dur-ui) var(--ss-ease-enter);
     will-change: transform;
   }
   .x1-app:not([data-motion="minimal"]) button.ss-x3-tilt-card:hover {
-    transform: perspective(900px) translateY(-2px) rotateX(var(--tilt-rx, 0deg)) rotateY(var(--tilt-ry, 0deg));
+    transform: perspective(900px) translateY(-2px) rotateX(var(--tilt-rx, 0deg))
+      rotateY(var(--tilt-ry, 0deg));
     border-color: var(--ss-section-accent-border);
   }
 }
@@ -2798,8 +2914,15 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
   }
 }
 @keyframes ssLiveBreathe {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.48; transform: scale(0.84); }
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.48;
+    transform: scale(0.84);
+  }
 }
 /* R14 & R34 & R38 & D-008: Strategy Blue Purity & Reduced Border Noise */
 .x1-app[data-section="strategy"] .ss-v3-strategy-card,
@@ -2978,7 +3101,9 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
   color: var(--x1-text-secondary);
   font-size: 0.86rem;
   font-weight: 500;
-  transition: border-color var(--ss-dur-micro) var(--ss-ease-enter), color var(--ss-dur-micro) var(--ss-ease-enter);
+  transition:
+    border-color var(--ss-dur-micro) var(--ss-ease-enter),
+    color var(--ss-dur-micro) var(--ss-ease-enter);
 }
 .x1-app[data-section="community"] .x11-feed-filters > summary:hover,
 .x1-app[data-section="community"] .x11-feed-filters[open] > summary {
@@ -3015,11 +3140,16 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
 /* Shared Compositor Animations (M02, M20, M27, M29, M31, M33) */
 @media (prefers-reduced-motion: no-preference) {
   .x1-app:not([data-motion="minimal"]) .ss-x3-stagger-item {
-    animation: ssFlagshipReveal var(--ss-dur-reveal) var(--ss-ease-enter) backwards;
+    animation: ssFlagshipReveal var(--ss-dur-reveal) var(--ss-ease-enter)
+      backwards;
     animation-delay: calc(var(--stagger-i, 0) * 28ms);
   }
-  .x1-app:not([data-motion="minimal"]) .ss-x3-refresh-btn.is-spinning .ss-x3-spin-icon,
-  .x1-app:not([data-motion="minimal"]) .ss-v3-run-cta.is-running .ss-x3-spin-icon {
+  .x1-app:not([data-motion="minimal"])
+    .ss-x3-refresh-btn.is-spinning
+    .ss-x3-spin-icon,
+  .x1-app:not([data-motion="minimal"])
+    .ss-v3-run-cta.is-running
+    .ss-x3-spin-icon {
     animation: ssSpinSmooth 850ms linear infinite;
   }
   .x1-app:not([data-motion="minimal"]) .ss-v3-post-stat-btn:active {
@@ -3051,8 +3181,12 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
   }
 }
 @keyframes ssSpinSmooth {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
 /* Strict Reduced-Motion & Minimal-Motion Compliance */
 @media (prefers-reduced-motion: reduce) {

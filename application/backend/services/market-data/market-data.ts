@@ -1,6 +1,4 @@
 /** Official published daily observations. No exchange-price scrape or tick-feed claim. */
-export const ECB_DAILY_URL =
-  "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml";
 export const ECB_HISTORY_URL =
   "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml";
 export const ECB_SOURCE_URL =
@@ -9,8 +7,6 @@ export const ECB_RIGHTS_URL =
   "https://www.ecb.europa.eu/services/using-our-site/disclaimer/html/index.en.html";
 export const TREASURY_SOURCE_URL =
   "https://home.treasury.gov/policy-issues/financing-the-government/interest-rate-statistics";
-export const TREASURY_FEED_DOCUMENTATION =
-  "https://home.treasury.gov/treasury-daily-interest-rate-xml-feed";
 export const TREASURY_RIGHTS_URL =
   "https://www.copyright.gov/title17/92chap1.html#105";
 const DAY_MS = 86_400_000;
@@ -93,7 +89,10 @@ type Cached = {
 };
 export type OfficialReferenceCache = {
   read: (url: string) => Promise<{ text: string; retrievedAt: string } | null>;
-  write: (url: string, entry: { text: string; retrievedAt: string }) => Promise<void>;
+  write: (
+    url: string,
+    entry: { text: string; retrievedAt: string },
+  ) => Promise<void>;
 };
 const cache = new Map<string, Cached>();
 const inFlight = new Map<string, Promise<Cached>>();
@@ -211,7 +210,10 @@ export function parseTreasury(text: string, now: number): TreasuryDay[] {
   return rows.sort((a, b) => a.date.localeCompare(b.date));
 }
 function isWorkersRuntime(): boolean {
-  return typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers";
+  return (
+    typeof navigator !== "undefined" &&
+    navigator.userAgent === "Cloudflare-Workers"
+  );
 }
 function previousMonthKey(isoUtc: string): string {
   const year = Number(isoUtc.slice(0, 4));
@@ -238,11 +240,20 @@ async function fetchText(
       try {
         const entry = await shared.read(url);
         const readAt = Date.parse(entry?.retrievedAt ?? "");
-        if (entry && readAt <= now && now - readAt <= 7 * DAY_MS &&
-            readAt > Date.parse(prior?.retrievedAt ?? "1970-01-01")) {
+        if (
+          entry &&
+          readAt <= now &&
+          now - readAt <= 7 * DAY_MS &&
+          readAt > Date.parse(prior?.retrievedAt ?? "1970-01-01")
+        ) {
           if (url === ECB_HISTORY_URL) parseEcb(entry.text, now);
           else parseTreasury(entry.text, now);
-          prior = { ...entry, expiresAt: readAt + CACHE_MS, lastFailure: null, retryAt: 0 };
+          prior = {
+            ...entry,
+            expiresAt: readAt + CACHE_MS,
+            lastFailure: null,
+            retryAt: 0,
+          };
           cache.set(url, prior);
           if (prior.expiresAt > now) return prior;
         }
@@ -532,12 +543,19 @@ export async function marketSnapshot(
     const age = now - Date.parse(entry?.retrievedAt ?? "");
     const usable = !!entry && age >= 0 && age <= 7 * DAY_MS;
     return {
-      text: usable ? entry.text : "", retrievedAt: usable ? entry.retrievedAt : asOf,
-      expiresAt: 0, retryAt: now,
-      lastFailure: usable ? null : "No retained official reference is available.",
+      text: usable ? entry.text : "",
+      retrievedAt: usable ? entry.retrievedAt : asOf,
+      expiresAt: 0,
+      retryAt: now,
+      lastFailure: usable
+        ? null
+        : "No retained official reference is available.",
     };
   }
-  const [ecbRaw, treasuryInitial] = await Promise.all([load(ECB_HISTORY_URL), load(treasuryUrl)]);
+  const [ecbRaw, treasuryInitial] = await Promise.all([
+    load(ECB_HISTORY_URL),
+    load(treasuryUrl),
+  ]);
   let treasuryRaw = treasuryInitial;
   if (!cacheOnly && dayOfMonth <= 5 && !treasuryRaw.text) {
     const prevMonthUrl = `https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value_month=${previousMonthKey(asOf)}`;
@@ -633,7 +651,6 @@ export async function marketSnapshot(
     nextRefreshAfter: new Date(now + CACHE_MS).toISOString(),
   };
 }
-export const loadMarketData = marketSnapshot;
 /** Used by isolated contract tests; never exposed by the HTTP API. */
 export function clearMarketCacheForTests(): void {
   cache.clear();

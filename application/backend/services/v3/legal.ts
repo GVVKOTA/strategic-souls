@@ -55,7 +55,7 @@ export const V3_LEGAL: Record<string, LegalDoc> = {
       },
       {
         title: "Private by default and third-party services",
-        body: "Your portfolios, watchlists, price alerts, GRAVEYARD history, and draft scans are private and never indexed publicly or used for cross-user model training or advertising. Optional TradingView chart embeds connect to TradingView only when you open them and receive standard browser metadata (IP address and public symbol); GVV never sends your portfolio or private notes to third-party chart widgets. Fonts are self-hosted.",
+        body: "Your portfolios, watchlists, price alerts, GRAVEYARD history, and draft scans are private and never indexed publicly or used for cross-user model training or advertising. Official TradingView display widgets render on the Global dashboard and interactive charts open in the Asset Chart Modal, receiving standard browser metadata (IP address and public symbol); GVV never sends your portfolio or private notes to third-party chart widgets. Fonts are self-hosted.",
       },
       {
         title: "Export, active sessions and permanent deletion",

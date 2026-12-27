@@ -30,7 +30,9 @@ const CANONICAL_SYMBOL_MAP: Map<string, string> = (() => {
  * Maps documented Marketaux entity symbols to verified canonical instrument IDs
  * without fabricating unmentioned companies, honoring .NS (NSE) / .BO (BSE) suffixes.
  */
-export function extractRelatedAssetsFromEntities(rawEntities: unknown): string[] {
+export function extractRelatedAssetsFromEntities(
+  rawEntities: unknown,
+): string[] {
   if (!Array.isArray(rawEntities)) return [];
   const matched = new Set<string>();
   for (const ent of rawEntities.slice(0, 12)) {
@@ -127,139 +129,76 @@ export type ProviderReadinessEntry = {
   secretVars: readonly string[];
   requiresPaidOrCommercialLicense: boolean;
   requiresStaticIp: boolean;
-  currentStatus: "CONNECTED_KEYLESS" | "READY_AWAITING_SECRETS" | "ACCOUNT_NOT_ENABLED";
+  currentStatus:
+    "CONNECTED_KEYLESS" | "READY_AWAITING_SECRETS" | "ACCOUNT_NOT_ENABLED";
   notes: string;
 };
-export const PROVIDER_READINESS_MATRIX: readonly ProviderReadinessEntry[] = Object.freeze([
-  {
-    id: "ecb-treasury",
-    provider: "ECB Eurofxref & US Treasury Par Yield XML",
-    features: "[04],[13],[14],[27] Daily FX & Sovereign Yields",
-    secretVars: [],
-    requiresPaidOrCommercialLicense: false,
-    requiresStaticIp: false,
-    currentStatus: "CONNECTED_KEYLESS",
-    notes: "Official keyless public feeds active now (15-min cache, strict XML validation).",
-  },
-  {
-    id: "usgs-eonet-nasa",
-    provider: "USGS Earthquake GeoJSON + NASA EONET v3 + NASA GIBS",
-    features: "[20],[21],[23],[25] Earthquakes, Natural Events & Satellite Basemap",
-    secretVars: [],
-    requiresPaidOrCommercialLicense: false,
-    requiresStaticIp: false,
-    currentStatus: "CONNECTED_KEYLESS",
-    notes: "Official US government public-domain APIs active without API keys.",
-  },
-  {
-    id: "market-news",
-    provider: "Licensed Financial & Macro News Feed (Marketaux / NewsAPI)",
-    features: "[15] Market Intelligence News live headlines",
-    secretVars: ["SS_NEWS_API_KEY"],
-    requiresPaidOrCommercialLicense: true,
-    requiresStaticIp: false,
-    currentStatus: "READY_AWAITING_SECRETS",
-    notes: "Adapter built and validated; official agency press portals render cleanly while key is unset.",
-  },
-  {
-    id: "india-market-feed",
-    provider: "IndianAPI (NSE Daily Close + Volume & MCX Commodities)",
-    features: "NSE Nifty 50 Daily Close + Volume History & MCX INR Commodity Quotes",
-    secretVars: ["INDIA_API_KEY"],
-    requiresPaidOrCommercialLicense: true,
-    requiresStaticIp: false,
-    currentStatus: "READY_AWAITING_SECRETS",
-    notes: "IndianAPI powers authenticated NSE daily close + volume history and MCX INR commodities; public exchange redistribution requires an approved plan.",
-  },
-  {
-    id: "global-quotes",
-    provider: "Licensed Global Commodities & Benchmarks Feed (CL)",
-    features: "NYMEX WTI Crude Oil (CL) & Global Macro Benchmarks",
-    secretVars: ["SS_GLOBAL_QUOTES_API_KEY"],
-    requiresPaidOrCommercialLicense: true,
-    requiresStaticIp: false,
-    currentStatus: "READY_AWAITING_SECRETS",
-    notes: "Global dashboard tiles display honest unavailable states until a licensed feed is connected.",
-  },
-  {
-    id: "ucdp-conflicts",
-    provider: "UCDP Georeferenced Event Dataset (GED)",
-    features: "[21],[22] Sourced Armed Conflict Layer on Strategic Globe",
-    secretVars: ["UCDP_ACCESS_TOKEN"],
-    requiresPaidOrCommercialLicense: false,
-    requiresStaticIp: false,
-    currentStatus: "READY_AWAITING_SECRETS",
-    notes: "Free academic/research token from Uppsala Conflict Data Program; gracefully omitted from public UI when unset.",
-  },
-  {
-    id: "cloudflare-r2",
-    provider: "Cloudflare R2 Object Storage",
-    features: "[08] Custom Profile Photo & Portfolio Backdrop Uploads",
-    secretVars: ["MEDIA_BUCKET (R2 binding in wrangler.jsonc)"],
-    requiresPaidOrCommercialLicense: true,
-    requiresStaticIp: false,
-    currentStatus: "ACCOUNT_NOT_ENABLED",
-    notes: "Cloudflare R2 returned 403 code 10042 (not enabled on Cloudflare account). Upload endpoint fails closed with magic-byte/MIME validation ready once founder activates R2.",
-  },
-]);
-export const OFFICIAL_NEWS_PORTALS: readonly OfficialAgencyPortal[] = Object.freeze([
-  {
-    id: "rbi-press",
-    category: "INDIA",
-    agency: "Reserve Bank of India",
-    title: "RBI Press Releases & Monetary Policy Statements",
-    description: "Official central bank liquidity, repo rate, banking regulation, and FX reserve disclosures.",
-    url: "https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx",
-  },
-  {
-    id: "sebi-press",
-    category: "INDIA",
-    agency: "SEBI",
-    title: "SEBI Regulatory Press Releases & Circulars",
-    description: "Securities and Exchange Board of India market structure, derivatives, and disclosure circulars.",
-    url: "https://www.sebi.gov.in/sebiweb/home/HomeAction.do?doListing=yes&sid=6&ssid=23&smid=0",
-  },
-  {
-    id: "mospi-press",
-    category: "MACRO",
-    agency: "MoSPI India",
-    title: "India CPI Inflation, IIP & GDP Official Press Notes",
-    description: "Ministry of Statistics & Programme Implementation primary macroeconomic releases.",
-    url: "https://www.mospi.gov.in/press-release",
-  },
-  {
-    id: "fed-press",
-    category: "GLOBAL",
-    agency: "Federal Reserve",
-    title: "FOMC Statements, Minutes & Speeches",
-    description: "Primary U.S. monetary policy communications and economic projections.",
-    url: "https://www.federalreserve.gov/newsevents/pressreleases.htm",
-  },
-  {
-    id: "ecb-press",
-    category: "MACRO",
-    agency: "European Central Bank",
-    title: "ECB Press Releases & Euro Area Economic Bulletin",
-    description: "Governing Council decisions, euro liquidity operations, and inflation assessments.",
-    url: "https://www.ecb.europa.eu/press/pr/html/index.en.html",
-  },
-  {
-    id: "eia-press",
-    category: "COMMODITIES",
-    agency: "U.S. EIA",
-    title: "Weekly Petroleum Status & Short-Term Energy Outlook",
-    description: "Official crude oil stock, refinery utilization, and global energy supply balances.",
-    url: "https://www.eia.gov/todayinenergy/",
-  },
-  {
-    id: "usgs-hazards",
-    category: "GEOPOLITICS",
-    agency: "USGS & NASA Earth Observatory",
-    title: "Global Seismic Hazards & Natural Event Bulletins",
-    description: "Verified natural disasters, volcanic activity, and extreme weather monitoring worldwide.",
-    url: "https://earthobservatory.nasa.gov/global-maps",
-  },
-]);
+export const OFFICIAL_NEWS_PORTALS: readonly OfficialAgencyPortal[] =
+  Object.freeze([
+    {
+      id: "rbi-press",
+      category: "INDIA",
+      agency: "Reserve Bank of India",
+      title: "RBI Press Releases & Monetary Policy Statements",
+      description:
+        "Official central bank liquidity, repo rate, banking regulation, and FX reserve disclosures.",
+      url: "https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx",
+    },
+    {
+      id: "sebi-press",
+      category: "INDIA",
+      agency: "SEBI",
+      title: "SEBI Regulatory Press Releases & Circulars",
+      description:
+        "Securities and Exchange Board of India market structure, derivatives, and disclosure circulars.",
+      url: "https://www.sebi.gov.in/sebiweb/home/HomeAction.do?doListing=yes&sid=6&ssid=23&smid=0",
+    },
+    {
+      id: "mospi-press",
+      category: "MACRO",
+      agency: "MoSPI India",
+      title: "India CPI Inflation, IIP & GDP Official Press Notes",
+      description:
+        "Ministry of Statistics & Programme Implementation primary macroeconomic releases.",
+      url: "https://www.mospi.gov.in/press-release",
+    },
+    {
+      id: "fed-press",
+      category: "GLOBAL",
+      agency: "Federal Reserve",
+      title: "FOMC Statements, Minutes & Speeches",
+      description:
+        "Primary U.S. monetary policy communications and economic projections.",
+      url: "https://www.federalreserve.gov/newsevents/pressreleases.htm",
+    },
+    {
+      id: "ecb-press",
+      category: "MACRO",
+      agency: "European Central Bank",
+      title: "ECB Press Releases & Euro Area Economic Bulletin",
+      description:
+        "Governing Council decisions, euro liquidity operations, and inflation assessments.",
+      url: "https://www.ecb.europa.eu/press/pr/html/index.en.html",
+    },
+    {
+      id: "eia-press",
+      category: "COMMODITIES",
+      agency: "U.S. EIA",
+      title: "Weekly Petroleum Status & Short-Term Energy Outlook",
+      description:
+        "Official crude oil stock, refinery utilization, and global energy supply balances.",
+      url: "https://www.eia.gov/todayinenergy/",
+    },
+    {
+      id: "usgs-hazards",
+      category: "GEOPOLITICS",
+      agency: "USGS & NASA Earth Observatory",
+      title: "Global Seismic Hazards & Natural Event Bulletins",
+      description:
+        "Verified natural disasters, volcanic activity, and extreme weather monitoring worldwide.",
+      url: "https://earthobservatory.nasa.gov/global-maps",
+    },
+  ]);
 export const COUNTRY_PROFILES: readonly CountryProfile[] = Object.freeze([
   {
     code: "IN",
@@ -267,15 +206,31 @@ export const COUNTRY_PROFILES: readonly CountryProfile[] = Object.freeze([
     name: "India",
     lat: 20.5937,
     lon: 78.9629,
-    headline: "Major Asian growth economy · RBI inflation-targeting regime · NSE/BSE cash & derivatives hubs",
+    headline:
+      "Major Asian growth economy · RBI inflation-targeting regime · NSE/BSE cash & derivatives hubs",
     centralBank: "Reserve Bank of India (RBI)",
     currencyCode: "INR",
     primaryBenchmark: { id: "NSE:NIFTY", label: "NIFTY 50" },
     fxPair: { id: "ECB:USDINR", label: "USD / INR" },
     macroIndicators: [
-      { label: "CPI Combined Inflation", agency: "MoSPI", cadence: "Monthly (12th)", sourceUrl: "https://www.mospi.gov.in/" },
-      { label: "Policy Repo Rate", agency: "RBI MPC", cadence: "Bi-monthly", sourceUrl: "https://www.rbi.org.in/Scripts/AnnualPolicy.aspx" },
-      { label: "Quarterly Real GDP", agency: "MoSPI", cadence: "Quarterly", sourceUrl: "https://www.mospi.gov.in/" },
+      {
+        label: "CPI Combined Inflation",
+        agency: "MoSPI",
+        cadence: "Monthly (12th)",
+        sourceUrl: "https://www.mospi.gov.in/",
+      },
+      {
+        label: "Policy Repo Rate",
+        agency: "RBI MPC",
+        cadence: "Bi-monthly",
+        sourceUrl: "https://www.rbi.org.in/Scripts/AnnualPolicy.aspx",
+      },
+      {
+        label: "Quarterly Real GDP",
+        agency: "MoSPI",
+        cadence: "Quarterly",
+        sourceUrl: "https://www.mospi.gov.in/",
+      },
     ],
     relatedSectors: ["Banking", "IT", "Energy", "Pharma", "Auto"],
     calendarCountry: "IN",
@@ -286,15 +241,32 @@ export const COUNTRY_PROFILES: readonly CountryProfile[] = Object.freeze([
     name: "United States",
     lat: 38.9072,
     lon: -77.0369,
-    headline: "Global reserve currency & Treasury yield curve anchor · NYSE & Nasdaq benchmarks",
+    headline:
+      "Global reserve currency & Treasury yield curve anchor · NYSE & Nasdaq benchmarks",
     centralBank: "Federal Reserve (FOMC)",
     currencyCode: "USD",
     primaryBenchmark: { id: "GLOBAL:SPX", label: "S&P 500" },
     fxPair: { id: "ECB:EURUSD", label: "EUR / USD" },
     macroIndicators: [
-      { label: "Federal Funds Target Range", agency: "Federal Reserve", cadence: "8x / year", sourceUrl: "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm" },
-      { label: "US CPI & Nonfarm Payrolls", agency: "BLS", cadence: "Monthly", sourceUrl: "https://www.bls.gov/schedule/" },
-      { label: "PCE Price Index & Real GDP", agency: "BEA", cadence: "Monthly / Quarterly", sourceUrl: "https://www.bea.gov/news/schedule" },
+      {
+        label: "Federal Funds Target Range",
+        agency: "Federal Reserve",
+        cadence: "8x / year",
+        sourceUrl:
+          "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+      },
+      {
+        label: "US CPI & Nonfarm Payrolls",
+        agency: "BLS",
+        cadence: "Monthly",
+        sourceUrl: "https://www.bls.gov/schedule/",
+      },
+      {
+        label: "PCE Price Index & Real GDP",
+        agency: "BEA",
+        cadence: "Monthly / Quarterly",
+        sourceUrl: "https://www.bea.gov/news/schedule",
+      },
     ],
     relatedSectors: ["US Tech (NDX)", "US Treasuries", "Global Energy"],
     calendarCountry: "US",
@@ -305,14 +277,26 @@ export const COUNTRY_PROFILES: readonly CountryProfile[] = Object.freeze([
     name: "Euro Area",
     lat: 50.1109,
     lon: 8.6821,
-    headline: "Monetary union spanning 20 European states · ECB daily FX reference & Frankfurt/Paris venues",
+    headline:
+      "Monetary union spanning 20 European states · ECB daily FX reference & Frankfurt/Paris venues",
     centralBank: "European Central Bank (ECB)",
     currencyCode: "EUR",
     primaryBenchmark: { id: "GLOBAL:DAX", label: "DAX" },
     fxPair: { id: "ECB:EURUSD", label: "EUR / USD" },
     macroIndicators: [
-      { label: "Deposit Facility Rate", agency: "ECB", cadence: "Every 6 weeks", sourceUrl: "https://www.ecb.europa.eu/press/calendars/html/index.en.html" },
-      { label: "Euro Area HICP Inflation", agency: "Eurostat", cadence: "Monthly", sourceUrl: "https://ec.europa.eu/eurostat" },
+      {
+        label: "Deposit Facility Rate",
+        agency: "ECB",
+        cadence: "Every 6 weeks",
+        sourceUrl:
+          "https://www.ecb.europa.eu/press/calendars/html/index.en.html",
+      },
+      {
+        label: "Euro Area HICP Inflation",
+        agency: "Eurostat",
+        cadence: "Monthly",
+        sourceUrl: "https://ec.europa.eu/eurostat",
+      },
     ],
     relatedSectors: ["European Industrials", "Euro FX", "Energy Imports"],
     calendarCountry: "EU",
@@ -323,14 +307,25 @@ export const COUNTRY_PROFILES: readonly CountryProfile[] = Object.freeze([
     name: "Japan",
     lat: 35.6762,
     lon: 139.6503,
-    headline: "Major Asian manufacturing & carry-trade funding currency hub · Tokyo Stock Exchange",
+    headline:
+      "Major Asian manufacturing & carry-trade funding currency hub · Tokyo Stock Exchange",
     centralBank: "Bank of Japan (BoJ)",
     currencyCode: "JPY",
     primaryBenchmark: { id: "GLOBAL:N225", label: "Nikkei 225" },
     fxPair: { id: "ECB:USDJPY", label: "USD / JPY" },
     macroIndicators: [
-      { label: "BoJ Policy Rate & JGB Guidance", agency: "Bank of Japan", cadence: "8x / year", sourceUrl: "https://www.boj.or.jp/en/mopo/mpmsche_minu/" },
-      { label: "National Core CPI", agency: "Statistics Bureau of Japan", cadence: "Monthly", sourceUrl: "https://www.stat.go.jp/english/" },
+      {
+        label: "BoJ Policy Rate & JGB Guidance",
+        agency: "Bank of Japan",
+        cadence: "8x / year",
+        sourceUrl: "https://www.boj.or.jp/en/mopo/mpmsche_minu/",
+      },
+      {
+        label: "National Core CPI",
+        agency: "Statistics Bureau of Japan",
+        cadence: "Monthly",
+        sourceUrl: "https://www.stat.go.jp/english/",
+      },
     ],
     relatedSectors: ["Automobiles", "Precision Machinery", "JPY FX"],
     calendarCountry: "GLOBAL",
@@ -341,14 +336,25 @@ export const COUNTRY_PROFILES: readonly CountryProfile[] = Object.freeze([
     name: "United Kingdom",
     lat: 51.5072,
     lon: -0.1276,
-    headline: "Global FX & commodities clearing center · London Stock Exchange & Bank of England",
+    headline:
+      "Global FX & commodities clearing center · London Stock Exchange & Bank of England",
     centralBank: "Bank of England (BoE)",
     currencyCode: "GBP",
     primaryBenchmark: { id: "GLOBAL:FTSE", label: "FTSE 100" },
     fxPair: { id: "ECB:GBPUSD", label: "GBP / USD" },
     macroIndicators: [
-      { label: "Bank Rate", agency: "Bank of England MPC", cadence: "8x / year", sourceUrl: "https://www.bankofengland.co.uk/monetary-policy" },
-      { label: "UK CPI & GDP", agency: "ONS", cadence: "Monthly / Quarterly", sourceUrl: "https://www.ons.gov.uk/" },
+      {
+        label: "Bank Rate",
+        agency: "Bank of England MPC",
+        cadence: "8x / year",
+        sourceUrl: "https://www.bankofengland.co.uk/monetary-policy",
+      },
+      {
+        label: "UK CPI & GDP",
+        agency: "ONS",
+        cadence: "Monthly / Quarterly",
+        sourceUrl: "https://www.ons.gov.uk/",
+      },
     ],
     relatedSectors: ["Global Mining & Energy", "Financials", "GBP FX"],
     calendarCountry: "GLOBAL",
@@ -359,14 +365,25 @@ export const COUNTRY_PROFILES: readonly CountryProfile[] = Object.freeze([
     name: "China",
     lat: 31.2304,
     lon: 121.4737,
-    headline: "World's largest industrial commodity consumer & manufacturing exporter · Shanghai/Shenzhen",
+    headline:
+      "World's largest industrial commodity consumer & manufacturing exporter · Shanghai/Shenzhen",
     centralBank: "People's Bank of China (PBoC)",
     currencyCode: "CNY",
     primaryBenchmark: { id: "GLOBAL:SSE", label: "SSE Composite" },
     fxPair: { id: "ECB:EURCNY", label: "EUR / CNY" },
     macroIndicators: [
-      { label: "Loan Prime Rate (LPR)", agency: "PBoC", cadence: "Monthly", sourceUrl: "https://www.pbc.gov.cn/en/" },
-      { label: "Official Manufacturing PMI", agency: "NBS China", cadence: "Monthly", sourceUrl: "https://www.stats.gov.cn/english/" },
+      {
+        label: "Loan Prime Rate (LPR)",
+        agency: "PBoC",
+        cadence: "Monthly",
+        sourceUrl: "https://www.pbc.gov.cn/en/",
+      },
+      {
+        label: "Official Manufacturing PMI",
+        agency: "NBS China",
+        cadence: "Monthly",
+        sourceUrl: "https://www.stats.gov.cn/english/",
+      },
     ],
     relatedSectors: ["Industrial Metals", "Global Supply Chain", "Energy"],
     calendarCountry: "GLOBAL",
@@ -377,16 +394,31 @@ export const COUNTRY_PROFILES: readonly CountryProfile[] = Object.freeze([
     name: "Middle East & Gulf Energy Corridor",
     lat: 25.2048,
     lon: 55.2708,
-    headline: "Primary crude oil & LNG export region spanning Strait of Hormuz, Saudi Exchange & DFM",
+    headline:
+      "Primary crude oil & LNG export region spanning Strait of Hormuz, Saudi Exchange & DFM",
     centralBank: "Regional Central Banks (USD-pegged GCC)",
     currencyCode: "USD / SAR / AED",
     primaryBenchmark: { id: "GLOBAL:BRENT", label: "Brent Crude" },
     fxPair: null,
     macroIndicators: [
-      { label: "Weekly Global Petroleum Balances", agency: "U.S. EIA", cadence: "Weekly", sourceUrl: "https://www.eia.gov/petroleum/supply/weekly/" },
-      { label: "OPEC Monthly Oil Market Report", agency: "OPEC", cadence: "Monthly", sourceUrl: "https://www.opec.org/" },
+      {
+        label: "Weekly Global Petroleum Balances",
+        agency: "U.S. EIA",
+        cadence: "Weekly",
+        sourceUrl: "https://www.eia.gov/petroleum/supply/weekly/",
+      },
+      {
+        label: "OPEC Monthly Oil Market Report",
+        agency: "OPEC",
+        cadence: "Monthly",
+        sourceUrl: "https://www.opec.org/",
+      },
     ],
-    relatedSectors: ["Crude Oil & Refining", "Maritime Logistics", "Petrochemicals"],
+    relatedSectors: [
+      "Crude Oil & Refining",
+      "Maritime Logistics",
+      "Petrochemicals",
+    ],
     calendarCountry: "GLOBAL",
   },
   {
@@ -395,13 +427,19 @@ export const COUNTRY_PROFILES: readonly CountryProfile[] = Object.freeze([
     name: "Singapore & ASEAN Maritime Hub",
     lat: 1.3521,
     lon: 103.8198,
-    headline: "Strait of Malacca trade chokepoint, Asian refining margin benchmark & SGX derivatives",
+    headline:
+      "Strait of Malacca trade chokepoint, Asian refining margin benchmark & SGX derivatives",
     centralBank: "Monetary Authority of Singapore (MAS)",
     currencyCode: "SGD",
     primaryBenchmark: { id: "ECB:EURSGD", label: "EUR / SGD" },
     fxPair: { id: "ECB:EURSGD", label: "EUR / SGD" },
     macroIndicators: [
-      { label: "MAS S$NEER Policy Statement", agency: "MAS", cadence: "Quarterly", sourceUrl: "https://www.mas.gov.sg/" },
+      {
+        label: "MAS S$NEER Policy Statement",
+        agency: "MAS",
+        cadence: "Quarterly",
+        sourceUrl: "https://www.mas.gov.sg/",
+      },
     ],
     relatedSectors: ["Maritime Trade", "Asian Refining", "ASEAN Financials"],
     calendarCountry: "GLOBAL",
@@ -409,7 +447,8 @@ export const COUNTRY_PROFILES: readonly CountryProfile[] = Object.freeze([
 ]);
 function inferRegionId(lat: number, lon: number): string {
   if (lat >= 6 && lat <= 36 && lon >= 68 && lon <= 98) return "india";
-  if (lat >= 24 && lat <= 50 && lon >= -126 && lon <= -65) return "united-states";
+  if (lat >= 24 && lat <= 50 && lon >= -126 && lon <= -65)
+    return "united-states";
   if (lat >= 35 && lat <= 70 && lon >= -10 && lon <= 35) return "euro-area";
   if (lat >= 24 && lat <= 46 && lon >= 122 && lon <= 149) return "japan";
   if (lat >= 12 && lat <= 42 && lon >= 34 && lon <= 64) return "middle-east";
@@ -430,7 +469,8 @@ let hazardCache: {
 type Fetcher = (input: string, init?: RequestInit) => Promise<Response>;
 const USGS_URL =
   "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson";
-const EONET_URL = "https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=25";
+const EONET_URL =
+  "https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=25";
 async function fetchJsonBounded(
   url: string,
   fetcher: Fetcher,
@@ -454,7 +494,10 @@ async function fetchJsonBounded(
     clearTimeout(timer);
   }
 }
-export function parseUsgsGeoJson(raw: unknown, ingestedAtUTC: string): NaturalHazardEvent[] {
+export function parseUsgsGeoJson(
+  raw: unknown,
+  ingestedAtUTC: string,
+): NaturalHazardEvent[] {
   if (!raw || typeof raw !== "object") return [];
   const features = (raw as { features?: unknown[] }).features;
   if (!Array.isArray(features)) return [];
@@ -472,7 +515,12 @@ export function parseUsgsGeoJson(raw: unknown, ingestedAtUTC: string): NaturalHa
     const lon = Number(coords[0]);
     const lat = Number(coords[1]);
     const depth = coords.length >= 3 ? Number(coords[2]) : null;
-    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+    if (
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lon) ||
+      Math.abs(lat) > 90 ||
+      Math.abs(lon) > 180
+    ) {
       continue;
     }
     const props = f.properties ?? {};
@@ -497,14 +545,20 @@ export function parseUsgsGeoJson(raw: unknown, ingestedAtUTC: string): NaturalHa
       id,
       kind: "EARTHQUAKE",
       category: "Seismic (M4.5+)",
-      title: mag !== null ? `M${mag.toFixed(1)} Earthquake · ${place}` : `Earthquake · ${place}`,
+      title:
+        mag !== null
+          ? `M${mag.toFixed(1)} Earthquake · ${place}`
+          : `Earthquake · ${place}`,
       place,
       occurredAtUTC,
       ingestedAtUTC,
       lat: Math.round(lat * 10000) / 10000,
       lon: Math.round(lon * 10000) / 10000,
       magnitude: mag,
-      depthKm: depth !== null && Number.isFinite(depth) ? Math.round(depth * 10) / 10 : null,
+      depthKm:
+        depth !== null && Number.isFinite(depth)
+          ? Math.round(depth * 10) / 10
+          : null,
       sourceName: "USGS",
       sourceUrl: url,
       regionId: inferRegionId(lat, lon),
@@ -522,19 +576,29 @@ function decodeHtmlEntities(input: string): string {
     gt: ">",
     nbsp: " ",
   };
-  return input.replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, (full, entity: string) => {
-    if (entity.startsWith("#x") || entity.startsWith("#X")) {
-      const code = Number.parseInt(entity.slice(2), 16);
-      return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : full;
-    }
-    if (entity.startsWith("#")) {
-      const code = Number.parseInt(entity.slice(1), 10);
-      return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : full;
-    }
-    return named[entity.toLowerCase()] ?? full;
-  });
+  return input.replace(
+    /&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g,
+    (full, entity: string) => {
+      if (entity.startsWith("#x") || entity.startsWith("#X")) {
+        const code = Number.parseInt(entity.slice(2), 16);
+        return Number.isFinite(code) && code > 0
+          ? String.fromCodePoint(code)
+          : full;
+      }
+      if (entity.startsWith("#")) {
+        const code = Number.parseInt(entity.slice(1), 10);
+        return Number.isFinite(code) && code > 0
+          ? String.fromCodePoint(code)
+          : full;
+      }
+      return named[entity.toLowerCase()] ?? full;
+    },
+  );
 }
-export function parseEonetEvents(raw: unknown, ingestedAtUTC: string): NaturalHazardEvent[] {
+export function parseEonetEvents(
+  raw: unknown,
+  ingestedAtUTC: string,
+): NaturalHazardEvent[] {
   if (!raw || typeof raw !== "object") return [];
   const events = (raw as { events?: unknown[] }).events;
   if (!Array.isArray(events)) return [];
@@ -555,7 +619,10 @@ export function parseEonetEvents(raw: unknown, ingestedAtUTC: string): NaturalHa
     // Handle Point [lon, lat] or Polygon [[[lon, lat], ...]]
     let lon = NaN;
     let lat = NaN;
-    if (typeof geom.coordinates[0] === "number" && typeof geom.coordinates[1] === "number") {
+    if (
+      typeof geom.coordinates[0] === "number" &&
+      typeof geom.coordinates[1] === "number"
+    ) {
       lon = geom.coordinates[0];
       lat = geom.coordinates[1];
     } else if (
@@ -566,7 +633,12 @@ export function parseEonetEvents(raw: unknown, ingestedAtUTC: string): NaturalHa
       lon = geom.coordinates[0][0][0];
       lat = geom.coordinates[0][0][1];
     }
-    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+    if (
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lon) ||
+      Math.abs(lat) > 90 ||
+      Math.abs(lon) > 180
+    ) {
       continue;
     }
     const id = `eonet:${String(ev.id ?? `${lat.toFixed(2)}_${lon.toFixed(2)}`)}`;
@@ -586,7 +658,8 @@ export function parseEonetEvents(raw: unknown, ingestedAtUTC: string): NaturalHa
       ? new Date(rawDate).toISOString()
       : ingestedAtUTC;
     const candidateUrl =
-      (typeof ev.sources?.[0]?.url === "string" && ev.sources[0].url.startsWith("https://")
+      (typeof ev.sources?.[0]?.url === "string" &&
+      ev.sources[0].url.startsWith("https://")
         ? ev.sources[0].url
         : null) ?? "https://eonet.gsfc.nasa.gov/";
     out.push({
@@ -673,7 +746,11 @@ export async function fetchMarketIntelligenceNews(
   // Real Marketaux v1 adapter ready for immediate activation once SS_NEWS_API_KEY is supplied
   const url = `https://api.marketaux.com/v1/news/all?language=en&filter_entities=true&limit=15&api_token=${encodeURIComponent(apiKey)}`;
   const raw = await fetchJsonBounded(url, fetcher, 6000);
-  if (!raw || typeof raw !== "object" || !Array.isArray((raw as { data?: unknown[] }).data)) {
+  if (
+    !raw ||
+    typeof raw !== "object" ||
+    !Array.isArray((raw as { data?: unknown[] }).data)
+  ) {
     return {
       status: "UNAVAILABLE",
       providerName: "Marketaux Financial News",
@@ -691,22 +768,26 @@ export async function fetchMarketIntelligenceNews(
       typeof r.url === "string" && r.url.startsWith("https://") ? r.url : "";
     if (!headline || !sourceUrl) continue;
     const text = `${headline} ${String(r.description ?? "")}`.toLowerCase();
-    const category: NewsArticle["category"] = /india|nifty|sensex|rbi|sebi|rupee/.test(text)
-      ? "INDIA"
-      : /gold|crude|brent|oil|silver|opec|metal/.test(text)
-        ? "COMMODITIES"
-        : /war|sanction|tariff|strait|conflict|border|geopolit/.test(text)
-          ? "GEOPOLITICS"
-          : /fed|ecb|inflation|cpi|gdp|yield|treasury|rate/.test(text)
-            ? "MACRO"
-            : "GLOBAL";
+    const category: NewsArticle["category"] =
+      /india|nifty|sensex|rbi|sebi|rupee/.test(text)
+        ? "INDIA"
+        : /gold|crude|brent|oil|silver|opec|metal/.test(text)
+          ? "COMMODITIES"
+          : /war|sanction|tariff|strait|conflict|border|geopolit/.test(text)
+            ? "GEOPOLITICS"
+            : /fed|ecb|inflation|cpi|gdp|yield|treasury|rate/.test(text)
+              ? "MACRO"
+              : "GLOBAL";
     articles.push({
       id: String(r.uuid ?? crypto.randomUUID()),
       category,
       headline: headline.slice(0, 180),
-      summary: String(r.description ?? r.snippet ?? "").trim().slice(0, 280),
+      summary: String(r.description ?? r.snippet ?? "")
+        .trim()
+        .slice(0, 280),
       publishedAtUTC:
-        typeof r.published_at === "string" && Number.isFinite(Date.parse(r.published_at))
+        typeof r.published_at === "string" &&
+        Number.isFinite(Date.parse(r.published_at))
           ? new Date(r.published_at).toISOString()
           : fetchedAtUTC,
       sourceName: String(r.source ?? "Verified Publisher").slice(0, 60),
@@ -738,7 +819,11 @@ export function buildDailyWorldBriefing(
   // 1. Up to 2 highest-magnitude recent USGS M>=5.0 (or >=4.5) earthquakes
   const quakes = hazards
     .filter((h) => h.kind === "EARTHQUAKE")
-    .sort((a, b) => (b.magnitude ?? 0) - (a.magnitude ?? 0) || b.occurredAtUTC.localeCompare(a.occurredAtUTC))
+    .sort(
+      (a, b) =>
+        (b.magnitude ?? 0) - (a.magnitude ?? 0) ||
+        b.occurredAtUTC.localeCompare(a.occurredAtUTC),
+    )
     .slice(0, 2);
   for (const q of quakes) {
     items.push({
@@ -771,7 +856,10 @@ export function buildDailyWorldBriefing(
     });
   }
   // 3. Next upcoming statutory macro release (from verified official calendar)
-  const upcoming = getEconomicCalendarEvents({ range: "upcoming", nowMs }).events.slice(0, 1);
+  const upcoming = getEconomicCalendarEvents({
+    range: "upcoming",
+    nowMs,
+  }).events.slice(0, 1);
   for (const ev of upcoming) {
     const loc =
       ev.country === "IN"
@@ -797,6 +885,7 @@ export function buildDailyWorldBriefing(
   return {
     asOfUTC: new Date(nowMs).toISOString(),
     items: items.slice(0, 5),
-    emptyMessage: "No verified new developments recorded in the current window.",
+    emptyMessage:
+      "No verified new developments recorded in the current window.",
   };
 }

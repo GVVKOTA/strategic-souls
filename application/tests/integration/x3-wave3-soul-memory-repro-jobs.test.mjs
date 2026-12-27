@@ -9,7 +9,9 @@ import ts from "typescript";
 import { d1MigrationsDir } from "../helpers/paths.mjs";
 const sql = new DatabaseSync(":memory:");
 sql.exec("PRAGMA foreign_keys = ON;");
-for (const file of readdirSync(d1MigrationsDir).filter((f) => f.endsWith(".sql")).sort()) {
+for (const file of readdirSync(d1MigrationsDir)
+  .filter((f) => f.endsWith(".sql"))
+  .sort()) {
   sql.exec(readFileSync(resolve(d1MigrationsDir, file), "utf8"));
 }
 class Statement {
@@ -24,7 +26,10 @@ class Statement {
     return sql.prepare(this.query).get(...this.args) ?? null;
   }
   async all() {
-    return { results: sql.prepare(this.query).all(...this.args), success: true };
+    return {
+      results: sql.prepare(this.query).all(...this.args),
+      success: true,
+    };
   }
   execute() {
     const r = sql.prepare(this.query).run(...this.args);
@@ -50,9 +55,7 @@ const DB = {
 };
 const env = {
   DB,
-  X2_OWNER_SUBJECT: "owner-sub",
-  MARKET_DATA_PROVIDER: "BHARATSTOCK",
-  MARKET_DATA_API_KEY: "TEST_CANONICAL_SECRET_123456",
+  INDIA_API_KEY: "TEST_INDIANAPI_FIXTURE_KEY_123456",
 };
 const context = vm.createContext({
   console,
@@ -89,7 +92,9 @@ const context = vm.createContext({
   Symbol,
   process,
   fetch: async () => {
-    throw new Error("Unexpected external network fetch in offline Wave 3 test.");
+    throw new Error(
+      "Unexpected external network fetch in offline Wave 3 test.",
+    );
   },
 });
 const cache = new Map();
@@ -98,7 +103,13 @@ function resolveFile(spec, from) {
   if (spec === "next/headers") return "virtual:headers";
   if (spec === "next/server") return "virtual:server";
   const base = resolve(dirname(from), spec);
-  for (const cand of [base, base + ".ts", base + ".tsx", base + ".js", base + "/index.ts"]) {
+  for (const cand of [
+    base,
+    base + ".ts",
+    base + ".tsx",
+    base + ".js",
+    base + "/index.ts",
+  ]) {
     if (existsSync(cand)) return cand;
   }
   throw new Error("Cannot resolve " + spec + " from " + from);
@@ -107,24 +118,39 @@ function getModule(path) {
   if (cache.has(path)) return cache.get(path);
   let mod;
   if (path === "virtual:cloudflare") {
-    mod = new vm.SyntheticModule(["env"], function () {
-      this.setExport("env", env);
-    }, { context });
+    mod = new vm.SyntheticModule(
+      ["env"],
+      function () {
+        this.setExport("env", env);
+      },
+      { context },
+    );
   } else if (path === "virtual:headers") {
-    mod = new vm.SyntheticModule(["headers", "cookies"], function () {
-      this.setExport("headers", async () => new Headers());
-      this.setExport("cookies", async () => ({ get: () => undefined, getAll: () => [] }));
-    }, { context });
+    mod = new vm.SyntheticModule(
+      ["headers", "cookies"],
+      function () {
+        this.setExport("headers", async () => new Headers());
+        this.setExport("cookies", async () => ({
+          get: () => undefined,
+          getAll: () => [],
+        }));
+      },
+      { context },
+    );
   } else if (path === "virtual:server") {
-    mod = new vm.SyntheticModule(["NextResponse"], function () {
-      this.setExport("NextResponse", {
-        json: (d, i = {}) =>
-          new Response(JSON.stringify(d), {
-            ...i,
-            headers: { "Content-Type": "application/json", ...i.headers },
-          }),
-      });
-    }, { context });
+    mod = new vm.SyntheticModule(
+      ["NextResponse"],
+      function () {
+        this.setExport("NextResponse", {
+          json: (d, i = {}) =>
+            new Response(JSON.stringify(d), {
+              ...i,
+              headers: { "Content-Type": "application/json", ...i.headers },
+            }),
+        });
+      },
+      { context },
+    );
   } else {
     const js = ts.transpileModule(readFileSync(path, "utf8"), {
       compilerOptions: {
@@ -141,17 +167,27 @@ function getModule(path) {
 async function load(path) {
   const mod = getModule(path);
   if (mod.status === "unlinked") {
-    await mod.link((spec, refer) => getModule(resolveFile(spec, refer.identifier)));
+    await mod.link((spec, refer) =>
+      getModule(resolveFile(spec, refer.identifier)),
+    );
   }
   if (mod.status === "linked") {
     await mod.evaluate();
   }
   return mod;
 }
-const soulMemory = (await load(resolve("backend/services/research/soul-memory.ts"))).namespace;
-const repro = (await load(resolve("backend/services/research/reproducible-research.ts"))).namespace;
-const scanJobs = (await load(resolve("backend/services/research/market-scan-jobs.ts"))).namespace;
-const { istCalendarDay } = (await load(resolve("backend/services/research/scan-quota.ts"))).namespace;
+const soulMemory = (
+  await load(resolve("backend/services/research/soul-memory.ts"))
+).namespace;
+const repro = (
+  await load(resolve("backend/services/research/reproducible-research.ts"))
+).namespace;
+const scanJobs = (
+  await load(resolve("backend/services/research/market-scan-jobs.ts"))
+).namespace;
+const { istCalendarDay } = (
+  await load(resolve("backend/services/research/scan-quota.ts"))
+).namespace;
 function seedAccount(subject, alias) {
   const now = new Date().toISOString();
   sql
@@ -208,7 +244,12 @@ test("X3-130 Contract D (D7 Mandatory Evidence): SOUL MEMORY isolation, no look-
   const formula = "rsi(close, 14) < 40";
   const direction = soulMemory.inferSignalDirection(formula);
   assert.equal(direction, "LONG");
-  const sig = await soulMemory.computeRuleSignature(formula, "CLASSIC", "1h", direction);
+  const sig = await soulMemory.computeRuleSignature(
+    formula,
+    "CLASSIC",
+    "1h",
+    direction,
+  );
   // 1. Baseline frozen state for User A at T1
   const frozenT1 = await soulMemory.captureFrozenSoulMemory("user-sm-a", t1Ms);
   assert.equal(frozenT1.status, "BASELINE");
@@ -226,7 +267,9 @@ test("X3-130 Contract D (D7 Mandatory Evidence): SOUL MEMORY isolation, no look-
     ["NSE:INFY", "NSE:SBIN", "NSE:TCS"],
   );
   // Missing volume for INFY must omit volume component cleanly (not zero-fill)
-  const infyBase = baselineRank.rankings.find((r) => r.instrumentId === "NSE:INFY");
+  const infyBase = baselineRank.rankings.find(
+    (r) => r.instrumentId === "NSE:INFY",
+  );
   assert.equal(infyBase?.components.volumeConfirmation, null);
   // 2. Record completed scan observations + verify duplicate request deduplication
   seedScanRow("scan-a-1", "user-sm-a", "Morning RSI", t1Iso);
@@ -271,14 +314,16 @@ test("X3-130 Contract D (D7 Mandatory Evidence): SOUL MEMORY isolation, no look-
   assert.equal(frozenB.distinctSignals, 0);
   assert.equal(frozenB.status, "BASELINE");
   // 4. Future-bar rejection (anti-lookahead): bars completing AFTER T2 MUST remain PENDING
-  const evalFutureRejected = await soulMemory.evaluatePendingSoulMemoryOutcomes({
-    subject: "user-sm-a",
-    evaluationCutoffMs: t2Ms,
-    getSignalAndForwardBars: async () => ({
-      entryClose: 100,
-      forwardBar: { eventAt: t2Iso, closeAt: futureIso, close: 110 }, // closeAt > T2!
-    }),
-  });
+  const evalFutureRejected = await soulMemory.evaluatePendingSoulMemoryOutcomes(
+    {
+      subject: "user-sm-a",
+      evaluationCutoffMs: t2Ms,
+      getSignalAndForwardBars: async () => ({
+        entryClose: 100,
+        forwardBar: { eventAt: t2Iso, closeAt: futureIso, close: 110 }, // closeAt > T2!
+      }),
+    },
+  );
   assert.equal(evalFutureRejected.evaluated, 0);
   assert.equal(evalFutureRejected.pendingRemaining, 3);
   // 5. Valid completed forward bars (t1 < closeAt <= t2) confirm outcomes & activate SOUL MEMORY
@@ -316,14 +361,23 @@ test("X3-130 Contract D (D7 Mandatory Evidence): SOUL MEMORY isolation, no look-
   );
   // Confirmed IT stock with volume confirmation ranks ahead of unconfirmed Banking stock
   assert.equal(activeRank.rankings[0].instrumentId, "NSE:TCS");
-  assert.equal(activeRank.rankings[activeRank.rankings.length - 1].instrumentId, "NSE:SBIN");
+  assert.equal(
+    activeRank.rankings[activeRank.rankings.length - 1].instrumentId,
+    "NSE:SBIN",
+  );
   // Point-in-time check: querying back at T1 must NOT leak state updated at T2
-  const backAtT1 = await soulMemory.captureFrozenSoulMemory("user-sm-a", t1Ms - 60_000);
+  const backAtT1 = await soulMemory.captureFrozenSoulMemory(
+    "user-sm-a",
+    t1Ms - 60_000,
+  );
   assert.equal(backAtT1.status, "BASELINE");
   // 6. IST midnight rollover reset: next IST day immediately starts empty BASELINE & prunes prior active state
   // WITHOUT deleting GRAVEYARD archive (`x1_scans`)!
   const nextDayMs = Date.parse(`${todayIst}T18:30:01.000Z`); // 00:00:01 IST next day
-  const frozenNextDay = await soulMemory.captureFrozenSoulMemory("user-sm-a", nextDayMs);
+  const frozenNextDay = await soulMemory.captureFrozenSoulMemory(
+    "user-sm-a",
+    nextDayMs,
+  );
   assert.equal(frozenNextDay.status, "BASELINE");
   assert.equal(frozenNextDay.scansAnalyzed, 0);
   const resetRes = await soulMemory.resetExpiredSoulMemoryDailyState(nextDayMs);
@@ -413,7 +467,14 @@ test("X3-126 Contract A: Scan job retry clears lease_until (no 60s queue stall) 
           universePreset: "MY_WATCHLIST",
           interval: "1d",
           partialPolicy: "ALLOW_UNKNOWN",
-          outcome: { family: "POSITIVE_RETURN", horizon: 10, threshold: 0, target: 5, stop: 3, costBps: 0 },
+          outcome: {
+            family: "POSITIVE_RETURN",
+            horizon: 10,
+            threshold: 0,
+            target: 5,
+            stop: 3,
+            costBps: 0,
+          },
           instrumentIds: ["NSE:TCS"],
         },
         origin: "CLASSIC",
@@ -429,7 +490,9 @@ test("X3-126 Contract A: Scan job retry clears lease_until (no 60s queue stall) 
   assert.equal(ran, true);
   // CRITICAL ASSERTION: lease AND lease_until MUST BOTH be NULL after transient retry so other users are NOT stalled!
   const afterRetry = sql
-    .prepare("SELECT state, lease, lease_until, attempts FROM x78_market_scan_jobs WHERE id='job-retry-a'")
+    .prepare(
+      "SELECT state, lease, lease_until, attempts FROM x78_market_scan_jobs WHERE id='job-retry-a'",
+    )
     .get();
   assert.equal(afterRetry.state, "QUEUED");
   assert.equal(afterRetry.lease, null);
@@ -438,7 +501,9 @@ test("X3-126 Contract A: Scan job retry clears lease_until (no 60s queue stall) 
   // Verify expired job reaper cleans up past-deadline jobs and releases reservation
   const pastDeadline = new Date(Date.now() - 60_000).toISOString();
   sql
-    .prepare("UPDATE x78_market_scan_jobs SET deadline=? WHERE id='job-retry-a'")
+    .prepare(
+      "UPDATE x78_market_scan_jobs SET deadline=? WHERE id='job-retry-a'",
+    )
     .run(pastDeadline);
   const reaped = await scanJobs.reapExpiredScanJobs(new Date().toISOString());
   assert.equal(reaped, 1);

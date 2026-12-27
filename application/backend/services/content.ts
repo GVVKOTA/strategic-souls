@@ -53,7 +53,7 @@ export const releaseGates = [
     area: "Billing, tax and pricing",
     status: "DISABLED",
     evidence:
-      "No paid subscriptions, checkout flows, advertising, or strategy marketplace billing are active. Server-side fair-use scan quotas (20 Classic/IST day; 1 Advanced/60m) apply without financial charges.",
+      "No paid subscriptions, checkout flows, advertising, or strategy marketplace billing are active. Server-side fair-use scan quotas (20 Classic/IST day; 20 Advanced/IST day) apply without financial charges.",
   },
   {
     area: "Security and account recovery",
@@ -110,7 +110,7 @@ export const documents: Record<string, LegalDoc> = {
   privacy: {
     title: "Strategic Souls X 3.0 Privacy Policy",
     intro:
-      "Updated 28 November 2026 · Global Vertex Vectors. Private by default, zero advertising trackers, self-hosted fonts, and built-in export and deletion controls.",
+      "Updated 24 December 2026 · Global Vertex Vectors. Private by default, zero advertising trackers, self-hosted fonts, and built-in export and deletion controls.",
     sections: [
       {
         title: "Data stored",
@@ -122,7 +122,7 @@ export const documents: Record<string, LegalDoc> = {
       },
       {
         title: "Private defaults and third-party embeds",
-        body: "Portfolios, watchlists, alerts, GRAVEYARD scans, and direct messages are never public by default and are never used for advertising or cross-user model training. Direct messages are server-authorized and are not claimed end-to-end encrypted. Optional TradingView display embeds load only on explicit action and receive standard browser metadata (IP and public symbol) without accessing your private notes or portfolio.",
+        body: "Portfolios, watchlists, alerts, GRAVEYARD scans, and direct messages are never public by default and are never used for advertising or cross-user model training. Direct messages are server-authorized and are not claimed end-to-end encrypted. Official TradingView display widgets render on the Global dashboard and interactive charts open in the Asset Chart Modal; these widgets receive standard browser metadata (IP and public symbol) without accessing your private notes or portfolio.",
       },
       {
         title: "Export, active sessions and deletion",
@@ -158,8 +158,8 @@ export const documents: Record<string, LegalDoc> = {
         body: "Nifty 50 equity daily close + volume history and MCX INR commodity quotes flow exclusively through IndianAPI into D1 cache, refreshed automatically after NSE market close. Both logged-out visitors and signed-in users get equal read-only access to cached quotes and Nifty 50 daily scans. Unavailable indices, OHLC-only rules, and intraday intervals fail closed honestly without fabricating prices.",
       },
       {
-        title: "Optional TradingView viewing widgets",
-        body: "TradingView embeds are an optional human-viewing chart layer only. Strategic Souls never scrapes or extracts widget prices for scans, alerts, SOUL MEMORY, or portfolio calculations.",
+        title: "TradingView display widgets",
+        body: "Official TradingView display widgets render on the Global dashboard and interactive charts open in the Asset Chart Modal as a human-viewing chart layer only. Strategic Souls never scrapes or extracts widget prices for scans, alerts, SOUL MEMORY, or portfolio calculations.",
       },
     ],
   },
