@@ -247,14 +247,21 @@
   gap: 8px;
 }
 .ss-strategy-workspace .ss-v32-sort-wrap {
-  flex: 1 1 10rem;
+  flex: 1 1 14rem;
   min-width: 0;
 }
 .ss-strategy-workspace :is(.ss-v32-sort-select, .ss-v32-snapshot-toggle) {
   min-height: 44px;
   width: 100%;
   gap: 10px;
-  font-size: 1rem;
+  font-size: 0.9375rem;
+}
+.ss-strategy-workspace .ss-v32-sort-select {
+  padding-inline: 10px 26px;
+}
+.ss-strategy-workspace .ve-summary-part {
+  display: inline-block;
+  white-space: nowrap;
 }
 .ss-strategy-workspace .ss-v32-snapshot-toggle {
   text-align: left;
@@ -421,5 +428,23 @@
     padding: 5px 3px;
     font-size: 0.875rem;
     line-height: 1.3;
+  }
+  .ss-strategy-workspace .ss-v32-sort-wrap {
+    flex: 1 1 100%;
+  }
+  .ss-strategy-workspace .ss-v32-sort-select {
+    font-size: 0.875rem;
+  }
+  .ss-strategy-workspace .ss-v31-canvas-toolbar {
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  .ss-strategy-workspace .ss-v31-canvas-tools {
+    display: contents;
+  }
+  .ss-strategy-workspace .ss-v31-canvas-toolbar .ss-v31-tool-btn {
+    min-height: 40px;
+    padding: 0 9px !important;
+    font-size: 0.78rem;
   }
 }

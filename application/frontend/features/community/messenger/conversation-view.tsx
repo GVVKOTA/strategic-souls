@@ -5,6 +5,8 @@ import { ArrowLeft, Check, MessageSquare, X } from "lucide-react";
 import ChatHeader from "./chat-header";
 import MessageBubble from "./message-bubble";
 import ChatComposer from "./chat-composer";
+import type { MessageCardAttachment } from "../../../../backend/services/community/card-attachments";
+import type { ScanRun } from "../../../components/workspace/shared";
 import {
   dateDayKey,
   dateDividerLabel,
@@ -43,6 +45,14 @@ type Props = {
   onAutoMarkRead: (threadId: string, lastMessageId: string) => Promise<boolean>;
   shareSoul?: { id: string; revision: number; title: string } | null;
   onClearShare?: () => void;
+  savedScans?: readonly ScanRun[];
+  attachedCard?: MessageCardAttachment | null;
+  onAttachCard?: (card: MessageCardAttachment | null) => void;
+  onOpenAsset?: (symbol: string) => void;
+  onCloneScan?: (formula: string, name?: string) => void;
+  onStartByHandle?: (
+    handle: string,
+  ) => Promise<{ ok: boolean; error?: string }>;
 };
 export default function ConversationView({
   thread,
@@ -75,7 +85,15 @@ export default function ConversationView({
   onAutoMarkRead,
   shareSoul,
   onClearShare,
+  savedScans = [],
+  attachedCard = null,
+  onAttachCard,
+  onOpenAsset,
+  onCloneScan,
+  onStartByHandle,
 }: Props) {
+  const [quickHandle, setQuickHandle] = useState("");
+  const [quickErr, setQuickErr] = useState("");
   const paneRef = useRef<HTMLDivElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const stickBottomRef = useRef(true);
@@ -114,8 +132,10 @@ export default function ConversationView({
   useLayoutEffect(() => {
     const log = logRef.current;
     if (!log || !thread) return;
-    const anchor = initialMessageId && resolvedMessage.current !== initialMessageId
-      ? document.getElementById("ss-message-" + initialMessageId) : null;
+    const anchor =
+      initialMessageId && resolvedMessage.current !== initialMessageId
+        ? document.getElementById("ss-message-" + initialMessageId)
+        : null;
     if (anchor && log.contains(anchor)) {
       resolvedMessage.current = initialMessageId;
       lastThreadIdRef.current = thread.id;
@@ -210,20 +230,62 @@ export default function ConversationView({
               <ArrowLeft size={19} aria-hidden="true" />
             </button>
             <div className="x54-chat-peer-meta">
-              <strong>{loadingThread ? "Loading chat…" : "Conversation unavailable"}</strong>
+              <strong>
+                {loadingThread ? "Loading chat…" : "Conversation unavailable"}
+              </strong>
             </div>
           </header>
         )}
         <div className="x54-chat-empty-pane">
           <MessageSquare size={28} aria-hidden="true" />
           <strong>
-            {loadingThread ? "Loading messages…" : "Select a conversation"}
+            {loadingThread ? "Loading messages…" : "Start a direct chat"}
           </strong>
           <span>
             {loadingThread
               ? "Preparing your conversation."
-              : "Pick a chat from the inbox or start one using a @handle."}
+              : "Pick a chat from the inbox or message a trader directly by @handle."}
           </span>
+          {!loadingThread && onStartByHandle && (
+            <form
+              className="ve-quick-handle-form"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const clean = quickHandle.trim().replace(/^@+/, "");
+                if (!clean) return;
+                setQuickErr("");
+                const res = await onStartByHandle(clean);
+                if (res.ok) {
+                  setQuickHandle("");
+                } else {
+                  setQuickErr(res.error || "Could not start conversation.");
+                }
+              }}
+            >
+              <input
+                type="text"
+                value={quickHandle}
+                onChange={(e) => {
+                  setQuickHandle(e.target.value);
+                  if (quickErr) setQuickErr("");
+                }}
+                placeholder="Message a trader by @handle"
+                aria-label="Message a trader by @handle"
+              />
+              <button
+                type="submit"
+                className="x54-btn-primary"
+                disabled={busy || !quickHandle.trim()}
+              >
+                Start chat
+              </button>
+            </form>
+          )}
+          {quickErr && (
+            <p className="x55-inline-error" role="alert">
+              {quickErr}
+            </p>
+          )}
         </div>
       </div>
     );
@@ -358,6 +420,8 @@ export default function ConversationView({
                 onReport={onReportMessage}
                 onCopy={onCopyText}
                 onOpenGroup={onOpenGroup}
+                onOpenAsset={onOpenAsset}
+                onCloneScan={onCloneScan}
               />
             </div>
           );
@@ -374,6 +438,9 @@ export default function ConversationView({
         onCancelEdit={onCancelEdit}
         shareSoul={shareSoul}
         onClearShare={onClearShare}
+        savedScans={savedScans}
+        attachedCard={attachedCard}
+        onAttachCard={onAttachCard}
       />
     </section>
   );

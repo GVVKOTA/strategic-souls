@@ -25,7 +25,12 @@ import {
 } from "lucide-react";
 import { resolveBannerPreset } from "../../../backend/services/profile/banners";
 import AvatarBadge from "../account/avatar-badge";
-import { api, copyTextSafe, moment, type Notice } from "../../components/workspace/shared";
+import {
+  api,
+  copyTextSafe,
+  moment,
+  type Notice,
+} from "../../components/workspace/shared";
 import { buildQrSvgString } from "../../lib/qr-svg";
 export type PublicSoulItem = {
   id: string;
@@ -101,7 +106,11 @@ type Props = {
   onMessageUser: (handle: string) => Promise<void> | void;
   onOpenSettings?: () => void;
   onCopyToStrategy?: (formula: string) => void;
-  onSoulBookmarkChanged?: (postId: string, savedByMe: boolean, saveCount: number) => void;
+  onSoulBookmarkChanged?: (
+    postId: string,
+    savedByMe: boolean,
+    saveCount: number,
+  ) => void;
   onRequireAuth?: () => void;
   onProfileMutated?: () => void;
   notify: Notice;
@@ -148,7 +157,9 @@ export default function PublicProfileSheet({
   notify,
 }: Props) {
   const [profile, setProfile] = useState<CanonicalPublicProfile | null>(null);
-  const [status, setStatus] = useState<"loading" | "ready" | "not_found" | "error">("loading");
+  const [status, setStatus] = useState<
+    "loading" | "ready" | "not_found" | "error"
+  >("loading");
   const [errorMsg, setErrorMsg] = useState("");
   const [tab, setTab] = useState<"souls" | "pinned" | "about">("souls");
   const [followBusy, setFollowBusy] = useState(false);
@@ -160,7 +171,9 @@ export default function PublicProfileSheet({
   const [reportNote, setReportNote] = useState("");
   const [qrOpen, setQrOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
-  const [connectionsKind, setConnectionsKind] = useState<"followers" | "following" | null>(null);
+  const [connectionsKind, setConnectionsKind] = useState<
+    "followers" | "following" | null
+  >(null);
   const [connections, setConnections] = useState<ConnectionPerson[]>([]);
   const [connectionsBusy, setConnectionsBusy] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -204,7 +217,8 @@ export default function PublicProfileSheet({
       setTab("souls");
     } catch (err) {
       if (controller.signal.aborted || seq !== profileSeqRef.current) return;
-      const msg = err instanceof Error ? err.message : "Could not load profile.";
+      const msg =
+        err instanceof Error ? err.message : "Could not load profile.";
       if (/not found|private|404/i.test(msg)) {
         setStatus("not_found");
       } else {
@@ -267,7 +281,9 @@ export default function PublicProfileSheet({
       if (e.key === "Tab" && sheetRef.current) {
         const container =
           (connectionsKind
-            ? sheetRef.current.querySelector<HTMLElement>(".x54-connections-drawer")
+            ? sheetRef.current.querySelector<HTMLElement>(
+                ".x54-connections-drawer",
+              )
             : null) ?? sheetRef.current;
         const focusables = Array.from(
           container.querySelectorAll<HTMLElement>(
@@ -303,7 +319,11 @@ export default function PublicProfileSheet({
     try {
       const res = await api<{
         state: "NONE" | "PENDING" | "ACTIVE";
-        counts?: { followers: number; following: number; publishedSouls: number };
+        counts?: {
+          followers: number;
+          following: number;
+          publishedSouls: number;
+        };
       }>("/api/community/network", {
         action: "follow",
         handle: profile.handle,
@@ -327,7 +347,10 @@ export default function PublicProfileSheet({
       );
       onProfileMutated?.();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Follow action failed.", true);
+      notify(
+        err instanceof Error ? err.message : "Follow action failed.",
+        true,
+      );
     } finally {
       setFollowBusy(false);
     }
@@ -361,10 +384,12 @@ export default function PublicProfileSheet({
         undefined,
         { signal: controller.signal },
       );
-      if (controller.signal.aborted || seq !== connectionsSeqRef.current) return;
+      if (controller.signal.aborted || seq !== connectionsSeqRef.current)
+        return;
       setConnections(res.profiles ?? []);
     } catch (err) {
-      if (controller.signal.aborted || seq !== connectionsSeqRef.current) return;
+      if (controller.signal.aborted || seq !== connectionsSeqRef.current)
+        return;
       notify(
         err instanceof Error ? err.message : `Could not load ${kind}.`,
         true,
@@ -391,7 +416,10 @@ export default function PublicProfileSheet({
       onProfileMutated?.();
       onClose();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not block account.", true);
+      notify(
+        err instanceof Error ? err.message : "Could not block account.",
+        true,
+      );
     }
   }
   async function handleReportSubmit(e: React.FormEvent) {
@@ -416,7 +444,10 @@ export default function PublicProfileSheet({
       setReportOpen(false);
       setReportNote("");
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not send report.", true);
+      notify(
+        err instanceof Error ? err.message : "Could not send report.",
+        true,
+      );
     }
   }
   async function toggleSaveSoul(post: PublicSoulItem) {
@@ -455,7 +486,10 @@ export default function PublicProfileSheet({
       notify(next ? "Saved to your Community bookmarks." : "Removed bookmark.");
     } catch (err) {
       applyPatch(prevSaved, prevCount);
-      notify(err instanceof Error ? err.message : "Could not update save.", true);
+      notify(
+        err instanceof Error ? err.message : "Could not update save.",
+        true,
+      );
     }
   }
   function trySoulFormula(post: PublicSoulItem) {
@@ -475,7 +509,10 @@ export default function PublicProfileSheet({
       notify(next ? "Pinned to profile." : "Unpinned from profile.");
       onProfileMutated?.();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not update pin.", true);
+      notify(
+        err instanceof Error ? err.message : "Could not update pin.",
+        true,
+      );
     }
   }
   async function deleteSoul(post: PublicSoulItem) {
@@ -487,23 +524,29 @@ export default function PublicProfileSheet({
       });
       setConfirmDeleteId(null);
       await loadProfile();
-      notify("Removed from Soul Feed (private Graveyard scan kept).");
+      notify("Removed from Soul Feed (private Scan History entry kept).");
       onProfileMutated?.();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not delete post.", true);
+      notify(
+        err instanceof Error ? err.message : "Could not delete post.",
+        true,
+      );
     }
   }
   const profileUrl =
     typeof window !== "undefined" && profile
       ? `${window.location.origin}/?view=community&profile=${encodeURIComponent(profile.handle)}`
       : "";
-  const qrSvg = qrOpen && profileUrl ? (() => {
-    try {
-      return buildQrSvgString(profileUrl, 176);
-    } catch {
-      return "";
-    }
-  })() : "";
+  const qrSvg =
+    qrOpen && profileUrl
+      ? (() => {
+          try {
+            return buildQrSvgString(profileUrl, 176);
+          } catch {
+            return "";
+          }
+        })()
+      : "";
   async function copyProfileLink() {
     if (!profileUrl) return;
     const ok = await copyTextSafe(profileUrl);
@@ -517,14 +560,16 @@ export default function PublicProfileSheet({
   }
   const banner = profile ? resolveBannerPreset(profile.bannerPresetId) : null;
   const visibleSouls =
-    tab === "pinned" ? profile?.pinnedSouls ?? [] : profile?.posts ?? [];
+    tab === "pinned" ? (profile?.pinnedSouls ?? []) : (profile?.posts ?? []);
   return (
     <div
       className="x54-profile-overlay"
       role="dialog"
       aria-modal="true"
       aria-label={
-        profile ? `${profile.displayName} (@${profile.handle}) profile` : "Researcher profile"
+        profile
+          ? `${profile.displayName} (@${profile.handle}) profile`
+          : "Researcher profile"
       }
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -634,7 +679,8 @@ export default function PublicProfileSheet({
             <div className="x54-profile-state">
               <h3>Profile unavailable</h3>
               <p>
-                <strong>@{normalizedHandle}</strong> was not found or is currently private.
+                <strong>@{normalizedHandle}</strong> was not found or is
+                currently private.
               </p>
               <button type="button" className="x1-secondary" onClick={onClose}>
                 Go back
@@ -653,7 +699,11 @@ export default function PublicProfileSheet({
                 >
                   <RefreshCw size={14} /> Retry
                 </button>
-                <button type="button" className="x1-secondary" onClick={onClose}>
+                <button
+                  type="button"
+                  className="x1-secondary"
+                  onClick={onClose}
+                >
                   Close
                 </button>
               </div>
@@ -780,7 +830,9 @@ export default function PublicProfileSheet({
                           <span
                             className="x54-profile-meta-chip"
                             aria-label={
-                              profile.genderSymbol === "MALE" ? "Male" : "Female"
+                              profile.genderSymbol === "MALE"
+                                ? "Male"
+                                : "Female"
                             }
                           >
                             {genderGlyph(profile.genderSymbol)}
@@ -851,14 +903,20 @@ export default function PublicProfileSheet({
                   )}
                 </div>
                 {/* Horizontal Real Stats Bar */}
-                <div className="x54-profile-stats" role="group" aria-label="Profile statistics">
+                <div
+                  className="x54-profile-stats"
+                  role="group"
+                  aria-label="Profile statistics"
+                >
                   <button
                     type="button"
                     className="x54-stat-cell"
                     onClick={() => setTab("souls")}
                   >
                     <strong>{profile.counts.publishedSouls}</strong>
-                    <span>{profile.counts.publishedSouls === 1 ? "Soul" : "Souls"}</span>
+                    <span>
+                      {profile.counts.publishedSouls === 1 ? "Soul" : "Souls"}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -866,7 +924,11 @@ export default function PublicProfileSheet({
                     onClick={() => void openConnections("followers")}
                   >
                     <strong>{profile.counts.followers}</strong>
-                    <span>{profile.counts.followers === 1 ? "Follower" : "Followers"}</span>
+                    <span>
+                      {profile.counts.followers === 1
+                        ? "Follower"
+                        : "Followers"}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -879,10 +941,14 @@ export default function PublicProfileSheet({
                 </div>
                 {/* Inline Confirm Block / Report / QR Drawers */}
                 {confirmBlock && !profile.isMe && (
-                  <div className="x54-inline-panel" role="alertdialog" aria-label="Confirm block">
+                  <div
+                    className="x54-inline-panel"
+                    role="alertdialog"
+                    aria-label="Confirm block"
+                  >
                     <p>
-                      Block <strong>@{profile.handle}</strong>? They will be hidden
-                      from your feed, search, and messages.
+                      Block <strong>@{profile.handle}</strong>? They will be
+                      hidden from your feed, search, and messages.
                     </p>
                     <div className="x1-actions">
                       <button
@@ -903,7 +969,10 @@ export default function PublicProfileSheet({
                   </div>
                 )}
                 {reportOpen && !profile.isMe && (
-                  <form className="x54-inline-panel" onSubmit={handleReportSubmit}>
+                  <form
+                    className="x54-inline-panel"
+                    onSubmit={handleReportSubmit}
+                  >
                     <div className="x54-inline-panel-head">
                       <strong>Report @{profile.handle}</strong>
                       <button
@@ -920,10 +989,14 @@ export default function PublicProfileSheet({
                       value={reportReason}
                       onChange={(e) => setReportReason(e.target.value)}
                     >
-                      <option value="MISLEADING_CLAIM">Misleading market claim</option>
+                      <option value="MISLEADING_CLAIM">
+                        Misleading market claim
+                      </option>
                       <option value="IMPERSONATION">Impersonation</option>
                       <option value="HARASSMENT">Harassment or spam</option>
-                      <option value="PRIVATE_DATA">Private data exposure</option>
+                      <option value="PRIVATE_DATA">
+                        Private data exposure
+                      </option>
                     </select>
                     <input
                       value={reportNote}
@@ -972,12 +1045,18 @@ export default function PublicProfileSheet({
                 )}
               </div>
               {/* Profile Content Tabs: Souls | Pinned | About */}
-              <div className="x54-profile-tabs" role="tablist" aria-label="Profile sections">
+              <div
+                className="x54-profile-tabs"
+                role="tablist"
+                aria-label="Profile sections"
+              >
                 <button
                   type="button"
                   role="tab"
                   aria-selected={tab === "souls"}
-                  className={"x54-profile-tab" + (tab === "souls" ? " is-active" : "")}
+                  className={
+                    "x54-profile-tab" + (tab === "souls" ? " is-active" : "")
+                  }
                   onClick={() => setTab("souls")}
                 >
                   Souls ({profile.posts.length})
@@ -986,7 +1065,9 @@ export default function PublicProfileSheet({
                   type="button"
                   role="tab"
                   aria-selected={tab === "pinned"}
-                  className={"x54-profile-tab" + (tab === "pinned" ? " is-active" : "")}
+                  className={
+                    "x54-profile-tab" + (tab === "pinned" ? " is-active" : "")
+                  }
                   onClick={() => setTab("pinned")}
                 >
                   Pinned ({profile.pinnedSouls.length})
@@ -995,34 +1076,51 @@ export default function PublicProfileSheet({
                   type="button"
                   role="tab"
                   aria-selected={tab === "about"}
-                  className={"x54-profile-tab" + (tab === "about" ? " is-active" : "")}
+                  className={
+                    "x54-profile-tab" + (tab === "about" ? " is-active" : "")
+                  }
                   onClick={() => setTab("about")}
                 >
                   About
                 </button>
               </div>
               <div className="x54-profile-tab-body">
-                {(tab === "souls" || tab === "pinned") && (
-                  visibleSouls.length > 0 ? (
+                {(tab === "souls" || tab === "pinned") &&
+                  (visibleSouls.length > 0 ? (
                     <div className="x54-profile-soul-list">
                       {visibleSouls.map((post) => (
-                        <article key={post.id} className="x54-profile-soul-card">
+                        <article
+                          key={post.id}
+                          className="x54-profile-soul-card"
+                        >
                           <div className="x54-profile-soul-top">
                             <strong>{post.title}</strong>
                             <div className="x54-profile-soul-badges">
                               {post.pinned && (
-                                <span className="x54-mini-pill is-blue">Pinned</span>
+                                <span className="x54-mini-pill is-blue">
+                                  Pinned
+                                </span>
                               )}
                               <span className="x54-mini-pill">
-                                {post.mode === "CLASSIC" ? "Classic" : "Advanced"} · {formatProfileTimeframe(post.timeframe)} · {post.matchedSymbols.length}{" "}
-                                {post.matchedSymbols.length === 1 ? "match" : "matches"}
+                                {post.mode === "CLASSIC"
+                                  ? "Classic"
+                                  : "Advanced"}{" "}
+                                · {formatProfileTimeframe(post.timeframe)} ·{" "}
+                                {post.matchedSymbols.length}{" "}
+                                {post.matchedSymbols.length === 1
+                                  ? "match"
+                                  : "matches"}
                               </span>
                             </div>
                           </div>
                           {post.summary && (
-                            <p className="x54-profile-soul-summary">{post.summary}</p>
+                            <p className="x54-profile-soul-summary">
+                              {post.summary}
+                            </p>
                           )}
-                          <code className="x54-profile-soul-formula">{post.formula}</code>
+                          <code className="x54-profile-soul-formula">
+                            {post.formula}
+                          </code>
                           {post.matchedSymbols.length > 0 && (
                             <div className="x54-profile-soul-symbols">
                               {post.matchedSymbols.slice(0, 6).map((sym) => (
@@ -1039,18 +1137,32 @@ export default function PublicProfileSheet({
                           )}
                           <div className="x54-profile-soul-foot">
                             <span className="x1-caption">
-                              {moment(post.createdAt)} · {post.universeLabel} · {post.matchedSymbols.length}{" "}
-                              {post.matchedSymbols.length === 1 ? "match" : "matches"}
+                              {moment(post.createdAt)} · {post.universeLabel} ·{" "}
+                              {post.matchedSymbols.length}{" "}
+                              {post.matchedSymbols.length === 1
+                                ? "match"
+                                : "matches"}
                             </span>
                             <div className="x54-profile-soul-actions">
                               <button
                                 type="button"
-                                className={"x54-tiny-btn" + (post.savedByMe ? " is-active" : "")}
+                                className={
+                                  "x54-tiny-btn" +
+                                  (post.savedByMe ? " is-active" : "")
+                                }
                                 aria-pressed={post.savedByMe}
                                 onClick={() => void toggleSaveSoul(post)}
                               >
-                                <Bookmark size={13} fill={post.savedByMe ? "currentColor" : "none"} />
-                                <span>{post.savedByMe ? "Saved" : "Save"} ({post.saveCount})</span>
+                                <Bookmark
+                                  size={13}
+                                  fill={
+                                    post.savedByMe ? "currentColor" : "none"
+                                  }
+                                />
+                                <span>
+                                  {post.savedByMe ? "Saved" : "Save"} (
+                                  {post.saveCount})
+                                </span>
                               </button>
                               <button
                                 type="button"
@@ -1092,7 +1204,9 @@ export default function PublicProfileSheet({
                                       type="button"
                                       className="x54-tiny-btn is-danger"
                                       aria-label={`Delete ${post.title}`}
-                                      onClick={() => setConfirmDeleteId(post.id)}
+                                      onClick={() =>
+                                        setConfirmDeleteId(post.id)
+                                      }
                                     >
                                       <Trash2 size={13} />
                                     </button>
@@ -1121,15 +1235,12 @@ export default function PublicProfileSheet({
                             : `@${profile.handle} has not published public Souls yet.`}
                       </p>
                     </div>
-                  )
-                )}
+                  ))}
                 {tab === "about" && (
                   <div className="x54-profile-about">
                     <div className="x54-about-card">
                       <h4>Researcher Bio</h4>
-                      <p>
-                        {profile.bio || "No bio written yet."}
-                      </p>
+                      <p>{profile.bio || "No bio written yet."}</p>
                     </div>
                     {profile.researchInterests.length > 0 && (
                       <div className="x54-about-card">
@@ -1146,10 +1257,10 @@ export default function PublicProfileSheet({
                     <div className="x54-about-card">
                       <h4>Privacy Boundary</h4>
                       <p className="x1-caption" style={{ margin: 0 }}>
-                        Public researcher profiles show only intentionally shared
-                        identity details and published Souls. Portfolio values,
-                        watchlists, Graveyard scans, email, and direct messages
-                        stay strictly private.
+                        Public researcher profiles show only intentionally
+                        shared identity details and published Souls. Portfolio
+                        values, watchlists, Scan History, email, and direct
+                        messages stay strictly private.
                       </p>
                     </div>
                   </div>
@@ -1175,7 +1286,8 @@ export default function PublicProfileSheet({
                 <ArrowLeft size={18} />
               </button>
               <div className="x54-profile-topbar-title">
-                {connectionsKind === "followers" ? "Followers" : "Following"} · @{profile.handle}
+                {connectionsKind === "followers" ? "Followers" : "Following"} ·
+                @{profile.handle}
               </div>
               <span style={{ width: 40 }} aria-hidden="true" />
             </header>
@@ -1186,9 +1298,7 @@ export default function PublicProfileSheet({
                 </p>
               ) : connections.length === 0 ? (
                 <div className="x54-profile-empty">
-                  <strong>
-                    No {connectionsKind} to show
-                  </strong>
+                  <strong>No {connectionsKind} to show</strong>
                   <p>
                     {connectionsKind === "followers"
                       ? `Nobody is following @${profile.handle} yet.`
@@ -1213,7 +1323,9 @@ export default function PublicProfileSheet({
                     />
                     <div className="x54-person-meta">
                       <strong>{person.displayName}</strong>
-                      <span className="x54-person-handle">@{person.handle}</span>
+                      <span className="x54-person-handle">
+                        @{person.handle}
+                      </span>
                       {person.bio && (
                         <span className="x54-person-bio">{person.bio}</span>
                       )}

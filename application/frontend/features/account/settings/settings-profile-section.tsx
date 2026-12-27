@@ -99,21 +99,28 @@ export default function SettingsProfileSection({
   notify,
 }: Props) {
   const [bannerModalOpen, setBannerModalOpen] = useState(false);
-  const [bannerFilter, setBannerFilter] = useState<"ALL" | "dark" | "light">("ALL");
+  const [bannerFilter, setBannerFilter] = useState<"ALL" | "dark" | "light">(
+    "ALL",
+  );
   const [previewModalOpen, setPreviewModalOpen] = useState(false);
   const [interestSearch, setInterestSearch] = useState("");
   const currentPreset = resolveAvatarPreset(profile.avatarId);
   const activeBanner = resolveBannerPreset(bannerPresetId);
   const activeState = getIndianStateByCode(stateCode || null);
-  const indianStatesOnly = INDIAN_STATES_AND_UTS.filter((s) => s.kind === "STATE");
-  const indianUtsOnly = INDIAN_STATES_AND_UTS.filter((s) => s.kind === "UNION_TERRITORY");
+  const indianStatesOnly = INDIAN_STATES_AND_UTS.filter(
+    (s) => s.kind === "STATE",
+  );
+  const indianUtsOnly = INDIAN_STATES_AND_UTS.filter(
+    (s) => s.kind === "UNION_TERRITORY",
+  );
   const filteredCuratedInterests = CURATED_INTERESTS.filter(
     (tag) =>
       !interestSearch.trim() ||
       tag.toLowerCase().includes(interestSearch.trim().toLowerCase()),
   );
   const customSelectedInterests = selectedInterests.filter(
-    (tag) => !CURATED_INTERESTS.some((c) => c.toLowerCase() === tag.toLowerCase()),
+    (tag) =>
+      !CURATED_INTERESTS.some((c) => c.toLowerCase() === tag.toLowerCase()),
   );
   const visibleBanners =
     bannerFilter === "ALL"
@@ -134,7 +141,9 @@ export default function SettingsProfileSection({
   function addCustomInterest() {
     const clean = interestSearch.trim().replace(/\s+/g, " ").slice(0, 28);
     if (!clean) return;
-    if (selectedInterests.some((x) => x.toLowerCase() === clean.toLowerCase())) {
+    if (
+      selectedInterests.some((x) => x.toLowerCase() === clean.toLowerCase())
+    ) {
       setInterestSearch("");
       return;
     }
@@ -190,7 +199,11 @@ export default function SettingsProfileSection({
             </div>
           </div>
           <div className="x54-settings-preview-actions">
-            <button type="button" className="x54-strip-btn" onClick={onOpenAvatarStudio}>
+            <button
+              type="button"
+              className="x54-strip-btn"
+              onClick={onOpenAvatarStudio}
+            >
               <ImageIcon size={14} aria-hidden="true" />
               <span>Edit avatar</span>
             </button>
@@ -211,7 +224,10 @@ export default function SettingsProfileSection({
           </div>
         </div>
       </div>
-      <form className="x1-form x54-settings-form" onSubmit={(e) => void onSaveProfile(e)}>
+      <form
+        className="x1-form x54-settings-form"
+        onSubmit={(e) => void onSaveProfile(e)}
+      >
         <fieldset className="x54-settings-group">
           <legend>Identity</legend>
           <label>
@@ -243,7 +259,8 @@ export default function SettingsProfileSection({
             />
             <span className="x1-caption">
               Your unique public handle (for example, @market_explorer). Direct
-              messages, portfolios, GRAVEYARD scans, and email always remain private.
+              messages, portfolios, Scan History, and email always remain
+              private.
             </span>
           </label>
           <label>
@@ -275,7 +292,11 @@ export default function SettingsProfileSection({
               style={{ flex: "1 1 180px" }}
             />
             {interestSearch.trim() && (
-              <button type="button" className="x1-secondary" onClick={addCustomInterest}>
+              <button
+                type="button"
+                className="x1-secondary"
+                onClick={addCustomInterest}
+              >
                 <Plus size={14} />
                 <span>Add tag</span>
               </button>
@@ -296,7 +317,11 @@ export default function SettingsProfileSection({
               ))}
             </div>
           )}
-          <div className="ss-v3-interest-grid" role="group" aria-label="Research focus areas">
+          <div
+            className="ss-v3-interest-grid"
+            role="group"
+            aria-label="Research focus areas"
+          >
             {filteredCuratedInterests.map((tag) => {
               const isSelected = selectedInterests.some(
                 (x) => x.toLowerCase() === tag.toLowerCase(),
@@ -306,7 +331,9 @@ export default function SettingsProfileSection({
                   key={tag}
                   type="button"
                   aria-pressed={isSelected}
-                  className={"ss-v3-interest-chip" + (isSelected ? " is-selected" : "")}
+                  className={
+                    "ss-v3-interest-chip" + (isSelected ? " is-selected" : "")
+                  }
                   onClick={() => toggleInterest(tag)}
                 >
                   {isSelected && <Check size={12} />}
@@ -364,8 +391,8 @@ export default function SettingsProfileSection({
             </select>
             <span className="x1-caption">
               Displays as a compact 2-letter badge (for example,{" "}
-              <strong>{activeState ? activeState.code : "AP"}</strong>) on your public
-              profile header when chosen.
+              <strong>{activeState ? activeState.code : "AP"}</strong>) on your
+              public profile header when chosen.
             </span>
           </label>
           <div className="x54-optional-grid">
@@ -384,7 +411,9 @@ export default function SettingsProfileSection({
               Gender
               <select
                 value={genderSymbol}
-                onChange={(e) => setGenderSymbol(e.target.value as GenderSymbolOption)}
+                onChange={(e) =>
+                  setGenderSymbol(e.target.value as GenderSymbolOption)
+                }
               >
                 <option value="HIDDEN">Hidden</option>
                 <option value="MALE">Male</option>
@@ -419,7 +448,10 @@ export default function SettingsProfileSection({
           onClose={() => setBannerModalOpen(false)}
         >
           <div className="x56-banner-modal-body">
-            <div className="x56-banner-live-preview" aria-label="Live profile banner preview">
+            <div
+              className="x56-banner-live-preview"
+              aria-label="Live profile banner preview"
+            >
               <div
                 className="x56-banner-live-stage"
                 style={{
@@ -459,12 +491,22 @@ export default function SettingsProfileSection({
                 )}
               </div>
             </div>
-            <div className="x1-segment" role="group" aria-label="Filter banners by tone">
+            <div
+              className="x1-segment"
+              role="group"
+              aria-label="Filter banners by tone"
+            >
               {(
                 [
                   ["ALL", `All (${BANNER_PRESETS.length})`],
-                  ["dark", `Dark (${BANNER_PRESETS.filter((b) => b.theme === "dark").length})`],
-                  ["light", `Light (${BANNER_PRESETS.filter((b) => b.theme === "light").length})`],
+                  [
+                    "dark",
+                    `Dark (${BANNER_PRESETS.filter((b) => b.theme === "dark").length})`,
+                  ],
+                  [
+                    "light",
+                    `Light (${BANNER_PRESETS.filter((b) => b.theme === "light").length})`,
+                  ],
                 ] as const
               ).map(([tone, label]) => (
                 <button
@@ -491,7 +533,8 @@ export default function SettingsProfileSection({
                     role="option"
                     aria-selected={selected}
                     className={
-                      "x56-banner-card x51-backdrop-swatch" + (selected ? " is-active" : "")
+                      "x56-banner-card x51-backdrop-swatch" +
+                      (selected ? " is-active" : "")
                     }
                     onClick={() => setBannerPresetId(b.id)}
                   >
@@ -521,7 +564,11 @@ export default function SettingsProfileSection({
             </div>
             <div className="x56-banner-align-row">
               <span className="x56-banner-align-label">Focal alignment</span>
-              <div className="x1-segment" role="group" aria-label="Banner vertical alignment">
+              <div
+                className="x1-segment"
+                role="group"
+                aria-label="Banner vertical alignment"
+              >
                 {(
                   [
                     ["top", "Top"],
@@ -541,8 +588,8 @@ export default function SettingsProfileSection({
               </div>
             </div>
             <p className="x56-banner-subtle-note">
-              Profile cover banners are completely independent from your My Portfolio
-              backdrop. Save profile after closing to persist.
+              Profile cover banners are completely independent from your My
+              Portfolio backdrop. Save profile after closing to persist.
             </p>
             <div className="x1-actions">
               <button
@@ -558,8 +605,14 @@ export default function SettingsProfileSection({
         </Modal>
       )}
       {previewModalOpen && (
-        <Modal title="Public Profile Preview" onClose={() => setPreviewModalOpen(false)}>
-          <div className="x54-settings-preview-card" style={{ marginBottom: 0 }}>
+        <Modal
+          title="Public Profile Preview"
+          onClose={() => setPreviewModalOpen(false)}
+        >
+          <div
+            className="x54-settings-preview-card"
+            style={{ marginBottom: 0 }}
+          >
             <div
               className="x54-settings-banner"
               style={{
@@ -589,12 +642,20 @@ export default function SettingsProfileSection({
                           : ""}
                       {showAge && age ? ` · ${age}y` : ""}
                     </h3>
-                    <p className="x1-caption" style={{ color: "var(--ss-section-accent, var(--x1-title-blue))" }}>
+                    <p
+                      className="x1-caption"
+                      style={{
+                        color: "var(--ss-section-accent, var(--x1-title-blue))",
+                      }}
+                    >
                       {handle ? `@${handle}` : "No @handle yet"}
                     </p>
                   </div>
                   {activeState && (
-                    <span className="x56-state-capsule" title={activeState.name}>
+                    <span
+                      className="x56-state-capsule"
+                      title={activeState.name}
+                    >
                       {activeState.code}
                     </span>
                   )}
@@ -608,11 +669,15 @@ export default function SettingsProfileSection({
               <div className="x54-profile-stats" style={{ width: "100%" }}>
                 <div className="x54-stat-cell">
                   <strong>{profile.counts.publishedSouls}</strong>
-                  <span>{profile.counts.publishedSouls === 1 ? "Soul" : "Souls"}</span>
+                  <span>
+                    {profile.counts.publishedSouls === 1 ? "Soul" : "Souls"}
+                  </span>
                 </div>
                 <div className="x54-stat-cell">
                   <strong>{profile.counts.followers}</strong>
-                  <span>{profile.counts.followers === 1 ? "Follower" : "Followers"}</span>
+                  <span>
+                    {profile.counts.followers === 1 ? "Follower" : "Followers"}
+                  </span>
                 </div>
                 <div className="x54-stat-cell">
                   <strong>{profile.counts.following}</strong>
@@ -620,7 +685,8 @@ export default function SettingsProfileSection({
                 </div>
               </div>
               <p className="x1-caption" style={{ margin: 0 }}>
-                Email, portfolios, watchlists, GRAVEYARD scans, and direct messages are never public.
+                Email, portfolios, watchlists, Scan History, and direct messages
+                are never public.
               </p>
             </div>
           </div>

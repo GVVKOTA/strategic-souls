@@ -148,6 +148,7 @@ export type RuleCondition = {
   op: RuleConditionOp;
   value: number;
   rightField?: string;
+  rightMultiplier?: number;
 };
 export type RuleTree =
   | { kind: "condition"; rule: RuleCondition }
@@ -361,6 +362,7 @@ const TREE_SERIES_ALIASES: Record<string, string> = {
   high: "high",
   low: "low",
   volume: "volume",
+  volsma20: "sma(volume, 20)",
   sma20: "sma(close, 20)",
   sma50: "sma(close, 50)",
   sma200: "sma(close, 200)",
@@ -443,8 +445,15 @@ export function compileTree(tree: RuleTree): CanonicalRule {
       const isCross = cond.op === "crossesAbove" || cond.op === "crossesBelow";
       if (isCross || hasRightField || !TREE_COMPARISON_OPS.has(cond.op)) {
         const leftExpr = renderTreeSeriesExpr(cond.field);
+        const mult =
+          hasRightField &&
+          typeof cond.rightMultiplier === "number" &&
+          Number.isFinite(cond.rightMultiplier) &&
+          cond.rightMultiplier !== 1
+            ? ` * ${cond.rightMultiplier}`
+            : "";
         const rightExpr = hasRightField
-          ? renderTreeSeriesExpr(cond.rightField!)
+          ? `${renderTreeSeriesExpr(cond.rightField!)}${mult}`
           : Number.isFinite(cond.value)
             ? String(cond.value)
             : (() => {
@@ -552,6 +561,36 @@ export function treeFromFormula(formula: string): RuleTree | null {
               rightField,
             },
           };
+        }
+        if (ast.right.kind === "binary" && ast.right.op === "*") {
+          const rfLeft = matchTreeSeriesKey(ast.right.left);
+          const litRight = extractTreeLiteral(ast.right.right);
+          if (rfLeft && litRight !== null && litRight > 0) {
+            return {
+              kind: "condition",
+              rule: {
+                field,
+                op: ast.op as RuleConditionOp,
+                value: 0,
+                rightField: rfLeft,
+                rightMultiplier: litRight,
+              },
+            };
+          }
+          const rfRight = matchTreeSeriesKey(ast.right.right);
+          const litLeft = extractTreeLiteral(ast.right.left);
+          if (rfRight && litLeft !== null && litLeft > 0) {
+            return {
+              kind: "condition",
+              rule: {
+                field,
+                op: ast.op as RuleConditionOp,
+                value: 0,
+                rightField: rfRight,
+                rightMultiplier: litLeft,
+              },
+            };
+          }
         }
       }
     }

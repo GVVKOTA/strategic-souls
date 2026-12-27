@@ -28,6 +28,7 @@ import {
   api,
   moment,
   type Notice,
+  type ScanRun,
 } from "../../components/workspace/shared";
 import AvatarBadge from "../account/avatar-badge";
 import type { SettingsSection } from "../account/account-quick-panel";
@@ -133,7 +134,12 @@ type CommunityState = {
     acceptedAt: string | null;
     revokedAt: string | null;
   }[];
-  capabilities: { canEdit: boolean; canPublish: boolean; canInvite: boolean; canPin?: boolean };
+  capabilities: {
+    canEdit: boolean;
+    canPublish: boolean;
+    canInvite: boolean;
+    canPin?: boolean;
+  };
   pagination: { nextPostBefore: string | null; commentsTruncated?: boolean };
 };
 type Editor = {
@@ -148,7 +154,13 @@ type PublicProfileSheet = {
   body: ResearcherProfile;
   isMe: boolean;
   canMessage: boolean;
-  souls: { id: string; title: string; summary: string; groupId: string; revision: number }[];
+  souls: {
+    id: string;
+    title: string;
+    summary: string;
+    groupId: string;
+    revision: number;
+  }[];
 };
 type CommunityTab = "explore" | "rooms" | "saved";
 const TOPIC_CHIPS = [
@@ -157,6 +169,40 @@ const TOPIC_CHIPS = [
   { id: "mcx", label: "MCX" },
   { id: "fx", label: "FX" },
   { id: "macro", label: "Macro" },
+] as const;
+const ROOM_TOPIC_TEMPLATES = [
+  {
+    id: "nifty-daily",
+    title: "Nifty 50 Daily Setups",
+    topic: "Indian Equities & Indices",
+    description:
+      "End-of-day Nifty 50 breakouts, RSI pullbacks, and volume expansion setups reviewed on closed bars.",
+    handle: "nifty50_daily_setups",
+  },
+  {
+    id: "swing-momentum",
+    title: "Swing & Momentum",
+    topic: "Indian Equities & Indices",
+    description:
+      "Multi-day EMA trend continuations, relative strength leaders, and breakout confirmation studies.",
+    handle: "swing_momentum_desk",
+  },
+  {
+    id: "formula-builders",
+    title: "Formula Builders",
+    topic: "Macro & Multi-Asset",
+    description:
+      "Collaborative AST formula engineering, multi-factor condition stacking, and signal-score iteration.",
+    handle: "formula_builders",
+  },
+  {
+    id: "sector-rotation",
+    title: "Sector Rotation",
+    topic: "Indian Equities & Indices",
+    description:
+      "Tracking capital flows across Nifty Bank, IT, Auto, Pharma, Energy, and Infra & Cement indices.",
+    handle: "sector_rotation_india",
+  },
 ] as const;
 export default function Community({
   authenticated = true,
@@ -172,6 +218,9 @@ export default function Community({
   tabNonce = 0,
   onOpenSettings,
   onOpenProfile,
+  savedScans = [],
+  onOpenAsset,
+  onCloneScan,
 }: {
   authenticated?: boolean;
   onRequireAuth?: () => void;
@@ -186,6 +235,9 @@ export default function Community({
   tabNonce?: number;
   onOpenSettings?: (section: SettingsSection) => void;
   onOpenProfile?: (handle: string) => void;
+  savedScans?: readonly ScanRun[];
+  onOpenAsset?: (symbol: string) => void;
+  onCloneScan?: (formula: string, name?: string) => void;
 }) {
   const [tab, setTab] = useState<CommunityTab>(
     initialTab || (initialRoom ? "rooms" : "explore"),
@@ -298,7 +350,10 @@ export default function Community({
   // Load public discoverable Research Rooms directory (works for guests & members)
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/community/public", { cache: "no-store", signal: controller.signal })
+    fetch("/api/community/public", {
+      cache: "no-store",
+      signal: controller.signal,
+    })
       .then((res) => (res.ok ? res.json() : { rooms: [] }))
       .then((payload) => {
         const parsed = payload as { rooms?: PublicRoomDirectoryItem[] };
@@ -495,7 +550,10 @@ export default function Community({
       setModal(null);
       notify("Research Room created.");
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not create room.", true);
+      notify(
+        err instanceof Error ? err.message : "Could not create room.",
+        true,
+      );
     } finally {
       mutationLock.current = false;
       setBusy(false);
@@ -520,7 +578,11 @@ export default function Community({
     [data?.groups],
   );
   const resolveAvatarForHandle = (handle: string, fallback?: string | null) => {
-    if (body && handle.toLowerCase() === body.handle.toLowerCase() && currentUserAvatarId) {
+    if (
+      body &&
+      handle.toLowerCase() === body.handle.toLowerCase() &&
+      currentUserAvatarId
+    ) {
       return currentUserAvatarId;
     }
     return fallback || "a01";
@@ -531,7 +593,8 @@ export default function Community({
         <div>
           <h2 style={{ margin: 0 }}>Research Rooms</h2>
           <p className="x1-caption" style={{ margin: "4px 0 0" }}>
-            Collaborative Research Rooms &amp; versioned Souls · Private portfolios never shared
+            Collaborative Research Rooms &amp; versioned Souls · Private
+            portfolios never shared
           </p>
         </div>
         <div className="x1-actions">
@@ -543,22 +606,14 @@ export default function Community({
             <Plus size={16} />
             <span>Create Room</span>
           </button>
-          {authenticated && (
-            <button
-              type="button"
-              className="x1-secondary"
-              onClick={() =>
-                onOpenSettings ? onOpenSettings("profile") : setModal("profile")
-              }
-            >
-              <Settings size={15} />
-              <span>{body ? `@${body.handle}` : "Set @handle"}</span>
-            </button>
-          )}
         </div>
       </header>
       {/* EXACTLY THREE TOP-LEVEL TABS: Explore | My Rooms | Saved */}
-      <nav className="x6-comm-tabs" aria-label="Community views" style={{ marginBottom: 16 }}>
+      <nav
+        className="x6-comm-tabs"
+        aria-label="Community views"
+        style={{ marginBottom: 16 }}
+      >
         {(
           [
             ["explore", "Explore"],
@@ -595,7 +650,11 @@ export default function Community({
             title="Discoverable Research Rooms"
             kicker="Opt-in public room directories · real rooms only"
           >
-            <div className="x6-comm-chip-rail" role="group" aria-label="Filter rooms by topic">
+            <div
+              className="x6-comm-chip-rail"
+              role="group"
+              aria-label="Filter rooms by topic"
+            >
               {TOPIC_CHIPS.map((c) => (
                 <button
                   key={c.id}
@@ -609,7 +668,10 @@ export default function Community({
               ))}
             </div>
             {loadingPublic ? (
-              <WorkspaceSkeleton label="Loading Research Room directory…" kind="panel" />
+              <WorkspaceSkeleton
+                label="Loading Research Room directory…"
+                kind="panel"
+              />
             ) : filteredPublicRooms.length > 0 ? (
               <div className="x6-comm-room-grid">
                 {filteredPublicRooms.map((r) => {
@@ -620,7 +682,8 @@ export default function Community({
                         <div className="x6-comm-room-meta">
                           <span>@{r.handle}</span>
                           <span>
-                            {r.memberCount} {r.memberCount === 1 ? "member" : "members"} ·{" "}
+                            {r.memberCount}{" "}
+                            {r.memberCount === 1 ? "member" : "members"} ·{" "}
                             {r.soulCount} {r.soulCount === 1 ? "Soul" : "Souls"}
                           </span>
                         </div>
@@ -675,22 +738,10 @@ export default function Community({
                 })}
               </div>
             ) : (
-              <Empty
-                title="No discoverable Research Rooms yet"
-                action={
-                  <button
-                    type="button"
-                    className="x1-primary x1-motion-button ve-room-cta-contrast"
-                    onClick={openCreateRoomFlow}
-                  >
-                    <Plus size={15} />
-                    {authenticated ? "Create the first discoverable Room" : "Sign in to create a Room"}
-                  </button>
-                }
-              >
+              <Empty title="No discoverable Research Rooms yet">
                 {topicFilter !== "all"
-                  ? "No discoverable room matches this topic filter yet. Try switching to All or start a new Research Room."
-                  : "Rooms stay private unless their owner opts into directory discovery. Zero placeholder rooms are invented."}
+                  ? "No discoverable room matches this topic filter yet. Try switching to All or start a new Research Room using Create Room above."
+                  : "Start a focused Research Room with Create Room above to discuss daily Nifty 50 setups, formula ideas, and sector rotation."}
               </Empty>
             )}
           </Panel>
@@ -701,7 +752,8 @@ export default function Community({
               onView={(v: SocialView) => {
                 if (v === "Messages") setInboxOpen(true);
                 else if (v === "Saved") setTab("saved");
-                else if (v === "Privacy" && onOpenSettings) onOpenSettings("privacy");
+                else if (v === "Privacy" && onOpenSettings)
+                  onOpenSettings("privacy");
               }}
               notify={notify}
               query={networkQuery}
@@ -715,7 +767,10 @@ export default function Community({
               }}
             />
           ) : (
-            <Panel title="Search researchers & shared Souls" kicker="Member feature">
+            <Panel
+              title="Search researchers & shared Souls"
+              kicker="Member feature"
+            >
               <Empty
                 title="Sign in to search researchers & collaborate"
                 action={
@@ -729,9 +784,9 @@ export default function Community({
                   </button>
                 }
               >
-                Signed-in members can find opt-in researchers by @handle,
-                create Research Rooms, co-author versioned Souls, and exchange
-                direct research messages.
+                Signed-in members can find opt-in researchers by @handle, create
+                Research Rooms, co-author versioned Souls, and exchange direct
+                research messages.
               </Empty>
             </Panel>
           )}
@@ -776,12 +831,17 @@ export default function Community({
                 <Panel title="Your Research Rooms">
                   {!body && (
                     <div className="x1-callout" style={{ marginBottom: 12 }}>
-                      <span>Set a @handle in Profile before creating or joining a Room.</span>
+                      <span>
+                        Set a @handle in Profile before creating or joining a
+                        Room.
+                      </span>
                       <button
                         type="button"
                         className="x1-secondary"
                         onClick={() =>
-                          onOpenSettings ? onOpenSettings("profile") : setModal("profile")
+                          onOpenSettings
+                            ? onOpenSettings("profile")
+                            : setModal("profile")
                         }
                       >
                         Set @handle
@@ -812,7 +872,8 @@ export default function Community({
                   </div>
                   {!data?.groups.length && (
                     <p className="x1-muted">
-                      No rooms joined yet. Explore discoverable rooms or create your own.
+                      No rooms joined yet. Explore discoverable rooms or create
+                      your own.
                     </p>
                   )}
                   <div className="x1-actions">
@@ -850,7 +911,10 @@ export default function Community({
               </aside>
               <div className="x1-community-main">
                 {loading && !data ? (
-                  <WorkspaceSkeleton label="Opening your Research Rooms…" kind="panel" />
+                  <WorkspaceSkeleton
+                    label="Opening your Research Rooms…"
+                    kind="panel"
+                  />
                 ) : group ? (
                   <>
                     <Panel
@@ -880,7 +944,8 @@ export default function Community({
                             onClick={() =>
                               setEditor({
                                 title: "",
-                                formula: sharedFormula || "close > sma(close, 20)",
+                                formula:
+                                  sharedFormula || "close > sma(close, 20)",
                                 summary: "",
                                 changeNote: "",
                               })
@@ -901,7 +966,11 @@ export default function Community({
                           </button>
                         )}
                       </div>
-                      <div className="x1-segment" role="group" aria-label="Room detail sections">
+                      <div
+                        className="x1-segment"
+                        role="group"
+                        aria-label="Room detail sections"
+                      >
                         <button
                           type="button"
                           aria-pressed={roomSection === "research"}
@@ -933,14 +1002,18 @@ export default function Community({
                                 </span>
                               </div>
                               <p>{s.summary}</p>
-                              <code className="x1-inline-code">{s.formula}</code>
+                              <code className="x1-inline-code">
+                                {s.formula}
+                              </code>
                               <p className="x1-caption">
                                 Latest contribution by{" "}
                                 <button
                                   type="button"
                                   className="x1-text-button"
                                   style={{ display: "inline", padding: 0 }}
-                                  onClick={() => void openPublicProfile(s.authorHandle)}
+                                  onClick={() =>
+                                    void openPublicProfile(s.authorHandle)
+                                  }
                                 >
                                   @{s.authorHandle}
                                 </button>
@@ -1012,7 +1085,8 @@ export default function Community({
                                     setEditor({
                                       title: "",
                                       formula:
-                                        sharedFormula || "close > sma(close, 20)",
+                                        sharedFormula ||
+                                        "close > sma(close, 20)",
                                       summary: "",
                                       changeNote: "",
                                     })
@@ -1050,14 +1124,32 @@ export default function Community({
                               }}
                               aria-label="Pinned group research"
                             >
-                              <strong style={{ fontSize: "0.86rem", color: "var(--x1-title-blue)" }}>
-                                <Pin size={13} style={{ marginRight: 5, verticalAlign: "middle" }} />
+                              <strong
+                                style={{
+                                  fontSize: "0.86rem",
+                                  color: "var(--x1-title-blue)",
+                                }}
+                              >
+                                <Pin
+                                  size={13}
+                                  style={{
+                                    marginRight: 5,
+                                    verticalAlign: "middle",
+                                  }}
+                                />
                                 Pinned Research ({data.pinnedItems!.length}/3)
                               </strong>
                               {data.pinnedItems!.map((pin) => {
-                                const matchedPost = data.posts.find((p) => p.id === pin.targetId);
-                                const matchedSoul = data.souls.find((s) => s.id === pin.targetId);
-                                const label = matchedPost?.title ?? matchedSoul?.title ?? pin.targetId;
+                                const matchedPost = data.posts.find(
+                                  (p) => p.id === pin.targetId,
+                                );
+                                const matchedSoul = data.souls.find(
+                                  (s) => s.id === pin.targetId,
+                                );
+                                const label =
+                                  matchedPost?.title ??
+                                  matchedSoul?.title ??
+                                  pin.targetId;
                                 return (
                                   <div
                                     key={`${pin.targetKind}:${pin.targetId}`}
@@ -1072,7 +1164,9 @@ export default function Community({
                                     <span>
                                       <strong>{label}</strong>{" "}
                                       <span className="x1-caption">
-                                        {pin.pinnedByHandle ? `· pinned by @${pin.pinnedByHandle}` : ""}
+                                        {pin.pinnedByHandle
+                                          ? `· pinned by @${pin.pinnedByHandle}`
+                                          : ""}
                                       </span>
                                     </span>
                                     {data.capabilities.canPin && (
@@ -1128,7 +1222,12 @@ export default function Community({
                                     />
                                     <div>
                                       <strong>@{post.authorHandle}</strong>
-                                      <span style={{ display: "block", fontSize: 12 }}>
+                                      <span
+                                        style={{
+                                          display: "block",
+                                          fontSize: 12,
+                                        }}
+                                      >
                                         {moment(post.createdAt)} · revision{" "}
                                         {post.revision}
                                       </span>
@@ -1187,7 +1286,9 @@ export default function Community({
                                   </button>
                                   <button
                                     disabled={!!post.hiddenAt}
-                                    onClick={() => setReply({ postId: post.id })}
+                                    onClick={() =>
+                                      setReply({ postId: post.id })
+                                    }
                                   >
                                     <MessageSquare size={17} />
                                     {post.commentCount} comments
@@ -1198,37 +1299,44 @@ export default function Community({
                                   >
                                     <Flag size={15} />
                                   </button>
-                                  {data.capabilities.canPin && !post.hiddenAt && (
-                                    <button
-                                      type="button"
-                                      disabled={busy}
-                                      onClick={() => {
-                                        const isPinned = (data.pinnedItems ?? []).some(
-                                          (p) => p.targetKind === "POST" && p.targetId === post.id,
-                                        );
-                                        void mutate(
-                                          {
-                                            action: isPinned
-                                              ? "unpin-group-item"
-                                              : "pin-group-item",
-                                            groupId: group.id,
-                                            targetKind: "POST",
-                                            targetId: post.id,
-                                          },
-                                          isPinned
-                                            ? "Unpinned from group."
-                                            : "Pinned to top of group (max 3).",
-                                        );
-                                      }}
-                                    >
-                                      <Pin size={14} />
-                                      {(data.pinnedItems ?? []).some(
-                                        (p) => p.targetKind === "POST" && p.targetId === post.id,
-                                      )
-                                        ? "Unpin"
-                                        : "Pin"}
-                                    </button>
-                                  )}
+                                  {data.capabilities.canPin &&
+                                    !post.hiddenAt && (
+                                      <button
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={() => {
+                                          const isPinned = (
+                                            data.pinnedItems ?? []
+                                          ).some(
+                                            (p) =>
+                                              p.targetKind === "POST" &&
+                                              p.targetId === post.id,
+                                          );
+                                          void mutate(
+                                            {
+                                              action: isPinned
+                                                ? "unpin-group-item"
+                                                : "pin-group-item",
+                                              groupId: group.id,
+                                              targetKind: "POST",
+                                              targetId: post.id,
+                                            },
+                                            isPinned
+                                              ? "Unpinned from group."
+                                              : "Pinned to top of group (max 3).",
+                                          );
+                                        }}
+                                      >
+                                        <Pin size={14} />
+                                        {(data.pinnedItems ?? []).some(
+                                          (p) =>
+                                            p.targetKind === "POST" &&
+                                            p.targetId === post.id,
+                                        )
+                                          ? "Unpin"
+                                          : "Pin"}
+                                      </button>
+                                    )}
                                   {data.capabilities.canPublish && (
                                     <button
                                       disabled={busy}
@@ -1262,12 +1370,20 @@ export default function Community({
                                           (c.parentId ? "x1-comment-reply" : "")
                                         }
                                       >
-                                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                        <div
+                                          style={{
+                                            display: "flex",
+                                            alignItems: "center",
+                                            gap: 8,
+                                          }}
+                                        >
                                           <button
                                             type="button"
                                             className="x6-comm-author-btn"
                                             onClick={() =>
-                                              void openPublicProfile(c.authorHandle)
+                                              void openPublicProfile(
+                                                c.authorHandle,
+                                              )
                                             }
                                           >
                                             <AvatarBadge
@@ -1287,7 +1403,8 @@ export default function Community({
                                             Reply to @
                                             {data.comments.find(
                                               (p) => p.id === c.parentId,
-                                            )?.authorHandle || "a prior comment"}
+                                            )?.authorHandle ||
+                                              "a prior comment"}
                                           </p>
                                         )}
                                         <p>{c.text}</p>
@@ -1320,7 +1437,8 @@ export default function Community({
                                                   onClick={() =>
                                                     void mutate(
                                                       {
-                                                        action: "delete-comment",
+                                                        action:
+                                                          "delete-comment",
                                                         commentId: c.id,
                                                       },
                                                       "Your comment was removed; its thread remains.",
@@ -1368,9 +1486,14 @@ export default function Community({
                         <GroupNetworkPanel
                           key={`${group.id}-${profileRevision}`}
                           groupId={group.id}
-                          initialDiscussionId={group.id === initialRoom ? initialAnchor : ""}
+                          initialDiscussionId={
+                            group.id === initialRoom ? initialAnchor : ""
+                          }
                           notify={notify}
                           onOpenProfile={(h) => void openPublicProfile(h)}
+                          savedScans={savedScans}
+                          onOpenAsset={onOpenAsset}
+                          onCloneScan={onCloneScan}
                         />
                       </>
                     )}
@@ -1384,7 +1507,10 @@ export default function Community({
                           : "Choose your @handle to start collaborating"
                       }
                       action={
-                        <div className="x1-actions" style={{ justifyContent: "center" }}>
+                        <div
+                          className="x1-actions"
+                          style={{ justifyContent: "center" }}
+                        >
                           {!body && (
                             <button
                               type="button"
@@ -1495,7 +1621,14 @@ export default function Community({
           title={`@${publicProfile.body.handle}`}
           onClose={() => setPublicProfile(null)}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 14 }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 14,
+              marginBottom: 14,
+            }}
+          >
             <AvatarBadge
               avatarId={resolveAvatarForHandle(
                 publicProfile.body.handle,
@@ -1520,10 +1653,13 @@ export default function Community({
                 className="x1-primary"
                 disabled={busy}
                 onClick={async () => {
-                  const res = await api<{ threadId?: string }>("/api/x2/social", {
-                    action: "start-thread",
-                    handle: publicProfile.body.handle,
-                  });
+                  const res = await api<{ threadId?: string }>(
+                    "/api/x2/social",
+                    {
+                      action: "start-thread",
+                      handle: publicProfile.body.handle,
+                    },
+                  );
                   if (res.threadId) {
                     setPublicProfile(null);
                     setInboxOpen(true);
@@ -1549,7 +1685,10 @@ export default function Community({
                   });
                   notify("Researcher saved.");
                 } catch (err) {
-                  notify(err instanceof Error ? err.message : "Could not save.", true);
+                  notify(
+                    err instanceof Error ? err.message : "Could not save.",
+                    true,
+                  );
                 }
               }}
             >
@@ -1727,6 +1866,31 @@ export default function Community({
             <form className="x1-form" onSubmit={handleCreateRoomSubmit}>
               {createStep === 1 ? (
                 <>
+                  <div className="ve-room-templates-wrap">
+                    <span className="x1-caption">1-click Topic Templates</span>
+                    <div className="ve-room-templates-grid">
+                      {ROOM_TOPIC_TEMPLATES.map((tpl) => (
+                        <button
+                          key={tpl.id}
+                          type="button"
+                          className={
+                            "ve-room-template-btn" +
+                            (createName === tpl.title ? " is-active" : "")
+                          }
+                          onClick={() => {
+                            setCreateTopic(tpl.topic);
+                            setCreateName(tpl.title);
+                            setCreateDesc(tpl.description);
+                            setCreateHandle(tpl.handle);
+                            setCreateStep(2);
+                          }}
+                        >
+                          <strong>{tpl.title}</strong>
+                          <span>{tpl.description}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   <label>
                     Research topic
                     <select
@@ -1754,8 +1918,8 @@ export default function Community({
                       onChange={(e) => setCreateDiscoverable(e.target.checked)}
                     />
                     <span>
-                      List room name &amp; description in Explore directory (members
-                      still require approval to join)
+                      List room name &amp; description in Explore directory
+                      (members still require approval to join)
                     </span>
                   </label>
                   <p className="x1-caption">
@@ -1865,7 +2029,9 @@ export default function Community({
             >
               {modal === "profile" ? (
                 <>
-                  <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  <div
+                    style={{ display: "flex", alignItems: "center", gap: 12 }}
+                  >
                     <AvatarBadge
                       avatarId={currentUserAvatarId || body?.avatar}
                       size={52}
@@ -1873,7 +2039,8 @@ export default function Community({
                       alt=""
                     />
                     <span className="x1-caption">
-                      Change your avatar anytime from Settings → Profile (50 presets).
+                      Change your avatar anytime from Settings → Profile (50
+                      presets).
                     </span>
                   </div>
                   <label>
@@ -1895,7 +2062,9 @@ export default function Community({
                       name="displayName"
                       required
                       maxLength={60}
-                      defaultValue={body?.displayName || currentUserDisplayName || ""}
+                      defaultValue={
+                        body?.displayName || currentUserDisplayName || ""
+                      }
                     />
                   </label>
                   <label>
@@ -1910,7 +2079,8 @@ export default function Community({
                   <p className="x1-caption" style={{ margin: 0 }}>
                     Your @handle is your unique public identity. Create Souls,
                     publish research, and connect with other researchers. Direct
-                    messages, portfolios, drafts, and email stay strictly private.
+                    messages, portfolios, drafts, and email stay strictly
+                    private.
                   </p>
                 </>
               ) : modal === "invite" ? (
@@ -2003,7 +2173,9 @@ export default function Community({
               Title
               <input
                 value={editor.title}
-                onChange={(e) => setEditor({ ...editor, title: e.target.value })}
+                onChange={(e) =>
+                  setEditor({ ...editor, title: e.target.value })
+                }
                 required
                 maxLength={100}
               />

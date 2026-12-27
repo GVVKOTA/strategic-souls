@@ -1,6 +1,9 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { Check, Send, X } from "lucide-react";
+import type { MessageCardAttachment } from "../../../../backend/services/community/card-attachments";
+import type { ScanRun } from "../../../components/workspace/shared";
+import { CardAttachPicker } from "../card-attachment-ui";
 import type { ChatMessage } from "./types";
 type Props = {
   value: string;
@@ -13,6 +16,9 @@ type Props = {
   onCancelEdit?: () => void;
   shareSoul?: { id: string; revision: number; title: string } | null;
   onClearShare?: () => void;
+  savedScans?: readonly ScanRun[];
+  attachedCard?: MessageCardAttachment | null;
+  onAttachCard?: (card: MessageCardAttachment | null) => void;
 };
 export default function ChatComposer({
   value,
@@ -25,6 +31,9 @@ export default function ChatComposer({
   onCancelEdit,
   shareSoul,
   onClearShare,
+  savedScans = [],
+  attachedCard = null,
+  onAttachCard,
 }: Props) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -46,7 +55,8 @@ export default function ChatComposer({
       inputRef.current?.focus();
     }
   }, [editingMessage]);
-  const canSend = !disabled && !sending && value.trim().length > 0;
+  const canSend =
+    !disabled && !sending && (value.trim().length > 0 || Boolean(attachedCard));
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key !== "Enter") return;
     // Desktop: Enter sends, Shift+Enter inserts newline; touch/narrow mobile: Enter inserts newline naturally
@@ -90,6 +100,16 @@ export default function ChatComposer({
           >
             <X size={15} />
           </button>
+        </div>
+      )}
+      {!editingMessage && onAttachCard && (
+        <div className="ve-composer-attach-bar">
+          <CardAttachPicker
+            savedScans={savedScans}
+            attached={attachedCard}
+            onAttach={onAttachCard}
+            disabled={disabled || sending}
+          />
         </div>
       )}
       <form

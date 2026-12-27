@@ -49,6 +49,19 @@ type Props = {
   authenticated: boolean;
 };
 
+function formatEodShortDate(rawDate: string | null | undefined): string {
+  if (!rawDate) return "";
+  const ms = Date.parse(
+    rawDate.length === 10 ? `${rawDate}T00:00:00Z` : rawDate,
+  );
+  if (!Number.isFinite(ms)) return rawDate;
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "short",
+    timeZone: "UTC",
+  }).format(new Date(ms));
+}
+
 export default function StrategyScopeBar({
   scanTier = "CLASSIC",
   scanSource,
@@ -122,29 +135,22 @@ export default function StrategyScopeBar({
               <span>
                 {universeReadiness?.planBlocker ||
                   universeReadiness?.reason ||
-                  "IndianAPI Nifty 50 cache is warming. Retry in a moment."}
+                  "Nifty 50 daily data is refreshing. Retry in a moment."}
               </span>
             </div>
           )}
         {!isWatchlist && universeReadiness?.coverage && (
-          <p
-            className="x1-caption"
-            style={{ margin: "4px 0 0", fontSize: "0.75rem" }}
-          >
-            {universeReadiness.source || "IndianAPI"} ·{" "}
-            {universeReadiness.coverage.loaded ??
-              universeReadiness.coverage.fetched ??
-              0}
-            /
-            {universeReadiness.coverage.mapped ??
-              universeReadiness.coverage.expected ??
-              50}{" "}
-            Nifty 50 cached
-            {universeReadiness.coverage.latestDate
-              ? ` · Latest ${universeReadiness.coverage.latestDate}`
-              : ""}
-            {" · Daily Close + Volume"}
-          </p>
+          <div style={{ marginTop: 4 }}>
+            <span
+              className="ve-eod-status-pill"
+              title={`${universeReadiness.source || "IndianAPI"} · ${universeReadiness.coverage.loaded ?? universeReadiness.coverage.fetched ?? 0}/${universeReadiness.coverage.mapped ?? universeReadiness.coverage.expected ?? 50} cached · Daily Close + Volume`}
+            >
+              Nifty 50
+              {universeReadiness.coverage.latestDate
+                ? ` · EOD ${formatEodShortDate(universeReadiness.coverage.latestDate)}`
+                : " · EOD Daily"}
+            </span>
+          </div>
         )}
         {isWatchlist && watchlists.length > 1 && (
           <select
@@ -194,24 +200,31 @@ export default function StrategyScopeBar({
             <span>Timeframe</span>
           </div>
         )}
-        <div
-          className={isClassic ? "ss-x3-tf-grid-3" : "ss-x3-tf-grid-5"}
-          role="group"
-          aria-label="Scan timeframe"
-        >
-          {timeframeOptions.map((tf) => {
-            const disabled = dailyOnlyScope && tf.value !== "1d";
-            return (
+        {dailyOnlyScope ? (
+          <div
+            className="ve-daily-tf-row"
+            role="group"
+            aria-label="Scan timeframe"
+          >
+            <span
+              className="ve-eod-status-pill ve-daily-tf-pill"
+              title="Daily (1D) on current plan"
+            >
+              Daily (1D)
+            </span>
+          </div>
+        ) : (
+          <div
+            className={isClassic ? "ss-x3-tf-grid-3" : "ss-x3-tf-grid-5"}
+            role="group"
+            aria-label="Scan timeframe"
+          >
+            {timeframeOptions.map((tf) => (
               <button
                 key={tf.value}
                 type="button"
-                disabled={disabled}
                 aria-pressed={interval === tf.value}
-                title={
-                  disabled
-                    ? "Daily (1D) on current plan"
-                    : `${tf.label} (${tf.windowHint})`
-                }
+                title={`${tf.label} (${tf.windowHint})`}
                 className={
                   "ss-v3-seg-btn" + (interval === tf.value ? " is-active" : "")
                 }
@@ -219,16 +232,8 @@ export default function StrategyScopeBar({
               >
                 {tf.label}
               </button>
-            );
-          })}
-        </div>
-        {dailyOnlyScope && (
-          <p
-            className="x1-caption"
-            style={{ margin: "4px 0 0", fontSize: "0.74rem" }}
-          >
-            Daily (1D) on current plan
-          </p>
+            ))}
+          </div>
         )}
       </div>
     </div>

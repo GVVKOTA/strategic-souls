@@ -1,6 +1,14 @@
 "use client";
 import "../../components/workspace/globe-visual.css";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -20,8 +28,11 @@ import {
 } from "lucide-react";
 import {
   EXCHANGES,
+  GLOBAL_FINANCIAL_HUBS,
   exchangeSession,
+  globalHubSession,
   type Exchange,
+  type GlobalFinancialHub,
 } from "../../../backend/services/market-data/exchanges";
 import {
   GLOBE_ZOOM_MAX,
@@ -43,7 +54,13 @@ import {
   type Notice,
 } from "../../components/workspace/shared";
 import type { FocusCoords, GlobePointMarker } from "./globe-canvas";
-import { MAP_ENTER_GLOBE_ZOOM, MAP_START_ZOOM, RETURN_GLOBE_ZOOM, type GeographicFocus, type RegionalFocus } from "./globe-projection";
+import {
+  MAP_ENTER_GLOBE_ZOOM,
+  MAP_START_ZOOM,
+  RETURN_GLOBE_ZOOM,
+  type GeographicFocus,
+  type RegionalFocus,
+} from "./globe-projection";
 import type { RegionalEvent } from "./regional-map";
 const GlobeCanvas = lazy(() => import("./globe-canvas"));
 const RegionalMap = lazy(() => import("./regional-map"));
@@ -87,6 +104,7 @@ type Props = {
   onRequireAuth?: () => void;
   onWatchRegionsChange?: (next: WatchRegionsState) => void;
   onOpenAsset: (id: string) => void;
+  onScanSector?: (formula: string) => void;
   earthQuality?: "auto" | "balanced" | "reduced";
   focused?: boolean;
   notify: Notice;
@@ -117,9 +135,7 @@ function DeferredGlobe({
     <div className="x1-deferred-globe" ref={host}>
       {ready ? (
         <Suspense
-          fallback={
-            <div className="x1-globe-loading">Preparing 3D Earth…</div>
-          }
+          fallback={<div className="x1-globe-loading">Preparing 3D Earth…</div>}
         >
           <GlobeCanvas {...props} />
         </Suspense>
@@ -144,11 +160,14 @@ export default function StrategicGlobe({
   onRequireAuth,
   onWatchRegionsChange,
   onOpenAsset,
+  onScanSector,
   earthQuality = "auto",
   focused = false,
   notify,
 }: Props) {
-  const [selectedExchange, setSelectedExchange] = useState<Exchange | null>(null);
+  const [selectedExchange, setSelectedExchange] = useState<Exchange | null>(
+    null,
+  );
   const [selectedEntity, setSelectedEntity] = useState<SelectedEntity>(null);
   const [zoom, setZoom] = useState(1.0);
   const [globeMounted, setGlobeMounted] = useState(false);
@@ -164,7 +183,9 @@ export default function StrategicGlobe({
   const [mapReady, setMapReady] = useState(false);
   const [mapMessage, setMapMessage] = useState("");
   const [mapCommand, setMapCommand] = useState({ direction: 0, id: 0 });
-  const [mapDestination, setMapDestination] = useState<(RegionalFocus & { nonce: number }) | null>(null);
+  const [mapDestination, setMapDestination] = useState<
+    (RegionalFocus & { nonce: number }) | null
+  >(null);
   const [full, setFull] = useState(false);
   // Layer toggles
   const [showExchanges, setShowExchanges] = useState(true);
@@ -262,7 +283,12 @@ export default function StrategicGlobe({
   const flyTo = (lat: number, lon: number, targetZoom = 2.6) => {
     setAutoRotate(false);
     if (regional) {
-      setMapDestination((previous) => ({ lat, lon, zoom: MAP_START_ZOOM + .55, nonce: (previous?.nonce ?? 0) + 1 }));
+      setMapDestination((previous) => ({
+        lat,
+        lon,
+        zoom: MAP_START_ZOOM + 0.55,
+        nonce: (previous?.nonce ?? 0) + 1,
+      }));
       return;
     }
     if (rendererFallback) return;
@@ -324,7 +350,9 @@ export default function StrategicGlobe({
       setMapDestination(null);
     }
     if (size >= MAP_ENTER_GLOBE_ZOOM && !regional && !rendererFallback) {
-      const anchor = focus ?? globeCamera.current?.() ?? focusCoords ?? { lat: 19.5, lon: 78 };
+      const anchor = focus ??
+        globeCamera.current?.() ??
+        focusCoords ?? { lat: 19.5, lon: 78 };
       const entry = { ...anchor, zoom: MAP_START_ZOOM };
       setRegionView(entry);
       setRegional(entry);
@@ -332,13 +360,20 @@ export default function StrategicGlobe({
     }
   }
   function returnToEarth(focus: GeographicFocus) {
-    setRegional(null); setMapReady(false); setMapDestination(null);
+    setRegional(null);
+    setMapReady(false);
+    setMapDestination(null);
     setMapCommand({ id: 0, direction: 0 });
     setZoom(RETURN_GLOBE_ZOOM);
-    setFocusCoords((previous) => ({ ...focus, zoom: RETURN_GLOBE_ZOOM, nonce: (previous?.nonce ?? 0) + 1 }));
+    setFocusCoords((previous) => ({
+      ...focus,
+      zoom: RETURN_GLOBE_ZOOM,
+      nonce: (previous?.nonce ?? 0) + 1,
+    }));
   }
   useEffect(() => {
-    const onFullscreen = () => setFull(document.fullscreenElement === globeStage.current);
+    const onFullscreen = () =>
+      setFull(document.fullscreenElement === globeStage.current);
     document.addEventListener("fullscreenchange", onFullscreen);
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
@@ -356,12 +391,23 @@ export default function StrategicGlobe({
     };
   }, [activePopover]);
   async function toggleFullscreen() {
-    if (document.fullscreenElement === globeStage.current) { await document.exitFullscreen(); return; }
-    if (full) { setFull(false); return; }
+    if (document.fullscreenElement === globeStage.current) {
+      await document.exitFullscreen();
+      return;
+    }
+    if (full) {
+      setFull(false);
+      return;
+    }
     try {
-      if (!globeStage.current?.requestFullscreen) { setFull(true); return; }
+      if (!globeStage.current?.requestFullscreen) {
+        setFull(true);
+        return;
+      }
       await globeStage.current.requestFullscreen();
-    } catch { setFull(true); }
+    } catch {
+      setFull(true);
+    }
   }
   async function toggleWatchRegion(regionId: string) {
     if (!authenticated) {
@@ -397,7 +443,12 @@ export default function StrategicGlobe({
   const exploreResults = useMemo(() => {
     const q = exploreQuery.trim().toLowerCase();
     const matchedCountries = countries
-      .filter((c) => !q || c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q))
+      .filter(
+        (c) =>
+          !q ||
+          c.name.toLowerCase().includes(q) ||
+          c.code.toLowerCase().includes(q),
+      )
       .slice(0, q ? 6 : 5);
     const matchedVenues = EXCHANGES.filter(
       (v) =>
@@ -407,8 +458,7 @@ export default function StrategicGlobe({
     const matchedHazards = hazards
       .filter(
         (h) =>
-          !q ||
-          `${h.title} ${h.place} ${h.category}`.toLowerCase().includes(q),
+          !q || `${h.title} ${h.place} ${h.category}`.toLowerCase().includes(q),
       )
       .slice(0, q ? 5 : 3);
     return { matchedCountries, matchedVenues, matchedHazards };
@@ -428,73 +478,187 @@ export default function StrategicGlobe({
     if (mapReady) setMapCommand(({ id }) => ({ id: id + 1, direction: -1 }));
     else changeZoom(Math.round(clampGlobeZoom(zoom / 1.38) * 100) / 100);
   };
+  const [hubNowMs, setHubNowMs] = useState<number>(0);
+  const focusNonceRef = useRef(0);
+  const [activeHubId, setActiveHubId] = useState<string>(
+    GLOBAL_FINANCIAL_HUBS[0].id,
+  );
+  useEffect(() => {
+    const sync = () => setHubNowMs(Date.now());
+    queueMicrotask(sync);
+    const id = window.setInterval(sync, 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+  const activeHub: GlobalFinancialHub = useMemo(() => {
+    if (selectedExchange) {
+      const matched = GLOBAL_FINANCIAL_HUBS.find(
+        (h) => h.mic === selectedExchange.mic,
+      );
+      if (matched) return matched;
+    }
+    return (
+      GLOBAL_FINANCIAL_HUBS.find((h) => h.id === activeHubId) ??
+      GLOBAL_FINANCIAL_HUBS[0]
+    );
+  }, [selectedExchange, activeHubId]);
+  const effectiveHubMs = hubNowMs > 0 ? hubNowMs : Date.UTC(2026, 11, 28, 6, 0);
+  const hubSessions = useMemo(
+    () =>
+      GLOBAL_FINANCIAL_HUBS.map((hub) => ({
+        hub,
+        session: globalHubSession(hub, effectiveHubMs),
+      })),
+    [effectiveHubMs],
+  );
+  const activeHubSession = useMemo(
+    () => globalHubSession(activeHub, effectiveHubMs),
+    [activeHub, effectiveHubMs],
+  );
+  const focusFinancialHub = (hub: GlobalFinancialHub) => {
+    setActiveHubId(hub.id);
+    const venue = EXCHANGES.find((v) => v.mic === hub.mic);
+    if (venue) {
+      handleSelectExchange(venue);
+    } else {
+      focusNonceRef.current += 1;
+      setFocusCoords({
+        lat: hub.lat,
+        lon: hub.lon,
+        zoom: Math.max(zoom, 1.8),
+        nonce: focusNonceRef.current,
+      });
+    }
+  };
   const stableVenues = useMemo(() => [...EXCHANGES], []);
   const handleGlobeMount = useCallback(() => setGlobeMounted(true), []);
   const handleGlobePause = useCallback(() => setAutoRotate(false), []);
-  const markers: RegionalEvent[] = regional ? [
-    ...(showExchanges ? EXCHANGES.map((venue) => ({ ...venue, label: venue.name, tone: "exchange", onSelect: () => handleSelectExchange(venue) })) : []),
-    ...[...visibleHazardPoints, ...visibleCountryPoints, ...visibleConflictPoints].map((marker) => ({
-      ...marker, label: marker.label ?? marker.id, tone: marker.kind.toLowerCase(), onSelect: () => handleSelectMarker(marker),
-    })),
-  ] : [];
+  const markers: RegionalEvent[] = regional
+    ? [
+        ...(showExchanges
+          ? EXCHANGES.map((venue) => ({
+              ...venue,
+              label: venue.name,
+              tone: "exchange",
+              onSelect: () => handleSelectExchange(venue),
+            }))
+          : []),
+        ...[
+          ...visibleHazardPoints,
+          ...visibleCountryPoints,
+          ...visibleConflictPoints,
+        ].map((marker) => ({
+          ...marker,
+          label: marker.label ?? marker.id,
+          tone: marker.kind.toLowerCase(),
+          onSelect: () => handleSelectMarker(marker),
+        })),
+      ]
+    : [];
   return (
     <section
       className={"x53-globe-section" + (focused ? " is-focused" : "")}
       aria-labelledby="x53-globe-heading"
     >
       <div className="x53-globe-head">
-        <h2 id="x53-globe-heading" tabIndex={-1}>Strategic Globe</h2>
+        <h2 id="x53-globe-heading" tabIndex={-1}>
+          Strategic Globe
+        </h2>
         <span className="x1-caption">
-          {mapReady ? "Regional map · Natural Earth" : "3D Earth · NASA Blue Marble"} · USGS &amp; NASA EONET
+          {mapReady
+            ? "Regional map · Natural Earth"
+            : "3D Earth · NASA Blue Marble"}{" "}
+          · USGS &amp; NASA EONET
         </span>
       </div>
       <div
         ref={globeStage}
-        className={"x53-globe-stage" + (focused ? " is-focused" : "") + (full ? " is-fullscreen" : "")}
+        className={
+          "x53-globe-stage" +
+          (focused ? " is-focused" : "") +
+          (full ? " is-fullscreen" : "")
+        }
         data-globe-zoom={zoom.toFixed(2)}
         data-projection={mapReady ? "regional" : "earth"}
       >
-        {!mapReady && <DeferredGlobe
-          onMount={handleGlobeMount}
-          venues={stableVenues}
-          selected={selectedExchange}
-          autoRotate={autoRotate && !regional}
-          motionOverride={motionOverride}
-          paused={!!regional}
-          zoom={zoom}
-          resetToken={resetToken}
-          focusCoords={focusCoords}
-          cameraRef={globeCamera}
-          hazardPoints={visibleHazardPoints}
-          countryPoints={visibleCountryPoints}
-          conflictPoints={visibleConflictPoints}
-          selectedMarkerId={selectedMarkerId}
-          showExchanges={showExchanges}
-          showArcs={showArcs}
-          earthQuality={earthQuality}
-          onPause={handleGlobePause}
-          onSelect={handleSelectExchange}
-          onSelectMarker={handleSelectMarker}
-          onZoom={changeZoom}
-          onFallbackChange={setRendererFallback}
-        />}
-        {regional && <div className={"x1-regional-layer" + (mapReady ? " is-visible" : "")} aria-hidden={!mapReady} inert={!mapReady}>
-          <Suspense fallback={null}>
-            <RegionalMap initial={regional} destination={mapDestination} markers={markers} selected={selectedMarkerId ?? selectedExchange?.id ?? null}
-              command={mapCommand} showGeography={showCountries}
-              onReady={() => setMapReady(true)} onChange={setRegionView} onExit={returnToEarth}
-              onUnavailable={() => { returnToEarth(regionView ?? regional); setMapMessage("Regional map unavailable. The 3D globe is available."); }} />
-          </Suspense>
-        </div>}
-        {mapMessage && <p className="x1-map-status" role="status">{mapMessage}</p>}
-        {regionView && mapReady && <a className="x1-map-attribution" href="https://www.naturalearthdata.com/about/terms-of-use/"
-          target="_blank" rel="noreferrer">Natural Earth · 1:50m</a>}
+        {!mapReady && (
+          <DeferredGlobe
+            onMount={handleGlobeMount}
+            venues={stableVenues}
+            selected={selectedExchange}
+            autoRotate={autoRotate && !regional}
+            motionOverride={motionOverride}
+            paused={!!regional}
+            zoom={zoom}
+            resetToken={resetToken}
+            focusCoords={focusCoords}
+            cameraRef={globeCamera}
+            hazardPoints={visibleHazardPoints}
+            countryPoints={visibleCountryPoints}
+            conflictPoints={visibleConflictPoints}
+            selectedMarkerId={selectedMarkerId}
+            showExchanges={showExchanges}
+            showArcs={showArcs}
+            earthQuality={earthQuality}
+            onPause={handleGlobePause}
+            onSelect={handleSelectExchange}
+            onSelectMarker={handleSelectMarker}
+            onZoom={changeZoom}
+            onFallbackChange={setRendererFallback}
+          />
+        )}
+        {regional && (
+          <div
+            className={"x1-regional-layer" + (mapReady ? " is-visible" : "")}
+            aria-hidden={!mapReady}
+            inert={!mapReady}
+          >
+            <Suspense fallback={null}>
+              <RegionalMap
+                initial={regional}
+                destination={mapDestination}
+                markers={markers}
+                selected={selectedMarkerId ?? selectedExchange?.id ?? null}
+                command={mapCommand}
+                showGeography={showCountries}
+                onReady={() => setMapReady(true)}
+                onChange={setRegionView}
+                onExit={returnToEarth}
+                onUnavailable={() => {
+                  returnToEarth(regionView ?? regional);
+                  setMapMessage(
+                    "Regional map unavailable. The 3D globe is available.",
+                  );
+                }}
+              />
+            </Suspense>
+          </div>
+        )}
+        {mapMessage && (
+          <p className="x1-map-status" role="status">
+            {mapMessage}
+          </p>
+        )}
+        {regionView && mapReady && (
+          <a
+            className="x1-map-attribution"
+            href="https://www.naturalearthdata.com/about/terms-of-use/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Natural Earth · 1:50m
+          </a>
+        )}
         {/* Top-left lightweight overlay controls */}
-        <div className="x53-globe-overlay-tl" role="toolbar" aria-label="Globe tools">
+        <div
+          className="x53-globe-overlay-tl"
+          role="toolbar"
+          aria-label="Globe tools"
+        >
           <button
             type="button"
             className={
-              "x53-globe-pill" + (activePopover === "explore" ? " is-active" : "")
+              "x53-globe-pill" +
+              (activePopover === "explore" ? " is-active" : "")
             }
             aria-expanded={activePopover === "explore"}
             onClick={() =>
@@ -507,7 +671,8 @@ export default function StrategicGlobe({
           <button
             type="button"
             className={
-              "x53-globe-pill" + (activePopover === "briefing" ? " is-active" : "")
+              "x53-globe-pill" +
+              (activePopover === "briefing" ? " is-active" : "")
             }
             aria-expanded={activePopover === "briefing"}
             onClick={() =>
@@ -520,7 +685,8 @@ export default function StrategicGlobe({
           <button
             type="button"
             className={
-              "x53-globe-pill" + (activePopover === "layers" ? " is-active" : "")
+              "x53-globe-pill" +
+              (activePopover === "layers" ? " is-active" : "")
             }
             aria-expanded={activePopover === "layers"}
             onClick={() =>
@@ -533,8 +699,14 @@ export default function StrategicGlobe({
         </div>
         {/* Top-right Info & Accessibility button */}
         <div className="x53-globe-overlay-tr">
-          <button type="button" className="x53-globe-icon-btn" aria-label={full ? "Exit fullscreen" : "Fullscreen map"}
-            onClick={() => void toggleFullscreen()}><Maximize size={16} /></button>
+          <button
+            type="button"
+            className="x53-globe-icon-btn"
+            aria-label={full ? "Exit fullscreen" : "Fullscreen map"}
+            onClick={() => void toggleFullscreen()}
+          >
+            <Maximize size={16} />
+          </button>
           <button
             type="button"
             className="x53-globe-icon-btn"
@@ -554,7 +726,9 @@ export default function StrategicGlobe({
             <button
               type="button"
               className="x53-globe-icon-btn"
-              aria-label={autoRotate ? "Pause globe rotation" : "Start globe rotation"}
+              aria-label={
+                autoRotate ? "Pause globe rotation" : "Start globe rotation"
+              }
               aria-pressed={autoRotate}
               disabled={!globeMounted || !!regional}
               onClick={() => {
@@ -568,7 +742,9 @@ export default function StrategicGlobe({
               type="button"
               className="x53-globe-icon-btn"
               aria-label="Zoom out"
-              disabled={!globeMounted || (!regional && zoom <= GLOBE_ZOOM_MIN + 0.01)}
+              disabled={
+                !globeMounted || (!regional && zoom <= GLOBE_ZOOM_MIN + 0.01)
+              }
               onClick={zoomStepOut}
             >
               <Minus size={15} />
@@ -584,7 +760,12 @@ export default function StrategicGlobe({
               type="button"
               className="x53-globe-icon-btn"
               aria-label="Zoom in"
-              disabled={!globeMounted || (mapReady ? (regionView?.zoom ?? 0) >= 7 : zoom >= GLOBE_ZOOM_MAX - 0.01)}
+              disabled={
+                !globeMounted ||
+                (mapReady
+                  ? (regionView?.zoom ?? 0) >= 7
+                  : zoom >= GLOBE_ZOOM_MAX - 0.01)
+              }
               onClick={zoomStepIn}
             >
               <Plus size={15} />
@@ -603,8 +784,12 @@ export default function StrategicGlobe({
         {/* Subtle gesture hint */}
         <span className="x53-globe-hint" aria-hidden="true">
           {rendererFallback
-            ? "Static natural-color Earth"
-            : mapReady ? "Drag to pan · Zoom out to return to 3D" : regional ? "Preparing regional map…" : "Drag · Pinch or double-tap to zoom"}
+            ? "Interactive 2D Market Map · Click any financial hub"
+            : mapReady
+              ? "Drag to pan · Zoom out to return to 3D"
+              : regional
+                ? "Preparing regional map…"
+                : "Drag · Pinch or double-tap to zoom"}
         </span>
         {/* On-demand Popover: Explore / Search */}
         {activePopover === "explore" && (
@@ -681,7 +866,9 @@ export default function StrategicGlobe({
               )}
               {exploreResults.matchedHazards.length > 0 && (
                 <>
-                  <small className="x1-caption">Live Hazards (USGS / NASA)</small>
+                  <small className="x1-caption">
+                    Live Hazards (USGS / NASA)
+                  </small>
                   {exploreResults.matchedHazards.map((h) => (
                     <button
                       key={h.id}
@@ -737,7 +924,10 @@ export default function StrategicGlobe({
                     <p className="x1-caption" style={{ margin: 0 }}>
                       {item.detail}
                     </p>
-                    <div className="x1-actions" style={{ justifyContent: "space-between", gap: 6 }}>
+                    <div
+                      className="x1-actions"
+                      style={{ justifyContent: "space-between", gap: 6 }}
+                    >
                       <button
                         type="button"
                         className="x1-text-button"
@@ -748,7 +938,10 @@ export default function StrategicGlobe({
                           );
                           if (matchHazard) {
                             setSelectedExchange(null);
-                            setSelectedEntity({ kind: "HAZARD", hazard: matchHazard });
+                            setSelectedEntity({
+                              kind: "HAZARD",
+                              hazard: matchHazard,
+                            });
                           }
                           setActivePopover(null);
                         }}
@@ -760,7 +953,10 @@ export default function StrategicGlobe({
                         target="_blank"
                         rel="noreferrer"
                         className="x1-caption"
-                        style={{ color: "var(--x1-title-blue)", textDecoration: "none" }}
+                        style={{
+                          color: "var(--x1-title-blue)",
+                          textDecoration: "none",
+                        }}
                       >
                         Source <ArrowUpRight size={11} />
                       </a>
@@ -808,7 +1004,11 @@ export default function StrategicGlobe({
                 aria-pressed={showQuakes}
                 onClick={() => setShowQuakes((v) => !v)}
               >
-                USGS Quakes ({usgsStatus === "UNAVAILABLE" ? "Unavailable" : hazards.filter((h) => h.kind === "EARTHQUAKE").length})
+                USGS Quakes (
+                {usgsStatus === "UNAVAILABLE"
+                  ? "Unavailable"
+                  : hazards.filter((h) => h.kind === "EARTHQUAKE").length}
+                )
               </button>
               <button
                 type="button"
@@ -816,7 +1016,11 @@ export default function StrategicGlobe({
                 aria-pressed={showDisasters}
                 onClick={() => setShowDisasters((v) => !v)}
               >
-                NASA Events ({eonetStatus === "UNAVAILABLE" ? "Unavailable" : hazards.filter((h) => h.kind === "DISASTER").length})
+                NASA Events (
+                {eonetStatus === "UNAVAILABLE"
+                  ? "Unavailable"
+                  : hazards.filter((h) => h.kind === "DISASTER").length}
+                )
               </button>
               <button
                 type="button"
@@ -836,7 +1040,10 @@ export default function StrategicGlobe({
               </button>
             </div>
             <div style={{ marginTop: 8 }}>
-              <small className="x1-caption" style={{ display: "block", marginBottom: 6 }}>
+              <small
+                className="x1-caption"
+                style={{ display: "block", marginBottom: 6 }}
+              >
                 My Watch Regions ({watchedSet.size} saved)
               </small>
               <div className="x51-chip-row">
@@ -860,6 +1067,106 @@ export default function StrategicGlobe({
             </div>
           </div>
         )}
+      </div>
+      {/* 6 Global Financial Hubs Strip + Glassmorphic Side Panel */}
+      <div
+        className="ve-globe-hubs-shell"
+        role="region"
+        aria-label="Global financial hubs"
+      >
+        <div
+          className="ve-globe-hubs-bar"
+          role="tablist"
+          aria-label="Key global financial hubs"
+        >
+          {hubSessions.map(({ hub, session }) => {
+            const active = activeHub.id === hub.id;
+            const tone =
+              session.state === "OPEN"
+                ? "is-open"
+                : session.state === "PRE_MARKET" || session.state === "CLOSING"
+                  ? "is-amber"
+                  : "is-closed";
+            return (
+              <button
+                key={hub.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={"ve-globe-hub-chip" + (active ? " is-active" : "")}
+                onClick={() => focusFinancialHub(hub)}
+              >
+                <span className={"ve-hub-dot " + tone} aria-hidden="true" />
+                <span className="ve-hub-chip-copy">
+                  <strong>{hub.city}</strong>
+                  <small>
+                    {hub.exchangeLabel} · {session.label}
+                  </small>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="ve-globe-hub-panel">
+          <div className="ve-globe-hub-panel-head">
+            <div>
+              <span className="x1-kicker">
+                {activeHub.city}, {activeHub.country} ·{" "}
+                {activeHub.exchangeLabel}
+              </span>
+              <h3 style={{ margin: "2px 0 0", fontSize: "1.02rem" }}>
+                {activeHub.benchmarkLabel}
+              </h3>
+            </div>
+            <span
+              className={
+                "ve-hub-state-pill " +
+                (activeHubSession.state === "OPEN"
+                  ? "is-open"
+                  : activeHubSession.state === "PRE_MARKET" ||
+                      activeHubSession.state === "CLOSING"
+                    ? "is-amber"
+                    : "is-closed")
+              }
+            >
+              {activeHubSession.label} · {activeHubSession.countdown}
+            </span>
+          </div>
+          <div className="ve-globe-hub-meta">
+            <span>
+              Local: <strong>{activeHubSession.localTime}</strong> (IST{" "}
+              {activeHubSession.istTime})
+            </span>
+            <span>
+              Macro / FX Cue: <strong>{activeHub.fxCue}</strong>
+            </span>
+            <span>
+              Nifty 50 Link: <strong>{activeHub.impactedNiftySector}</strong>
+            </span>
+          </div>
+          <div className="x1-actions" style={{ flexWrap: "wrap", gap: 8 }}>
+            <button
+              type="button"
+              className="x51-accent-btn"
+              style={{ minHeight: 38, fontSize: "0.84rem", padding: "0 12px" }}
+              onClick={() => onOpenAsset(activeHub.benchmarkId)}
+            >
+              <span>Open Chart</span>
+              <ArrowUpRight size={14} aria-hidden="true" />
+            </button>
+            {onScanSector && (
+              <button
+                type="button"
+                className="x1-secondary"
+                style={{ minHeight: 38, fontSize: "0.84rem" }}
+                onClick={() => onScanSector(activeHub.scanFormula)}
+              >
+                <span>Scan Impacted Nifty 50 Sectors</span>
+                <ArrowRight size={14} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </div>
       </div>
       {/* Compact On-Demand Contextual Marker Drawer */}
       {selectedEntity && (
@@ -885,7 +1192,10 @@ export default function StrategicGlobe({
                   <span className="x1-kicker">
                     {selectedEntity.hazard.sourceName} ·{" "}
                     {selectedEntity.hazard.category} ·{" "}
-                    {selectedEntity.hazard.occurredAtUTC.slice(0, 16).replace("T", " ")} UTC
+                    {selectedEntity.hazard.occurredAtUTC
+                      .slice(0, 16)
+                      .replace("T", " ")}{" "}
+                    UTC
                   </span>
                   <h3>{selectedEntity.hazard.title}</h3>
                 </>
@@ -925,7 +1235,8 @@ export default function StrategicGlobe({
             <>
               <p className="x1-caption" style={{ margin: 0 }}>
                 {currentSession?.label || "Schedule unknown"} ·{" "}
-                {currentSession?.localTime || selectedEntity.exchange.timeZone} ·{" "}
+                {currentSession?.localTime || selectedEntity.exchange.timeZone}{" "}
+                ·{" "}
                 {currentSession?.reason || "Official exchange hours reference."}
               </p>
               <div className="x1-actions" style={{ flexWrap: "wrap", gap: 8 }}>
@@ -941,7 +1252,8 @@ export default function StrategicGlobe({
           {selectedEntity.kind === "HAZARD" && (
             <>
               <p className="x1-caption" style={{ margin: 0 }}>
-                Location: {selectedEntity.hazard.place} ({selectedEntity.hazard.lat.toFixed(2)}°,{" "}
+                Location: {selectedEntity.hazard.place} (
+                {selectedEntity.hazard.lat.toFixed(2)}°,{" "}
                 {selectedEntity.hazard.lon.toFixed(2)}°) · Precision:{" "}
                 {selectedEntity.hazard.geoPrecision === "EXACT_COORDINATE"
                   ? "Exact coordinate"
@@ -967,7 +1279,11 @@ export default function StrategicGlobe({
                 <button
                   type="button"
                   className="x51-accent-btn"
-                  style={{ minHeight: 36, fontSize: "0.82rem", padding: "0 11px" }}
+                  style={{
+                    minHeight: 36,
+                    fontSize: "0.82rem",
+                    padding: "0 11px",
+                  }}
                   onClick={() =>
                     onOpenAsset(selectedEntity.country.primaryBenchmark.id)
                   }
@@ -1007,14 +1323,23 @@ export default function StrategicGlobe({
               {geopoliticsPathways.length > 0 && (
                 <details className="x1-small-details">
                   <summary>
-                    Geopolitics → Markets reference pathways (Hypothesis vs Documented)
+                    Geopolitics → Markets reference pathways (Hypothesis vs
+                    Documented)
                   </summary>
-                  <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 6,
+                      marginTop: 8,
+                    }}
+                  >
                     {geopoliticsPathways
                       .filter(
                         (pw) =>
-                          pw.regionIds.includes(selectedEntity.country.regionId) ||
-                          pw.regionIds.includes("global"),
+                          pw.regionIds.includes(
+                            selectedEntity.country.regionId,
+                          ) || pw.regionIds.includes("global"),
                       )
                       .slice(0, 3)
                       .map((pw) => (
@@ -1084,9 +1409,19 @@ export default function StrategicGlobe({
           </dl>
           <details className="x1-small-details" style={{ marginTop: 12 }}>
             <summary>
-              Accessible text index ({EXCHANGES.length} exchanges · {hazards.length} live hazards)
+              Accessible text index ({EXCHANGES.length} exchanges ·{" "}
+              {hazards.length} live hazards)
             </summary>
-            <div style={{ maxHeight: 240, overflowY: "auto", marginTop: 8, display: "flex", flexDirection: "column", gap: 6 }}>
+            <div
+              style={{
+                maxHeight: 240,
+                overflowY: "auto",
+                marginTop: 8,
+                display: "flex",
+                flexDirection: "column",
+                gap: 6,
+              }}
+            >
               {EXCHANGES.map((v) => (
                 <button
                   key={v.id}

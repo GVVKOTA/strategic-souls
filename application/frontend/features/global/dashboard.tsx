@@ -10,17 +10,12 @@ import {
   MoveUp,
   MoveDown,
   RefreshCw,
-  Image as ImageIcon,
   Star,
-  Info,
   Bell,
   Edit3,
   X,
 } from "lucide-react";
-import {
-  PORTFOLIO_BACKDROP_PRESETS,
-  resolvePortfolioBackdropPreset,
-} from "../../../backend/services/profile/banners";
+import { resolvePortfolioBackdropPreset } from "../../../backend/services/profile/banners";
 import type {
   PortfolioBackdropSettings,
   UserProfileSnapshot,
@@ -130,7 +125,9 @@ type Props = {
   onGlobalViewChange: (view: GlobalView, sub?: IntelligenceSubView) => void;
   intelligenceSubView: IntelligenceSubView;
   onIntelligenceSubViewChange: (sub: IntelligenceSubView) => void;
-  onNavigate?: (view: "Global" | "Strategy" | "Community") => void;
+  onNavigate?: (
+    view: "Global" | "Strategy" | "Workspace" | "Community",
+  ) => void;
   earthQuality?: "auto" | "balanced" | "reduced";
   portfolioBackdrop?: PortfolioBackdropSettings;
   onProfileSynced?: (profile: UserProfileSnapshot) => void;
@@ -298,17 +295,17 @@ export default function Global({
   onNavigate,
   earthQuality = "auto",
   portfolioBackdrop,
-  onProfileSynced,
+  onProfileSynced: _onProfileSynced,
   selectedAlert,
   selectedEvent,
 }: Props) {
+  void _onProfileSynced;
   const [listId, setListId] = useState(""),
     [search, setSearch] = useState(""),
     [edit, setEdit] = useState<
       "list" | "portfolio" | "transaction" | "rename" | null
     >(null),
     [busy, setBusy] = useState(false),
-    [backdropEditorOpen, setBackdropEditorOpen] = useState(false),
     [backdropDraft, setBackdropDraft] = useState<PortfolioBackdropSettings>(
       portfolioBackdrop ?? {
         presetId: "b01",
@@ -316,8 +313,7 @@ export default function Global({
         overlay: 0.72,
         blur: 4,
       },
-    ),
-    [uploadMessage, setUploadMessage] = useState("");
+    );
   useEffect(() => {
     if (!portfolioBackdrop) return;
     queueMicrotask(() => setBackdropDraft(portfolioBackdrop));
@@ -343,66 +339,6 @@ export default function Global({
       alive = false;
     };
   }, [authenticated]);
-  async function saveBackdropSettings() {
-    if (!authenticated) {
-      onRequireAuth?.();
-      return;
-    }
-    setBusy(true);
-    try {
-      const res = await api<{ ok: boolean; profile: UserProfileSnapshot }>(
-        "/api/profile",
-        {
-          action: "update-preferences",
-          portfolioBackdrop: backdropDraft,
-        },
-      );
-      onProfileSynced?.(res.profile);
-      setBackdropEditorOpen(false);
-      triggerGoFeedback(
-        "Portfolio banner saved",
-        `portfolio-banner-${backdropDraft.presetId}-${Date.now()}`,
-      );
-      notify("Portfolio banner saved.");
-    } catch (err) {
-      notify(
-        err instanceof Error ? err.message : "Could not save backdrop.",
-        true,
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function handleBackdropFileUpload(file: File | null) {
-    if (!file) return;
-    if (!authenticated) {
-      onRequireAuth?.();
-      return;
-    }
-    setUploadMessage("");
-    const fd = new FormData();
-    fd.append("file", file);
-    fd.append("purpose", "portfolio-backdrop");
-    try {
-      const res = await fetch("/api/media/upload", {
-        method: "POST",
-        body: fd,
-      });
-      const json = (await res.json()) as { error?: string; code?: string };
-      if (!res.ok) {
-        setUploadMessage(
-          json.error ||
-            "Object storage (R2) is not configured yet. Choose one of the 8 curated Obsidian backdrops below.",
-        );
-        return;
-      }
-      setUploadMessage("Backdrop uploaded.");
-    } catch {
-      setUploadMessage(
-        "Upload failed. Choose one of the 8 curated Obsidian backdrops below.",
-      );
-    }
-  }
   const lists = workspace?.records.filter((r) => r.kind === "watchlist") || [],
     activeList = lists.find((l) => l.id === listId) || lists[0],
     portfolios = workspace?.portfolios || [],
@@ -822,6 +758,7 @@ export default function Global({
             onOpenAsset={openAsset}
             onRequireAuth={onRequireAuth}
             onOpenStrategyScan={() => onNavigate?.("Strategy")}
+            onLaunchPulseScan={(formula) => analyze(formula)}
             onCelebration={(label, mutationId) =>
               triggerGoFeedback(label, mutationId)
             }
@@ -1184,6 +1121,7 @@ export default function Global({
               )
             }
             onOpenAsset={openAsset}
+            onScanSector={(formula) => analyze(formula)}
             earthQuality={earthQuality}
             notify={notify}
           />
@@ -1311,6 +1249,7 @@ export default function Global({
               )
             }
             onOpenAsset={openAsset}
+            onScanSector={(formula) => analyze(formula)}
             earthQuality={earthQuality}
             focused
             notify={notify}
@@ -1343,7 +1282,26 @@ export default function Global({
                 </button>
               ))}
             </div>
-            {activeList ? (
+            {authenticated && workspace === null ? (
+              <div
+                style={{ display: "grid", gap: 10, padding: "8px 0" }}
+                role="status"
+                aria-label="Loading watchlists"
+              >
+                <div
+                  className="ve-skel"
+                  style={{ height: 42, borderRadius: 10 }}
+                />
+                <div
+                  className="ve-skel"
+                  style={{ height: 54, borderRadius: 10 }}
+                />
+                <div
+                  className="ve-skel"
+                  style={{ height: 54, borderRadius: 10 }}
+                />
+              </div>
+            ) : activeList ? (
               <>
                 <div className="x1-panel-head">
                   <p>
@@ -1529,7 +1487,7 @@ export default function Global({
               );
             })()}
           </Panel>
-          <Panel title="Find an instrument" kicker="Exact identity matters">
+          <Panel title="Find an instrument" kicker="Instrument directory">
             <label className="x1-search">
               <Search size={17} />
               <input
@@ -1640,15 +1598,6 @@ export default function Global({
                       style={{ gap: 8, flexWrap: "wrap" }}
                     >
                       <button
-                        type="button"
-                        className="x1-secondary"
-                        style={{ minHeight: 40, fontSize: "0.84rem" }}
-                        onClick={() => setBackdropEditorOpen(true)}
-                      >
-                        <ImageIcon size={14} aria-hidden="true" />
-                        <span>Change Banner</span>
-                      </button>
-                      <button
                         className="x1-secondary x1-motion-button"
                         style={{ minHeight: 40, fontSize: "0.84rem" }}
                         onClick={() => openEditor("portfolio")}
@@ -1673,186 +1622,6 @@ export default function Global({
               </div>
             );
           })()}
-          {backdropEditorOpen && (
-            <Modal
-              title="Change Portfolio Banner"
-              onClose={() => setBackdropEditorOpen(false)}
-            >
-              <div
-                style={{ display: "flex", flexDirection: "column", gap: 14 }}
-              >
-                <p className="x1-caption" style={{ margin: 0 }}>
-                  Curated Portfolio backdrops — saved independently from your
-                  public Profile banner.
-                </p>
-                {/* Live Preview Strip */}
-                {(() => {
-                  const previewPreset = resolvePortfolioBackdropPreset(
-                    backdropDraft.presetId,
-                  );
-                  return (
-                    <div
-                      className="x51-portfolio-hero"
-                      style={{ marginBottom: 0, minHeight: 86, padding: 14 }}
-                    >
-                      <div
-                        className="x51-portfolio-backdrop-layer"
-                        style={{
-                          background: previewPreset.gradient,
-                          backgroundPosition: backdropDraft.position,
-                          filter:
-                            backdropDraft.blur > 0
-                              ? `blur(${backdropDraft.blur}px)`
-                              : undefined,
-                        }}
-                        aria-hidden="true"
-                      />
-                      <div
-                        className="x51-portfolio-scrim"
-                        style={{
-                          background: `rgba(7, 8, 9, ${backdropDraft.overlay})`,
-                        }}
-                        aria-hidden="true"
-                      />
-                      <div className="x51-portfolio-hero-inner">
-                        <strong style={{ color: "var(--x1-title-blue)" }}>
-                          {previewPreset.name}
-                        </strong>
-                        <span className="x1-caption">
-                          {previewPreset.description}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })()}
-                <div className="ss-v3-banner-modal-grid">
-                  {PORTFOLIO_BACKDROP_PRESETS.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      className={
-                        "ss-v3-banner-tile" +
-                        (backdropDraft.presetId === preset.id
-                          ? " is-active"
-                          : "")
-                      }
-                      style={{ backgroundImage: preset.gradient }}
-                      onClick={() =>
-                        setBackdropDraft((d) => ({
-                          ...d,
-                          presetId: preset.id,
-                        }))
-                      }
-                    >
-                      <span>{preset.name}</span>
-                    </button>
-                  ))}
-                </div>
-                <label
-                  style={{ display: "flex", flexDirection: "column", gap: 4 }}
-                >
-                  <span className="x1-caption">
-                    Upload custom portfolio image
-                  </span>
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    onChange={(e) =>
-                      void handleBackdropFileUpload(e.target.files?.[0] ?? null)
-                    }
-                  />
-                </label>
-                {uploadMessage && (
-                  <p className="x1-caption" role="status" style={{ margin: 0 }}>
-                    {uploadMessage}
-                  </p>
-                )}
-                <details className="x54-compact-details">
-                  <summary
-                    style={{
-                      cursor: "pointer",
-                      fontSize: "0.84rem",
-                      color: "var(--x1-title-blue)",
-                    }}
-                  >
-                    Fine-tune framing &amp; contrast
-                  </summary>
-                  <div className="x1-form-grid" style={{ marginTop: 10 }}>
-                    <label>
-                      Crop alignment
-                      <select
-                        value={backdropDraft.position}
-                        onChange={(e) =>
-                          setBackdropDraft((d) => ({
-                            ...d,
-                            position: e.target.value as
-                              "top" | "center" | "bottom",
-                          }))
-                        }
-                      >
-                        <option value="top">Top</option>
-                        <option value="center">Center</option>
-                        <option value="bottom">Bottom</option>
-                      </select>
-                    </label>
-                    <label>
-                      Contrast scrim ({Math.round(backdropDraft.overlay * 100)}
-                      %)
-                      <input
-                        type="range"
-                        min={0.45}
-                        max={0.92}
-                        step={0.02}
-                        value={backdropDraft.overlay}
-                        onChange={(e) =>
-                          setBackdropDraft((d) => ({
-                            ...d,
-                            overlay: Number(e.target.value),
-                          }))
-                        }
-                      />
-                    </label>
-                    <label>
-                      Soft blur ({backdropDraft.blur}px)
-                      <input
-                        type="range"
-                        min={0}
-                        max={14}
-                        step={1}
-                        value={backdropDraft.blur}
-                        onChange={(e) =>
-                          setBackdropDraft((d) => ({
-                            ...d,
-                            blur: Number(e.target.value),
-                          }))
-                        }
-                      />
-                    </label>
-                  </div>
-                </details>
-                <div
-                  className="x1-actions"
-                  style={{ justifyContent: "flex-end", gap: 8 }}
-                >
-                  <button
-                    type="button"
-                    className="x1-secondary"
-                    onClick={() => setBackdropEditorOpen(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    className="x1-primary"
-                    disabled={busy}
-                    onClick={() => void saveBackdropSettings()}
-                  >
-                    {busy ? "Saving…" : "Save Banner"}
-                  </button>
-                </div>
-              </div>
-            </Modal>
-          )}
           {portfolio ? (
             <>
               <div className="x1-metrics x1-ledger-metrics">
@@ -1868,22 +1637,27 @@ export default function Global({
                 </div>
                 <div className="x1-data-card">
                   <span>Recorded cash</span>
-                  <strong
-                    className={
-                      portfolio.summary.cash < 0 ? "ve-wrap-value" : undefined
-                    }
-                  >
+                  <strong>
                     {portfolio.summary.cash < 0
-                      ? "Funding not recorded"
+                      ? "—"
                       : formatCurrency(
                           portfolio.summary.cash,
                           portfolio.payload.currency,
                         )}
                   </strong>
                   <span className="x1-caption">
-                    {portfolio.summary.cash < 0
-                      ? `Unfunded buys: ${formatCurrency(Math.abs(portfolio.summary.cash), portfolio.payload.currency)}`
-                      : "Net manual cash ledger"}
+                    {portfolio.summary.cash < 0 ? (
+                      <button
+                        type="button"
+                        className="x1-text-button"
+                        style={{ padding: 0, fontSize: "0.78rem" }}
+                        onClick={() => openEditor("transaction", "DEPOSIT")}
+                      >
+                        + Record cash deposit
+                      </button>
+                    ) : (
+                      "Net manual cash ledger"
+                    )}
                   </span>
                 </div>
                 <div className="x1-data-card">
@@ -1906,31 +1680,6 @@ export default function Global({
                   <span className="x1-caption">Closed positions only</span>
                 </div>
               </div>
-              {portfolio.summary.cash < 0 && (
-                <div className="ss-v3-portfolio-funding-bar" role="note">
-                  <div className="ss-v3-portfolio-funding-copy">
-                    <Info size={16} aria-hidden="true" />
-                    <span>
-                      <strong>Funding not recorded</strong> — buys were logged
-                      without a matching cash deposit. Allocation reflects 100%
-                      of invested cost basis.
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    className="x51-accent-btn"
-                    style={{
-                      minHeight: 38,
-                      padding: "0 12px",
-                      fontSize: "0.82rem",
-                    }}
-                    onClick={() => openEditor("transaction", "DEPOSIT")}
-                  >
-                    <Plus size={14} aria-hidden="true" />
-                    <span>Record deposit</span>
-                  </button>
-                </div>
-              )}
               <PortfolioAllocation
                 currency={portfolio.payload.currency || "INR"}
                 cash={portfolio.summary.cash}

@@ -9,10 +9,7 @@
 import { account, database, rate } from "../../../database/queries/repository";
 import { HttpError } from "../../middleware/security";
 import { bodyHandle, field, id } from "./community-model";
-import {
-  DEFAULT_BANNER_ID,
-  resolveBannerPreset,
-} from "../profile/banners";
+import { DEFAULT_BANNER_ID, resolveBannerPreset } from "../profile/banners";
 import { normalizeAvatarId } from "../profile/avatars";
 import {
   getIndianStateByCode,
@@ -36,6 +33,7 @@ export type PublishedSoulCard = {
   universeLabel: string;
   matchedSymbols: string[];
   evidenceStatus: string;
+  isBlueprint?: boolean;
   sourceAttribution: string;
   riskNote: string;
   audience: PostAudience;
@@ -220,7 +218,10 @@ async function readExtendedProfileMeta(subject: string): Promise<{
         ? Math.max(0.35, Math.min(0.92, p.bannerOverlay))
         : 0.65;
     const rawAge =
-      typeof p.age === "number" && Number.isInteger(p.age) && p.age >= 18 && p.age <= 120
+      typeof p.age === "number" &&
+      Number.isInteger(p.age) &&
+      p.age >= 18 &&
+      p.age <= 120
         ? p.age
         : null;
     const showAge = p.showAge === true;
@@ -236,7 +237,7 @@ async function readExtendedProfileMeta(subject: string): Promise<{
       bannerPresetId: resolveBannerPreset(
         typeof p.bannerPresetId === "string"
           ? p.bannerPresetId
-          : bodyMeta?.banner_id ?? null,
+          : (bodyMeta?.banner_id ?? null),
       ).id,
       bannerPosition: bp,
       bannerOverlay: bo,
@@ -244,7 +245,9 @@ async function readExtendedProfileMeta(subject: string): Promise<{
         typeof p.instagramHandle === "string" ? p.instagramHandle : "",
       websiteUrl: typeof p.websiteUrl === "string" ? p.websiteUrl : "",
       researchInterests: Array.isArray(p.researchInterests)
-        ? p.researchInterests.filter((x): x is string => typeof x === "string").slice(0, 6)
+        ? p.researchInterests
+            .filter((x): x is string => typeof x === "string")
+            .slice(0, 6)
         : [],
     };
   } catch {
@@ -324,6 +327,7 @@ export function buildShareSafeSoulSummary(
   universeLabel: string;
   matchedSymbols: string[];
   evidenceStatus: string;
+  isBlueprint?: boolean;
   sourceAttribution: string;
   riskNote: string;
   blueprintJson: string;
@@ -377,7 +381,9 @@ export function buildShareSafeSoulSummary(
     matches?: number;
     total?: number;
   };
-  const isPrivateCsv = /private user csv|custom_csv/i.test(sourceStr) || String(research.universe ?? "") === "CUSTOM_CSV";
+  const isPrivateCsv =
+    /private user csv|custom_csv/i.test(sourceStr) ||
+    String(research.universe ?? "") === "CUSTOM_CSV";
   const isSimulatedTestCsv =
     isPrivateCsv &&
     /test data|sample test csv|simulated fixture/i.test(
@@ -409,12 +415,13 @@ export function buildShareSafeSoulSummary(
       ? "ADVANCED"
       : "CLASSIC";
   const genome = payload.soulGenome as
-    | { futurePaths?: { status?: string; sampleSize?: number } }
-    | undefined;
+    { futurePaths?: { status?: string; sampleSize?: number } } | undefined;
   const evidenceStatus =
-    genome?.futurePaths?.status === "CALIBRATED_EMPIRICAL"
-      ? `Empirical Twins (n=${genome.futurePaths.sampleSize})`
-      : "Current Filter · Uncalibrated";
+    matchedSymbols.length === 0
+      ? "Formula Blueprint"
+      : genome?.futurePaths?.status === "CALIBRATED_EMPIRICAL"
+        ? `Empirical Twins (n=${genome.futurePaths.sampleSize})`
+        : "Current Filter · Uncalibrated";
   const timeframe = String(research.interval ?? payload.interval ?? "1d");
   const universeLabel = isPrivateCsv
     ? "User-Supplied Private CSV (raw rows redacted)"
@@ -493,7 +500,10 @@ export async function previewSoulPublish(
       .bind(groupId, subject)
       .first<{ role: string }>();
     if (!membership) {
-      throw new HttpError(403, "You must be a member of that group to preview or publish to it.");
+      throw new HttpError(
+        403,
+        "You must be a member of that group to preview or publish to it.",
+      );
     }
   }
   const scanRow = await database()
@@ -517,7 +527,10 @@ export async function previewSoulPublish(
     { ...scanRow, payload: parsedPayload },
     audience,
   );
-  if (input.title !== undefined && (typeof input.title !== "string" || !input.title.trim())) {
+  if (
+    input.title !== undefined &&
+    (typeof input.title !== "string" || !input.title.trim())
+  ) {
     throw new HttpError(400, "Enter a Soul name.");
   }
   const title =
@@ -539,7 +552,9 @@ export async function previewSoulPublish(
     "Raw private CSV OHLCV price rows are stripped; only redacted methodology and matched symbol labels are rendered.",
   ];
   if (!safe.allowed) {
-    redactionsApplied.push("Publish blocked by server source-rights policy (preview cannot downgrade security).");
+    redactionsApplied.push(
+      "Publish blocked by server source-rights policy (preview cannot downgrade security).",
+    );
   }
   return {
     allowed: safe.allowed,
@@ -584,7 +599,10 @@ export async function publishSoulFromScan(
       .bind(groupId, subject)
       .first<{ role: string }>();
     if (!membership) {
-      throw new HttpError(403, "You must be a member of that group to publish to it.");
+      throw new HttpError(
+        403,
+        "You must be a member of that group to publish to it.",
+      );
     }
   }
   const db = database();
@@ -627,9 +645,22 @@ export async function publishSoulFromScan(
     audience,
   );
   if (!safe.allowed) {
-    throw new HttpError(403, safe.blockReason || "Source data rights forbid sharing.");
+    throw new HttpError(
+      403,
+      safe.blockReason || "Source data rights forbid sharing.",
+    );
   }
-  if (input.title !== undefined && (typeof input.title !== "string" || !input.title.trim())) {
+  const asBlueprint = input.asBlueprint === true;
+  if (safe.matchedSymbols.length === 0 && !asBlueprint) {
+    throw new HttpError(
+      400,
+      "This scan had 0 matches. Run a scan with at least 1 match to publish live signals, or publish explicitly as a Formula Blueprint.",
+    );
+  }
+  if (
+    input.title !== undefined &&
+    (typeof input.title !== "string" || !input.title.trim())
+  ) {
     throw new HttpError(400, "Enter a Soul name.");
   }
   const title =
@@ -642,10 +673,10 @@ export async function publishSoulFromScan(
   const summary =
     typeof input.summary === "string" && input.summary.trim()
       ? field(input.summary, "Summary", 400, 1)
-      : String(parsedPayload.description ?? `Published ${safe.mode} Soul Scan on ${safe.timeframe}.`).slice(
-          0,
-          400,
-        );
+      : String(
+          parsedPayload.description ??
+            `Published ${safe.mode} Soul Scan on ${safe.timeframe}.`,
+        ).slice(0, 400);
   const postId = crypto.randomUUID();
   const createdAt = nowIso();
   await db
@@ -695,7 +726,9 @@ export async function publishSoulFromScan(
 function escapeLikePattern(raw: string): string {
   return raw.replace(/[\\%_]/g, (ch) => "\\" + ch);
 }
-function parseFeedCursor(raw?: string): { createdAt: string; id: string } | null {
+function parseFeedCursor(
+  raw?: string,
+): { createdAt: string; id: string } | null {
   if (!raw || typeof raw !== "string") return null;
   const idx = raw.lastIndexOf("|");
   if (idx <= 0) return null;
@@ -720,7 +753,11 @@ export async function listWebSouls(
     before?: string;
     limit?: number;
   } = {},
-): Promise<{ posts: PublishedSoulCard[]; nextCursor: string | null; hasMore: boolean }> {
+): Promise<{
+  posts: PublishedSoulCard[];
+  nextCursor: string | null;
+  hasMore: boolean;
+}> {
   const db = database();
   const viewer = viewerSubject ?? "__guest__";
   const modeQ = (options.mode ?? "ALL").toUpperCase();
@@ -728,7 +765,10 @@ export async function listWebSouls(
   const tfQ = rawTfQ === "24h" ? "1d" : rawTfQ;
   const symQ = (options.symbol ?? "").trim().toUpperCase();
   const searchQ = (options.search ?? "").trim().toLowerCase();
-  const authorQ = (options.authorHandle ?? "").trim().replace(/^@/, "").toLowerCase();
+  const authorQ = (options.authorHandle ?? "")
+    .trim()
+    .replace(/^@/, "")
+    .toLowerCase();
   const parsedCursor = parseFeedCursor(options.cursor ?? options.before);
   const requestedLimit = Number(options.limit);
   const pageSize =
@@ -793,7 +833,11 @@ export async function listWebSouls(
     extraClauses.push(
       "AND (p.created_at < ? OR (p.created_at = ? AND p.id < ?))",
     );
-    bindParams.push(parsedCursor.createdAt, parsedCursor.createdAt, parsedCursor.id);
+    bindParams.push(
+      parsedCursor.createdAt,
+      parsedCursor.createdAt,
+      parsedCursor.id,
+    );
   }
   // Fetch pageSize + 1 (or a slightly larger window when strict symbol post-filtering is requested)
   const sqlLimit = symQ ? Math.min(200, pageSize * 3 + 1) : pageSize + 1;
@@ -885,7 +929,9 @@ export async function listWebSouls(
       const symShort = symQ.includes(":") ? symQ.split(":")[1] : symQ;
       const matchesSym =
         matchedSymbols.some(
-          (s) => s.toUpperCase() === symQ || s.toUpperCase().endsWith(":" + symShort),
+          (s) =>
+            s.toUpperCase() === symQ ||
+            s.toUpperCase().endsWith(":" + symShort),
         ) || r.title.toUpperCase().includes(symShort);
       if (!matchesSym) continue;
     }
@@ -909,7 +955,11 @@ export async function listWebSouls(
       timeframe: r.timeframe,
       universeLabel: r.universe_label,
       matchedSymbols,
-      evidenceStatus: r.evidence_status,
+      evidenceStatus:
+        matchedSymbols.length === 0 ? "Formula Blueprint" : r.evidence_status,
+      isBlueprint:
+        matchedSymbols.length === 0 ||
+        r.evidence_status === "Formula Blueprint",
       sourceAttribution: r.source_attribution,
       riskNote: r.risk_note,
       audience: r.audience,
@@ -1047,7 +1097,12 @@ export async function getPostComments(
        ORDER BY c.created_at ASC, c.id ASC
        LIMIT 100`,
     )
-    .bind(viewerSubject ?? "__guest__", pid, viewerSubject ?? "__guest__", viewerSubject ?? "__guest__")
+    .bind(
+      viewerSubject ?? "__guest__",
+      pid,
+      viewerSubject ?? "__guest__",
+      viewerSubject ?? "__guest__",
+    )
     .all<{
       id: string;
       postId: string;
@@ -1153,7 +1208,8 @@ export async function recordPostView(
       .first<{ n: number }>();
     return { postId: pid, recorded: false, viewCount: Number(row?.n ?? 0) };
   }
-  const actorRateKey = viewerSubject ?? clientFingerprint.slice(0, 48) ?? "guest";
+  const actorRateKey =
+    viewerSubject ?? clientFingerprint.slice(0, 48) ?? "guest";
   await rate(actorRateKey + ":v3-post-view", 120, 60_000);
   const viewerKey = await sha256HexShort(
     viewerSubject ? `u:${viewerSubject}` : `g:${clientFingerprint}`,
@@ -1190,10 +1246,13 @@ export async function recordPostShare(
   if (!post) {
     throw new HttpError(404, "Published Soul not found or access restricted.");
   }
-  const actorRateKey = viewerSubject ?? clientFingerprint.slice(0, 48) ?? "guest";
+  const actorRateKey =
+    viewerSubject ?? clientFingerprint.slice(0, 48) ?? "guest";
   await rate(actorRateKey + ":v3-post-share", 30, 60_000);
   const channelUpper = String(rawChannel ?? "LINK").toUpperCase();
-  const channel = ["LINK", "NATIVE", "COPY", "DM", "ROOM"].includes(channelUpper)
+  const channel = ["LINK", "NATIVE", "COPY", "DM", "ROOM"].includes(
+    channelUpper,
+  )
     ? channelUpper
     : "LINK";
   const actorKey = await sha256HexShort(
@@ -1237,11 +1296,17 @@ export async function getPublicResearcherProfile(
     }>();
   if (!target) throw new HttpError(404, "Body ID not found.");
   const isMe = viewerSubject === target.subject;
-  if (!isMe && viewerSubject && (await isBlocked(viewerSubject, target.subject))) {
+  if (
+    !isMe &&
+    viewerSubject &&
+    (await isBlocked(viewerSubject, target.subject))
+  ) {
     throw new HttpError(404, "Body ID not found.");
   }
   const prefs = await db
-    .prepare("SELECT discoverable, messages FROM x2_social_preferences WHERE subject=?")
+    .prepare(
+      "SELECT discoverable, messages FROM x2_social_preferences WHERE subject=?",
+    )
     .bind(target.subject)
     .first<{ discoverable: number; messages: string }>();
   const discoverable = !!prefs?.discoverable;
@@ -1384,7 +1449,11 @@ export async function searchPublicResearchers(
   }));
   items.sort((a, b) => {
     const rank = (h: string) =>
-      h.toLowerCase() === cleaned ? 0 : h.toLowerCase().startsWith(cleaned) ? 1 : 2;
+      h.toLowerCase() === cleaned
+        ? 0
+        : h.toLowerCase().startsWith(cleaned)
+          ? 1
+          : 2;
     return rank(a.handle) - rank(b.handle) || a.handle.localeCompare(b.handle);
   });
   return { researchers: items.slice(0, 12) };
@@ -1418,7 +1487,11 @@ export async function listProfileConnections(
     .first<{ subject: string; handle: string }>();
   if (!target) throw new HttpError(404, "Body ID not found.");
   const isTargetMe = viewerSubject === target.subject;
-  if (!isTargetMe && viewerSubject && (await isBlocked(viewerSubject, target.subject))) {
+  if (
+    !isTargetMe &&
+    viewerSubject &&
+    (await isBlocked(viewerSubject, target.subject))
+  ) {
     throw new HttpError(404, "Body ID not found.");
   }
   const prefs = await db
@@ -1435,21 +1508,24 @@ export async function listProfileConnections(
           .bind(viewerSubject, target.subject)
           .first()
       : null;
-    const sharedGroup = !activeFollower && viewerSubject
-      ? await db
-          .prepare(
-            "SELECT 1 FROM x1_memberships a JOIN x1_memberships b ON b.group_id=a.group_id WHERE a.subject=? AND b.subject=? LIMIT 1",
-          )
-          .bind(viewerSubject, target.subject)
-          .first()
-      : null;
+    const sharedGroup =
+      !activeFollower && viewerSubject
+        ? await db
+            .prepare(
+              "SELECT 1 FROM x1_memberships a JOIN x1_memberships b ON b.group_id=a.group_id WHERE a.subject=? AND b.subject=? LIMIT 1",
+            )
+            .bind(viewerSubject, target.subject)
+            .first()
+        : null;
     if (!activeFollower && !sharedGroup) {
       throw new HttpError(404, "Body ID not found or profile is private.");
     }
   }
   const viewer = viewerSubject ?? "__guest__";
-  const joinCol = kind === "followers" ? "f.follower_subject" : "f.target_subject";
-  const filterCol = kind === "followers" ? "f.target_subject" : "f.follower_subject";
+  const joinCol =
+    kind === "followers" ? "f.follower_subject" : "f.target_subject";
+  const filterCol =
+    kind === "followers" ? "f.target_subject" : "f.follower_subject";
   const rows = await db
     .prepare(
       `SELECT
@@ -1554,7 +1630,9 @@ export async function mutateResearchNetwork(
       throw new HttpError(404, "Published Soul not found.");
     }
     const existing = await db
-      .prepare("SELECT 1 AS yes FROM v3_post_likes WHERE post_id=? AND subject=?")
+      .prepare(
+        "SELECT 1 AS yes FROM v3_post_likes WHERE post_id=? AND subject=?",
+      )
       .bind(postId, subject)
       .first<{ yes: number }>();
     const wantLiked =
@@ -1621,7 +1699,8 @@ export async function mutateResearchNetwork(
       )
       .bind(postId, subject)
       .first<{ id: string; pinned: number }>();
-    if (!post) throw new HttpError(404, "Only the author can pin their published Soul.");
+    if (!post)
+      throw new HttpError(404, "Only the author can pin their published Soul.");
     if (pinned && !post.pinned) {
       const countRow = await db
         .prepare(
@@ -1634,7 +1713,9 @@ export async function mutateResearchNetwork(
       }
     }
     await db
-      .prepare("UPDATE x51_web_souls SET pinned=? WHERE id=? AND author_subject=?")
+      .prepare(
+        "UPDATE x51_web_souls SET pinned=? WHERE id=? AND author_subject=?",
+      )
       .bind(pinned ? 1 : 0, postId, subject)
       .run();
     return { pinned };
@@ -1689,7 +1770,8 @@ export async function mutateResearchNetwork(
   if (action === "copy-soul") {
     const postId = id(input.postId, "Post");
     const post = await getAuthorizedWebSoulById(subject, postId);
-    if (!post) throw new HttpError(404, "Published Soul not found or restricted.");
+    if (!post)
+      throw new HttpError(404, "Published Soul not found or restricted.");
     const draftId = crypto.randomUUID();
     const copyName = `${post.title.slice(0, 74)} (Copy of @${post.authorHandle})`;
     const definition = {
@@ -1846,7 +1928,8 @@ export async function mutateResearchNetwork(
         )
         .bind(now, follower.subject, subject)
         .run();
-      if (!res.meta.changes) throw new HttpError(404, "Pending follow request not found.");
+      if (!res.meta.changes)
+        throw new HttpError(404, "Pending follow request not found.");
       await pushNotification(
         follower.subject,
         "FOLLOW_APPROVED",

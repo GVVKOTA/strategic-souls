@@ -41,7 +41,9 @@ export default function SettingsPrivacySection({
       </div>
       <div className="x6-setting-row">
         <span>Privacy contact</span>
-        <a href={`mailto:${APP_RELEASE.supportEmail}`}>{APP_RELEASE.supportEmail}</a>
+        <a href={`mailto:${APP_RELEASE.supportEmail}`}>
+          {APP_RELEASE.supportEmail}
+        </a>
       </div>
       {profile.hasCommunityProfile ? (
         <>
@@ -51,7 +53,7 @@ export default function SettingsPrivacySection({
                 <strong>Legacy private profile (@{profile.handle})</strong>
                 <p className="x1-caption">
                   Your profile remains hidden until you opt in. Public discovery
-                  never exposes DMs, portfolios, GRAVEYARD scans, or email.
+                  never exposes DMs, portfolios, Scan History, or email.
                 </p>
               </div>
               <button
@@ -74,7 +76,7 @@ export default function SettingsPrivacySection({
                 <strong>Public researcher profile (@{profile.handle})</strong>
                 <p className="x1-caption">
                   Your @handle and published Souls are discoverable. Direct
-                  messages, portfolios, GRAVEYARD scans, and email stay strictly
+                  messages, portfolios, Scan History, and email stay strictly
                   private.
                 </p>
               </div>
@@ -109,7 +111,8 @@ export default function SettingsPrivacySection({
             <div>
               <strong>Share read receipts</strong>
               <p className="x1-caption">
-                Only notifies peers that you read a direct message when turned on.
+                Only notifies peers that you read a direct message when turned
+                on.
               </p>
             </div>
             <button
@@ -160,13 +163,17 @@ export default function SettingsPrivacySection({
       {/* Relocated from removed Account & Data category (X3-065) */}
       <div
         className="x6-setting-row"
-        style={{ marginTop: 18, paddingTop: 16, borderTop: "1px solid var(--x51-hairline)" }}
+        style={{
+          marginTop: 18,
+          paddingTop: 16,
+          borderTop: "1px solid var(--x51-hairline)",
+        }}
       >
         <div>
           <strong>Export your private data</strong>
           <p className="x1-caption">
             Downloads a bounded JSON snapshot of your watchlists, portfolios,
-            GRAVEYARD Soul Scans, and community contributions.
+            Scan History, and community contributions.
           </p>
         </div>
         <a
@@ -184,7 +191,7 @@ export default function SettingsPrivacySection({
         <h3>Delete account &amp; personal data</h3>
         <p className="x1-caption">
           Permanently deletes your account, sessions, watchlists, portfolios,
-          GRAVEYARD scans, and profile data. This action cannot be undone.
+          Scan History, and profile data. This action cannot be undone.
         </p>
         {!eraseOpen ? (
           <button

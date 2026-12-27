@@ -4,7 +4,7 @@ import {
   AssetPicker,
   useAssetCatalog,
 } from "../../components/workspace/asset-picker";
-import { ArrowRight, FlaskConical } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import {
   bsm,
   cagr,
@@ -991,18 +991,10 @@ export default function FormulaLab({ notify }: { notify: Notice }) {
             {growth}
           </div>
         ) : (
-          <Empty title="Make the assumptions explicit">
-            Enter values and calculate. Defaults are educational examples, not
-            current market prices.
+          <Empty title="Ready to calculate">
+            Choose inputs and click Calculate to view verified outputs.
           </Empty>
         )}
-        <div className="x1-source-note">
-          <FlaskConical size={19} />
-          <p>
-            No trading, historical performance or investment recommendation is
-            generated.
-          </p>
-        </div>
       </Panel>
     </div>
   );

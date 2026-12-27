@@ -26,7 +26,10 @@ import {
   researchUniverse,
   type ResearchUniverse,
 } from "../market-data/data-service";
-import { evaluateNifty50PackedScan } from "../market-data/nifty50-pack-scan";
+import {
+  evaluateNifty50PackedScan,
+  loadNifty50PackedDatasets,
+} from "../market-data/nifty50-pack-scan";
 import { backtestResearch } from "../../engines/backtest";
 import {
   projectResearchSnapshot,
@@ -724,7 +727,39 @@ function computeBreadthSummary(rows: readonly ScanResult[]) {
   };
 }
 
-function compactScanResultsForStorage(
+function compactMetricsForStorage(
+  m: ScanResult["metrics"],
+): ScanResult["metrics"] | undefined {
+  if (!m) return undefined;
+  const out: Record<string, number | boolean> = {};
+  for (const [key, value] of Object.entries(m)) {
+    if (value !== null && value !== undefined) {
+      out[key] = value;
+    }
+  }
+  return out as unknown as ScanResult["metrics"];
+}
+
+function topUnknownReason(rows: readonly ScanResult[]): string | null {
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    if (row.status !== "UNKNOWN") continue;
+    const reason = row.reasons?.[0]?.trim();
+    if (!reason) continue;
+    counts.set(reason, (counts.get(reason) ?? 0) + 1);
+  }
+  let bestReason: string | null = null;
+  let bestCount = 0;
+  for (const [reason, count] of counts.entries()) {
+    if (count > bestCount) {
+      bestReason = reason;
+      bestCount = count;
+    }
+  }
+  return bestReason;
+}
+
+export function compactScanResultsForStorage(
   allRows: readonly ScanResult[],
   formula: string,
   isLargeUniverse: boolean,
@@ -741,7 +776,9 @@ function compactScanResultsForStorage(
           reasons: (r.reasons ?? []).slice(0, 2),
           latestEventAt: r.latestEventAt,
           source: r.source,
-          ...(r.metrics ? { metrics: r.metrics } : {}),
+          ...(r.metrics
+            ? { metrics: compactMetricsForStorage(r.metrics) }
+            : {}),
         } as ScanResult,
         score: analysis.score,
         changePct: r.metrics?.changePct ?? -999,
@@ -755,11 +792,23 @@ function compactScanResultsForStorage(
     )
     .map((x) => x.row);
 
+  if (allRows.length <= 60) {
+    const nonMatched = allRows
+      .filter((r) => r.status !== "PASS")
+      .map((r) => ({
+        instrumentId: r.instrumentId,
+        status: r.status,
+        reasons: r.status === "UNKNOWN" ? (r.reasons ?? []).slice(0, 1) : [],
+        latestEventAt: r.latestEventAt,
+        source: r.source,
+        ...(r.metrics ? { metrics: compactMetricsForStorage(r.metrics) } : {}),
+      }));
+    return [...matched, ...nonMatched];
+  }
+
   if (matched.length > 0) {
-    // Cap persisted match rows at 120 highest-scored picks to keep D1 payload strictly compact (<40 KB).
     return matched.slice(0, 120);
   }
-  // When 0 stocks matched, keep top 20 evaluated rows for the Evaluated Market Snapshot table.
   return allRows
     .filter((r) => r.status === "FAIL")
     .slice(0, 20)
@@ -769,7 +818,7 @@ function compactScanResultsForStorage(
       reasons: [],
       latestEventAt: r.latestEventAt,
       source: r.source,
-      ...(r.metrics ? { metrics: r.metrics } : {}),
+      ...(r.metrics ? { metrics: compactMetricsForStorage(r.metrics) } : {}),
     }));
 }
 
@@ -1403,7 +1452,9 @@ export async function mutateWorkspace(
       Math.min(60, Math.round(Number(input.horizonBars ?? 10))),
     );
     const universe =
-      input.universe === "CONNECTED_MARKETS"
+      input.universe === "CONNECTED_MARKETS" ||
+      input.universe === "NIFTY_50" ||
+      input.universe === "NIFTY_500"
         ? "CONNECTED_MARKETS"
         : "ECB_DAILY";
     const interval = normalizeIntervalInput(String(input.interval ?? "1d"));
@@ -1470,14 +1521,42 @@ export async function mutateWorkspace(
       if (completed) return completed;
       throw new HttpError(503, "The prior scan could not be confirmed.");
     }
+    let drawPersisted = false;
     try {
-      const data = await scanSource(
-        subject,
-        definition,
-        input.customCsv,
-        windowBars,
-        traceId,
-      );
+      const canUsePackedDraw =
+        definition.interval === "1d" &&
+        !definition.instrumentIds?.length &&
+        !(
+          typeof input.customCsv === "string" &&
+          input.customCsv.trim().length > 0
+        ) &&
+        (definition.universePreset === "MARKET" ||
+          definition.universePreset === "NIFTY_50" ||
+          definition.universePreset === "NIFTY_500" ||
+          (!definition.universePreset &&
+            definition.universe === "CONNECTED_MARKETS"));
+      const packedDraw = canUsePackedDraw
+        ? await loadNifty50PackedDatasets("full")
+        : null;
+      const data = packedDraw
+        ? {
+            datasets: packedDraw.datasets,
+            excluded: [] as ResearchUniverse["excluded"],
+            discoveredCount: 50,
+            authorizedCount: packedDraw.datasets.length,
+            asOf: packedDraw.asOf,
+            source: `IndianAPI Nifty 50 (${packedDraw.datasets.length} / 50 cached NSE stocks)`,
+            pointInTime: false,
+            lineage: [] as ResearchUniverse["lineage"],
+            rights: { storage: false, display: true, derivedDisplay: true },
+          }
+        : await scanSource(
+            subject,
+            definition,
+            input.customCsv,
+            windowBars,
+            traceId,
+          );
       if (!data.datasets.length) {
         await releaseScanReservation(db, reservation.id, subject, "FAILED");
         throw new HttpError(
@@ -1557,10 +1636,27 @@ export async function mutateWorkspace(
       };
       const retainedDrawDatasets = data.datasets.filter(isRetainableRawDataset);
       const isLargeDrawUniverse =
-        data.datasets.length > 50 && retainedDrawDatasets.length === 0;
+        data.datasets.length >= 50 && retainedDrawDatasets.length === 0;
       const drawBreadth = computeBreadthSummary(results.results);
       const storedDrawRows = isLargeDrawUniverse
-        ? results.results.filter((r) => r.status === "PASS").slice(0, 60)
+        ? results.results.length <= 60
+          ? results.results.map((r) => ({
+              instrumentId: r.instrumentId,
+              status: r.status,
+              reasons:
+                r.status === "PASS" || r.status === "UNKNOWN"
+                  ? r.reasons.slice(0, 1)
+                  : [],
+              latestEventAt: r.latestEventAt,
+              source: r.source,
+              ...("patternFit" in r && typeof r.patternFit === "number"
+                ? { patternFit: r.patternFit }
+                : {}),
+              ...("metrics" in r && r.metrics
+                ? { metrics: compactMetricsForStorage(r.metrics) }
+                : {}),
+            }))
+          : results.results.filter((r) => r.status === "PASS").slice(0, 60)
         : archivalScanRows(results.results);
       const payload = {
         scanTier: "ADVANCED",
@@ -1658,6 +1754,7 @@ export async function mutateWorkspace(
         digest: await digest(payload),
         completedAt: asOf,
       });
+      drawPersisted = true;
       await recordCompletedScanObservations({
         subject,
         scanId: id,
@@ -1669,7 +1766,7 @@ export async function mutateWorkspace(
         dataVersion: "nifty-50-v1",
         matches: results.results.filter((r) => r.status === "PASS"),
         totalEvaluated: results.eligible,
-      });
+      }).catch(() => {});
       const projection = await projectResearchSnapshot(
         { ...payload, results },
         false,
@@ -1683,7 +1780,9 @@ export async function mutateWorkspace(
         scanQuota: await getScanQuotaSummary(db, subject).catch(() => null),
       };
     } catch (err) {
-      await releaseScanReservation(db, reservation.id, subject, "FAILED");
+      if (!drawPersisted) {
+        await releaseScanReservation(db, reservation.id, subject, "FAILED");
+      }
       throw err;
     }
   }
@@ -1734,6 +1833,7 @@ export async function mutateWorkspace(
       if (completed) return completed;
       throw new HttpError(503, "The prior scan could not be confirmed.");
     }
+    let scanPersisted = false;
     try {
       const canUsePackedNifty50 =
         definition.interval === "1d" &&
@@ -1795,7 +1895,8 @@ export async function mutateWorkspace(
               blocked: packedReport.eligible === 0,
               reason:
                 packedReport.eligible === 0
-                  ? "No eligible Nifty 50 instruments had enough completed bars for this rule."
+                  ? (topUnknownReason(packedReport.results) ??
+                    "No eligible Nifty 50 instruments had enough completed bars for this rule.")
                   : null,
               accounting: {
                 discovered,
@@ -2038,7 +2139,8 @@ export async function mutateWorkspace(
         digest: await digest(payload),
         completedAt: asOf,
       });
-      await persistScanLineage(subject, reproducibility);
+      scanPersisted = true;
+      await persistScanLineage(subject, reproducibility).catch(() => {});
       await recordCompletedScanObservations({
         subject,
         scanId: id,
@@ -2050,7 +2152,7 @@ export async function mutateWorkspace(
         dataVersion: reproducibility.universeVersion,
         matches: originalMatches,
         totalEvaluated: results.eligible,
-      });
+      }).catch(() => {});
       const responsePayload = isLargeUniverse
         ? {
             ...payload,
@@ -2081,7 +2183,9 @@ export async function mutateWorkspace(
         scanQuota: await getScanQuotaSummary(db, subject).catch(() => null),
       };
     } catch (err) {
-      await releaseScanReservation(db, reservation.id, subject, "FAILED");
+      if (!scanPersisted) {
+        await releaseScanReservation(db, reservation.id, subject, "FAILED");
+      }
       throw err;
     }
   }

@@ -42,6 +42,7 @@ const fields = [
   ["bbupper20", "Bollinger Upper (20,2)"],
   ["bblower20", "Bollinger Lower (20,2)"],
   ["volume", "Volume"],
+  ["volsma20", "Volume SMA (20)"],
   ["atr14", "ATR (14)"],
   ["adx14", "ADX (14)"],
   ["plusdi14", "+DI (14)"],
@@ -146,39 +147,83 @@ export function RuleEditor({
             </select>
           </label>
           {tree.rule.rightField ? (
-            <label>
-              <span className="ss-rule-label">Target</span>
-              <select
-                aria-label={`Rule ${path} target indicator`}
-                value={tree.rule.rightField}
-                onChange={(e) => {
-                  const nextVal = e.target.value;
-                  if (nextVal === "__NUMBER__") {
-                    const { rightField: _removed, ...rest } = tree.rule;
-                    void _removed;
-                    onChange({
-                      ...tree,
-                      rule: {
-                        ...rest,
-                        value: Number.isFinite(rest.value) ? rest.value : 0,
-                      },
-                    });
-                  } else {
-                    onChange({
-                      ...tree,
-                      rule: { ...tree.rule, rightField: nextVal },
-                    });
-                  }
-                }}
-              >
-                {fields.map(([value, label]) => (
-                  <option value={value} key={value}>
-                    {label}
-                  </option>
-                ))}
-                <option value="__NUMBER__">Numeric threshold…</option>
-              </select>
-            </label>
+            <>
+              <label>
+                <span className="ss-rule-label">Target</span>
+                <select
+                  aria-label={`Rule ${path} target indicator`}
+                  value={tree.rule.rightField}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    if (nextVal === "__NUMBER__") {
+                      const {
+                        rightField: _removed,
+                        rightMultiplier: _removedMult,
+                        ...rest
+                      } = tree.rule;
+                      void _removed;
+                      void _removedMult;
+                      onChange({
+                        ...tree,
+                        rule: {
+                          ...rest,
+                          value: Number.isFinite(rest.value) ? rest.value : 0,
+                        },
+                      });
+                    } else {
+                      onChange({
+                        ...tree,
+                        rule: {
+                          ...tree.rule,
+                          rightField: nextVal,
+                          ...(nextVal === "volsma20" &&
+                          !tree.rule.rightMultiplier
+                            ? { rightMultiplier: 1.5 }
+                            : {}),
+                        },
+                      });
+                    }
+                  }}
+                >
+                  {fields.map(([value, label]) => (
+                    <option value={value} key={value}>
+                      {label}
+                    </option>
+                  ))}
+                  <option value="__NUMBER__">Numeric threshold…</option>
+                </select>
+              </label>
+              {(tree.rule.rightField === "volsma20" ||
+                typeof tree.rule.rightMultiplier === "number") && (
+                <label style={{ maxWidth: 96 }}>
+                  <span className="ss-rule-label">Multiplier</span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min={0.1}
+                    max={20}
+                    aria-label={`Rule ${path} multiplier`}
+                    value={
+                      typeof tree.rule.rightMultiplier === "number" &&
+                      Number.isFinite(tree.rule.rightMultiplier)
+                        ? tree.rule.rightMultiplier
+                        : 1
+                    }
+                    onChange={(e) => {
+                      const parsed = Number(e.target.value);
+                      onChange({
+                        ...tree,
+                        rule: {
+                          ...tree.rule,
+                          rightMultiplier:
+                            Number.isFinite(parsed) && parsed > 0 ? parsed : 1,
+                        },
+                      });
+                    }}
+                  />
+                </label>
+              )}
+            </>
           ) : (
             <label>
               <span className="ss-rule-label">Threshold</span>

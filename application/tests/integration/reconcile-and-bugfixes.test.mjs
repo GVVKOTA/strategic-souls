@@ -786,12 +786,10 @@ test("UI Source Contracts: Strategy reconciliation, SOUL MEMORY, SCAN_COMPLETE, 
   );
   assert.match(snapshotComp, /status === "UNKNOWN".*Insufficient data/);
   assert.match(snapshotComp, /status === "WITHHELD".*Withheld/);
-  assert.match(
-    dashboard,
-    /action: "update-preferences",\s*portfolioBackdrop: backdropDraft/,
-  );
+  assert.doesNotMatch(dashboard, /Change Banner/);
   assert.match(dashboard, /<strong>\{openHoldings\.length\}<\/strong>/);
-  assert.match(globeCanvas, /key=\{retryNonce\}/);
+  assert.match(globeCanvas, /ve-globe-2d-fallback/);
+  assert.doesNotMatch(globeCanvas, /WebGL 3D renderer unavailable/);
   assert.match(
     shellWs,
     /if \(next === "Global"\) setGlobalViewState\("DASHBOARD"\)/,

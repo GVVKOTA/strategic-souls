@@ -49,7 +49,11 @@ export default function FormulaPickerModal({
     return (
       <div
         key={(pinned ? "pin-" : "") + p.id}
-        className={"x56-formula-item" + (isSelected ? " is-active" : "")}
+        className={
+          "x56-formula-item" +
+          (isSelected ? " is-active" : "") +
+          (p.requiresOhlc ? " is-ohlc-unavailable" : "")
+        }
       >
         <div className="x56-formula-item-top">
           <button
@@ -63,6 +67,14 @@ export default function FormulaPickerModal({
             <div className="x56-formula-title-row">
               <span className="x54-formula-rank-badge">{p.rankCode}</span>
               <span className="x56-formula-title">{p.label}</span>
+              {p.requiresOhlc && (
+                <span
+                  className="x56-ohlc-badge"
+                  title="IndianAPI daily history supplies Close + Volume only"
+                >
+                  Needs OHLC · unavailable
+                </span>
+              )}
             </div>
             <p className="x56-formula-meaning">{p.shortDescription}</p>
           </button>
@@ -103,8 +115,8 @@ export default function FormulaPickerModal({
       <div className="x56-formula-modal-shell">
         <div className="x56-formula-modal-subhead">
           <p className="x56-formula-modal-subtitle">
-            Select any formula to load and customize its parameters. Pin favorites
-            to keep them on top.
+            Select any formula to load and customize its parameters. Pin
+            favorites to keep them on top.
           </p>
           <span className="x56-formula-count-badge">
             {filteredPresets.total} of {CLASSIC_50_PRESETS.length}
@@ -131,10 +143,16 @@ export default function FormulaPickerModal({
             </button>
           )}
         </div>
-        <div className="x56-formula-chip-bar" role="group" aria-label="Formula categories">
+        <div
+          className="x56-formula-chip-bar"
+          role="group"
+          aria-label="Formula categories"
+        >
           <button
             type="button"
-            className={"x51-chip" + (formulaCategory === "ALL" ? " is-active" : "")}
+            className={
+              "x51-chip" + (formulaCategory === "ALL" ? " is-active" : "")
+            }
             onClick={() => setFormulaCategory("ALL")}
           >
             All ({CLASSIC_50_PRESETS.length})
@@ -143,7 +161,9 @@ export default function FormulaPickerModal({
             <button
               key={cat}
               type="button"
-              className={"x51-chip" + (formulaCategory === cat ? " is-active" : "")}
+              className={
+                "x51-chip" + (formulaCategory === cat ? " is-active" : "")
+              }
               onClick={() => setFormulaCategory(cat)}
             >
               {cat} ({CLASSIC_CATEGORY_COUNTS[cat]})
@@ -158,7 +178,10 @@ export default function FormulaPickerModal({
               </small>
               {filteredPresets.pinned.map((p) => renderItem(p, true))}
               {filteredPresets.unpinned.length > 0 && (
-                <small className="x1-caption" style={{ paddingLeft: 4, marginTop: 4 }}>
+                <small
+                  className="x1-caption"
+                  style={{ paddingLeft: 4, marginTop: 4 }}
+                >
                   All Classic Formulas
                 </small>
               )}

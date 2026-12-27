@@ -5,11 +5,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 function stripComments(src) {
-  return src
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/(^|\s)\/\/.*$/gm, "");
+  return src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "");
 }
-test("X5.5 P2: Scan History heading preserves Graveyard subtitle cleanly", () => {
+test("X5.5 P2: Scan History heading uses crisp plain product copy without jargon", () => {
   const strat =
     readFileSync("frontend/features/strategy/workspace.tsx", "utf8") +
     "\n" +
@@ -20,8 +18,13 @@ test("X5.5 P2: Scan History heading preserves Graveyard subtitle cleanly", () =>
   assert.ok(wrapMatch, "x53-graveyard-title-wrap must exist");
   const inner = wrapMatch[1];
   assert.match(inner, />\s*Scan History\s*</);
-  assert.match(inner, /Graveyard/i);
-  assert.doesNotMatch(inner, /<p\b/i, "Scan History must have NO verbose paragraph");
+  assert.doesNotMatch(inner, />\s*Graveyard\b/i);
+  assert.doesNotMatch(inner, /Graveyard\s*·/i);
+  assert.doesNotMatch(
+    inner,
+    /<p\b/i,
+    "Scan History must have NO verbose paragraph",
+  );
   assert.doesNotMatch(strat, /Immutable personal scan archive/i);
 });
 test("X5.5 P2: canonical brand vocabulary applied and internal jargon removed from visible UI", () => {
@@ -44,14 +47,46 @@ test("X5.5 P2: canonical brand vocabulary applied and internal jargon removed fr
   ];
   for (const file of uiFiles) {
     const clean = stripComments(readFileSync(file, "utf8"));
-    assert.doesNotMatch(clean, /@BodyID/, `${file} must not display literal @BodyID`);
-    assert.doesNotMatch(clean, /Community Web/, `${file} must use Soul Feed instead of Community Web`);
-    assert.doesNotMatch(clean, /Post Soul/, `${file} must use Publish Soul instead of Post Soul`);
-    assert.doesNotMatch(clean, /Cloudflare D1/, `${file} must not expose Cloudflare D1 jargon`);
-    assert.doesNotMatch(clean, /Checking authorized conversations/, `${file} must use plain loading copy`);
-    assert.doesNotMatch(clean, /server-authorized/, `${file} must not expose server-authorized jargon`);
-    assert.doesNotMatch(clean, /COVERAGE BLOCKED|COVERAGE VERIFIED/, `${file} must use plain coverage labels`);
-    assert.doesNotMatch(clean, /PBKDF2-SHA256/, `${file} must reserve PBKDF2-SHA256 for /trust page`);
+    assert.doesNotMatch(
+      clean,
+      /@BodyID/,
+      `${file} must not display literal @BodyID`,
+    );
+    assert.doesNotMatch(
+      clean,
+      /Community Web/,
+      `${file} must use Soul Feed instead of Community Web`,
+    );
+    assert.doesNotMatch(
+      clean,
+      /Post Soul/,
+      `${file} must use Publish Soul instead of Post Soul`,
+    );
+    assert.doesNotMatch(
+      clean,
+      /Cloudflare D1/,
+      `${file} must not expose Cloudflare D1 jargon`,
+    );
+    assert.doesNotMatch(
+      clean,
+      /Checking authorized conversations/,
+      `${file} must use plain loading copy`,
+    );
+    assert.doesNotMatch(
+      clean,
+      /server-authorized/,
+      `${file} must not expose server-authorized jargon`,
+    );
+    assert.doesNotMatch(
+      clean,
+      /COVERAGE BLOCKED|COVERAGE VERIFIED/,
+      `${file} must use plain coverage labels`,
+    );
+    assert.doesNotMatch(
+      clean,
+      /PBKDF2-SHA256/,
+      `${file} must reserve PBKDF2-SHA256 for /trust page`,
+    );
   }
   const commShell = readFileSync(
     "frontend/features/community/research-network-shell.tsx",
@@ -60,9 +95,12 @@ test("X5.5 P2: canonical brand vocabulary applied and internal jargon removed fr
   const chatsIdx = commShell.indexOf(">Chats<");
   const soulsIdx = commShell.indexOf(">Souls<");
   const roomsIdx = commShell.indexOf(">Rooms<");
-  assert.ok(chatsIdx > -1 && soulsIdx > chatsIdx && roomsIdx > soulsIdx, "Community tabs must be ordered Chats -> Souls -> Rooms");
+  assert.ok(
+    chatsIdx > -1 && soulsIdx > chatsIdx && roomsIdx > soulsIdx,
+    "Community tabs must be ordered Chats -> Souls -> Rooms",
+  );
   assert.match(commShell, />Soul Network</);
-  assert.match(commShell, />Try this formula</);
+  assert.match(commShell, />Clone to Scan</);
   assert.match(commShell, /ss-v3-comm-tabs/);
   const profileSheet = readFileSync(
     "frontend/features/community/public-profile-sheet.tsx",
@@ -75,7 +113,7 @@ test("X5.5 P2: canonical brand vocabulary applied and internal jargon removed fr
     "\n" +
     readFileSync("frontend/features/strategy/graveyard-panel.tsx", "utf8");
   assert.match(strat, /Publish Soul/);
-  assert.match(strat, /GRAVEYARD/);
+  assert.match(strat, /Scan History/);
   assert.match(strat, /Run Scan/);
   assert.match(strat, /Review/);
 });
@@ -86,10 +124,16 @@ test("X5.5 P2: code-splitting, 3D Globe buffer/motion/timeout optimizations & ca
   );
   assert.match(commShell, /lazy\(\(\) => import\("\.\/dashboard"\)\)/);
   assert.match(commShell, /lazy\(\(\) =>\s*import\("\.\/social-workspace"\)/);
-  const strat = readFileSync("frontend/features/strategy/workspace.tsx", "utf8");
+  const strat = readFileSync(
+    "frontend/features/strategy/workspace.tsx",
+    "utf8",
+  );
   assert.match(strat, /lazy\(\(\) => import\("\.\/formula-lab"\)\)/);
   assert.match(strat, /lazy\(\(\) => import\("\.\/draw-canvas"\)\)/);
-  const globe = readFileSync("frontend/features/global/globe-canvas.tsx", "utf8");
+  const globe = readFileSync(
+    "frontend/features/global/globe-canvas.tsx",
+    "utf8",
+  );
   assert.match(globe, /new Set<WebGLBuffer>\(\)/);
   assert.match(globe, /buffers\.delete\(/);
   assert.match(globe, /dataset\.motion === "minimal"/);

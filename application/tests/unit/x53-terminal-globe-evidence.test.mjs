@@ -56,56 +56,87 @@ async function loadTs(filePath) {
       module: ts.ModuleKind.ESNext,
     },
   }).outputText;
-  const mod = new vm.SourceTextModule(code, { context: vmCtx, identifier: abs });
+  const mod = new vm.SourceTextModule(code, {
+    context: vmCtx,
+    identifier: abs,
+  });
   vmCache.set(abs, mod);
   await mod.link(async (spec) => {
     const base = resolve(dirname(abs), spec);
-    const target = [base, base + ".ts", base + ".tsx"].find((c) => existsSync(c));
+    const target = [base, base + ".ts", base + ".tsx"].find((c) =>
+      existsSync(c),
+    );
     if (!target) throw new Error(`Cannot resolve ${spec} from ${abs}`);
     return loadTs(target);
   });
   await mod.evaluate();
   return mod;
 }
-const newsMod = (await loadTs("backend/services/intelligence/news-and-disasters.ts"))
-  .namespace;
-test("X1 Global menu groups twelve destinations and preserves existing deep links", () => {
-  assert.deepEqual(GLOBAL_MENU_ITEMS.map(({ label }) => label), ["Market Overview", "Global Intelligence", "Personal Workspace"]);
-  assert.deepEqual(GLOBAL_MENU_ITEMS.flatMap(({ items }) => items.map(({ label }) => label)), [
-    "Strategic Dashboard", "Market Explorer", "Sector Heatmap", "Asset Comparison", "Market Movers & Breadth",
-    "Strategic Globe", "Market Intelligence", "Economic Calendar", "Market Vox", "My Portfolio", "Watchlist", "Price Alerts",
-  ]);
-  // Deep-link parsing resolves all views & subviews cleanly
+const newsMod = (
+  await loadTs("backend/services/intelligence/news-and-disasters.ts")
+).namespace;
+test("X1 Global menu groups clean Global & Workspace destinations and preserves existing deep links", () => {
+  assert.deepEqual(
+    GLOBAL_MENU_ITEMS.map(({ label }) => label),
+    ["Global", "Workspace"],
+  );
+  assert.deepEqual(
+    GLOBAL_MENU_ITEMS.flatMap(({ items }) => items.map(({ label }) => label)),
+    [
+      "Overview",
+      "Markets & Sectors",
+      "Macro Globe",
+      "Calendar",
+      "Watchlists",
+      "Portfolio",
+      "Price Alerts",
+    ],
+  );
+  // Deep-link parsing resolves all views & subviews cleanly (retiring filler shells to HEATMAP)
   assert.equal(parseGlobalViewParam(null), "DASHBOARD");
   assert.equal(parseGlobalViewParam("intelligence"), "INTELLIGENCE");
   assert.equal(parseGlobalViewParam("heatmap"), "HEATMAP");
+  assert.equal(parseGlobalViewParam("market-explorer"), "HEATMAP");
+  assert.equal(parseGlobalViewParam("movers"), "HEATMAP");
   assert.equal(parseGlobalViewParam("globe_focus"), "GLOBE_FOCUS");
   assert.equal(parseGlobalViewParam("portfolio"), "PORTFOLIO");
   assert.equal(parseGlobalViewParam("watchlists"), "WATCHLISTS");
   assert.equal(parseIntelligenceSubViewParam("market-vox"), "MARKET_VOX");
   assert.equal(parseIntelligenceSubViewParam("calendar"), "CALENDAR");
-  assert.equal(parseIntelligenceSubViewParam("unknown"), "HEADLINES");
+  assert.equal(parseIntelligenceSubViewParam("unknown"), "CALENDAR");
 });
 // 2. Four-block main overview and regional map handoff
 test("X1 overview retains four blocks and lazy-loads the regional map at the zoom threshold", () => {
-  const dashSrc = readFileSync("frontend/features/global/dashboard.tsx", "utf8");
-  const globeSrc = readFileSync("frontend/features/global/strategic-globe.tsx", "utf8");
+  const dashSrc = readFileSync(
+    "frontend/features/global/dashboard.tsx",
+    "utf8",
+  );
+  const globeSrc = readFileSync(
+    "frontend/features/global/strategic-globe.tsx",
+    "utf8",
+  );
   const layoutSrc = readFileSync("app/layout.tsx", "utf8");
-  const wsSrc = readFileSync("frontend/components/workspace/workspace.tsx", "utf8");
+  const wsSrc = readFileSync(
+    "frontend/components/workspace/workspace.tsx",
+    "utf8",
+  );
   assert.doesNotMatch(dashSrc, /world-conflict-map|WorldConflictMap|maplibre/i);
   assert.match(globeSrc, /lazy\(\(\) => import\("\.\/regional-map"\)/);
   assert.match(globeSrc, /MAP_ENTER_GLOBE_ZOOM/);
   assert.match(globeSrc, /onExit=\{returnToEarth\}/);
   assert.doesNotMatch(layoutSrc, /earth-map\.css/);
-  // No remount key churn on Global & uses GLOBAL_MENU_ITEMS
+  // No remount key churn on Global & uses clean sub-tabs (zero hidden 3-dot drawer)
   assert.doesNotMatch(wsSrc, /key=\{"global-" \+ globalPanel\}/);
-  assert.match(wsSrc, /GLOBAL_MENU_ITEMS\.map/);
+  assert.match(wsSrc, /GLOBAL_SUB_TABS\.map/);
   // No redundant top ScrollTabs rail on Global Overview
   assert.doesNotMatch(dashSrc, /<ScrollTabs/);
   // Inspect strictly the DASHBOARD JSX block (between DASHBOARD and INTELLIGENCE)
   const startDash = dashSrc.indexOf('{globalView === "DASHBOARD" && (');
   const endDash = dashSrc.indexOf('{globalView === "INTELLIGENCE" && (');
-  assert.ok(startDash > 0 && endDash > startDash, "DASHBOARD view block must precede INTELLIGENCE");
+  assert.ok(
+    startDash > 0 && endDash > startDash,
+    "DASHBOARD view block must precede INTELLIGENCE",
+  );
   const dashBlock = dashSrc.slice(startDash, endDash);
   assert.match(dashBlock, /<MarketOverviewGrid/);
   assert.match(dashBlock, /My Portfolio/);
@@ -121,9 +152,15 @@ test("X1 overview retains four blocks and lazy-loads the regional map at the zoo
   const idxB = dashBlock.indexOf("My Portfolio");
   const idxC = dashBlock.indexOf("<StrategicGlobe");
   const idxD = dashBlock.indexOf("<EconomicCalendar");
-  assert.ok(idxA < idxB && idxB < idxC && idxC < idxD, "4 blocks must appear in strict A -> B -> C -> D order");
+  assert.ok(
+    idxA < idxB && idxB < idxC && idxC < idxD,
+    "4 blocks must appear in strict A -> B -> C -> D order",
+  );
   // Centered Strategic Dashboard title in market-grid.tsx without redundant "Markets" subtitle
-  const gridSrc = readFileSync("frontend/features/global/market-grid.tsx", "utf8");
+  const gridSrc = readFileSync(
+    "frontend/features/global/market-grid.tsx",
+    "utf8",
+  );
   assert.match(gridSrc, /Strategic Dashboard/);
   assert.doesNotMatch(gridSrc, /3×3 workspace/);
 });
@@ -143,7 +180,10 @@ test("X5.3 Perspective 3D Globe math: 1.0x-5.0x zoom bounds, circularity, occlus
   ]) {
     const cam1 = globeCameraParams(1.0, w, h);
     const cam5 = globeCameraParams(5.0, w, h);
-    assert.ok(cam5.cameraDist > 1.8, `cameraDist must remain well outside R=1 at 5x (${cam5.cameraDist})`);
+    assert.ok(
+      cam5.cameraDist > 1.8,
+      `cameraDist must remain well outside R=1 at 5x (${cam5.cameraDist})`,
+    );
     // Sphere radius at 1.0x fills ~86% of min(w, h) => ~43% radius
     const expectedFill = (cam1.silhouetteRadiusPx * 2) / Math.min(w, h);
     assert.ok(
@@ -174,7 +214,11 @@ test("X5.3 Perspective 3D Globe math: 1.0x-5.0x zoom bounds, circularity, occlus
         lon: v.lon > 0 ? v.lon - 180 : v.lon + 180,
       };
       const antiP = projectPerspective(antipode, yaw, pitch, 800, 600, z);
-      assert.equal(antiP.visible, false, "Antipode must be occluded behind horizon");
+      assert.equal(
+        antiP.visible,
+        false,
+        "Antipode must be occluded behind horizon",
+      );
     }
   }
   // Poles and international dateline stay finite
@@ -186,7 +230,9 @@ test("X5.3 Perspective 3D Globe math: 1.0x-5.0x zoom bounds, circularity, occlus
     { lat: 20, lon: 179.9 },
   ]) {
     const p = projectPerspective(pt, 0.3, 0.2, 600, 600, 3.0);
-    assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z));
+    assert.ok(
+      Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z),
+    );
   }
   // Inverse ray-sphere unprojection round-trips cleanly across zoom levels & rejects sky clicks
   for (const z of [1.0, 2.5, 4.5]) {
@@ -195,10 +241,24 @@ test("X5.3 Perspective 3D Globe math: 1.0x-5.0x zoom bounds, circularity, occlus
     const pitch = 0.25;
     const proj = projectPerspective(target, yaw, pitch, 800, 600, z);
     assert.equal(proj.visible, true);
-    const back = unprojectScreenToLatLon(proj.x, proj.y, yaw, pitch, 800, 600, z);
+    const back = unprojectScreenToLatLon(
+      proj.x,
+      proj.y,
+      yaw,
+      pitch,
+      800,
+      600,
+      z,
+    );
     assert.ok(back, "Front-facing projected point must unproject cleanly");
-    assert.ok(Math.abs(back.lat - target.lat) < 0.05, `Lat mismatch: ${back.lat}`);
-    assert.ok(Math.abs(back.lon - target.lon) < 0.05, `Lon mismatch: ${back.lon}`);
+    assert.ok(
+      Math.abs(back.lat - target.lat) < 0.05,
+      `Lat mismatch: ${back.lat}`,
+    );
+    assert.ok(
+      Math.abs(back.lon - target.lon) < 0.05,
+      `Lon mismatch: ${back.lon}`,
+    );
   }
   // Corner sky pixel at 1.0x must return null
   assert.equal(unprojectScreenToLatLon(2, 2, 0, 0, 800, 600, 1.0), null);
@@ -219,8 +279,11 @@ test("X5.3 Evidence & Probability stats: Coverage%, Match%, Wilson 95% CI, Brier
   const w = computeWilsonInterval95(50, 100, 1.96);
   assert.ok(w);
   assert.ok(Math.abs(w.center - 0.5) < 1e-9);
-  assert.ok(w.low > 0.40 && w.low < 0.41, `Expected low ~0.4038, got ${w.low}`);
-  assert.ok(w.high > 0.59 && w.high < 0.60, `Expected high ~0.5962, got ${w.high}`);
+  assert.ok(w.low > 0.4 && w.low < 0.41, `Expected low ~0.4038, got ${w.low}`);
+  assert.ok(
+    w.high > 0.59 && w.high < 0.6,
+    `Expected high ~0.5962, got ${w.high}`,
+  );
   assert.ok(w.low >= 0 && w.high <= 1);
   // Boundary: k=0, n=20 -> low strictly 0, high bounded in (0, 1)
   const wZero = computeWilsonInterval95(0, 20);
@@ -239,7 +302,10 @@ test("X5.3 Evidence & Probability stats: Coverage%, Match%, Wilson 95% CI, Brier
 });
 // 5. Date-Only Timestamp Precision & Marketaux Related Assets
 test("X5.3 Data fidelity: no synthetic T16:00:00Z on date-only quotes; Marketaux entity mapping without hallucination", () => {
-  const nineCardSrc = readFileSync("backend/services/market-data/nine-card-markets.ts", "utf8");
+  const nineCardSrc = readFileSync(
+    "backend/services/market-data/nine-card-markets.ts",
+    "utf8",
+  );
   assert.doesNotMatch(
     nineCardSrc,
     /T16:00:00\.000Z/,
@@ -267,13 +333,22 @@ test("X5.3 UI contracts: Strategy matches collapsed by default, bold GRAVEYARD, 
   );
   assert.match(stratSrc, /Scan Results/);
   assert.match(stratSrc, /x53-graveyard-shell/);
-  assert.match(stratSrc, /GRAVEYARD/);
+  assert.match(stratSrc, /Scan History/);
   assert.doesNotMatch(stratSrc, />Replay<|>Backtest<|>Probability</);
-  const controlsSrc = readFileSync("frontend/features/strategy/controls.tsx", "utf8");
+  const controlsSrc = readFileSync(
+    "frontend/features/strategy/controls.tsx",
+    "utf8",
+  );
   assert.match(controlsSrc, /<EmpiricalProbabilityChart/);
-  const chartSrc = readFileSync("frontend/features/strategy/evidence-charts.tsx", "utf8");
+  const chartSrc = readFileSync(
+    "frontend/features/strategy/evidence-charts.tsx",
+    "utf8",
+  );
   assert.match(chartSrc, /Insufficient verified observations/);
-  const calSrc = readFileSync("frontend/features/global/economic-calendar.tsx", "utf8");
+  const calSrc = readFileSync(
+    "frontend/features/global/economic-calendar.tsx",
+    "utf8",
+  );
   assert.match(calSrc, /Time not announced/);
   assert.doesNotMatch(calSrc, /HIGH|MEDIUM|LOW/);
 });

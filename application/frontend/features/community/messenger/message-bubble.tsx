@@ -9,11 +9,9 @@ import {
   Trash2,
   ExternalLink,
 } from "lucide-react";
-import {
-  shortClockTime,
-  type ChatMessage,
-  type SharedSoulRef,
-} from "./types";
+import { shortClockTime, type ChatMessage, type SharedSoulRef } from "./types";
+import { decodeMessageCards } from "../../../../backend/services/community/card-attachments";
+import { MessageCardList } from "../card-attachment-ui";
 function ResearchAttachment({
   reference,
   onOpenGroup,
@@ -59,6 +57,8 @@ type Props = {
   onReport: (message: ChatMessage) => void;
   onCopy: (text: string) => void;
   onOpenGroup: (groupId: string) => void;
+  onOpenAsset?: (symbol: string) => void;
+  onCloneScan?: (formula: string, name?: string) => void;
 };
 export default function MessageBubble({
   message,
@@ -71,15 +71,20 @@ export default function MessageBubble({
   onReport,
   onCopy,
   onOpenGroup,
+  onOpenAsset,
+  onCloneScan,
 }: Props) {
   const [confirmRetract, setConfirmRetract] = useState(false);
   const pressTimer = useRef<number | null>(null);
   const startPos = useRef<{ x: number; y: number } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const showConfirmRetract = menuOpen && confirmRetract;
-  useEffect(() => () => {
-    if (pressTimer.current !== null) window.clearTimeout(pressTimer.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (pressTimer.current !== null) window.clearTimeout(pressTimer.current);
+    },
+    [],
+  );
   useEffect(() => {
     if (!menuOpen) return;
     const onDown = (e: MouseEvent) => {
@@ -120,8 +125,10 @@ export default function MessageBubble({
   function handlePointerMove(e: React.PointerEvent) {
     if (!startPos.current) return;
     if (
-      Math.hypot(e.clientX - startPos.current.x, e.clientY - startPos.current.y) >
-      10
+      Math.hypot(
+        e.clientX - startPos.current.x,
+        e.clientY - startPos.current.y,
+      ) > 10
     ) {
       clearLongPress();
     }
@@ -152,7 +159,8 @@ export default function MessageBubble({
       className={
         "x54-msg-row" +
         (message.isMine ? " is-mine" : " is-peer") +
-        (groupedWithPrev ? " is-grouped" : "") + (highlighted ? " x1-alert-selected" : "") +
+        (groupedWithPrev ? " is-grouped" : "") +
+        (highlighted ? " x1-alert-selected" : "") +
         (menuOpen ? " is-menu-open" : "")
       }
       data-message-id={message.id}
@@ -168,21 +176,42 @@ export default function MessageBubble({
         onPointerUp={clearLongPress}
         onPointerCancel={clearLongPress}
       >
-        <div className={"x54-msg-bubble" + (message.isMine ? " is-mine" : " is-peer")}>
+        <div
+          className={
+            "x54-msg-bubble" + (message.isMine ? " is-mine" : " is-peer")
+          }
+        >
           {message.reference && (
             <ResearchAttachment
               reference={message.reference}
               onOpenGroup={onOpenGroup}
             />
           )}
-          <span className="x54-msg-text">{message.text}</span>
+          {(() => {
+            const decoded = decodeMessageCards(message.text);
+            return (
+              <>
+                {decoded.text && (
+                  <span className="x54-msg-text">{decoded.text}</span>
+                )}
+                {decoded.cards.length > 0 && (
+                  <MessageCardList
+                    cards={decoded.cards}
+                    onOpenAsset={onOpenAsset}
+                    onCloneScan={onCloneScan}
+                  />
+                )}
+              </>
+            );
+          })()}
           <span className="x54-msg-meta">
             {message.editedAt && <span className="x54-msg-edited">edited</span>}
             <time dateTime={message.createdAt}>{time}</time>
             {message.isMine && (
               <span
                 className={
-                  "x54-msg-state" + (message.status === "READ" ? " is-read" : "")
+                  "x54-msg-state" +
+                  (message.status === "READ" ? " is-read" : "")
                 }
                 title={
                   message.status === "READ"
@@ -210,7 +239,8 @@ export default function MessageBubble({
           {menuOpen && (
             <div
               className={
-                "x54-msg-menu" + (message.isMine ? " is-align-right" : " is-align-left")
+                "x54-msg-menu" +
+                (message.isMine ? " is-align-right" : " is-align-left")
               }
               role="menu"
             >

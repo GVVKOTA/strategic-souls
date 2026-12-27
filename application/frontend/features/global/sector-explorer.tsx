@@ -465,13 +465,6 @@ export default function SectorExplorer({
               </button>
             </div>
           )}
-          <input
-            type="search"
-            aria-label="Search sectors or stocks"
-            placeholder="Search sectors or stocks"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
           <button
             type="button"
             className="x1-secondary"
@@ -482,6 +475,35 @@ export default function SectorExplorer({
             <span>Compare</span>
           </button>
         </div>
+      </div>
+      <div
+        className="x51-chip-row"
+        role="group"
+        aria-label="Filter NSE sectors"
+        style={{ marginBottom: 4 }}
+      >
+        <button
+          type="button"
+          className={"x51-chip" + (!query ? " is-active" : "")}
+          aria-pressed={!query}
+          onClick={() => setQuery("")}
+        >
+          All ({groups.length})
+        </button>
+        {groups.map((sector) => {
+          const active = query === sector.shortName;
+          return (
+            <button
+              key={sector.id}
+              type="button"
+              className={"x51-chip" + (active ? " is-active" : "")}
+              aria-pressed={active}
+              onClick={() => setQuery(active ? "" : sector.shortName)}
+            >
+              {sector.shortName}
+            </button>
+          );
+        })}
       </div>
       <div
         className="x52-sector-grid"
@@ -544,17 +566,9 @@ export default function SectorExplorer({
                 </div>
                 {/* [17] Miniature Expandable Heatmap — neutral when quotes unavailable, colored ONLY from real % change */}
                 <div
-                  role="button"
-                  tabIndex={0}
                   className="x52-mini-hm"
-                  aria-label={`Open full-screen heatmap for ${sec.name}`}
-                  onClick={() => setExpandedSectorId(sec.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      setExpandedSectorId(sec.id);
-                    }
-                  }}
+                  role="group"
+                  aria-label={`${sec.name} constituent tiles`}
                 >
                   {(() => {
                     const displayTiles =
@@ -564,14 +578,17 @@ export default function SectorExplorer({
                             .slice(0, 4)
                         : hm.tiles.slice(0, 4);
                     return displayTiles.map((t) => (
-                      <div
+                      <button
                         key={t.id}
-                        className={toneClass(t.tone)}
+                        type="button"
+                        className={`${toneClass(t.tone)} ve-hm-tile-btn`}
+                        title={`${t.symbol} · ${t.name}`}
                         aria-label={
                           t.pctChange === null
-                            ? t.symbol + " unavailable"
-                            : undefined
+                            ? `${t.symbol} unavailable`
+                            : `Open ${t.symbol} chart (${t.pctChange > 0 ? "+" : ""}${t.pctChange.toFixed(1)}%)`
                         }
+                        onClick={() => onOpenAsset(t.id)}
                       >
                         <span className="ve-hm-sym">{t.symbol}</span>
                         <span
@@ -584,7 +601,7 @@ export default function SectorExplorer({
                             ? `${t.pctChange > 0 ? "+" : ""}${t.pctChange.toFixed(1)}%`
                             : "—"}
                         </span>
-                      </div>
+                      </button>
                     ));
                   })()}
                 </div>
@@ -764,16 +781,7 @@ export default function SectorExplorer({
                     onOpenAsset(t.id);
                   }}
                 >
-                  <strong
-                    style={{
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      maxWidth: "100%",
-                    }}
-                  >
-                    {t.symbol}
-                  </strong>
+                  <strong className="ve-hm-expanded-sym">{t.symbol}</strong>
                   <span className="x1-caption" style={{ fontSize: "0.74rem" }}>
                     {t.name}
                   </span>

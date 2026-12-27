@@ -198,6 +198,23 @@
   border-color: var(--x51-green-border);
   background: rgba(25, 195, 125, 0.1);
 }
+.x56-formula-item.is-ohlc-unavailable {
+  opacity: 0.78;
+  border-color: rgba(245, 158, 11, 0.25);
+}
+.x56-ohlc-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  background: rgba(245, 158, 11, 0.12);
+  color: #fbbf24;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
 .x56-formula-item-top {
   display: flex;
   align-items: flex-start;

@@ -20,7 +20,9 @@ function createMarketHarness(customFetch = null, envOverrides = {}) {
   }
   const sql = new DatabaseSync(":memory:");
   sql.exec("PRAGMA foreign_keys = ON;");
-  for (const file of readdirSync(d1MigrationsDir).filter((f) => f.endsWith(".sql")).sort()) {
+  for (const file of readdirSync(d1MigrationsDir)
+    .filter((f) => f.endsWith(".sql"))
+    .sort()) {
     sql.exec(readFileSync(resolve(d1MigrationsDir, file), "utf8"));
   }
   class Statement {
@@ -34,10 +36,13 @@ function createMarketHarness(customFetch = null, envOverrides = {}) {
     async first(col) {
       const row = sql.prepare(this.query).get(...this.args);
       if (!row) return null;
-      return col ? row[col] ?? null : row;
+      return col ? (row[col] ?? null) : row;
     }
     async all() {
-      return { results: sql.prepare(this.query).all(...this.args), success: true };
+      return {
+        results: sql.prepare(this.query).all(...this.args),
+        success: true,
+      };
     }
     execute() {
       const r = sql.prepare(this.query).run(...this.args);
@@ -92,7 +97,9 @@ function createMarketHarness(customFetch = null, envOverrides = {}) {
     fetch: async (url, init) => {
       fetchCalls.push(String(url));
       if (customFetch) return customFetch(url, init);
-      return new Response(JSON.stringify({ detail: "Not found" }), { status: 404 });
+      return new Response(JSON.stringify({ detail: "Not found" }), {
+        status: 404,
+      });
     },
   });
   const modules = new Map();
@@ -108,7 +115,13 @@ function createMarketHarness(customFetch = null, envOverrides = {}) {
   function resolveSpec(spec, from) {
     if (spec === "cloudflare:workers") return "cloudflare:workers";
     const base = resolve(dirname(from), spec);
-    for (const c of [base, `${base}.ts`, `${base}.tsx`, `${base}.js`, `${base}/index.ts`]) {
+    for (const c of [
+      base,
+      `${base}.ts`,
+      `${base}.tsx`,
+      `${base}.js`,
+      `${base}/index.ts`,
+    ]) {
       if (existsSync(c)) return c.replaceAll("\\", "/");
     }
     throw new Error(`Cannot resolve ${spec} from ${from}`);
@@ -122,7 +135,10 @@ function createMarketHarness(customFetch = null, envOverrides = {}) {
       m = synthetic(file, { database: () => DB, rate: async () => {} });
     } else {
       const code = ts.transpileModule(readFileSync(file, "utf8"), {
-        compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+        compilerOptions: {
+          target: ts.ScriptTarget.ES2022,
+          module: ts.ModuleKind.ESNext,
+        },
       }).outputText;
       m = new vm.SourceTextModule(code, { context, identifier: file });
     }
@@ -133,7 +149,9 @@ function createMarketHarness(customFetch = null, envOverrides = {}) {
     const abs = resolve(appRoot, relPath).replaceAll("\\", "/");
     const m = moduleFor(abs);
     if (m.status === "unlinked") {
-      await m.link((spec, parent) => moduleFor(resolveSpec(spec, parent.identifier)));
+      await m.link((spec, parent) =>
+        moduleFor(resolveSpec(spec, parent.identifier)),
+      );
     }
     if (m.status === "linked") await m.evaluate();
     return m.namespace;
@@ -146,7 +164,8 @@ function makeDailyHistoryPayload(count = 65, startPrice = 1200) {
   let cur = Date.parse("2026-12-24T10:00:00.000Z");
   while (days.length < count) {
     const d = new Date(cur);
-    if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) days.push(d.toISOString().slice(0, 10));
+    if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6)
+      days.push(d.toISOString().slice(0, 10));
     cur -= 86_400_000;
   }
   days.reverse();
@@ -169,9 +188,18 @@ function makeDailyHistoryPayload(count = 65, startPrice = 1200) {
 }
 
 test("CSP allows TradingView scripts & frames and TradingView integration resolves symbols safely", async () => {
-  const middlewareSrc = readFileSync(resolve(appRoot, "backend/middleware/index.ts"), "utf8");
-  assert.match(middlewareSrc, /script-src[^"]*https:\/\/s3\.tradingview\.com[^"]*https:\/\/www\.tradingview-widget\.com/);
-  assert.match(middlewareSrc, /frame-src[^"]*https:\/\/s3\.tradingview\.com[^"]*https:\/\/www\.tradingview-widget\.com/);
+  const middlewareSrc = readFileSync(
+    resolve(appRoot, "backend/middleware/index.ts"),
+    "utf8",
+  );
+  assert.match(
+    middlewareSrc,
+    /script-src[^"]*https:\/\/s3\.tradingview\.com[^"]*https:\/\/www\.tradingview-widget\.com/,
+  );
+  assert.match(
+    middlewareSrc,
+    /frame-src[^"]*https:\/\/s3\.tradingview\.com[^"]*https:\/\/www\.tradingview-widget\.com/,
+  );
 
   const h = createMarketHarness();
   const tv = await h.load("backend/integrations/tradingview.ts");
@@ -217,9 +245,15 @@ test("CSP allows TradingView scripts & frames and TradingView integration resolv
     ),
   );
 
-  const embedSrc = readFileSync(resolve(appRoot, "frontend/components/tradingview-embed.tsx"), "utf8");
+  const embedSrc = readFileSync(
+    resolve(appRoot, "frontend/components/tradingview-embed.tsx"),
+    "utf8",
+  );
   assert.match(embedSrc, /frame\.style\.colorScheme = "light"/);
-  const veCss = readFileSync(resolve(appRoot, "frontend/styles/visual-excellence.css"), "utf8");
+  const veCss = readFileSync(
+    resolve(appRoot, "frontend/styles/visual-excellence.css"),
+    "utf8",
+  );
   assert.match(veCss, /\.tv-embed-shell iframe[\s\S]*color-scheme:\s*light/);
 });
 
@@ -237,13 +271,25 @@ test("Negative-zero protection in Technical Snapshot & Asset Detail Modal", asyn
   }));
   const snap = sig.computeAssetTechnicalSnapshot(bars);
   assert.ok(snap, "Snapshot should compute for 30 daily close bars");
-  assert.ok(!Object.is(snap.range20d.resistancePct, -0), "resistancePct must never be -0");
-  assert.ok(!Object.is(snap.range20d.supportPct, -0), "supportPct must never be -0");
+  assert.ok(
+    !Object.is(snap.range20d.resistancePct, -0),
+    "resistancePct must never be -0",
+  );
+  assert.ok(
+    !Object.is(snap.range20d.supportPct, -0),
+    "supportPct must never be -0",
+  );
 
-  const assetSrc = readFileSync(resolve(appRoot, "frontend/features/global/asset-terminal.tsx"), "utf8");
+  const assetSrc = readFileSync(
+    resolve(appRoot, "frontend/features/global/asset-terminal.tsx"),
+    "utf8",
+  );
   assert.match(assetSrc, /EMBED_WIDGET_SCRIPT\.advancedChart/);
   assert.match(assetSrc, /cacheOnly=1/);
-  assert.match(assetSrc, /normalizeZero = \(v: number, eps = 0\.05\) => \(Math\.abs\(v\) < eps \? 0 : v\)/);
+  assert.match(
+    assetSrc,
+    /normalizeZero = \(v: number, eps = 0\.05\) => \(Math\.abs\(v\) < eps \? 0 : v\)/,
+  );
 });
 
 test("Priority-tiered Nifty 50 warm-up packs pre-cached + new Tier-0 stocks and obeys safety floor", async () => {
@@ -255,7 +301,9 @@ test("Priority-tiered Nifty 50 warm-up packs pre-cached + new Tier-0 stocks and 
         headers: { "content-type": "application/json" },
       });
     }
-    return new Response(JSON.stringify({ detail: "Not found" }), { status: 404 });
+    return new Response(JSON.stringify({ detail: "Not found" }), {
+      status: 404,
+    });
   });
   const md = await h.load("src/lib/marketData.ts");
 
@@ -304,21 +352,44 @@ test("Priority-tiered Nifty 50 warm-up packs pre-cached + new Tier-0 stocks and 
     includeMcx: false,
   });
   assert.equal(res.warmed, 5, "Should warm exactly 5 missing Nifty 50 stocks");
-  assert.equal(res.cachedTotalAfter, 7, "Total cached should include 2 pre-seeded + 5 newly warmed");
-  assert.equal(res.usage.callsMade, 5, "Atomic D1 calls_made counter must record all 5 concurrent calls accurately");
+  assert.equal(
+    res.cachedTotalAfter,
+    7,
+    "Total cached should include 2 pre-seeded + 5 newly warmed",
+  );
+  assert.equal(
+    res.usage.callsMade,
+    5,
+    "Atomic D1 calls_made counter must record all 5 concurrent calls accurately",
+  );
 
   const nifty50Set = new Set(md.NIFTY_50_SCAN_UNIVERSE);
   const packRow = h.sql
-    .prepare("SELECT payload FROM market_data_cache WHERE cache_key = 'indianapi:nifty50_pack_short:0'")
+    .prepare(
+      "SELECT payload FROM market_data_cache WHERE cache_key = 'indianapi:nifty50_pack_short:0'",
+    )
     .get();
   assert.ok(packRow, "Packed short shard 0 must be written");
   const pack = JSON.parse(packRow.payload);
   const packedIds = Object.keys(pack.stocks);
-  assert.equal(packedIds.length, 7, "Packed shard must contain all 7 cached Nifty 50 stocks");
-  assert.ok(pack.stocks["NSE:RELIANCE"], "Pre-seeded NSE:RELIANCE must be included in packed shard");
-  assert.ok(pack.stocks["NSE:HDFCBANK"], "Pre-seeded NSE:HDFCBANK must be included in packed shard");
+  assert.equal(
+    packedIds.length,
+    7,
+    "Packed shard must contain all 7 cached Nifty 50 stocks",
+  );
+  assert.ok(
+    pack.stocks["NSE:RELIANCE"],
+    "Pre-seeded NSE:RELIANCE must be included in packed shard",
+  );
+  assert.ok(
+    pack.stocks["NSE:HDFCBANK"],
+    "Pre-seeded NSE:HDFCBANK must be included in packed shard",
+  );
   for (const id of packedIds) {
-    assert.ok(nifty50Set.has(id), `Expected canonical Nifty 50 stock, got ${id}`);
+    assert.ok(
+      nifty50Set.has(id),
+      `Expected canonical Nifty 50 stock, got ${id}`,
+    );
   }
 });
 
@@ -330,7 +401,8 @@ test("Formula Lab Historical Investment reads cached indianapi:history:*:1d with
   let cur = Date.parse("2026-12-24T10:00:00.000Z");
   while (days.length < 247) {
     const d = new Date(cur);
-    if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) days.push(d.toISOString().slice(0, 10));
+    if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6)
+      days.push(d.toISOString().slice(0, 10));
     cur -= 86_400_000;
   }
   days.reverse();
@@ -380,43 +452,84 @@ test("Formula Lab Historical Investment reads cached indianapi:history:*:1d with
     cacheOnly: true,
     preferPrimaryCache: true,
   });
-  assert.equal(h.fetchCalls.length, 0, "Cache-backed Reliance lookup must spend 0 IndianAPI credits");
-  assert.equal(result.bars.length, 247, "Must return all 247 cached daily observations");
+  assert.equal(
+    h.fetchCalls.length,
+    0,
+    "Cache-backed Reliance lookup must spend 0 IndianAPI credits",
+  );
+  assert.equal(
+    result.bars.length,
+    247,
+    "Must return all 247 cached daily observations",
+  );
   assert.equal(result.bars[0].date, days[0]);
   assert.equal(result.bars.at(-1).date, "2026-12-24");
 });
 
 test("Soul Scan sync, zero-credit dashboard, Community setups, Search, Notifications & Watchlist contracts", () => {
-  const overviewRoute = readFileSync(resolve(appRoot, "app/api/market/overview/route.ts"), "utf8");
+  const overviewRoute = readFileSync(
+    resolve(appRoot, "app/api/market/overview/route.ts"),
+    "utf8",
+  );
   assert.match(overviewRoute, /layoutOnly/);
 
-  const dataService = readFileSync(resolve(appRoot, "backend/services/market-data/data-service.ts"), "utf8");
+  const dataService = readFileSync(
+    resolve(appRoot, "backend/services/market-data/data-service.ts"),
+    "utf8",
+  );
   assert.match(dataService, /cacheOnly:\s*true/);
 
-  const sharedHistory = readFileSync(resolve(appRoot, "backend/services/market-data/shared-history.ts"), "utf8");
+  const sharedHistory = readFileSync(
+    resolve(appRoot, "backend/services/market-data/shared-history.ts"),
+    "utf8",
+  );
   assert.doesNotMatch(sharedHistory, /MCX:GOLD.*MCX:SILVER.*MCX:CRUDEOIL/);
 
-  const stratSrc = readFileSync(resolve(appRoot, "frontend/features/strategy/workspace.tsx"), "utf8");
+  const stratSrc = readFileSync(
+    resolve(appRoot, "frontend/features/strategy/workspace.tsx"),
+    "utf8",
+  );
   assert.match(stratSrc, /draftHydratedRef/);
   assert.match(stratSrc, /syncRuleTree/);
   assert.match(stratSrc, /ve-synced-rule-box/);
 
-  const scanRoute = readFileSync(resolve(appRoot, "app/api/strategy/scan/route.ts"), "utf8");
-  assert.match(scanRoute, /computeFeaturedDailyCounts\(maybeUser\?\.userId \?\? "guest"\)/);
+  const scanRoute = readFileSync(
+    resolve(appRoot, "app/api/strategy/scan/route.ts"),
+    "utf8",
+  );
+  assert.match(
+    scanRoute,
+    /computeFeaturedDailyCounts\(maybeUser\?\.userId \?\? "guest"\)/,
+  );
 
-  const commSrc = readFileSync(resolve(appRoot, "frontend/features/community/research-network-shell.tsx"), "utf8");
-  assert.match(commSrc, /of \{denom\} cached/);
+  const commSrc = readFileSync(
+    resolve(appRoot, "frontend/features/community/research-network-shell.tsx"),
+    "utf8",
+  );
+  assert.match(commSrc, /of \{denom\} matched/);
   assert.match(commSrc, /item\.eligible > 0/);
 
-  const searchSrc = readFileSync(resolve(appRoot, "frontend/components/workspace/universal-search.tsx"), "utf8");
+  const searchSrc = readFileSync(
+    resolve(appRoot, "frontend/components/workspace/universal-search.tsx"),
+    "utf8",
+  );
   assert.match(searchSrc, /pending && totalCount === 0/);
 
-  const wsSrc = readFileSync(resolve(appRoot, "frontend/components/workspace/workspace.tsx"), "utf8");
+  const wsSrc = readFileSync(
+    resolve(appRoot, "frontend/components/workspace/workspace.tsx"),
+    "utf8",
+  );
   assert.doesNotMatch(wsSrc, /const snippet =[^;]*\|\| eventLabel/);
 
-  const dashSrc = readFileSync(resolve(appRoot, "frontend/features/global/dashboard.tsx"), "utf8");
+  const dashSrc = readFileSync(
+    resolve(appRoot, "frontend/features/global/dashboard.tsx"),
+    "utf8",
+  );
   assert.match(dashSrc, /scopedQuotesLoading/);
 
-  const labSrc = readFileSync(resolve(appRoot, "frontend/features/strategy/formula-lab.tsx"), "utf8");
+  const labSrc = readFileSync(
+    resolve(appRoot, "frontend/features/strategy/formula-lab.tsx"),
+    "utf8",
+  );
   assert.match(labSrc, /catalogLoading/);
 });

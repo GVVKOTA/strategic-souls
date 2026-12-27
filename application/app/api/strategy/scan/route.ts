@@ -31,6 +31,7 @@ import { mutateWorkspace } from "../../../../backend/services/research/workspace
 import {
   compileFormula,
   evaluateScan,
+  FormulaError,
   requiredScanBars,
 } from "../../../../backend/engines/scan";
 import { researchUniverse } from "../../../../backend/services/market-data/data-service";
@@ -289,7 +290,17 @@ async function handle(request: Request): Promise<Response> {
             );
           }
           const interval: Interval = "1d";
-          const rule = compileFormula(rawFormula);
+          let rule;
+          try {
+            rule = compileFormula(rawFormula);
+          } catch (err) {
+            throw new HttpError(
+              400,
+              err instanceof Error
+                ? err.message
+                : "Enter a valid Classic scan formula.",
+            );
+          }
           const minBars = requiredScanBars(rule.ast);
           const packed = await evaluateNifty50PackedScan([rule], {
             minimumBars: minBars,
@@ -451,7 +462,12 @@ async function handle(request: Request): Promise<Response> {
     });
     return Response.json({ ok: true, ...result }, { headers });
   } catch (err) {
-    const status = err instanceof HttpError ? err.status : 503;
+    const status =
+      err instanceof HttpError
+        ? err.status
+        : err instanceof FormulaError
+          ? 400
+          : 503;
     const errorCode =
       err instanceof ScanActionError ? err.errorCode : undefined;
     const retryable =
@@ -467,7 +483,7 @@ async function handle(request: Request): Promise<Response> {
     return Response.json(
       {
         error:
-          err instanceof HttpError
+          err instanceof HttpError || err instanceof FormulaError
             ? err.message
             : "Strategy scan unavailable. Retry with the same request to confirm its result.",
         ...(errorCode ? { errorCode } : {}),

@@ -1,5 +1,12 @@
 "use client";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Search,
   X,
@@ -62,11 +69,14 @@ const GUEST_HISTORY_KEY = "ss-x52-guest-search-history-v1";
 function loadGuestHistory(): SearchHistoryState {
   try {
     const raw = window.localStorage.getItem(GUEST_HISTORY_KEY);
-    if (!raw) return { recents: [], favorites: [], optedOut: false, updatedAt: null };
+    if (!raw)
+      return { recents: [], favorites: [], optedOut: false, updatedAt: null };
     const parsed = JSON.parse(raw) as Partial<SearchHistoryState>;
     return {
       recents: Array.isArray(parsed.recents) ? parsed.recents.slice(0, 12) : [],
-      favorites: Array.isArray(parsed.favorites) ? parsed.favorites.slice(0, 12) : [],
+      favorites: Array.isArray(parsed.favorites)
+        ? parsed.favorites.slice(0, 12)
+        : [],
       optedOut: parsed.optedOut === true,
       updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : null,
     };
@@ -96,7 +106,9 @@ export default function UniversalSearch({
     [focused, setFocused] = useState(false),
     [selectedScope, setScope] = useState<string>("all"),
     [social, setSocial] = useState<SearchResult<SocialResults> | null>(null),
-    [remote, setRemote] = useState<SearchResult<EnrichedInstrument[]> | null>(null),
+    [remote, setRemote] = useState<SearchResult<EnrichedInstrument[]> | null>(
+      null,
+    ),
     [retry, setRetry] = useState(0),
     [history, setHistory] = useState<SearchHistoryState>({
       recents: [],
@@ -113,7 +125,10 @@ export default function UniversalSearch({
   // Close dropdown on outside click
   useEffect(() => {
     const onDocClick = (ev: PointerEvent) => {
-      if (containerRef.current && !containerRef.current.contains(ev.target as Node)) {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(ev.target as Node)
+      ) {
         setFocused(false);
       }
     };
@@ -153,7 +168,10 @@ export default function UniversalSearch({
         setHistory((prev) => {
           const next: SearchHistoryState = {
             ...prev,
-            recents: [full, ...prev.recents.filter((r) => r.id !== full.id)].slice(0, 12),
+            recents: [
+              full,
+              ...prev.recents.filter((r) => r.id !== full.id),
+            ].slice(0, 12),
             updatedAt: nowIso,
           };
           saveGuestHistory(next);
@@ -163,7 +181,10 @@ export default function UniversalSearch({
       }
       setHistory((prev) => ({
         ...prev,
-        recents: [full, ...prev.recents.filter((r) => r.id !== full.id)].slice(0, 12),
+        recents: [full, ...prev.recents.filter((r) => r.id !== full.id)].slice(
+          0,
+          12,
+        ),
       }));
       void api<SearchHistoryState & { ok: boolean }>("/api/search/history", {
         action: "record",
@@ -238,13 +259,18 @@ export default function UniversalSearch({
     };
   }, [authenticated]);
   const q = query.trim();
-  const scope = !authenticated && ["groups", "souls"].includes(selectedScope)
-    ? "all"
-    : selectedScope;
+  const scope =
+    !authenticated && ["groups", "souls"].includes(selectedScope)
+      ? "all"
+      : selectedScope;
   const shouldFetchAssets =
-    focused && q.length >= 2 && !q.startsWith("@") &&
+    focused &&
+    q.length >= 2 &&
+    !q.startsWith("@") &&
     !["bodies", "groups", "souls"].includes(scope);
-  const remoteKey = shouldFetchAssets ? JSON.stringify([q, authenticated, retry]) : "";
+  const remoteKey = shouldFetchAssets
+    ? JSON.stringify([q, authenticated, retry])
+    : "";
   const currentRemote = remoteKey && remote?.key === remoteKey ? remote : null;
   useEffect(() => {
     if (!remoteKey) return;
@@ -256,12 +282,18 @@ export default function UniversalSearch({
           undefined,
           { signal: controller.signal, timeoutMs: 3_500 },
         );
-        if (!Array.isArray(payload?.instruments)) throw new Error("Invalid instruments");
+        if (!Array.isArray(payload?.instruments))
+          throw new Error("Invalid instruments");
         if (!controller.signal.aborted) {
-          setRemote({ key: remoteKey, items: payload.instruments, failed: false });
+          setRemote({
+            key: remoteKey,
+            items: payload.instruments,
+            failed: false,
+          });
         }
       } catch {
-        if (!controller.signal.aborted) setRemote({ key: remoteKey, items: [], failed: true });
+        if (!controller.signal.aborted)
+          setRemote({ key: remoteKey, items: [], failed: true });
       }
     }, 100);
     return () => {
@@ -282,7 +314,11 @@ export default function UniversalSearch({
     return set;
   }, [data]);
   const assets = useMemo(() => {
-    if (!q || q.startsWith("@") || ["bodies", "groups", "souls"].includes(scope)) {
+    if (
+      !q ||
+      q.startsWith("@") ||
+      ["bodies", "groups", "souls"].includes(scope)
+    ) {
       return [];
     }
     const livePoints: SearchableInstrument[] = [
@@ -302,13 +338,25 @@ export default function UniversalSearch({
     const remoteIds = new Set(remoteItems.map((x) => x.id.toUpperCase()));
     const legacyFilteredX2 = X2_INSTRUMENTS.filter((x) => {
       const idU = x.id.toUpperCase();
-      if (idU === "NSE:TATAMOTORS" || idU === "MCX:GOLD" || idU === "MCX:SILVER" || idU === "MCX:CRUDEOIL" || idU === "GLOBAL:CLF27") {
+      if (
+        idU === "NSE:TATAMOTORS" ||
+        idU === "MCX:GOLD" ||
+        idU === "MCX:SILVER" ||
+        idU === "MCX:CRUDEOIL" ||
+        idU === "GLOBAL:CLF27"
+      ) {
         return false;
       }
       if (remoteIds.has(idU)) return false;
       // Hide unpriced duplicate spot commodities when COMEX/NYMEX live futures already matched
-      if ((idU === "GLOBAL:XAUUSD" || idU === "GLOBAL:XAGUSD" || idU === "GLOBAL:BRENT") &&
-        (remoteIds.has("COMEX:GOLD") || remoteIds.has("COMEX:SILVER") || remoteIds.has("GLOBAL:CL"))) {
+      if (
+        (idU === "GLOBAL:XAUUSD" ||
+          idU === "GLOBAL:XAGUSD" ||
+          idU === "GLOBAL:BRENT") &&
+        (remoteIds.has("COMEX:GOLD") ||
+          remoteIds.has("COMEX:SILVER") ||
+          remoteIds.has("GLOBAL:CL"))
+      ) {
         return false;
       }
       return true;
@@ -345,7 +393,8 @@ export default function UniversalSearch({
   }, [authenticated, currentRemote, data, q, registry, scope]);
   const cleanSocialQ = q.replace(/^@/, "").trim();
   const shouldFetchSocial =
-    focused && cleanSocialQ.length >= 1 &&
+    focused &&
+    cleanSocialQ.length >= 1 &&
     SOCIAL_SCOPES.includes(scope) &&
     (authenticated || scope === "all" || scope === "bodies");
   const socialKind = scope === "all" && q.startsWith("@") ? "bodies" : scope;
@@ -363,25 +412,34 @@ export default function UniversalSearch({
       const [publicSearch, privateSearch] = await Promise.allSettled([
         wantsBodies
           ? api<{ researchers: SocialResults["bodies"] }>(
-              "/api/community/network?view=search&q=" + encodeURIComponent(cleanSocialQ),
+              "/api/community/network?view=search&q=" +
+                encodeURIComponent(cleanSocialQ),
               undefined,
               searchOptions,
             )
           : Promise.resolve(null),
         authenticated
           ? api<SocialResults>(
-              "/api/x2/social?view=search&q=" + encodeURIComponent(cleanSocialQ) +
-                "&kind=" + socialKind,
+              "/api/x2/social?view=search&q=" +
+                encodeURIComponent(cleanSocialQ) +
+                "&kind=" +
+                socialKind,
               undefined,
               searchOptions,
             )
           : Promise.resolve(null),
       ]);
       if (controller.signal.aborted) return;
-      const publicResults = publicSearch.status === "fulfilled" ? publicSearch.value : null;
-      const privateResults = privateSearch.status === "fulfilled" ? privateSearch.value : null;
-      const publicBodies = Array.isArray(publicResults?.researchers) ? publicResults.researchers : [];
-      const privateBodies = Array.isArray(privateResults?.bodies) ? privateResults.bodies : [];
+      const publicResults =
+        publicSearch.status === "fulfilled" ? publicSearch.value : null;
+      const privateResults =
+        privateSearch.status === "fulfilled" ? privateSearch.value : null;
+      const publicBodies = Array.isArray(publicResults?.researchers)
+        ? publicResults.researchers
+        : [];
+      const privateBodies = Array.isArray(privateResults?.bodies)
+        ? privateResults.bodies
+        : [];
       const bodyMap = new Map<string, SocialResults["bodies"][number]>();
       for (const body of [...publicBodies, ...privateBodies]) {
         bodyMap.set(body.handle.toLowerCase(), body);
@@ -394,7 +452,8 @@ export default function UniversalSearch({
           souls: privateResults?.souls ?? [],
           callerHasBody: privateResults?.callerHasBody,
         },
-        failed: (wantsBodies && !Array.isArray(publicResults?.researchers)) ||
+        failed:
+          (wantsBodies && !Array.isArray(publicResults?.researchers)) ||
           (authenticated && privateSearch.status === "rejected"),
       });
     }, 110);
@@ -403,7 +462,9 @@ export default function UniversalSearch({
       controller.abort();
     };
   }, [authenticated, cleanSocialQ, socialKey, socialKind]);
-  const pending = Boolean((remoteKey && !currentRemote) || (socialKey && !currentSocial));
+  const pending = Boolean(
+    (remoteKey && !currentRemote) || (socialKey && !currentSocial),
+  );
   const failed = currentRemote?.failed || currentSocial?.failed;
   const showResults = focused && Boolean(q);
   const openAssetResult = useCallback(
@@ -416,7 +477,11 @@ export default function UniversalSearch({
     [onAsset, recordSearch],
   );
   const openCommunityResult = useCallback(
-    (kind: "BODY" | "GROUP" | "SOUL" | "QUERY", target: string, label: string) => {
+    (
+      kind: "BODY" | "GROUP" | "SOUL" | "QUERY",
+      target: string,
+      label: string,
+    ) => {
       recordSearch({ kind, target, label });
       onCommunity(target);
       setQuery("");
@@ -444,7 +509,8 @@ export default function UniversalSearch({
     const id = item.id.toUpperCase();
     const live = remoteQuoteMap.get(id);
     if (live) {
-      const sym = live.currency === "USD" ? "$" : item.assetClass === "INDEX" ? "" : "₹";
+      const sym =
+        live.currency === "USD" ? "$" : item.assetClass === "INDEX" ? "" : "₹";
       const priceText = `${sym}${live.price.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
       const pctText =
         live.changePct !== null && Number.isFinite(live.changePct)
@@ -452,7 +518,11 @@ export default function UniversalSearch({
           : "";
       return `${priceText}${pctText}`;
     }
-    if (connectedIds.has(id) || id.startsWith("ECB:") || id.startsWith("UST:")) {
+    if (
+      connectedIds.has(id) ||
+      id.startsWith("ECB:") ||
+      id.startsWith("UST:")
+    ) {
       return "Daily reference";
     }
     return "Market data";
@@ -467,13 +537,29 @@ export default function UniversalSearch({
     [history.favorites],
   );
   const showHistoryDropdown =
-    focused && !q && (history.favorites.length > 0 || history.recents.length > 0 || history.optedOut);
+    focused &&
+    !q &&
+    (history.favorites.length > 0 ||
+      history.recents.length > 0 ||
+      history.optedOut);
+  useEffect(() => {
+    const onShortcut = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        inputRef.current?.focus();
+        setFocused(true);
+      }
+    };
+    window.addEventListener("keydown", onShortcut);
+    return () => window.removeEventListener("keydown", onShortcut);
+  }, []);
   return (
     <div
       className="x2-omnisearch"
       ref={containerRef}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+        if (!event.currentTarget.contains(event.relatedTarget))
+          setFocused(false);
       }}
       onKeyDown={(event) => {
         if (event.key === "Escape" && focused) {
@@ -482,17 +568,26 @@ export default function UniversalSearch({
           setFocused(false);
           return;
         }
-        if (!showResults || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return;
+        if (
+          !showResults ||
+          (event.key !== "ArrowDown" && event.key !== "ArrowUp")
+        )
+          return;
         const results = Array.from(
-          event.currentTarget.querySelectorAll<HTMLButtonElement>(".x2-search-result"),
+          event.currentTarget.querySelectorAll<HTMLButtonElement>(
+            ".x2-search-result",
+          ),
         );
         const index = results.indexOf(event.target as HTMLButtonElement);
         if (event.target !== inputRef.current && index === -1) return;
         if (!results.length) return;
         event.preventDefault();
-        const next = event.key === "ArrowDown"
-          ? index + 1
-          : index === -1 ? results.length - 1 : index - 1;
+        const next =
+          event.key === "ArrowDown"
+            ? index + 1
+            : index === -1
+              ? results.length - 1
+              : index - 1;
         (results[next] ?? inputRef.current)?.focus();
       }}
     >
@@ -501,11 +596,9 @@ export default function UniversalSearch({
         ref={inputRef}
         id="ss-universal-search"
         name="q"
-        aria-label={authenticated
-          ? "Search markets, researchers, research rooms and Souls"
-          : "Search markets and researchers"}
+        aria-label="Search Nifty 50, setups, or @handles"
         aria-controls={showResults ? resultsId : undefined}
-        placeholder={authenticated ? "Search markets or research…" : "Search markets or @handle…"}
+        placeholder="Search Nifty 50, setups, or @handles…"
         type="search"
         autoComplete="off"
         value={query}
@@ -516,6 +609,11 @@ export default function UniversalSearch({
           setQuery(e.target.value);
         }}
       />
+      {!q && (
+        <kbd className="ve-cmdk-badge" aria-hidden="true">
+          ⌘K
+        </kbd>
+      )}
       {q && (
         <button
           className="x2-search-clear"
@@ -549,7 +647,13 @@ export default function UniversalSearch({
                     onClick={() => runHistoryEntry(entry)}
                   >
                     <Star size={14} className="is-fav" />
-                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    <span
+                      style={{
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
                       <strong>{entry.label}</strong>{" "}
                       <small className="x1-caption">{entry.target}</small>
                     </span>
@@ -583,22 +687,37 @@ export default function UniversalSearch({
               {history.recents.slice(0, 6).map((entry) => {
                 const isFav = favIds.has(entry.id);
                 return (
-                  <div key={`rec-${entry.id}`} className="x52-search-history-row">
+                  <div
+                    key={`rec-${entry.id}`}
+                    className="x52-search-history-row"
+                  >
                     <button
                       type="button"
                       className="x52-search-history-btn"
                       onClick={() => runHistoryEntry(entry)}
                     >
                       <Clock size={14} />
-                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      <span
+                        style={{
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
                         <strong>{entry.label}</strong>{" "}
                         <small className="x1-caption">{entry.target}</small>
                       </span>
                     </button>
                     <button
                       type="button"
-                      className={"x52-search-icon-mini" + (isFav ? " is-fav" : "")}
-                      aria-label={isFav ? `Unpin ${entry.label}` : `Pin ${entry.label} as favorite`}
+                      className={
+                        "x52-search-icon-mini" + (isFav ? " is-fav" : "")
+                      }
+                      aria-label={
+                        isFav
+                          ? `Unpin ${entry.label}`
+                          : `Pin ${entry.label} as favorite`
+                      }
                       onClick={() =>
                         void mutateHistory("toggle-favorite", { entry })
                       }
@@ -620,7 +739,13 @@ export default function UniversalSearch({
               })}
             </div>
           )}
-          <div className="x52-search-history-head" style={{ borderTop: "1px solid var(--x51-hairline)", paddingTop: 8 }}>
+          <div
+            className="x52-search-history-head"
+            style={{
+              borderTop: "1px solid var(--x51-hairline)",
+              paddingTop: 8,
+            }}
+          >
             <span>
               {history.optedOut
                 ? "Search history paused"
@@ -658,7 +783,9 @@ export default function UniversalSearch({
               value={scope}
               onChange={(e) => setScope(e.target.value)}
             >
-              {SCOPE_OPTIONS.filter((x) => authenticated || !["groups", "souls"].includes(x.id)).map((x) => (
+              {SCOPE_OPTIONS.filter(
+                (x) => authenticated || !["groups", "souls"].includes(x.id),
+              ).map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.label}
                 </option>
@@ -675,10 +802,7 @@ export default function UniversalSearch({
             const entryId = `ASSET:${x.id.toLowerCase()}`;
             const isFav = favIds.has(entryId);
             return (
-              <div
-                key={x.id}
-                className="x2-search-result-row"
-              >
+              <div key={x.id} className="x2-search-result-row">
                 <button
                   className="x2-search-result"
                   type="button"
@@ -714,48 +838,48 @@ export default function UniversalSearch({
             );
           })}
           {effectiveSocial?.bodies.map((x) => (
-              <button
-                key={x.handle}
-                className="x2-search-result"
-                type="button"
-                onClick={() =>
-                  openCommunityResult("BODY", "@" + x.handle, "@" + x.handle)
-                }
-              >
-                <span>
-                  <strong>@{x.handle}</strong>
-                  <small>{x.displayName} · Researcher</small>
-                </span>
-                <ArrowUpRight size={14} />
-              </button>
+            <button
+              key={x.handle}
+              className="x2-search-result"
+              type="button"
+              onClick={() =>
+                openCommunityResult("BODY", "@" + x.handle, "@" + x.handle)
+              }
+            >
+              <span>
+                <strong>@{x.handle}</strong>
+                <small>{x.displayName} · Researcher</small>
+              </span>
+              <ArrowUpRight size={14} />
+            </button>
           ))}
           {effectiveSocial?.groups.map((x) => (
-              <button
-                key={x.id}
-                className="x2-search-result"
-                type="button"
-                onClick={() => openCommunityResult("GROUP", x.name, x.name)}
-              >
-                <span>
-                  <strong>{x.name}</strong>
-                  <small>Research Room</small>
-                </span>
-                <ArrowUpRight size={14} />
-              </button>
+            <button
+              key={x.id}
+              className="x2-search-result"
+              type="button"
+              onClick={() => openCommunityResult("GROUP", x.name, x.name)}
+            >
+              <span>
+                <strong>{x.name}</strong>
+                <small>Research Room</small>
+              </span>
+              <ArrowUpRight size={14} />
+            </button>
           ))}
           {effectiveSocial?.souls.map((x) => (
-              <button
-                key={x.id}
-                className="x2-search-result"
-                type="button"
-                onClick={() => openCommunityResult("SOUL", x.title, x.title)}
-              >
-                <span>
-                  <strong>{x.title}</strong>
-                  <small>Shared Soul</small>
-                </span>
-                <ArrowUpRight size={14} />
-              </button>
+            <button
+              key={x.id}
+              className="x2-search-result"
+              type="button"
+              onClick={() => openCommunityResult("SOUL", x.title, x.title)}
+            >
+              <span>
+                <strong>{x.title}</strong>
+                <small>Shared Soul</small>
+              </span>
+              <ArrowUpRight size={14} />
+            </button>
           ))}
           {authenticated &&
             effectiveSocial?.callerHasBody === false &&
@@ -782,10 +906,13 @@ export default function UniversalSearch({
                     ? "Online market search is temporarily unavailable."
                     : "Some community search results may be unavailable."}
               </p>
-              <button type="button" onClick={() => {
-                inputRef.current?.focus();
-                setRetry((attempt) => attempt + 1);
-              }}>
+              <button
+                type="button"
+                onClick={() => {
+                  inputRef.current?.focus();
+                  setRetry((attempt) => attempt + 1);
+                }}
+              >
                 Retry
               </button>
             </div>

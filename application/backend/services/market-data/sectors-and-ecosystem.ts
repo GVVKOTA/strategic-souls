@@ -321,40 +321,46 @@ export const NSE_SECTOR_INDICES: readonly NseSectorIndex[] = Object.freeze([
     ],
   },
   {
-    id: "NSE:NIFTYREALTY",
-    indexSymbol: "NIFTY REALTY",
-    name: "Nifty Realty",
-    shortName: "Realty",
+    id: "NSE:NIFTYINFRA",
+    indexSymbol: "NIFTY INFRA",
+    name: "Nifty Infra & Cement",
+    shortName: "Infra & Cement",
     description:
-      "Residential developers, commercial office REIT ecosystems, and urban real estate.",
+      "Engineering, EPC infrastructure, cement, and heavy building materials leaders across Nifty 50.",
     reviewDate: "2026-09-30",
     sourceName: "NSE Indices Limited",
     sourceUrl:
-      "https://www.niftyindices.com/indices/equity/sectoral-indices/nifty-realty",
+      "https://www.niftyindices.com/indices/equity/thematic-indices/nifty-infrastructure",
     constituents: [
       {
         id: "NSE:LT",
         symbol: "LT",
         name: "Larsen & Toubro Ltd.",
-        weightApproxNote: "Urban Infra & EPC",
+        weightApproxNote: "Infrastructure & EPC",
       },
       {
         id: "NSE:ULTRACEMCO",
         symbol: "ULTRACEMCO",
         name: "UltraTech Cement Ltd.",
-        weightApproxNote: "Building Materials",
+        weightApproxNote: "Cement & Building Materials",
       },
       {
         id: "NSE:GRASIM",
         symbol: "GRASIM",
         name: "Grasim Industries Ltd.",
-        weightApproxNote: "Building Materials & Infra",
+        weightApproxNote: "Building Materials & Chemicals",
+      },
+      {
+        id: "NSE:ADANIPORTS",
+        symbol: "ADANIPORTS",
+        name: "Adani Ports & SEZ Ltd.",
+        weightApproxNote: "Ports & Logistics Infra",
       },
     ],
     macroDrivers: [
-      "Mortgage Interest Rates (RBI)",
-      "Urban Pre-Sales & Inventory Overhang",
-      "Cement & Steel Costs",
+      "Central Capex & Infrastructure Spend",
+      "Cement Realizations & Power Costs",
+      "Order Book Execution & RBI Rates",
     ],
   },
 ]);
@@ -698,9 +704,9 @@ const ECOSYSTEM_DIRECTORY: Record<string, CompanyEcosystemProfile> = {
         evidenceDate: "2026-09-30",
       },
       {
-        targetId: "NSE:TATAMOTORS",
+        targetId: "NSE:TMPV",
         targetName:
-          "Tata Group Affiliates (Tata Sons, Tata Motors, Tata Steel)",
+          "Tata Group Affiliates (Tata Sons, Tata Motors PV, Tata Steel)",
         relation: "PARENT_GROUP",
         summary:
           "Majority owned by Tata Sons Pvt. Ltd.; shares Tata Group governance and enterprise brand.",
@@ -747,10 +753,11 @@ const ECOSYSTEM_DIRECTORY: Record<string, CompanyEcosystemProfile> = {
         evidenceDate: "2026-09-30",
       },
       {
-        targetId: "NSE:WIPRO",
-        targetName: "Wipro Ltd.",
+        targetId: "NSE:HCLTECH",
+        targetName: "HCL Technologies Ltd.",
         relation: "SECTOR_PEER",
-        summary: "Large-cap Indian IT services sector peer.",
+        summary:
+          "Tier-1 Indian IT services peer across engineering R&D, cloud infrastructure, and enterprise software.",
         confidenceClass: "DOCUMENTED",
         sourceCitation: "NSE Nifty IT Index",
         sourceUrl:

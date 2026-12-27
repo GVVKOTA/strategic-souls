@@ -1,7 +1,14 @@
 "use client";
 import "./social.css";
 import "./profile.css";
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   ArrowUpRight,
   BarChart2,
@@ -13,6 +20,7 @@ import {
   Pin,
   PinOff,
   Play,
+  Plus,
   RefreshCw,
   Send,
   Share2,
@@ -35,6 +43,7 @@ import {
   copyTextSafe,
   moment,
   type Notice,
+  type ScanRun,
 } from "../../components/workspace/shared";
 import {
   IconChats,
@@ -61,6 +70,15 @@ function formatFeedTimeframe(tf: string): string {
   if (lower === "1wk") return "Weekly";
   if (lower === "1mo") return "Monthly";
   return tf;
+}
+function deriveStrategyTag(
+  formula: string,
+): "Momentum" | "Mean Reversion" | "Volume" | "Pattern" {
+  const f = formula.toLowerCase();
+  if (/drawpattern/i.test(f)) return "Pattern";
+  if (/volume\s*>=?|sma\(\s*volume/i.test(f)) return "Volume";
+  if (/rsi\([^)]*\)\s*<=?\s*[1234]\d|bblower/i.test(f)) return "Mean Reversion";
+  return "Momentum";
 }
 /**
  * Observes card visibility (>=50% visible for >=1.2s) and records at most
@@ -118,7 +136,9 @@ function PostViewObserver({
       observer.disconnect();
     };
   }, [postId, isMine, recordedSet, onViewRecorded]);
-  return <span ref={markerRef} aria-hidden="true" style={{ display: "none" }} />;
+  return (
+    <span ref={markerRef} aria-hidden="true" style={{ display: "none" }} />
+  );
 }
 type SoulComment = {
   id: string;
@@ -164,6 +184,7 @@ type Props = {
   onClearSearch?: () => void;
   onMobileChatActive?: (active: boolean) => void;
   onSelectTab?: (tab: PrimaryCommunityTab) => void;
+  savedScans?: readonly ScanRun[];
 };
 export default function ResearchNetworkShell({
   authenticated,
@@ -189,12 +210,30 @@ export default function ResearchNetworkShell({
   onClearSearch,
   onMobileChatActive,
   onSelectTab,
+  savedScans = [],
 }: Props) {
+  const [publishModalOpen, setPublishModalOpen] = useState(false);
+  const [publishScanId, setPublishScanId] = useState("");
+  const [publishTitle, setPublishTitle] = useState("");
+  const [publishThesis, setPublishThesis] = useState("");
+  const [publishAudience, setPublishAudience] = useState<
+    "PUBLIC" | "FOLLOWERS"
+  >("PUBLIC");
+  const [publishingSetup, setPublishingSetup] = useState(false);
+  const [confirmDeletePostId, setConfirmDeletePostId] = useState<string | null>(
+    null,
+  );
   const [tab, setTab] = useState<PrimaryCommunityTab>(initialTab);
   const [tabTransitioning, setTabTransitioning] = useState(false);
   const tabTransitionTimer = useRef<number | null>(null);
   const [niftySetups, setNiftySetups] = useState<
-    { id: string; label: string; formula: string; matched: number; eligible: number }[]
+    {
+      id: string;
+      label: string;
+      formula: string;
+      matched: number;
+      eligible: number;
+    }[]
   >([]);
   const [niftyUniverseCount, setNiftyUniverseCount] = useState<number>(0);
   const [niftySetupsLoading, setNiftySetupsLoading] = useState(true);
@@ -203,14 +242,22 @@ export default function ResearchNetworkShell({
     void api<{
       featured?: {
         universeCount?: number;
-        items?: { id: string; label: string; formula: string; matched: number; eligible: number }[];
+        items?: {
+          id: string;
+          label: string;
+          formula: string;
+          matched: number;
+          eligible: number;
+        }[];
       };
     }>("/api/strategy/scan?featured=1", undefined, { signal: ctrl.signal })
       .then((res) => {
         if (!ctrl.signal.aborted && Array.isArray(res.featured?.items)) {
           const valid = res.featured.items.filter((item) => item.eligible > 0);
           setNiftySetups(valid);
-          setNiftyUniverseCount(res.featured.universeCount ?? valid[0]?.eligible ?? 0);
+          setNiftyUniverseCount(
+            res.featured.universeCount ?? valid[0]?.eligible ?? 0,
+          );
         }
       })
       .catch(() => {})
@@ -219,7 +266,8 @@ export default function ResearchNetworkShell({
       });
     return () => {
       ctrl.abort();
-      if (tabTransitionTimer.current) window.clearTimeout(tabTransitionTimer.current);
+      if (tabTransitionTimer.current)
+        window.clearTimeout(tabTransitionTimer.current);
     };
   }, []);
   const [chatUnreadCount, setChatUnreadCount] = useState(0);
@@ -243,31 +291,51 @@ export default function ResearchNetworkShell({
   const pullStartRef = useRef<{ x: number; y: number } | null>(null);
   const [myProfile, setMyProfile] = useState<UserProfileSnapshot | null>(null);
   // Author-only Post Insights modal
-  const [insightsPost, setInsightsPost] = useState<PublishedSoulCard | null>(null);
-  const [insightsData, setInsightsData] = useState<PostInsightsSnapshot | null>(null);
+  const [insightsPost, setInsightsPost] = useState<PublishedSoulCard | null>(
+    null,
+  );
+  const [insightsData, setInsightsData] = useState<PostInsightsSnapshot | null>(
+    null,
+  );
   const [insightsLoading, setInsightsLoading] = useState(false);
   const recordedViewsRef = useRef<Set<string>>(new Set());
-  const tabRefs = useRef<Record<PrimaryCommunityTab, HTMLButtonElement | null>>({
-    web: null,
-    chats: null,
-    groups: null,
-  });
-  const selectCommunityTab = useCallback((nextTab: PrimaryCommunityTab) => {
-    if (nextTab !== tab) {
-      setTabTransitioning(true);
-      if (tabTransitionTimer.current) window.clearTimeout(tabTransitionTimer.current);
-      tabTransitionTimer.current = window.setTimeout(() => setTabTransitioning(false), 160);
-    }
-    setTab(nextTab);
-    onSelectTab?.(nextTab);
-    try { localStorage.setItem("ss-community-tab", nextTab); } catch { /* URL still records the choice. */ }
-    const url = new URL(window.location.href);
-    url.searchParams.set("view", "community");
-    url.searchParams.set("tab", nextTab === "web" ? "souls" : nextTab === "groups" ? "rooms" : "chats");
-    if (nextTab !== "web") url.searchParams.delete("saved");
-    window.history.replaceState(window.history.state, "", url);
-    window.scrollTo({ top: 0, behavior: "instant" });
-  }, [onSelectTab, tab]);
+  const tabRefs = useRef<Record<PrimaryCommunityTab, HTMLButtonElement | null>>(
+    {
+      web: null,
+      chats: null,
+      groups: null,
+    },
+  );
+  const selectCommunityTab = useCallback(
+    (nextTab: PrimaryCommunityTab) => {
+      if (nextTab !== tab) {
+        setTabTransitioning(true);
+        if (tabTransitionTimer.current)
+          window.clearTimeout(tabTransitionTimer.current);
+        tabTransitionTimer.current = window.setTimeout(
+          () => setTabTransitioning(false),
+          160,
+        );
+      }
+      setTab(nextTab);
+      onSelectTab?.(nextTab);
+      try {
+        localStorage.setItem("ss-community-tab", nextTab);
+      } catch {
+        /* URL still records the choice. */
+      }
+      const url = new URL(window.location.href);
+      url.searchParams.set("view", "community");
+      url.searchParams.set(
+        "tab",
+        nextTab === "web" ? "souls" : nextTab === "groups" ? "rooms" : "chats",
+      );
+      if (nextTab !== "web") url.searchParams.delete("saved");
+      window.history.replaceState(window.history.state, "", url);
+      window.scrollTo({ top: 0, behavior: "instant" });
+    },
+    [onSelectTab, tab],
+  );
   // Compact researcher search results
   const [researchers, setResearchers] = useState<PublicResearcherSearchItem[]>(
     [],
@@ -282,7 +350,9 @@ export default function ResearchNetworkShell({
   const commentsAbortRef = useRef<AbortController | null>(null);
   // ONE canonical public researcher profile surface
   const [activeProfileHandle, setActiveProfileHandle] = useState<string | null>(
-    initialProfileHandle ? initialProfileHandle.trim().replace(/^@+/, "").toLowerCase() : null,
+    initialProfileHandle
+      ? initialProfileHandle.trim().replace(/^@+/, "").toLowerCase()
+      : null,
   );
   const pushedProfileHistoryRef = useRef(false);
   // Comments modal
@@ -299,55 +369,71 @@ export default function ResearchNetworkShell({
     queueMicrotask(() => setTab(initialTab));
   }, [initialTab]);
   const clearPendingThread = useCallback(() => setPendingThreadId(""), []);
-  const openComments = useCallback(async (post: PublishedSoulCard) => {
-    commentsAbortRef.current?.abort();
-    const controller = new AbortController();
-    commentsAbortRef.current = controller;
-    const seq = ++commentsSeqRef.current;
-    setDiscussPost(post);
-    setCommentText("");
-    setComments([]);
-    setCommentsLoading(true);
-    try {
-      const res = await api<{ comments: SoulComment[] }>(
-        `/api/community/network?view=comments&postId=${encodeURIComponent(post.id)}`,
-        undefined,
-        { signal: controller.signal },
-      );
-      if (controller.signal.aborted || seq !== commentsSeqRef.current) return;
-      setComments(res.comments ?? []);
-    } catch (err) {
-      if (controller.signal.aborted || seq !== commentsSeqRef.current) return;
-      notify(
-        err instanceof Error ? err.message : "Could not load discussion.",
-        true,
-      );
-    } finally {
-      if (!controller.signal.aborted && seq === commentsSeqRef.current) {
-        setCommentsLoading(false);
+  const openComments = useCallback(
+    async (post: PublishedSoulCard) => {
+      commentsAbortRef.current?.abort();
+      const controller = new AbortController();
+      commentsAbortRef.current = controller;
+      const seq = ++commentsSeqRef.current;
+      setDiscussPost(post);
+      setCommentText("");
+      setComments([]);
+      setCommentsLoading(true);
+      try {
+        const res = await api<{ comments: SoulComment[] }>(
+          `/api/community/network?view=comments&postId=${encodeURIComponent(post.id)}`,
+          undefined,
+          { signal: controller.signal },
+        );
+        if (controller.signal.aborted || seq !== commentsSeqRef.current) return;
+        setComments(res.comments ?? []);
+      } catch (err) {
+        if (controller.signal.aborted || seq !== commentsSeqRef.current) return;
+        notify(
+          err instanceof Error ? err.message : "Could not load discussion.",
+          true,
+        );
+      } finally {
+        if (!controller.signal.aborted && seq === commentsSeqRef.current) {
+          setCommentsLoading(false);
+        }
       }
-    }
-  }, [notify]);
+    },
+    [notify],
+  );
   useEffect(() => {
     if (!initialPost) return;
     const controller = new AbortController();
-    void api<{ post: PublishedSoulCard }>("/api/community/network?view=post&postId=" + encodeURIComponent(initialPost),
-      undefined, { signal: controller.signal }).then(({ post }) => {
+    void api<{ post: PublishedSoulCard }>(
+      "/api/community/network?view=post&postId=" +
+        encodeURIComponent(initialPost),
+      undefined,
+      { signal: controller.signal },
+    )
+      .then(({ post }) => {
         if (!controller.signal.aborted) {
           setNoticePost(post);
           setNoticePostError("");
           if (initialAnchor) void openComments(post);
         }
-      }).catch(() => { if (!controller.signal.aborted) setNoticePostError("This Soul is unavailable."); });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setNoticePostError("This Soul is unavailable.");
+      });
     return () => controller.abort();
   }, [initialPost, initialAnchor, authenticated, openComments]);
   useEffect(() => {
     if (initialPost && noticePost?.id === initialPost && !initialAnchor)
-      document.getElementById("ss-linked-soul")?.scrollIntoView({ block: "center" });
+      document
+        .getElementById("ss-linked-soul")
+        ?.scrollIntoView({ block: "center" });
   }, [initialPost, initialAnchor, noticePost]);
   useEffect(() => {
     if (!initialAnchor || !discussPost || commentsLoading) return;
-    document.getElementById("ss-comment-" + initialAnchor)?.scrollIntoView({ block: "nearest" });
+    document
+      .getElementById("ss-comment-" + initialAnchor)
+      ?.scrollIntoView({ block: "nearest" });
   }, [initialAnchor, discussPost, commentsLoading]);
   useEffect(() => {
     if (tabNonce <= 0) return;
@@ -407,7 +493,11 @@ export default function ResearchNetworkShell({
     };
   }, [loadMyProfile, profileRevision]);
   const loadWebFeed = useCallback(
-    async (opts?: { silent?: boolean; cursor?: string | null; append?: boolean }) => {
+    async (opts?: {
+      silent?: boolean;
+      cursor?: string | null;
+      append?: boolean;
+    }) => {
       const append = Boolean(opts?.append && opts?.cursor);
       const silent = Boolean(opts?.silent);
       if (!append) feedAbortRef.current?.abort();
@@ -450,7 +540,9 @@ export default function ResearchNetworkShell({
       } catch (err) {
         if (controller.signal.aborted || seq !== feedSeqRef.current) return;
         if (!silent) {
-          setFeedError(err instanceof Error ? err.message : "Please try again.");
+          setFeedError(
+            err instanceof Error ? err.message : "Please try again.",
+          );
         }
       } finally {
         if (!controller.signal.aborted && seq === feedSeqRef.current) {
@@ -635,7 +727,9 @@ export default function ResearchNetworkShell({
       }
     } catch (err) {
       notify(
-        err instanceof Error ? err.message : `Could not message @${targetHandle}.`,
+        err instanceof Error
+          ? err.message
+          : `Could not message @${targetHandle}.`,
         true,
       );
     }
@@ -765,7 +859,10 @@ export default function ResearchNetworkShell({
             : p,
         ),
       );
-      notify(err instanceof Error ? err.message : "Could not update like.", true);
+      notify(
+        err instanceof Error ? err.message : "Could not update like.",
+        true,
+      );
     } finally {
       setActionBusy("");
     }
@@ -851,11 +948,14 @@ export default function ResearchNetworkShell({
       setInsightsLoading(false);
     }
   }
-  const handleViewRecorded = useCallback((postId: string, viewCount: number) => {
-    setPosts((prev) =>
-      prev.map((p) => (p.id === postId ? { ...p, viewCount } : p)),
-    );
-  }, []);
+  const handleViewRecorded = useCallback(
+    (postId: string, viewCount: number) => {
+      setPosts((prev) =>
+        prev.map((p) => (p.id === postId ? { ...p, viewCount } : p)),
+      );
+    },
+    [],
+  );
   async function togglePinSoul(post: PublishedSoulCard) {
     if (!authenticated) {
       onRequireAuth?.();
@@ -874,15 +974,15 @@ export default function ResearchNetworkShell({
       );
       notify(next ? "Pinned Soul to your profile." : "Unpinned Soul.");
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not update pin.", true);
+      notify(
+        err instanceof Error ? err.message : "Could not update pin.",
+        true,
+      );
     } finally {
       setActionBusy("");
     }
   }
   async function deletePublishedSoul(post: PublishedSoulCard) {
-    if (!window.confirm("Delete Soul? This Soul will be permanently deleted. This action cannot be undone. Your saved private run remains in GRAVEYARD.")) {
-      return;
-    }
     setActionBusy("del:" + post.id);
     try {
       await api("/api/community/network", {
@@ -890,16 +990,70 @@ export default function ResearchNetworkShell({
         postId: post.id,
       });
       setPosts((prev) => prev.filter((p) => p.id !== post.id));
+      setConfirmDeletePostId(null);
       void loadMyProfile();
-      notify("Published Soul deleted. Original private Graveyard scan remains intact.");
+      notify(
+        "Published Soul deleted. Your saved scan remains in Scan History.",
+      );
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not delete Soul.", true);
+      notify(
+        err instanceof Error ? err.message : "Could not delete Soul.",
+        true,
+      );
     } finally {
       setActionBusy("");
     }
   }
+  const publishableScans = savedScans.filter(
+    (s) => (s.payload.results?.matches ?? 0) > 0,
+  );
+  function openPublishSetupModal() {
+    if (!authenticated) {
+      onRequireAuth?.();
+      return;
+    }
+    const first = publishableScans[0];
+    setPublishScanId(first?.id ?? "");
+    setPublishTitle(first?.name ?? "");
+    setPublishThesis("");
+    setPublishAudience("PUBLIC");
+    setPublishModalOpen(true);
+  }
+  async function handlePublishSetupSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!publishScanId || !publishTitle.trim() || publishingSetup) return;
+    setPublishingSetup(true);
+    try {
+      await api<{ postId: string; replayed: boolean }>(
+        "/api/community/network",
+        {
+          action: "publish-soul",
+          scanId: publishScanId,
+          title: publishTitle.trim(),
+          summary:
+            publishThesis.trim() ||
+            `Published setup from ${publishTitle.trim()}.`,
+          audience: publishAudience,
+          idempotencyKey: `pub_${publishScanId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 28)}_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`,
+        },
+      );
+      setPublishModalOpen(false);
+      notify("Setup published to Soul Feed.");
+      void loadWebFeed({ silent: true });
+      void loadMyProfile();
+    } catch (err) {
+      notify(
+        err instanceof Error ? err.message : "Could not publish setup.",
+        true,
+      );
+    } finally {
+      setPublishingSetup(false);
+    }
+  }
   function tryPublishedFormula(post: PublishedSoulCard) {
-    notify(`Loaded "${post.title}" by @${post.authorHandle} into Strategy Builder.`);
+    notify(
+      `Loaded "${post.title}" by @${post.authorHandle} into Strategy Builder.`,
+    );
     onCopyToStrategy(post.formula);
   }
   async function submitComment(e: React.FormEvent) {
@@ -928,7 +1082,10 @@ export default function ResearchNetworkShell({
       );
       notify("Comment posted.");
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not post comment.", true);
+      notify(
+        err instanceof Error ? err.message : "Could not post comment.",
+        true,
+      );
     } finally {
       setActionBusy("");
     }
@@ -941,11 +1098,21 @@ export default function ResearchNetworkShell({
     currentUser?.counts ?? { followers: 0, following: 0, publishedSouls: 0 };
   return (
     <div className="x51-global-stack" style={{ gap: 12 }}>
-      <header className="ss-v3-comm-header">
-        <h1>Community</h1>
-        <span className="x1-caption">
-          Direct chats, published Souls, and private research rooms
-        </span>
+      <header className="ss-v3-comm-header ve-comm-header-bar">
+        <div>
+          <h1>Community</h1>
+          <span className="x1-caption">
+            Direct chats, published Souls, and private research rooms
+          </span>
+        </div>
+        <button
+          type="button"
+          className="ve-primary-emerald ve-publish-setup-cta"
+          onClick={openPublishSetupModal}
+        >
+          <Plus size={15} aria-hidden="true" />
+          <span>Publish a Setup</span>
+        </button>
       </header>
       {/* 1. COMPACT MY PROFILE STRIP (tapping identity opens canonical Profile; Edit opens Settings) */}
       <div className="x54-my-strip" aria-label="Your researcher identity">
@@ -1009,7 +1176,10 @@ export default function ResearchNetworkShell({
       </div>
       {/* 2. COMPACT RESEARCHER SEARCH RESULTS */}
       {trimmedSearch.length >= 1 && (
-        <section className="x54-search-results" aria-label="Matching researchers">
+        <section
+          className="x54-search-results"
+          aria-label="Matching researchers"
+        >
           <div className="x54-search-results-head">
             <span>
               {isSearchingResearchers
@@ -1032,7 +1202,10 @@ export default function ResearchNetworkShell({
                 <span className="x54-search-row-meta">
                   <strong>{person.displayName}</strong>
                   <span className="x54-search-row-handle">
-                    @{person.handle} · {person.followers} {person.followers === 1 ? "follower" : "followers"} · {person.publishedSouls} {person.publishedSouls === 1 ? "Soul" : "Souls"}
+                    @{person.handle} · {person.followers}{" "}
+                    {person.followers === 1 ? "follower" : "followers"} ·{" "}
+                    {person.publishedSouls}{" "}
+                    {person.publishedSouls === 1 ? "Soul" : "Souls"}
                   </span>
                 </span>
               </button>
@@ -1091,9 +1264,11 @@ export default function ResearchNetworkShell({
             const idx = COMM_TAB_ORDER.indexOf(tab);
             if (idx < 0) return;
             let nextIdx = idx;
-            if (e.key === "ArrowRight") nextIdx = (idx + 1) % COMM_TAB_ORDER.length;
+            if (e.key === "ArrowRight")
+              nextIdx = (idx + 1) % COMM_TAB_ORDER.length;
             else if (e.key === "ArrowLeft")
-              nextIdx = (idx - 1 + COMM_TAB_ORDER.length) % COMM_TAB_ORDER.length;
+              nextIdx =
+                (idx - 1 + COMM_TAB_ORDER.length) % COMM_TAB_ORDER.length;
             else if (e.key === "Home") nextIdx = 0;
             else if (e.key === "End") nextIdx = COMM_TAB_ORDER.length - 1;
             else return;
@@ -1150,7 +1325,9 @@ export default function ResearchNetworkShell({
             }}
             type="button"
             role="tab"
-            className={"ss-v3-comm-tab" + (tab === "groups" ? " is-active" : "")}
+            className={
+              "ss-v3-comm-tab" + (tab === "groups" ? " is-active" : "")
+            }
             aria-selected={tab === "groups"}
             tabIndex={tab === "groups" ? 0 : -1}
             onClick={() => selectCommunityTab("groups")}
@@ -1163,7 +1340,11 @@ export default function ResearchNetworkShell({
         </div>
       </div>
       {tabTransitioning && (
-        <div className="x55-feed-skeleton" aria-busy="true" aria-label="Switching community tab">
+        <div
+          className="x55-feed-skeleton"
+          aria-busy="true"
+          aria-label="Switching community tab"
+        >
           <div className="x55-skel-card" style={{ height: 96 }} />
           <div className="x55-skel-card" style={{ height: 148 }} />
         </div>
@@ -1203,402 +1384,642 @@ export default function ResearchNetworkShell({
           }}
         >
           {pullOffset > 12 && (
-            <div className="x1-caption" role="status" style={{ textAlign: "center", padding: "4px 0 8px" }}>
-              {pullOffset >= 52 ? "Release to refresh Soul Feed" : "Pull down to refresh"}
+            <div
+              className="x1-caption"
+              role="status"
+              style={{ textAlign: "center", padding: "4px 0 8px" }}
+            >
+              {pullOffset >= 52
+                ? "Release to refresh Soul Feed"
+                : "Pull down to refresh"}
             </div>
           )}
           <div className="ss-x3-feed-toolbar">
-            <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-            <details className="x11-feed-filters">
-              <summary>Filter</summary>
-              <div className="x51-cal-toolbar x55-feed-toolbar">
-                <div className="x51-chip-row" role="group" aria-label="Feed mode">
-                  {(["ALL", "CLASSIC", "ADVANCED"] as const).map((m) => (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: 8,
+              }}
+            >
+              <details className="x11-feed-filters">
+                <summary>Filter</summary>
+                <div className="x51-cal-toolbar x55-feed-toolbar">
+                  <div
+                    className="x51-chip-row"
+                    role="group"
+                    aria-label="Feed mode"
+                  >
+                    {(["ALL", "CLASSIC", "ADVANCED"] as const).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        className={
+                          "x51-chip" + (modeFilter === m ? " is-active" : "")
+                        }
+                        onClick={() => setModeFilter(m)}
+                      >
+                        {m === "ALL"
+                          ? "All"
+                          : m === "CLASSIC"
+                            ? "Classic"
+                            : "Advanced"}
+                      </button>
+                    ))}
                     <button
-                      key={m}
                       type="button"
-                      className={"x51-chip" + (modeFilter === m ? " is-active" : "")}
-                      onClick={() => setModeFilter(m)}
+                      className={"x51-chip" + (savedOnly ? " is-active" : "")}
+                      aria-pressed={savedOnly}
+                      onClick={() => {
+                        const next = !savedOnly;
+                        setSavedOnly(next);
+                        onSavedOnlyChange?.(next);
+                      }}
                     >
-                      {m === "ALL" ? "All" : m === "CLASSIC" ? "Classic" : "Advanced"}
+                      <Bookmark size={12} /> Saved
                     </button>
-                  ))}
-                  <button
-                    type="button"
-                    className={"x51-chip" + (savedOnly ? " is-active" : "")}
-                    aria-pressed={savedOnly}
-                    onClick={() => {
-                      const next = !savedOnly;
-                      setSavedOnly(next);
-                      onSavedOnlyChange?.(next);
-                    }}
-                  >
-                    <Bookmark size={12} /> Saved
-                  </button>
+                  </div>
+                  <div className="x55-feed-selects">
+                    <select
+                      aria-label="Filter by timeframe"
+                      className="x55-feed-select"
+                      value={tfFilter}
+                      onChange={(e) => setTfFilter(e.target.value)}
+                    >
+                      <option value="ALL">All Timeframes</option>
+                      <option value="1d">Daily (1D)</option>
+                    </select>
+                    <select
+                      aria-label="Sort Souls"
+                      className="x55-feed-select"
+                      value={sort}
+                      onChange={(e) =>
+                        setSort(e.target.value as "newest" | "following")
+                      }
+                    >
+                      <option value="newest">Newest</option>
+                      <option value="following">Following</option>
+                    </select>
+                  </div>
                 </div>
-                <div className="x55-feed-selects">
-                  <select
-                    aria-label="Filter by timeframe"
-                    className="x55-feed-select"
-                    value={tfFilter}
-                    onChange={(e) => setTfFilter(e.target.value)}
-                  >
-                    <option value="ALL">All Timeframes</option>
-                    <option value="30m">30m</option>
-                    <option value="1h">1H</option>
-                    <option value="3h">3H</option>
-                    <option value="6h">6H</option>
-                    <option value="1d">1D</option>
-                    <option value="1wk">Weekly (Archive)</option>
-                    <option value="1mo">Monthly (Archive)</option>
-                  </select>
-                  <select
-                    aria-label="Sort Souls"
-                    className="x55-feed-select"
-                    value={sort}
-                    onChange={(e) =>
-                      setSort(e.target.value as "newest" | "following")
-                    }
-                  >
-                    <option value="newest">Newest</option>
-                    <option value="following">Following</option>
-                  </select>
-                </div>
-              </div>
-            </details>
-            {savedOnly && (
-              <button
-                type="button"
-                className="x51-chip is-active"
-                aria-pressed={true}
-                onClick={() => {
-                  setSavedOnly(false);
-                  onSavedOnlyChange?.(false);
-                }}
-              >
-                <Bookmark size={12} aria-hidden="true" />
-                <span>Saved</span>
-                <X size={12} aria-hidden="true" />
-              </button>
-            )}
+              </details>
+              {savedOnly && (
+                <button
+                  type="button"
+                  className="x51-chip is-active"
+                  aria-pressed={true}
+                  onClick={() => {
+                    setSavedOnly(false);
+                    onSavedOnlyChange?.(false);
+                  }}
+                >
+                  <Bookmark size={12} aria-hidden="true" />
+                  <span>Saved</span>
+                  <X size={12} aria-hidden="true" />
+                </button>
+              )}
             </div>
             <button
               type="button"
-              className={"x1-secondary ss-x3-refresh-btn" + (refreshingFeed ? " is-spinning" : "")}
+              className={
+                "x1-secondary ss-x3-refresh-btn" +
+                (refreshingFeed ? " is-spinning" : "")
+              }
               aria-label="Refresh Soul Feed"
               disabled={loadingFeed || refreshingFeed}
               onClick={() => void loadWebFeed({ silent: posts.length > 0 })}
             >
-              <RefreshCw size={14} aria-hidden="true" className="ss-x3-spin-icon" />
+              <RefreshCw
+                size={14}
+                aria-hidden="true"
+                className="ss-x3-spin-icon"
+              />
               <span>{refreshingFeed ? "Refreshing…" : "Refresh"}</span>
             </button>
           </div>
-          {/* Day-1 Alive Community Card: Today's Top Nifty 50 Setups */}
-          {!savedOnly && (niftySetupsLoading || niftySetups.length > 0) && (
-            <section className="ve-nifty-setups-card" aria-label="Today's Top Nifty 50 Setups">
-              <div className="ve-nifty-setups-head">
-                <div>
-                  <h2 style={{ margin: 0, fontSize: "0.98rem", color: "#F0EFEA" }}>
-                    Today&apos;s Top Nifty 50 Setups
-                  </h2>
-                  <p className="x1-caption" style={{ margin: "2px 0 0" }}>
-                    {niftyUniverseCount > 0
-                      ? `IndianAPI · ${niftyUniverseCount} of 50 Nifty 50 cached · tap any setup to inspect in Strategy`
-                      : "Daily NSE scan matches across cached Nifty 50 stocks · tap any setup to inspect in Strategy"}
-                  </p>
-                </div>
-                <span className="x51-pill x51-pill-green">
-                  {niftyUniverseCount > 0 ? `1D · ${niftyUniverseCount}/50` : "1D · Nifty 50"}
-                </span>
-              </div>
-              {niftySetupsLoading ? (
-                <div className="ve-nifty-setups-grid">
-                  <div className="ve-skel" style={{ height: 52, borderRadius: 10 }} />
-                  <div className="ve-skel" style={{ height: 52, borderRadius: 10 }} />
-                  <div className="ve-skel" style={{ height: 52, borderRadius: 10 }} />
-                  <div className="ve-skel" style={{ height: 52, borderRadius: 10 }} />
-                </div>
-              ) : (
-                <div className="ve-nifty-setups-grid">
-                  {niftySetups.map((item) => {
-                    const denom = item.eligible || niftyUniverseCount;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        className="ve-nifty-setup-item"
-                        onClick={() => {
-                          notify(`Loaded "${item.label}" into Strategy Builder.`);
-                          onCopyToStrategy(item.formula);
-                        }}
-                      >
-                        <span className="ve-nifty-setup-meta">
-                          <strong>{item.label}</strong>
-                          <small>{item.matched} of {denom} cached</small>
-                        </span>
-                        <span className="ve-nifty-setup-badge">
-                          <Play size={11} aria-hidden="true" />
-                          <span>{item.matched}/{denom}</span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          )}
-          {loadingFeed ? (
-            <div className="x55-feed-skeleton" aria-busy="true" aria-label="Loading Souls">
-              <div className="x55-skel-card" />
-              <div className="x55-skel-card" />
-            </div>
-          ) : feedError ? (
-            <div className="x1-callout x11-feed-error" role="alert">
-              <strong>Could not load the feed</strong>
-              <p>{feedError}</p>
-              <button type="button" className="x1-secondary" onClick={() => void loadWebFeed()}>
-                Retry feed
-              </button>
-            </div>
-          ) : posts.length === 0 ? (() => {
-            const hasActiveFilters =
-              modeFilter !== "ALL" ||
-              tfFilter !== "ALL" ||
-              sort !== "newest" ||
-              searchQuery.trim().length > 0;
-            return (
-              <Empty
-                title={
-                  savedOnly
-                    ? "No saved Souls yet"
-                    : hasActiveFilters
-                      ? "No Souls match these filters"
-                      : "No published Souls yet"
-                }
-                action={
-                  hasActiveFilters || savedOnly ? (
-                    <button
-                      type="button"
-                      className="x1-secondary"
-                      onClick={() => {
-                        setModeFilter("ALL");
-                        setTfFilter("ALL");
-                        setSort("newest");
-                        setSavedOnly(false);
-                        onSavedOnlyChange?.(false);
-                        onClearSearch?.();
-                      }}
-                    >
-                      Reset filters
-                    </button>
-                  ) : undefined
-                }
-              >
-                {hasActiveFilters || savedOnly ? (
-                  savedOnly
-                    ? "Bookmark Souls from the feed to return to them quickly."
-                    : "Try clearing one or more active filters to view all published Souls."
-                ) : (
-                  <>
-                    Run a scan in Strategy and tap <strong>Publish Soul</strong> to share
-                    transparent research in the Soul Feed.
-                  </>
-                )}
-              </Empty>
-            );
-          })() : (
-            <div className="ss-x3-feed-list">
-              {posts.map((post, postIdx) => (
-                <article
-                  key={post.id}
-                  className="x51-soul-card ss-x3-stagger-item"
-                  style={{ "--stagger-i": Math.min(postIdx, 10) } as React.CSSProperties}
+          <div className="ve-soul-feed-layout">
+            <div className="ve-soul-feed-main">
+              {loadingFeed ? (
+                <div
+                  className="x55-feed-skeleton"
+                  aria-busy="true"
+                  aria-label="Loading Souls"
                 >
-                  <PostViewObserver
-                    postId={post.id}
-                    isMine={post.isMine}
-                    recordedSet={recordedViewsRef}
-                    onViewRecorded={handleViewRecorded}
-                  />
-                  <div className="x51-soul-card-head">
-                    <button
-                      type="button"
-                      className="x51-soul-author-btn"
-                      onClick={() => openResearcherProfile(post.authorHandle)}
-                    >
-                      <AvatarBadge
-                        avatarId={post.authorAvatarId}
-                        size={36}
-                        ring
-                        alt=""
-                      />
-                      <div>
-                        <strong style={{ fontSize: "0.9rem" }}>
-                          {post.authorDisplayName}
-                        </strong>
-                        <div className="x1-caption">
-                          @{post.authorHandle} · {moment(post.createdAt)}
-                        </div>
-                      </div>
-                    </button>
-                    <div className="x51-chip-row">
-                      {post.pinned && (
-                        <span className="x51-pill x51-pill-blue">Pinned</span>
-                      )}
-                      <span className="x51-pill x51-pill-green">
-                        {post.mode === "CLASSIC" ? "Classic" : "Advanced"} ·{" "}
-                        {formatFeedTimeframe(post.timeframe)}
-                      </span>
-                      {post.audience !== "PUBLIC" && (
-                        <span className="x51-pill">{post.audience}</span>
-                      )}
-                    </div>
-                  </div>
-                  <div>
-                    <button
-                      type="button"
-                      className="ve-soul-card-open-btn"
-                      onClick={() => void openComments(post)}
-                      aria-label={`Open discussion for ${post.title}`}
-                    >
-                      <h3 style={{ margin: "0 0 4px", fontSize: "1rem" }}>
-                        {post.title}
-                      </h3>
-                      <p className="x1-caption" style={{ margin: 0 }}>
-                        {post.summary}
-                      </p>
-                    </button>
-                  </div>
-                  <code className="x51-soul-formula">{post.formula}</code>
-                  {post.matchedSymbols.length > 0 && (
-                    <div className="x51-chip-row" aria-label="Matched instruments">
-                      {post.matchedSymbols.slice(0, 10).map((sym) => (
-                        <button
-                          key={sym}
-                          type="button"
-                          className="x51-chip"
-                          onClick={() => onOpenAsset(sym.replace(/^CSV:/, ""))}
-                        >
-                          {sym} <ArrowUpRight size={11} />
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  <div className="x1-caption">
-                    {post.universeLabel} · {post.matchedSymbols.length}{" "}
-                    {post.matchedSymbols.length === 1 ? "match" : "matches"}
-                  </div>
-                  <div className="ss-v3-post-stats" role="group" aria-label="Post actions and metrics">
-                    <button
-                      type="button"
-                      className={
-                        "ss-v3-post-stat-btn" + (post.likedByMe ? " is-liked" : "")
-                      }
-                      aria-pressed={post.likedByMe}
-                      disabled={actionBusy === "like:" + post.id}
-                      onClick={() => void toggleLikeSoul(post)}
-                    >
-                      <Heart
-                        size={14}
-                        fill={post.likedByMe ? "currentColor" : "none"}
-                      />
-                      <span>{post.likeCount}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="ss-v3-post-stat-btn"
-                      onClick={() => void openComments(post)}
-                    >
-                      <MessageSquare size={14} />
-                      <span>{post.commentCount}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className={
-                        "ss-v3-post-stat-btn" + (post.savedByMe ? " is-saved" : "")
-                      }
-                      aria-pressed={post.savedByMe}
-                      disabled={actionBusy === "save:" + post.id}
-                      onClick={() => void toggleSaveSoul(post)}
-                    >
-                      <Bookmark
-                        size={14}
-                        fill={post.savedByMe ? "currentColor" : "none"}
-                      />
-                      <span>{post.saveCount}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="ss-v3-post-stat-btn"
-                      onClick={() => void shareSoul(post)}
-                    >
-                      <Share2 size={14} />
-                      <span>{post.shareCount}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="ss-v3-post-stat-btn"
-                      onClick={() => tryPublishedFormula(post)}
-                    >
-                      <Play size={13} />
-                      <span>Try this formula</span>
-                    </button>
-                    {post.isMine && (
-                      <>
-                        <button
-                          type="button"
-                          className="ss-v3-post-stat-btn"
-                          onClick={() => void openPostInsights(post)}
-                        >
-                          <BarChart2 size={14} />
-                          <span>Insights</span>
-                        </button>
-                        <button
-                          type="button"
-                          className={
-                            "ss-v3-post-stat-btn" + (post.pinned ? " is-saved" : "")
-                          }
-                          disabled={actionBusy === "pin:" + post.id}
-                          onClick={() => void togglePinSoul(post)}
-                        >
-                          {post.pinned ? (
-                            <PinOff size={14} />
-                          ) : (
-                            <Pin size={14} />
-                          )}
-                          <span>{post.pinned ? "Unpin" : "Pin"}</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="ss-v3-post-stat-btn"
-                          disabled={actionBusy === "del:" + post.id}
-                          onClick={() => void deletePublishedSoul(post)}
-                          aria-label={`Delete ${post.title}`}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </>
-                    )}
-                    <span className="ss-v3-post-views" title="Unique daily views (excludes author)">
-                      <Eye size={14} aria-hidden="true" />
-                      <span>{post.viewCount}</span>
-                    </span>
-                  </div>
-                </article>
-              ))}
-              {hasMore && nextCursor && (
-                <div style={{ display: "flex", justifyContent: "center", padding: "8px 0" }}>
+                  <div className="x55-skel-card" />
+                  <div className="x55-skel-card" />
+                </div>
+              ) : feedError ? (
+                <div className="x1-callout x11-feed-error" role="alert">
+                  <strong>Could not load the feed</strong>
+                  <p>{feedError}</p>
                   <button
                     type="button"
                     className="x1-secondary"
-                    disabled={loadingMore}
-                    onClick={() => void loadWebFeed({ cursor: nextCursor, append: true })}
+                    onClick={() => void loadWebFeed()}
                   >
-                    {loadingMore ? "Loading more Souls…" : "Load more Souls"}
+                    Retry feed
                   </button>
+                </div>
+              ) : posts.length === 0 ? (
+                (() => {
+                  const hasActiveFilters =
+                    modeFilter !== "ALL" ||
+                    tfFilter !== "ALL" ||
+                    sort !== "newest" ||
+                    searchQuery.trim().length > 0;
+                  return (
+                    <Empty
+                      title={
+                        savedOnly
+                          ? "No saved Souls yet"
+                          : hasActiveFilters
+                            ? "No Souls match these filters"
+                            : "No published Souls yet"
+                      }
+                      action={
+                        hasActiveFilters || savedOnly ? (
+                          <button
+                            type="button"
+                            className="x1-secondary"
+                            onClick={() => {
+                              setModeFilter("ALL");
+                              setTfFilter("ALL");
+                              setSort("newest");
+                              setSavedOnly(false);
+                              onSavedOnlyChange?.(false);
+                              onClearSearch?.();
+                            }}
+                          >
+                            Reset filters
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="ve-primary-emerald ve-publish-setup-cta"
+                            onClick={openPublishSetupModal}
+                          >
+                            <Plus size={14} aria-hidden="true" />
+                            <span>Publish a Setup</span>
+                          </button>
+                        )
+                      }
+                    >
+                      {hasActiveFilters || savedOnly ? (
+                        savedOnly ? (
+                          "Bookmark Souls from the feed to return to them quickly."
+                        ) : (
+                          "Try clearing one or more active filters to view all published Souls."
+                        )
+                      ) : (
+                        <>
+                          Share a verified Nifty 50 setup directly with{" "}
+                          <strong>Publish a Setup</strong> above.
+                        </>
+                      )}
+                    </Empty>
+                  );
+                })()
+              ) : (
+                <div className="ss-x3-feed-list">
+                  {posts.map((post, postIdx) => {
+                    const strategyTag = deriveStrategyTag(post.formula);
+                    const isBlueprintPost =
+                      post.isBlueprint || post.matchedSymbols.length === 0;
+                    const topThree = post.matchedSymbols.slice(0, 3);
+                    const extraMatches = Math.max(
+                      0,
+                      post.matchedSymbols.length - 3,
+                    );
+                    return (
+                      <article
+                        key={post.id}
+                        className="x51-soul-card ve-feed-signal-card ss-x3-stagger-item"
+                        style={
+                          {
+                            "--stagger-i": Math.min(postIdx, 10),
+                          } as React.CSSProperties
+                        }
+                      >
+                        <PostViewObserver
+                          postId={post.id}
+                          isMine={post.isMine}
+                          recordedSet={recordedViewsRef}
+                          onViewRecorded={handleViewRecorded}
+                        />
+                        <div className="x51-soul-card-head">
+                          <button
+                            type="button"
+                            className="x51-soul-author-btn"
+                            onClick={() =>
+                              openResearcherProfile(post.authorHandle)
+                            }
+                          >
+                            <AvatarBadge
+                              avatarId={post.authorAvatarId}
+                              size={36}
+                              ring
+                              alt=""
+                            />
+                            <div>
+                              <strong style={{ fontSize: "0.9rem" }}>
+                                {post.authorDisplayName}
+                              </strong>
+                              <div className="x1-caption">
+                                @{post.authorHandle} · {moment(post.createdAt)}
+                              </div>
+                            </div>
+                          </button>
+                          <div className="x51-chip-row">
+                            {post.pinned && (
+                              <span className="x51-pill x51-pill-blue">
+                                Pinned
+                              </span>
+                            )}
+                            <span className="x51-pill ve-strategy-tag-pill">
+                              {strategyTag}
+                            </span>
+                            <span className="x51-pill x51-pill-green">
+                              {isBlueprintPost
+                                ? "Formula Blueprint"
+                                : `Top ${Math.min(8, post.matchedSymbols.length)} · ${post.matchedSymbols.length} match${post.matchedSymbols.length === 1 ? "" : "es"}`}
+                            </span>
+                            {post.audience !== "PUBLIC" && (
+                              <span className="x51-pill">{post.audience}</span>
+                            )}
+                          </div>
+                        </div>
+                        <div>
+                          <button
+                            type="button"
+                            className="ve-soul-card-open-btn"
+                            onClick={() => void openComments(post)}
+                            aria-label={`Open discussion for ${post.title}`}
+                          >
+                            <h3 style={{ margin: "0 0 4px", fontSize: "1rem" }}>
+                              {post.title}
+                            </h3>
+                            <p
+                              className="x1-caption ve-feed-thesis"
+                              style={{ margin: 0 }}
+                            >
+                              {post.summary}
+                            </p>
+                          </button>
+                        </div>
+                        <code className="x51-soul-formula">{post.formula}</code>
+                        {topThree.length > 0 && (
+                          <div
+                            className="x51-chip-row"
+                            aria-label="Top matched tickers"
+                          >
+                            {topThree.map((sym) => {
+                              const cleanSym = sym.replace(/^CSV:/, "");
+                              const shortSym = cleanSym.includes(":")
+                                ? cleanSym.split(":", 2)[1]
+                                : cleanSym;
+                              return (
+                                <button
+                                  key={sym}
+                                  type="button"
+                                  className="x51-chip ve-ticker-chip"
+                                  onClick={() => onOpenAsset(cleanSym)}
+                                >
+                                  <strong>{shortSym}</strong>{" "}
+                                  <ArrowUpRight size={11} aria-hidden="true" />
+                                </button>
+                              );
+                            })}
+                            {extraMatches > 0 && (
+                              <span className="x1-caption">
+                                +{extraMatches} more
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        <div className="x1-caption">
+                          {post.universeLabel} ·{" "}
+                          {formatFeedTimeframe(post.timeframe)}
+                        </div>
+                        <div
+                          className="ss-v3-post-stats"
+                          role="group"
+                          aria-label="Post actions and metrics"
+                        >
+                          <button
+                            type="button"
+                            className={
+                              "ss-v3-post-stat-btn" +
+                              (post.likedByMe ? " is-liked" : "")
+                            }
+                            aria-pressed={post.likedByMe}
+                            disabled={actionBusy === "like:" + post.id}
+                            onClick={() => void toggleLikeSoul(post)}
+                          >
+                            <Heart
+                              size={14}
+                              fill={post.likedByMe ? "currentColor" : "none"}
+                            />
+                            <span>{post.likeCount}</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="ss-v3-post-stat-btn"
+                            onClick={() => void openComments(post)}
+                          >
+                            <MessageSquare size={14} />
+                            <span>{post.commentCount}</span>
+                          </button>
+                          <button
+                            type="button"
+                            className={
+                              "ss-v3-post-stat-btn" +
+                              (post.savedByMe ? " is-saved" : "")
+                            }
+                            aria-pressed={post.savedByMe}
+                            disabled={actionBusy === "save:" + post.id}
+                            onClick={() => void toggleSaveSoul(post)}
+                          >
+                            <Bookmark
+                              size={14}
+                              fill={post.savedByMe ? "currentColor" : "none"}
+                            />
+                            <span>{post.saveCount}</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="ss-v3-post-stat-btn ve-clone-scan-btn"
+                            onClick={() => tryPublishedFormula(post)}
+                          >
+                            <Play size={13} />
+                            <span>Clone to Scan</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="ss-v3-post-stat-btn"
+                            onClick={() => void shareSoul(post)}
+                          >
+                            <Share2 size={14} />
+                            <span>{post.shareCount}</span>
+                          </button>
+                          {post.isMine && (
+                            <>
+                              <button
+                                type="button"
+                                className="ss-v3-post-stat-btn"
+                                onClick={() => void openPostInsights(post)}
+                              >
+                                <BarChart2 size={14} />
+                                <span>Insights</span>
+                              </button>
+                              <button
+                                type="button"
+                                className={
+                                  "ss-v3-post-stat-btn" +
+                                  (post.pinned ? " is-saved" : "")
+                                }
+                                disabled={actionBusy === "pin:" + post.id}
+                                onClick={() => void togglePinSoul(post)}
+                              >
+                                {post.pinned ? (
+                                  <PinOff size={14} />
+                                ) : (
+                                  <Pin size={14} />
+                                )}
+                                <span>{post.pinned ? "Unpin" : "Pin"}</span>
+                              </button>
+                              {confirmDeletePostId === post.id ? (
+                                <span
+                                  className="ve-inline-delete-confirm"
+                                  role="group"
+                                  aria-label={`Confirm delete ${post.title}`}
+                                >
+                                  <span className="ve-delete-confirm-label">
+                                    Delete?
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className="ve-delete-confirm-btn"
+                                    disabled={actionBusy === "del:" + post.id}
+                                    onClick={() =>
+                                      void deletePublishedSoul(post)
+                                    }
+                                  >
+                                    Confirm
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="x1-secondary ve-delete-cancel-btn"
+                                    onClick={() => setConfirmDeletePostId(null)}
+                                  >
+                                    Cancel
+                                  </button>
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="ss-v3-post-stat-btn"
+                                  disabled={actionBusy === "del:" + post.id}
+                                  onClick={() =>
+                                    setConfirmDeletePostId(post.id)
+                                  }
+                                  aria-label={`Delete ${post.title}`}
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              )}
+                            </>
+                          )}
+                          <span
+                            className="ss-v3-post-views"
+                            title="Unique daily views (excludes author)"
+                          >
+                            <Eye size={14} aria-hidden="true" />
+                            <span>{post.viewCount}</span>
+                          </span>
+                        </div>
+                      </article>
+                    );
+                  })}
+                  {hasMore && nextCursor && (
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "center",
+                        padding: "8px 0",
+                      }}
+                    >
+                      <button
+                        type="button"
+                        className="x1-secondary"
+                        disabled={loadingMore}
+                        onClick={() =>
+                          void loadWebFeed({ cursor: nextCursor, append: true })
+                        }
+                      >
+                        {loadingMore
+                          ? "Loading more Souls…"
+                          : "Load more Souls"}
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
+            {/* Compact Right Sidebar: Today's Top Nifty 50 Signals */}
+            <aside
+              className="ve-soul-feed-sidebar"
+              aria-label="Today's Top Nifty 50 Signals"
+            >
+              <div className="ve-nifty-signals-card">
+                <div className="ve-nifty-signals-head">
+                  <h2>Today&apos;s Top Nifty 50 Signals</h2>
+                  <span className="x51-pill x51-pill-green">1D</span>
+                </div>
+                <p className="x1-caption" style={{ margin: "2px 0 10px" }}>
+                  Live daily Nifty 50 scan triggers — tap any signal to open in
+                  Soul Scan.
+                </p>
+                {niftySetupsLoading ? (
+                  <div className="ve-nifty-signals-list">
+                    <div
+                      className="ve-skel"
+                      style={{ height: 48, borderRadius: 10 }}
+                    />
+                    <div
+                      className="ve-skel"
+                      style={{ height: 48, borderRadius: 10 }}
+                    />
+                    <div
+                      className="ve-skel"
+                      style={{ height: 48, borderRadius: 10 }}
+                    />
+                  </div>
+                ) : (
+                  <div className="ve-nifty-signals-list">
+                    {niftySetups.map((item) => {
+                      const denom = item.eligible || niftyUniverseCount || 50;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className="ve-nifty-signal-pill"
+                          onClick={() => {
+                            notify(
+                              `Loaded "${item.label}" into Strategy Builder.`,
+                            );
+                            onCopyToStrategy(item.formula);
+                          }}
+                        >
+                          <span className="ve-nifty-signal-copy">
+                            <strong>{item.label}</strong>
+                            <small>
+                              {item.matched} of {denom} matched
+                            </small>
+                          </span>
+                          <span className="ve-nifty-setup-badge">
+                            <Play size={11} aria-hidden="true" />
+                            <span>{item.matched}</span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </aside>
+          </div>
+          {publishModalOpen && (
+            <Modal
+              title="Publish a Setup to Soul Feed"
+              onClose={() => setPublishModalOpen(false)}
+            >
+              {publishableScans.length === 0 ? (
+                <Empty title="No matching saved scans yet">
+                  Run a Soul Scan on Nifty 50 or your Watchlist that produces at
+                  least 1 match, then publish your setup here.
+                </Empty>
+              ) : (
+                <form className="x1-form" onSubmit={handlePublishSetupSubmit}>
+                  <label>
+                    Select a saved scan with matches
+                    <select
+                      value={publishScanId}
+                      onChange={(e) => {
+                        const nextId = e.target.value;
+                        setPublishScanId(nextId);
+                        const chosen = publishableScans.find(
+                          (s) => s.id === nextId,
+                        );
+                        if (chosen) setPublishTitle(chosen.name);
+                      }}
+                    >
+                      {publishableScans.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name} ({s.payload.results?.matches ?? 0} matches)
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Setup title
+                    <input
+                      type="text"
+                      required
+                      minLength={3}
+                      maxLength={100}
+                      value={publishTitle}
+                      onChange={(e) => setPublishTitle(e.target.value)}
+                      placeholder="e.g. Nifty 50 EMA 20 Momentum Breakout"
+                    />
+                  </label>
+                  <label>
+                    Short market thesis
+                    <textarea
+                      rows={3}
+                      maxLength={400}
+                      value={publishThesis}
+                      onChange={(e) => setPublishThesis(e.target.value)}
+                      placeholder="Why does this setup matter right now? (1–2 lines)"
+                    />
+                  </label>
+                  <label>
+                    Audience
+                    <select
+                      value={publishAudience}
+                      onChange={(e) =>
+                        setPublishAudience(
+                          e.target.value as "PUBLIC" | "FOLLOWERS",
+                        )
+                      }
+                    >
+                      <option value="PUBLIC">Public Soul Feed</option>
+                      <option value="FOLLOWERS">Followers only</option>
+                    </select>
+                  </label>
+                  <div className="x1-actions">
+                    <button
+                      type="button"
+                      className="x1-secondary"
+                      onClick={() => setPublishModalOpen(false)}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className="ve-primary-emerald"
+                      disabled={
+                        publishingSetup ||
+                        !publishScanId ||
+                        publishTitle.trim().length < 3
+                      }
+                    >
+                      {publishingSetup ? "Publishing…" : "Publish Setup"}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </Modal>
           )}
         </section>
       )}
@@ -1607,7 +2028,9 @@ export default function ResearchNetworkShell({
         <section aria-label="Direct Chats">
           {authenticated ? (
             <Suspense
-              fallback={<WorkspaceSkeleton label="Loading chats…" kind="panel" />}
+              fallback={
+                <WorkspaceSkeleton label="Loading chats…" kind="panel" />
+              }
             >
               <SocialWorkspace
                 view={chatView}
@@ -1621,6 +2044,9 @@ export default function ResearchNetworkShell({
                 onOpenProfile={openResearcherProfile}
                 onOpenGroup={() => selectCommunityTab("groups")}
                 onMobileChatActive={onMobileChatActive}
+                savedScans={savedScans}
+                onOpenAsset={onOpenAsset}
+                onCloneScan={(formula) => onCopyToStrategy(formula)}
               />
             </Suspense>
           ) : (
@@ -1639,7 +2065,9 @@ export default function ResearchNetworkShell({
       {/* TAB 3: ROOMS — Lazy-loaded Private Research Rooms */}
       {!tabTransitioning && tab === "groups" && (
         <Suspense
-          fallback={<WorkspaceSkeleton label="Loading Rooms…" kind="workspace" />}
+          fallback={
+            <WorkspaceSkeleton label="Loading Rooms…" kind="workspace" />
+          }
         >
           <CommunityGroupsWorkspace
             key={initialRoom || "rooms"}
@@ -1654,16 +2082,32 @@ export default function ResearchNetworkShell({
             initialRoom={initialRoom}
             initialAnchor={initialAnchor}
             onOpenSettings={onOpenSettings}
+            savedScans={savedScans}
+            onOpenAsset={onOpenAsset}
+            onCloneScan={(formula) => onCopyToStrategy(formula)}
             onOpenProfile={openResearcherProfile}
           />
         </Suspense>
       )}
       {/* Discuss / Comments Modal — all @handles open canonical PublicProfileSheet */}
       {initialPost && noticePostError && <p role="status">{noticePostError}</p>}
-      {initialPost && noticePost?.id === initialPost && !discussPost && <section id="ss-linked-soul" className="x1-panel" aria-label="Linked Soul">
-        <h2>{noticePost.title}</h2><p>{noticePost.summary}</p>
-        <button type="button" className="x1-secondary" onClick={() => void openComments(noticePost)}>Open discussion</button>
-      </section>}
+      {initialPost && noticePost?.id === initialPost && !discussPost && (
+        <section
+          id="ss-linked-soul"
+          className="x1-panel"
+          aria-label="Linked Soul"
+        >
+          <h2>{noticePost.title}</h2>
+          <p>{noticePost.summary}</p>
+          <button
+            type="button"
+            className="x1-secondary"
+            onClick={() => void openComments(noticePost)}
+          >
+            Open discussion
+          </button>
+        </section>
+      )}
       {discussPost && (
         <Modal
           title={`Discuss · ${discussPost.title}`}
@@ -1704,7 +2148,9 @@ export default function ResearchNetworkShell({
                 <div
                   key={c.id}
                   id={"ss-comment-" + c.id}
-                  className={initialAnchor === c.id ? "x1-alert-selected" : undefined}
+                  className={
+                    initialAnchor === c.id ? "x1-alert-selected" : undefined
+                  }
                   style={{
                     padding: 10,
                     borderRadius: 10,
@@ -1823,9 +2269,9 @@ export default function ResearchNetworkShell({
                 </div>
               </div>
               <p className="x1-caption" style={{ margin: 0 }}>
-                Only you can see Post Insights for your published Souls. Views are
-                deduplicated per viewer per UTC day and exclude your own visits.
-                Individual viewer identities are never exposed.
+                Only you can see Post Insights for your published Souls. Views
+                are deduplicated per viewer per UTC day and exclude your own
+                visits. Individual viewer identities are never exposed.
               </p>
             </div>
           ) : null}

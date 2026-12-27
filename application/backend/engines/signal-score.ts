@@ -8,15 +8,17 @@
  */
 
 export type SignalScoreBreakdown = {
-  /** Rule Trigger Strength & Freshness (0–30 pts base weight) */
+  /** 40% — Rule Conviction & Indicator Extremity (0–40 pts base weight) */
   triggerStrength: number;
-  /** Volume Confirmation vs 20D avg (0–25 pts base weight; null when volume unavailable) */
+  /** 30% — Volume Confirmation vs 20D avg (0–30 pts base weight; null when volume unavailable) */
   volumeConfirmation: number | null;
-  /** Trend Alignment vs EMA 20 & EMA 50 (0–25 pts base weight) */
+  /** Trend Alignment sub-score vs EMA 20 & EMA 50 (0–18 pts; part of 30% Range & Trend) */
   trendAlignment: number;
-  /** Overhead Room to 20D Resistance (0–20 pts base weight) */
+  /** 20D Range & Overhead Room sub-score (0–12 pts; part of 30% Range & Trend) */
   overheadRoom: number;
-  /** True when volume was absent and remaining 75 pts were re-normalized to 0–100 */
+  /** 30% — Combined 20-Day Range & Trend Alignment (trendAlignment + overheadRoom, 0–30 pts) */
+  rangeTrendAlignment: number;
+  /** True when volume was absent and remaining 70 pts were re-normalized to 0–100 */
   volumeRenormalized?: boolean;
 };
 
@@ -33,6 +35,8 @@ export type SignalAnalysis = {
   cautions: SignalCautionTag[];
   cleanTrendVolume: boolean;
   summaryLine: string;
+  /** Concise 1-line conviction summary (e.g. "RSI 24.3 · 1.8x Vol") */
+  whyRankedLine: string;
   resistanceRoomPct: number | null;
   supportCushionPct: number | null;
   hasOhlc: boolean;
@@ -63,30 +67,166 @@ function num(v: number | null | undefined): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
-function plainEnglishTrigger(formula: string, m: SignalMetricInput): string {
-  const f = formula.toLowerCase();
-  const emaMatch = /crossesabove\(\s*close\s*,\s*ema\(\s*close\s*,\s*(\d+)\s*\)\s*\)/i.exec(formula);
+function unwrapOuterParens(expr: string): string {
+  let out = expr.trim();
+  while (out.startsWith("(") && out.endsWith(")")) {
+    let depth = 0;
+    let wraps = true;
+    for (let i = 0; i < out.length - 1; i++) {
+      if (out[i] === "(") depth++;
+      else if (out[i] === ")") depth--;
+      if (depth === 0) {
+        wraps = false;
+        break;
+      }
+    }
+    if (!wraps) break;
+    out = out.slice(1, -1).trim();
+  }
+  return out;
+}
+
+function splitTopLevelArgs(inner: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < inner.length; i++) {
+    const ch = inner[i];
+    if (ch === "(") depth++;
+    else if (ch === ")") depth--;
+    else if (ch === "," && depth === 0) {
+      const part = inner.slice(start, i).trim();
+      if (part) parts.push(part);
+      start = i + 1;
+    }
+  }
+  const tail = inner.slice(start).trim();
+  if (tail) parts.push(tail);
+  return parts;
+}
+
+function splitTopLevelAnd(expr: string): string[] {
+  const clean = unwrapOuterParens(expr);
+  if (/^all\s*\(/i.test(clean) && clean.endsWith(")")) {
+    const openIdx = clean.indexOf("(");
+    const args = splitTopLevelArgs(clean.slice(openIdx + 1, -1));
+    if (args.length > 0) return args.flatMap(splitTopLevelAnd);
+  }
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    if (ch === "(") depth++;
+    else if (ch === ")") depth--;
+    else if (depth === 0 && /^\s+and\s+/i.test(clean.slice(i))) {
+      const match = /^\s+and\s+/i.exec(clean.slice(i));
+      if (match) {
+        const part = clean.slice(start, i).trim();
+        if (part) parts.push(part);
+        i += match[0].length - 1;
+        start = i + 1;
+      }
+    }
+  }
+  if (parts.length > 0) {
+    const tail = clean.slice(start).trim();
+    if (tail) parts.push(tail);
+    return parts.flatMap(splitTopLevelAnd);
+  }
+  return [clean];
+}
+
+function describeSingleClause(clause: string): string | null {
+  const clean = unwrapOuterParens(clause);
+  const f = clean.toLowerCase();
+  if (/^volume\s*>\s*0$/i.test(clean) || /^close\s*>\s*0$/i.test(clean)) {
+    return null;
+  }
+  const emaMatch =
+    /crossesabove\(\s*close\s*,\s*ema\(\s*close\s*,\s*(\d+)\s*\)\s*\)/i.exec(
+      clean,
+    );
   if (emaMatch) return `Crossed above EMA(${emaMatch[1]})`;
-  const smaMatch = /crossesabove\(\s*close\s*,\s*sma\(\s*close\s*,\s*(\d+)\s*\)\s*\)/i.exec(formula);
+  const emaBelowMatch =
+    /crossesbelow\(\s*close\s*,\s*ema\(\s*close\s*,\s*(\d+)\s*\)\s*\)/i.exec(
+      clean,
+    );
+  if (emaBelowMatch) return `Crossed below EMA(${emaBelowMatch[1]})`;
+  const smaMatch =
+    /crossesabove\(\s*close\s*,\s*sma\(\s*close\s*,\s*(\d+)\s*\)\s*\)/i.exec(
+      clean,
+    );
   if (smaMatch) return `Crossed above SMA(${smaMatch[1]})`;
+  const smaBelowMatch =
+    /crossesbelow\(\s*close\s*,\s*sma\(\s*close\s*,\s*(\d+)\s*\)\s*\)/i.exec(
+      clean,
+    );
+  if (smaBelowMatch) return `Crossed below SMA(${smaBelowMatch[1]})`;
+  const maCross =
+    /crosses(above|below)\(\s*(ema|sma)\(\s*close\s*,\s*(\d+)\s*\)\s*,\s*(ema|sma)\(\s*close\s*,\s*(\d+)\s*\)\s*\)/i.exec(
+      clean,
+    );
+  if (maCross) {
+    return `${maCross[2].toUpperCase()}(${maCross[3]}) crossed ${maCross[1].toLowerCase()} ${maCross[4].toUpperCase()}(${maCross[5]})`;
+  }
+  const maCmp =
+    /(ema|sma)\(\s*close\s*,\s*(\d+)\s*\)\s*(>=?|<=?)\s*(ema|sma)\(\s*close\s*,\s*(\d+)\s*\)/i.exec(
+      clean,
+    );
+  if (maCmp) {
+    const dir = maCmp[3].startsWith(">") ? "above" : "below";
+    return `${maCmp[1].toUpperCase()}(${maCmp[2]}) ${dir} ${maCmp[4].toUpperCase()}(${maCmp[5]})`;
+  }
   if (/crossesabove\(\s*macd\(/i.test(f)) return "MACD crossed above signal";
   if (/crossesbelow\(\s*macd\(/i.test(f)) return "MACD crossed below signal";
-  const rsiLt = /rsi\(\s*close\s*,\s*(\d+)\s*\)\s*<=?\s*(\d+(?:\.\d+)?)/i.exec(formula);
+  if (/macd\(\s*close/i.test(f) && /macdsignal\(/i.test(f)) {
+    return f.includes("<") ? "MACD below signal" : "MACD above signal";
+  }
+  const rsiLt = /rsi\(\s*close\s*,\s*(\d+)\s*\)\s*<=?\s*(\d+(?:\.\d+)?)/i.exec(
+    clean,
+  );
   if (rsiLt) return `RSI(${rsiLt[1]}) below ${rsiLt[2]}`;
-  const rsiGt = /rsi\(\s*close\s*,\s*(\d+)\s*\)\s*>=?\s*(\d+(?:\.\d+)?)/i.exec(formula);
+  const rsiGt = /rsi\(\s*close\s*,\s*(\d+)\s*\)\s*>=?\s*(\d+(?:\.\d+)?)/i.exec(
+    clean,
+  );
   if (rsiGt) return `RSI(${rsiGt[1]}) above ${rsiGt[2]}`;
   if (/volume\s*>=?\s*.*sma\(\s*volume/i.test(f)) {
     const mult = /\*\s*(\d+(?:\.\d+)?)/.exec(f);
-    return mult ? `Volume surge ≥ ${mult[1]}x 20D avg` : "Volume expansion above avg";
+    return mult
+      ? `Volume surge ≥ ${mult[1]}x 20D avg`
+      : "Volume expansion above avg";
   }
-  const aboveEma = /close\s*>=?\s*ema\(\s*close\s*,\s*(\d+)\s*\)/i.exec(formula);
+  const aboveEma = /close\s*>=?\s*ema\(\s*close\s*,\s*(\d+)\s*\)/i.exec(clean);
   if (aboveEma) return `Trading above EMA(${aboveEma[1]})`;
-  const aboveSma = /close\s*>=?\s*sma\(\s*close\s*,\s*(\d+)\s*\)/i.exec(formula);
+  const belowEma = /close\s*<=?\s*ema\(\s*close\s*,\s*(\d+)\s*\)/i.exec(clean);
+  if (belowEma) return `Trading below EMA(${belowEma[1]})`;
+  const aboveSma = /close\s*>=?\s*sma\(\s*close\s*,\s*(\d+)\s*\)/i.exec(clean);
   if (aboveSma) return `Trading above SMA(${aboveSma[1]})`;
+  const belowSma = /close\s*<=?\s*sma\(\s*close\s*,\s*(\d+)\s*\)/i.exec(clean);
+  if (belowSma) return `Trading below SMA(${belowSma[1]})`;
+  if (/bbwidth\(/i.test(f)) return "Bollinger squeeze";
   if (/drawpattern/i.test(f)) return "Chart pattern match";
+  return null;
+}
+
+function plainEnglishTrigger(formula: string, m: SignalMetricInput): string {
+  const clauses = splitTopLevelAnd(formula);
+  const described: string[] = [];
+  for (const clause of clauses) {
+    const text = describeSingleClause(clause);
+    if (text && !described.includes(text)) {
+      described.push(text);
+    }
+  }
+  if (described.length > 0) {
+    return described.slice(0, 2).join(" & ");
+  }
   const chg = num(m.changePct);
   if (chg !== null) {
-    return chg >= 0 ? `Matched rule (+${chg.toFixed(2)}% 1D)` : `Matched rule (${chg.toFixed(2)}% 1D)`;
+    return chg >= 0
+      ? `Matched rule (+${chg.toFixed(2)}% 1D)`
+      : `Matched rule (${chg.toFixed(2)}% 1D)`;
   }
   return "Matched active scan rule";
 }
@@ -108,71 +248,114 @@ export function computeSignalAnalysis(
   const hasOhlc = m.hasOhlc === true;
   const f = formula.toLowerCase();
 
-  // 1. Rule Trigger Strength & Freshness (0–30 pts)
-  let triggerStrength = 16;
-  const isOversoldRule = /rsi\([^)]*\)\s*<=?\s*[234]\d/.test(f);
-  const isVolRule = /volume\s*>=?/.test(f);
-  if (isOversoldRule && rsi14 !== null) {
-    triggerStrength = Math.round(clamp(16 + (32 - rsi14) * 0.9, 10, 30));
-  } else if (isVolRule && volRatio !== null) {
-    const moveBoost = changePct !== null && changePct > 0 ? Math.min(8, changePct * 2) : 0;
-    triggerStrength = Math.round(clamp(12 + Math.min(volRatio, 3) * 4 + moveBoost, 10, 30));
+  // 1. 40% Rule Conviction & Indicator Extremity (0–40 pts)
+  let triggerStrength = 22;
+  const rsiLtMatch = /rsi\([^)]*\)\s*<=?\s*(\d+(?:\.\d+)?)/.exec(f);
+  const rsiGtMatch = /rsi\([^)]*\)\s*>=?\s*(\d+(?:\.\d+)?)/.exec(f);
+  const volMultMatch =
+    /volume\s*>=?[^)]*\*\s*(\d+(?:\.\d+)?)/.exec(f) ||
+    (/volume\s*>=?/.test(f) ? ["", "1.5"] : null);
+  const isBearishRule =
+    /close\s*<=?\s*(?:ema|sma)\(/.test(f) || /crossesbelow\(/.test(f);
+  const isBreakoutRule =
+    /crossesabove\(/.test(f) || /close\s*>=?\s*(?:ema|sma)\(/.test(f);
+
+  const convictionScores: number[] = [];
+  if (rsiLtMatch && rsi14 !== null) {
+    const thresh = Number(rsiLtMatch[1]);
+    const clearance = Math.max(0, thresh - rsi14);
+    convictionScores.push(clamp(22 + clearance * 1.35, 10, 40));
+  } else if (rsiGtMatch && rsi14 !== null) {
+    const thresh = Number(rsiGtMatch[1]);
+    const clearance = Math.max(0, rsi14 - thresh);
+    convictionScores.push(clamp(22 + clearance * 1.1, 10, 40));
+  }
+  if (volMultMatch && volRatio !== null) {
+    const thresh = Number(volMultMatch[1]) || 1.2;
+    const excess = Math.max(0, volRatio - thresh);
+    const moveBoost =
+      changePct !== null && changePct > 0 ? Math.min(6, changePct * 1.5) : 0;
+    convictionScores.push(clamp(22 + excess * 12 + moveBoost, 10, 40));
+  }
+  if (isBreakoutRule && (distEma20 !== null || changePct !== null)) {
+    const delta = distEma20 !== null ? Math.max(0, distEma20) : 0;
+    const chgBoost =
+      changePct !== null && changePct > 0 ? Math.min(12, changePct * 3.2) : 0;
+    const deltaPts =
+      delta <= 8 ? delta * 2.2 : Math.max(6, 17.6 - (delta - 8) * 0.6);
+    convictionScores.push(clamp(16 + deltaPts + chgBoost, 10, 40));
+  } else if (isBearishRule && (distEma20 !== null || changePct !== null)) {
+    const delta = distEma20 !== null ? Math.max(0, -distEma20) : 0;
+    const chgBoost =
+      changePct !== null && changePct < 0 ? Math.min(12, -changePct * 3) : 0;
+    convictionScores.push(
+      clamp(16 + Math.min(14, delta * 2) + chgBoost, 10, 40),
+    );
+  }
+  if (convictionScores.length > 0) {
+    const avgConv =
+      convictionScores.reduce((acc, v) => acc + v, 0) / convictionScores.length;
+    triggerStrength = Math.round(clamp(avgConv, 8, 40));
   } else if (changePct !== null) {
     const distBonus =
-      distEma20 !== null && distEma20 > 0 && distEma20 <= 4
-        ? 6
-        : distEma20 !== null && distEma20 > 4 && distEma20 <= 8
-          ? 3
+      distEma20 !== null && distEma20 > 0 && distEma20 <= 5
+        ? 8
+        : distEma20 !== null && distEma20 > 5 && distEma20 <= 10
+          ? 4
           : 0;
-    const moveScore = clamp(14 + changePct * 2.4, 6, 24);
-    triggerStrength = Math.round(clamp(moveScore + distBonus, 6, 30));
+    const moveScore = clamp(18 + changePct * 3.2, 8, 32);
+    triggerStrength = Math.round(clamp(moveScore + distBonus, 8, 40));
   }
 
-  // 2. Volume Confirmation (0–25 pts; null when volume is absent so remaining 75 pts re-normalize cleanly)
+  // 2. 30% Volume Confirmation (0–30 pts; null when volume absent so remaining 70 pts re-normalize cleanly)
   let volumeConfirmation: number | null = null;
-  if (volRatio !== null && volRatio > 0) {
-    if (volRatio >= 2.2) volumeConfirmation = 25;
-    else if (volRatio >= 1.5) volumeConfirmation = Math.round(19 + ((volRatio - 1.5) / 0.7) * 6);
-    else if (volRatio >= 1.0) volumeConfirmation = Math.round(13 + ((volRatio - 1.0) / 0.5) * 6);
-    else if (volRatio >= 0.8) volumeConfirmation = Math.round(9 + ((volRatio - 0.8) / 0.2) * 4);
-    else volumeConfirmation = Math.round(clamp(volRatio * 10, 2, 8));
+  if (volRatio !== null && volRatio >= 0) {
+    if (volRatio === 0) volumeConfirmation = 0;
+    else if (volRatio >= 2.5) volumeConfirmation = 30;
+    else if (volRatio >= 1.5)
+      volumeConfirmation = Math.round(22 + ((volRatio - 1.5) / 1.0) * 8);
+    else if (volRatio >= 1.0)
+      volumeConfirmation = Math.round(15 + ((volRatio - 1.0) / 0.5) * 7);
+    else if (volRatio >= 0.8)
+      volumeConfirmation = Math.round(10 + ((volRatio - 0.8) / 0.2) * 5);
+    else volumeConfirmation = Math.round(clamp(volRatio * 12, 2, 9));
   }
 
-  // 3. Trend Alignment (price vs EMA 20 & EMA 50) (0–25 pts)
-  let trendAlignment = 13;
+  // 3. 30% 20-Day Range & Trend Alignment = Trend Alignment (0–18) + Range/Overhead Room (0–12)
+  let trendAlignment = 9;
   if (close !== null && ema20 !== null && ema50 !== null) {
     const above20 = close > ema20;
     const above50 = close > ema50;
     const alignedStack = ema20 > ema50;
-    if (above20 && above50 && alignedStack) trendAlignment = 25;
-    else if (above20 && above50) trendAlignment = 21;
-    else if (above20 || above50) trendAlignment = 13;
-    else trendAlignment = 5;
+    if (above20 && above50 && alignedStack) trendAlignment = 18;
+    else if (above20 && above50) trendAlignment = 15;
+    else if (above20 || above50) trendAlignment = 10;
+    else trendAlignment = 4;
   } else if (close !== null && ema20 !== null) {
-    trendAlignment = close > ema20 ? 20 : 8;
+    trendAlignment = close > ema20 ? 14 : 6;
   }
 
-  // 4. Overhead Room (distance to 20D resistance / 20D close high) (0–20 pts)
   let resistanceRoomPct: number | null = null;
   let supportCushionPct: number | null = null;
-  let overheadRoom = 12;
+  let overheadRoom = 7;
   if (close !== null && close > 0 && high20 !== null && high20 > 0) {
     resistanceRoomPct = Math.round(((high20 - close) / close) * 1000) / 10;
-    if (resistanceRoomPct < 1) overheadRoom = 4;
-    else if (resistanceRoomPct < 2) overheadRoom = 7;
-    else if (resistanceRoomPct < 4) overheadRoom = 13;
-    else if (resistanceRoomPct < 8) overheadRoom = 17;
-    else overheadRoom = 20;
+    if (resistanceRoomPct < 1) overheadRoom = 3;
+    else if (resistanceRoomPct < 2) overheadRoom = 5;
+    else if (resistanceRoomPct < 4) overheadRoom = 8;
+    else if (resistanceRoomPct < 8) overheadRoom = 10;
+    else overheadRoom = 12;
   }
   if (close !== null && close > 0 && low20 !== null && low20 > 0) {
     supportCushionPct = Math.round(((close - low20) / close) * 1000) / 10;
   }
+  const rangeTrendAlignment = trendAlignment + overheadRoom;
 
-  // Re-normalize remaining 75 pts cleanly to 0–100 when volume is absent (zero NaN / zero divide-by-zero)
+  // Re-normalize remaining 70 pts cleanly to 0–100 when volume is absent (zero NaN / zero divide-by-zero)
   const volumeRenormalized = volumeConfirmation === null;
   const rawScore = volumeRenormalized
-    ? ((triggerStrength + trendAlignment + overheadRoom) / 75) * 100
-    : triggerStrength + volumeConfirmation! + trendAlignment + overheadRoom;
+    ? ((triggerStrength + rangeTrendAlignment) / 70) * 100
+    : triggerStrength + volumeConfirmation! + rangeTrendAlignment;
   const score = Math.round(clamp(rawScore, 0, 100));
 
   const cautions: SignalCautionTag[] = [];
@@ -199,8 +382,39 @@ export function computeSignalAnalysis(
     close > ema50;
 
   const summaryParts: string[] = [plainEnglishTrigger(formula, m)];
-  summaryParts.push(volRatio !== null ? `Vol ${volRatio.toFixed(1)}x avg` : "Vol: N/A");
+  summaryParts.push(
+    volRatio !== null ? `Vol ${volRatio.toFixed(1)}x avg` : "Vol: N/A",
+  );
   if (rsi14 !== null) summaryParts.push(`RSI ${Math.round(rsi14)}`);
+
+  const whyParts: string[] = [];
+  if ((rsiLtMatch || rsiGtMatch) && rsi14 !== null) {
+    whyParts.push(`RSI ${rsi14.toFixed(1)}`);
+  } else if (distEma20 !== null && (isBreakoutRule || isBearishRule)) {
+    whyParts.push(`EMA20 ${distEma20 >= 0 ? "+" : ""}${distEma20.toFixed(1)}%`);
+  } else if (rsi14 !== null) {
+    whyParts.push(`RSI ${rsi14.toFixed(1)}`);
+  } else if (changePct !== null) {
+    whyParts.push(`${changePct >= 0 ? "+" : ""}${changePct.toFixed(1)}% 1D`);
+  }
+  if (volRatio !== null && volRatio > 0) {
+    whyParts.push(`${volRatio.toFixed(1)}x Vol`);
+  } else if (
+    distEma20 !== null &&
+    whyParts.length < 2 &&
+    !whyParts.some((p) => p.startsWith("EMA20"))
+  ) {
+    whyParts.push(`EMA20 ${distEma20 >= 0 ? "+" : ""}${distEma20.toFixed(1)}%`);
+  } else if (
+    changePct !== null &&
+    whyParts.length < 2 &&
+    !whyParts.some((p) => p.endsWith("1D"))
+  ) {
+    whyParts.push(`${changePct >= 0 ? "+" : ""}${changePct.toFixed(1)}% 1D`);
+  }
+  if (whyParts.length === 0) {
+    whyParts.push(plainEnglishTrigger(formula, m));
+  }
 
   return {
     score,
@@ -209,11 +423,13 @@ export function computeSignalAnalysis(
       volumeConfirmation,
       trendAlignment,
       overheadRoom,
+      rangeTrendAlignment,
       volumeRenormalized,
     },
     cautions,
     cleanTrendVolume,
     summaryLine: summaryParts.join(" · "),
+    whyRankedLine: whyParts.slice(0, 2).join(" · "),
     resistanceRoomPct,
     supportCushionPct,
     hasOhlc,
@@ -257,7 +473,8 @@ export function computeAssetTechnicalSnapshot(
   }[],
 ): AssetTechnicalSnapshot {
   const valid = bars.filter(
-    (b) => typeof b.close === "number" && Number.isFinite(b.close) && b.close > 0,
+    (b) =>
+      typeof b.close === "number" && Number.isFinite(b.close) && b.close > 0,
   );
   const n = valid.length;
   const closes = valid.map((b) => b.close);
@@ -296,7 +513,11 @@ export function computeAssetTechnicalSnapshot(
     } else if (latest < ema20 && latest < ema50) {
       trend = { label: "Bearish", tone: "neg", detail: "Below EMA 20 & 50" };
     } else {
-      trend = { label: "Neutral", tone: "neutral", detail: "Between EMA 20 & 50" };
+      trend = {
+        label: "Neutral",
+        tone: "neutral",
+        detail: "Between EMA 20 & 50",
+      };
     }
   } else if (latest !== null && ema20 !== null) {
     trend =
@@ -324,7 +545,11 @@ export function computeAssetTechnicalSnapshot(
       loss = (loss * 13 + Math.max(-diff, 0)) / 14;
     }
     const rawRsi =
-      gain === 0 && loss === 0 ? 50 : loss === 0 ? 100 : 100 - 100 / (1 + gain / loss);
+      gain === 0 && loss === 0
+        ? 50
+        : loss === 0
+          ? 100
+          : 100 - 100 / (1 + gain / loss);
     rsi14 = Math.round(rawRsi * 10) / 10;
   }
 
@@ -381,11 +606,17 @@ export function computeAssetTechnicalSnapshot(
     let maxH = -Infinity;
     for (const bar of windowSlice) {
       const l =
-        hasOhlc && typeof bar.low === "number" && Number.isFinite(bar.low) && bar.low > 0
+        hasOhlc &&
+        typeof bar.low === "number" &&
+        Number.isFinite(bar.low) &&
+        bar.low > 0
           ? bar.low
           : bar.close;
       const h =
-        hasOhlc && typeof bar.high === "number" && Number.isFinite(bar.high) && bar.high > 0
+        hasOhlc &&
+        typeof bar.high === "number" &&
+        Number.isFinite(bar.high) &&
+        bar.high > 0
           ? bar.high
           : bar.close;
       if (l < minL) minL = l;

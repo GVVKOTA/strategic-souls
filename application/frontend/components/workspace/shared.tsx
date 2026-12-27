@@ -8,7 +8,11 @@ const pendingWrites = new Map<
 export function api<T = Record<string, unknown>>(
   path: string,
   input?: unknown,
-  options: { signal?: AbortSignal; timeoutMs?: number } = {},
+  options: {
+    signal?: AbortSignal;
+    timeoutMs?: number;
+    method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  } = {},
 ): Promise<T> {
   const body = input === undefined ? undefined : JSON.stringify(input);
   const rawKey =
@@ -35,8 +39,9 @@ export function api<T = Record<string, unknown>>(
     if (options.signal?.aborted) controller.abort();
     const timeout = setTimeout(abort, options.timeoutMs ?? 25_000);
     try {
+      const method = options.method ?? (input === undefined ? "GET" : "POST");
       const res = await fetch(path, {
-        method: input === undefined ? "GET" : "POST",
+        method,
         headers:
           input === undefined
             ? undefined
@@ -45,7 +50,12 @@ export function api<T = Record<string, unknown>>(
         signal: controller.signal,
         cache: "no-store",
       });
-      let data: T & { error?: string; errorCode?: string; retryable?: boolean; traceId?: string };
+      let data: T & {
+        error?: string;
+        errorCode?: string;
+        retryable?: boolean;
+        traceId?: string;
+      };
       try {
         data = await res.json();
       } catch {
@@ -56,7 +66,9 @@ export function api<T = Record<string, unknown>>(
         );
       }
       if (!res.ok) {
-        const err = new Error(data.error || "The service is unavailable.") as Error & {
+        const err = new Error(
+          data.error || "The service is unavailable.",
+        ) as Error & {
           status?: number;
           errorCode?: string;
           retryable?: boolean;
@@ -96,7 +108,10 @@ export const number = (value: number | null | undefined, digits = 2) =>
         minimumFractionDigits: digits,
       }).format(value);
 /** Formats quantities concisely without trailing .0000 noise while preserving true fractional precision. */
-export const formatQuantity = (value: number | null | undefined, maxDigits = 4) =>
+export const formatQuantity = (
+  value: number | null | undefined,
+  maxDigits = 4,
+) =>
   value === null || value === undefined || !Number.isFinite(value)
     ? "—"
     : new Intl.NumberFormat("en-IN", {
@@ -108,7 +123,8 @@ export const formatCurrency = (
   value: number | null | undefined,
   currency = "INR",
 ) => {
-  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
+  if (value === null || value === undefined || !Number.isFinite(value))
+    return "—";
   const sign = value < 0 ? "-" : "";
   const formatted = number(Math.abs(value), 2);
   if (currency.toUpperCase() === "INR") return `${sign}₹${formatted}`;
@@ -168,10 +184,26 @@ export function WorkspaceSkeleton({
   kind?: "workspace" | "terminal" | "panel" | "lab" | "draw" | "community";
 }) {
   return (
-    <div className="x3-skeleton" role="status" aria-live="polite" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <div className="x3-skeleton-head" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        <div className="ve-skel" style={{ width: "36%", height: 22 }} aria-hidden="true" />
-        <div className="ve-skel" style={{ width: "58%", height: 14 }} aria-hidden="true" />
+    <div
+      className="x3-skeleton"
+      role="status"
+      aria-live="polite"
+      style={{ display: "flex", flexDirection: "column", gap: 14 }}
+    >
+      <div
+        className="x3-skeleton-head"
+        style={{ display: "flex", flexDirection: "column", gap: 8 }}
+      >
+        <div
+          className="ve-skel"
+          style={{ width: "36%", height: 22 }}
+          aria-hidden="true"
+        />
+        <div
+          className="ve-skel"
+          style={{ width: "58%", height: 14 }}
+          aria-hidden="true"
+        />
       </div>
       {kind === "lab" ? (
         <div className="ve-skeleton-grid-2" aria-hidden="true">
@@ -179,13 +211,22 @@ export function WorkspaceSkeleton({
           <div className="ve-skel" style={{ height: 340, borderRadius: 12 }} />
         </div>
       ) : kind === "draw" ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }} aria-hidden="true">
+        <div
+          style={{ display: "flex", flexDirection: "column", gap: 10 }}
+          aria-hidden="true"
+        >
           <div className="ve-skel" style={{ height: 42, borderRadius: 10 }} />
           <div className="ve-skel" style={{ height: 260, borderRadius: 12 }} />
         </div>
       ) : kind === "community" ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }} aria-hidden="true">
-          <div className="ve-skel" style={{ height: 44, width: "62%", borderRadius: 10 }} />
+        <div
+          style={{ display: "flex", flexDirection: "column", gap: 12 }}
+          aria-hidden="true"
+        >
+          <div
+            className="ve-skel"
+            style={{ height: 44, width: "62%", borderRadius: 10 }}
+          />
           <div className="ve-skel" style={{ height: 120, borderRadius: 12 }} />
           <div className="ve-skel" style={{ height: 120, borderRadius: 12 }} />
         </div>
@@ -196,7 +237,11 @@ export function WorkspaceSkeleton({
           <div className="ve-skel" style={{ height: 132, borderRadius: 12 }} />
         </div>
       ) : (
-        <div className="ve-skel" style={{ height: 180, borderRadius: 12 }} aria-hidden="true" />
+        <div
+          className="ve-skel"
+          style={{ height: 180, borderRadius: 12 }}
+          aria-hidden="true"
+        />
       )}
       <p className="x3-skeleton-label">{label}</p>
     </div>
@@ -326,7 +371,11 @@ export type ScanRun = {
     research?: import("../../../backend/services/research/research").ResearchDefinition;
     origin?: string;
     coverage?: import("../../features/strategy/market-scan-client").MarketScanCoverage;
-    patternRecipe?: { points: { x: number; y: number }[]; windowBars: number; minPatternFit: number };
+    patternRecipe?: {
+      points: { x: number; y: number }[];
+      windowBars: number;
+      minPatternFit: number;
+    };
     interval?: string;
     breadth?: {
       up: number;
@@ -373,13 +422,19 @@ export type WorkspaceState = {
   records: WorkspaceRecord[];
   archivedRecords?: WorkspaceRecord[];
   savedPatterns?: SavedPatternRecord[];
-  researchDrafts?: { id: string; name: string; payload: {
-    definition: import("../../../backend/services/research/research").ResearchDefinition;
-  } }[];
+  researchDrafts?: {
+    id: string;
+    name: string;
+    payload: {
+      definition: import("../../../backend/services/research/research").ResearchDefinition;
+    };
+  }[];
   scanHistoryHasMore?: boolean;
   scanHistoryNextBefore?: string | null;
   scanEventsHasMore?: boolean;
-  scanQuota?: import("../../../backend/services/research/scan-quota").ScanQuotaSummary | null;
+  scanQuota?:
+    | import("../../../backend/services/research/scan-quota").ScanQuotaSummary
+    | null;
   marketScanAvailable?: boolean;
   pinnedFormulaIds?: string[];
   portfolios: (WorkspaceRecord & { summary: PortfolioSummary })[];

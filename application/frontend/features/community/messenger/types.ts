@@ -1,3 +1,4 @@
+import { previewMessageWithCards } from "../../../../backend/services/community/card-attachments";
 export type ChatBody = {
   handle: string;
   displayName: string;
@@ -59,7 +60,10 @@ const STATUS_RANK: Record<string, number> = {
   READ: 3,
   RETRACTED: 4,
 };
-function mergeMessagePair(existing: ChatMessage, incoming: ChatMessage): ChatMessage {
+function mergeMessagePair(
+  existing: ChatMessage,
+  incoming: ChatMessage,
+): ChatMessage {
   const existingRank = STATUS_RANK[existing.status] ?? 0;
   const incomingRank = STATUS_RANK[incoming.status] ?? 0;
   const bestStatus =
@@ -101,7 +105,8 @@ export function mergeUniqueMessages(
     byId.set(m.id, prev ? mergeMessagePair(prev, m) : m);
   }
   return [...byId.values()].sort(
-    (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
+    (a, b) =>
+      a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
   );
 }
 export function shortClockTime(iso: string): string {
@@ -117,8 +122,16 @@ export function inboxTimeLabel(
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   const now = referenceNow ?? new Date();
-  const startOfNow = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const startOfMsg = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const startOfNow = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  ).getTime();
+  const startOfMsg = new Date(
+    d.getFullYear(),
+    d.getMonth(),
+    d.getDate(),
+  ).getTime();
   const calendarDays = Math.round((startOfNow - startOfMsg) / 86_400_000);
   if (calendarDays === 0) return shortClockTime(iso);
   if (calendarDays === 1) return "Yesterday";
@@ -150,7 +163,7 @@ export function inboxPreviewText(item: InboxThread): string {
   const prefix = item.lastMessageIsMine ? "You: " : "";
   const cleaned =
     typeof item.lastMessageText === "string"
-      ? item.lastMessageText
+      ? previewMessageWithCards(item.lastMessageText)
           .replace(/[\u200B-\u200D\uFEFF]/g, "")
           .replace(/\s+/g, " ")
           .trim()

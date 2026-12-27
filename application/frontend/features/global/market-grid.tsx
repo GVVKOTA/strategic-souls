@@ -37,8 +37,18 @@ type Props = {
   onOpenAsset: (id: string) => void;
   onRequireAuth?: () => void;
   onOpenStrategyScan?: () => void;
+  onLaunchPulseScan?: (formula: string) => void;
   onCelebration?: (label: string, mutationId: string) => void;
   notify: Notice;
+};
+
+type FeaturedPulseItem = {
+  id: string;
+  label: string;
+  presetId: string;
+  formula: string;
+  matched: number;
+  eligible: number;
 };
 
 const GUEST_STORAGE_KEY = "ss-v3-guest-market-grid-v2";
@@ -60,6 +70,7 @@ export default function MarketOverviewGrid({
   onOpenAsset,
   onRequireAuth,
   onOpenStrategyScan,
+  onLaunchPulseScan,
   onCelebration,
   notify,
 }: Props) {
@@ -80,7 +91,28 @@ export default function MarketOverviewGrid({
   const [saving, setSaving] = useState(false);
   const [saveBadge, setSaveBadge] = useState("");
   const [showAllMarkets, setShowAllMarkets] = useState(false);
+  const [pulseItems, setPulseItems] = useState<FeaturedPulseItem[]>([]);
+  const [pulseLoading, setPulseLoading] = useState(true);
   const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    void api<{ featured?: { items?: FeaturedPulseItem[] } }>(
+      "/api/strategy/scan?featured=1",
+      undefined,
+      { signal: ctrl.signal, timeoutMs: OVERVIEW_TIMEOUT_MS },
+    )
+      .then((res) => {
+        if (!ctrl.signal.aborted && Array.isArray(res.featured?.items)) {
+          setPulseItems(res.featured.items.slice(0, 3));
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!ctrl.signal.aborted) setPulseLoading(false);
+      });
+    return () => ctrl.abort();
+  }, []);
 
   useEffect(() => {
     const syncClock = () => setNowMs(Date.now());
@@ -318,6 +350,7 @@ export default function MarketOverviewGrid({
         </div>
       </div>
 
+      {/* Zone 1: Market Pulse Bar & Unclipped Ticker Tape */}
       <div
         className="ve-market-pulse-bar ve-tv-pulse-bar"
         role="region"
@@ -361,17 +394,68 @@ export default function MarketOverviewGrid({
             fallbackLabel="TradingView Markets"
           />
         </div>
+      </div>
+
+      {/* Zone 2: Hero Command Strip (Today's Nifty 50 Pulse + Launch Soul Scan CTA) */}
+      <div
+        className="ve-hero-command-strip"
+        role="region"
+        aria-label="Today's Nifty 50 Pulse"
+      >
+        <div className="ve-hero-pulse-group">
+          <span className="ve-hero-pulse-kicker">
+            Today&apos;s Nifty 50 Pulse
+          </span>
+          <div className="ve-hero-pulse-pills">
+            {pulseLoading ? (
+              <>
+                <span className="ve-skel ve-hero-pill-skel" />
+                <span className="ve-skel ve-hero-pill-skel" />
+                <span className="ve-skel ve-hero-pill-skel" />
+              </>
+            ) : pulseItems.length > 0 ? (
+              pulseItems.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="ve-hero-kpi-pill"
+                  onClick={() =>
+                    onLaunchPulseScan
+                      ? onLaunchPulseScan(item.formula)
+                      : onOpenStrategyScan?.()
+                  }
+                  title={`Open ${item.label} in Soul Scan (${item.matched} of ${item.eligible} Nifty 50 stocks)`}
+                >
+                  <span className="ve-hero-kpi-label">{item.label}</span>
+                  <strong className="ve-hero-kpi-val">
+                    {item.matched}/{item.eligible || 50}
+                  </strong>
+                </button>
+              ))
+            ) : (
+              <button
+                type="button"
+                className="ve-hero-kpi-pill"
+                onClick={() => onOpenStrategyScan?.()}
+              >
+                <span className="ve-hero-kpi-label">Nifty 50 Daily Setups</span>
+                <strong className="ve-hero-kpi-val">Ready</strong>
+              </button>
+            )}
+          </div>
+        </div>
         {onOpenStrategyScan && (
           <button
             type="button"
-            className="x1-secondary ve-primary-emerald ve-pulse-cta"
+            className="x1-secondary ve-primary-emerald ve-hero-launch-cta"
             onClick={onOpenStrategyScan}
           >
-            Run Today&apos;s Scans →
+            <span>Launch Soul Scan →</span>
           </button>
         )}
       </div>
 
+      {/* Zone 3: Market Cards Grid (4x2 desktop, 2x4 tablet, 1-col mobile; zero duplicate titles) */}
       <div
         className={
           "x51-market-grid ss-v3-market-grid-8 ve-tv-card-grid" +
@@ -401,7 +485,6 @@ export default function MarketOverviewGrid({
               />
               <div className="ve-tv-mcard-head">
                 <div className="ve-tv-mcard-id">
-                  <span className="x51-mcard-name">{meta.title}</span>
                   <span className="x51-mcard-venue">{meta.venue}</span>
                 </div>
                 <span className="ve-tv-mcard-open" aria-hidden="true">

@@ -213,6 +213,7 @@ export default function PatternDrawCanvas({
   const [submitting, setSubmitting] = useState(false);
   const [savingPattern, setSavingPattern] = useState(false);
   const [lastReport, setLastReport] = useState<DrawScanReport | null>(null);
+  const [showAllDrawMatches, setShowAllDrawMatches] = useState(false);
   const request = useRef<{ signature: string; id: string } | null>(null);
   const mounted = useRef(false);
   useEffect(() => {
@@ -1078,53 +1079,83 @@ export default function PatternDrawCanvas({
       <button
         type="button"
         className="ss-v3-run-cta ve-primary-cta"
-        disabled={submitting || busy || points.length < 2 || quotaExhausted}
+        disabled={
+          submitting ||
+          busy ||
+          (authenticated && points.length < 2) ||
+          quotaExhausted
+        }
         aria-busy={submitting}
         onClick={() => void runDrawScan()}
       >
         <Search size={17} aria-hidden="true" />
         <span>
-          {submitting ? "Searching similar patterns…" : "Find Similar Patterns"}
+          {submitting
+            ? "Searching similar patterns…"
+            : !authenticated
+              ? "Sign in to run this scan"
+              : "Find Similar Patterns"}
         </span>
       </button>
       {lastReport && (
         <div className="ss-v31-pattern-results">
           <div className="x1-caption">
             <strong>
-              {lastReport.matches.length} match
-              {lastReport.matches.length === 1 ? "" : "es"}
+              {lastReport.matches.length > 8 && !showAllDrawMatches
+                ? `Top 8 of ${lastReport.matches.length} matches`
+                : `${lastReport.matches.length} match${lastReport.matches.length === 1 ? "" : "es"}`}
             </strong>{" "}
             across {lastReport.evaluated} evaluated instruments ·{" "}
             {lastReport.windowBars}-bar trailing window
           </div>
           {lastReport.matches.length > 0 ? (
-            <div className="x51-genome-grid">
-              {lastReport.matches.map((m) => (
-                <div key={m.instrumentId} className="x51-genome-card">
-                  <div className="ss-v31-pattern-match-head">
-                    <button
-                      type="button"
-                      className="x1-text-button"
-                      style={{ padding: 0 }}
-                      onClick={() => onOpenAsset(m.instrumentId)}
-                    >
-                      <strong>{m.instrumentId}</strong>
-                    </button>
-                    <span className="ss-v31-teal-pill">
-                      Fit {Math.round(m.patternFit)}%
-                    </span>
+            <>
+              <div className="x51-genome-grid">
+                {(showAllDrawMatches
+                  ? lastReport.matches
+                  : lastReport.matches.slice(0, 8)
+                ).map((m, idx) => (
+                  <div key={m.instrumentId} className="x51-genome-card">
+                    <div className="ss-v31-pattern-match-head">
+                      <button
+                        type="button"
+                        className="x1-text-button"
+                        style={{ padding: 0 }}
+                        onClick={() => onOpenAsset(m.instrumentId)}
+                      >
+                        <strong>
+                          #{idx + 1} {m.instrumentId}
+                        </strong>
+                      </button>
+                      <span className="ss-v31-teal-pill">
+                        Fit {Math.round(m.patternFit)}%
+                      </span>
+                    </div>
+                    <NormalizedOverlaySvg match={m} />
+                    <p className="x1-caption" style={{ margin: 0 }}>
+                      {m.windowStartAt.slice(0, 10)} →{" "}
+                      {m.windowEndAt.slice(0, 10)} · r=
+                      {m.correlation.toFixed(2)}
+                    </p>
+                    <p className="x1-caption" style={{ margin: 0 }}>
+                      Dashed teal: your drawing · Solid: observed closes
+                    </p>
                   </div>
-                  <NormalizedOverlaySvg match={m} />
-                  <p className="x1-caption" style={{ margin: 0 }}>
-                    {m.windowStartAt.slice(0, 10)} →{" "}
-                    {m.windowEndAt.slice(0, 10)} · r={m.correlation.toFixed(2)}
-                  </p>
-                  <p className="x1-caption" style={{ margin: 0 }}>
-                    Dashed teal: your drawing · Solid: observed closes
-                  </p>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+              {lastReport.matches.length > 8 && (
+                <button
+                  type="button"
+                  className="x1-secondary"
+                  style={{ marginTop: 8 }}
+                  onClick={() => setShowAllDrawMatches((v) => !v)}
+                >
+                  {showAllDrawMatches
+                    ? "Show Top 8 only"
+                    : `Show all ${lastReport.matches.length} matches`}
+                </button>
+              )}
+            </>
           ) : (
             <div className="x1-callout">
               No eligible instruments reached {lastReport.minPatternFit}%

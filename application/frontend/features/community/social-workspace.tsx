@@ -18,7 +18,14 @@ import {
   Panel,
   moment,
   type Notice,
+  type ScanRun,
 } from "../../components/workspace/shared";
+import {
+  decodeMessageCards,
+  encodeMessageWithCard,
+  type MessageCardAttachment,
+} from "../../../backend/services/community/card-attachments";
+import { CardAttachPicker, MessageCardList } from "./card-attachment-ui";
 import AvatarBadge from "../account/avatar-badge";
 import ChatInbox from "./messenger/chat-inbox";
 import ConversationView from "./messenger/conversation-view";
@@ -31,11 +38,7 @@ import {
   type SharedSoulRef,
 } from "./messenger/types";
 export type SocialView =
-  | "Discover"
-  | "Messages"
-  | "Saved"
-  | "Notifications"
-  | "Privacy";
+  "Discover" | "Messages" | "Saved" | "Notifications" | "Privacy";
 type Group = {
   id: string;
   name: string;
@@ -137,6 +140,9 @@ export function SocialWorkspace({
   shareSoul,
   onClearShare,
   onMobileChatActive,
+  savedScans = [],
+  onOpenAsset,
+  onCloneScan,
 }: {
   view: SocialView;
   onView: (view: SocialView) => void;
@@ -151,6 +157,9 @@ export function SocialWorkspace({
   shareSoul?: { id: string; revision: number; title: string } | null;
   onClearShare?: () => void;
   onMobileChatActive?: (active: boolean) => void;
+  savedScans?: readonly ScanRun[];
+  onOpenAsset?: (symbol: string) => void;
+  onCloneScan?: (formula: string, name?: string) => void;
 }) {
   const [home, setHome] = useState<Home | null>(null);
   const [error, setError] = useState("");
@@ -165,6 +174,9 @@ export function SocialWorkspace({
   const [loadingThread, setLoadingThread] = useState(false);
   const [olderError, setOlderError] = useState("");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [attachedCard, setAttachedCard] =
+    useState<MessageCardAttachment | null>(null);
+  const userClosedThreadRef = useRef(false);
   const [threadSearch, setThreadSearch] = useState("");
   const [older, setOlder] = useState<ChatMessage[]>([]);
   const olderRef = useRef<ChatMessage[]>([]);
@@ -173,9 +185,10 @@ export function SocialWorkspace({
   }, [older]);
   const [editing, setEditing] = useState<ChatMessage | null>(null);
   const [editText, setEditText] = useState("");
-  const [report, setReport] = useState<{ kind: string; targetId: string } | null>(
-    null,
-  );
+  const [report, setReport] = useState<{
+    kind: string;
+    targetId: string;
+  } | null>(null);
   const lock = useRef(false);
   const retry = useRef<{ signature: string; key: string } | null>(null);
   const mounted = useRef(true);
@@ -211,18 +224,30 @@ export function SocialWorkspace({
     setHome(next);
     setError("");
     setLoading(false);
+    if (
+      view === "Messages" &&
+      !activeThreadIdRef.current &&
+      !userClosedThreadRef.current &&
+      next.inbox.length > 0 &&
+      typeof window !== "undefined" &&
+      window.matchMedia("(min-width: 900px)").matches
+    ) {
+      selectThread(next.inbox[0].id);
+    }
     const unreadChats = next.inbox.reduce(
       (sum, t) => sum + Math.max(0, Number(t.unread || 0)),
       0,
     );
     if (typeof next.unreadNotifications === "number")
       window.dispatchEvent(
-        new CustomEvent("ss-unread-synced", { detail: next.unreadNotifications }),
+        new CustomEvent("ss-unread-synced", {
+          detail: next.unreadNotifications,
+        }),
       );
     window.dispatchEvent(
       new CustomEvent("ss-chat-unread-synced", { detail: unreadChats }),
     );
-  }, []);
+  }, [selectThread, view]);
   const refreshThread = useCallback(async (targetId?: string) => {
     const activeId = targetId ?? activeThreadIdRef.current;
     if (!activeId) return;
@@ -250,9 +275,14 @@ export function SocialWorkspace({
         // otherwise adopt next.nextBefore so threads growing past page 1 stay scrollable.
         return {
           ...next,
-          nextBefore: prev.nextBefore !== null && olderRef.current.length > 0 ? prev.nextBefore : next.nextBefore,
+          nextBefore:
+            prev.nextBefore !== null && olderRef.current.length > 0
+              ? prev.nextBefore
+              : next.nextBefore,
           messages: mergeUniqueMessages(
-            prev.messages.filter((m) => next.messages.some((nm) => nm.id === m.id)),
+            prev.messages.filter((m) =>
+              next.messages.some((nm) => nm.id === m.id),
+            ),
             next.messages,
           ),
         };
@@ -266,7 +296,9 @@ export function SocialWorkspace({
         );
         if (overlappingLatest.length === 0) return prev;
         const merged = mergeUniqueMessages(prev, overlappingLatest);
-        return merged.filter((m) => prev.some((o) => o.id === m.id) || latestIds.has(m.id));
+        return merged.filter(
+          (m) => prev.some((o) => o.id === m.id) || latestIds.has(m.id),
+        );
       });
     } catch (e) {
       if ((e as Error)?.name === "AbortError" || controller.signal.aborted) {
@@ -336,12 +368,18 @@ export function SocialWorkspace({
     const seq = ++threadFetchSeqRef.current;
     const requestedId = threadId;
     queueMicrotask(() => {
-      if (!controller.signal.aborted && activeThreadIdRef.current === requestedId) {
+      if (
+        !controller.signal.aborted &&
+        activeThreadIdRef.current === requestedId
+      ) {
         setLoadingThread(true);
         setOlderError("");
       }
     });
-    read<ChatThread>({ view: "thread", threadId: requestedId }, controller.signal)
+    read<ChatThread>(
+      { view: "thread", threadId: requestedId },
+      controller.signal,
+    )
       .then((s) => {
         if (
           !mounted.current ||
@@ -399,7 +437,11 @@ export function SocialWorkspace({
       window.matchMedia("(max-width: 768px)").matches;
     if (isMobile && !pushedMobileHistoryRef.current) {
       try {
-        window.history.pushState({ x54ChatThread: threadId }, "", window.location.href);
+        window.history.pushState(
+          { x54ChatThread: threadId },
+          "",
+          window.location.href,
+        );
         pushedMobileHistoryRef.current = true;
       } catch {
         /* History API optional */
@@ -407,7 +449,9 @@ export function SocialWorkspace({
     }
     const onPop = (e: PopStateEvent) => {
       // If returning from a nested PublicProfileSheet or clicking a notification for this open thread, stay in the thread!
-      const urlThread = new URLSearchParams(window.location.search).get("thread");
+      const urlThread = new URLSearchParams(window.location.search).get(
+        "thread",
+      );
       if (
         urlThread === threadId ||
         (e.state &&
@@ -472,8 +516,7 @@ export function SocialWorkspace({
       const result = await api<Record<string, unknown>>(endpoint, input);
       // Immediately merge server-confirmed message snapshot so state stays consistent even if follow-up poll fails
       const confirmedMsg = result.message as
-        | (ChatMessage & { threadId?: string })
-        | undefined;
+        (ChatMessage & { threadId?: string }) | undefined;
       if (
         confirmedMsg &&
         typeof confirmedMsg.id === "string" &&
@@ -495,7 +538,10 @@ export function SocialWorkspace({
         };
         setThread((prev) =>
           prev && prev.id === activeThreadIdRef.current
-            ? { ...prev, messages: mergeUniqueMessages(prev.messages, [cleanMsg]) }
+            ? {
+                ...prev,
+                messages: mergeUniqueMessages(prev.messages, [cleanMsg]),
+              }
             : prev,
         );
         setOlder((prev) =>
@@ -566,7 +612,8 @@ export function SocialWorkspace({
           return {
             ...prev,
             inbox: nextInbox,
-            unreadNotifications: res.unreadNotifications ?? prev.unreadNotifications,
+            unreadNotifications:
+              res.unreadNotifications ?? prev.unreadNotifications,
           };
         });
         if (typeof res.unreadNotifications === "number") {
@@ -590,7 +637,11 @@ export function SocialWorkspace({
   ): Promise<{ ok: boolean; error?: string }> {
     const clean = handle.trim().replace(/^@+/, "");
     if (!clean) return { ok: false, error: "Enter a @handle." };
-    if (lock.current) return { ok: false, error: "Please wait for the current action to finish." };
+    if (lock.current)
+      return {
+        ok: false,
+        error: "Please wait for the current action to finish.",
+      };
     lock.current = true;
     setBusy(true);
     setError("");
@@ -636,7 +687,8 @@ export function SocialWorkspace({
   async function handleSend() {
     const targetId = activeThreadIdRef.current;
     if (!targetId || lock.current) return;
-    const text = (drafts[targetId] || "").trim();
+    const rawText = (drafts[targetId] || "").trim();
+    const text = encodeMessageWithCard(rawText, attachedCard);
     if (!text) return;
     const signature = targetId + "\n" + text + JSON.stringify(shareSoul);
     if (!retry.current || retry.current.signature !== signature) {
@@ -656,6 +708,7 @@ export function SocialWorkspace({
     );
     if (res) {
       setDrafts((previous) => ({ ...previous, [targetId]: "" }));
+      setAttachedCard(null);
       retry.current = null;
       onClearShare?.();
     }
@@ -683,7 +736,11 @@ export function SocialWorkspace({
       onOpenProfile(handle);
     }
   }
-  function bookmark(kindName: "BODY" | "SOUL", targetId: string, active = true) {
+  function bookmark(
+    kindName: "BODY" | "SOUL",
+    targetId: string,
+    active = true,
+  ) {
     return mutate(
       { action: "bookmark", kind: kindName, targetId, active },
       active ? "Saved." : "Removed from Saved.",
@@ -726,7 +783,8 @@ export function SocialWorkspace({
         <Panel title="Choose a @handle to start chatting">
           <Empty title="Choose a @handle to message researchers">
             Your @handle is your unique public identity. Create Souls, publish
-            research, and connect with other researchers in Edit Profile settings.
+            research, and connect with other researchers in Edit Profile
+            settings.
           </Empty>
         </Panel>
       ) : (
@@ -751,7 +809,9 @@ export function SocialWorkspace({
               />
               <ConversationView
                 thread={thread}
-                initialMessageId={threadId === initialThreadId ? initialMessageId : ""}
+                initialMessageId={
+                  threadId === initialThreadId ? initialMessageId : ""
+                }
                 hasActiveThread={!!threadId}
                 older={older}
                 olderError={olderError}
@@ -801,9 +861,18 @@ export function SocialWorkspace({
                     );
                   });
                 }}
-                onBack={closeThreadToInbox}
+                onBack={() => {
+                  userClosedThreadRef.current = true;
+                  closeThreadToInbox();
+                }}
                 onOpenProfile={openCanonicalProfile}
                 onOpenGroup={onOpenGroup}
+                onOpenAsset={onOpenAsset}
+                onCloneScan={onCloneScan}
+                savedScans={savedScans}
+                attachedCard={attachedCard}
+                onAttachCard={setAttachedCard}
+                onStartByHandle={startChatByHandle}
                 onToggleMute={() => {
                   if (!thread) return;
                   void mutate(
@@ -867,7 +936,12 @@ export function SocialWorkspace({
                 }}
                 onLoadEarlier={async () => {
                   const requestedId = activeThreadIdRef.current;
-                  if (!requestedId || !thread || thread.id !== requestedId || !thread.nextBefore) {
+                  if (
+                    !requestedId ||
+                    !thread ||
+                    thread.id !== requestedId ||
+                    !thread.nextBefore
+                  ) {
                     return;
                   }
                   olderAbortRef.current?.abort();
@@ -896,7 +970,9 @@ export function SocialWorkspace({
                     ) {
                       return;
                     }
-                    setOlder((previous) => mergeUniqueMessages(page.messages, previous));
+                    setOlder((previous) =>
+                      mergeUniqueMessages(page.messages, previous),
+                    );
                     setThread((current) =>
                       current && current.id === requestedId
                         ? { ...current, nextBefore: page.nextBefore }
@@ -911,7 +987,8 @@ export function SocialWorkspace({
                       return;
                     }
                     const msg =
-                      (e as Error).message || "Could not load earlier messages.";
+                      (e as Error).message ||
+                      "Could not load earlier messages.";
                     setOlderError(msg);
                     throw e;
                   }
@@ -1104,7 +1181,8 @@ export function SocialWorkspace({
                 {!home.bookmarks.length && (
                   <div className="ve-centered-empty">
                     <Empty title="Nothing saved yet">
-                      Save researchers or shared Souls to return to them quickly.
+                      Save researchers or shared Souls to return to them
+                      quickly.
                     </Empty>
                   </div>
                 )}
@@ -1157,15 +1235,19 @@ export function SocialWorkspace({
               ))}
               {home.notifications.map((n) => (
                 <article
-                  className={
-                    "x2-social-card" + (n.readAt ? "" : " is-unread")
-                  }
+                  className={"x2-social-card" + (n.readAt ? "" : " is-unread")}
                   key={n.id}
                 >
                   <strong>{n.kind.replaceAll("_", " ")}</strong>
                   <small>{moment(n.createdAt)}</small>
-                  {onOpenNotification ? <button type="button" onClick={() => onOpenNotification(n.id)}>Open</button> :
-                  n.kind === "MESSAGE" || n.kind === "MESSAGE_REQUEST" ? (
+                  {onOpenNotification ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenNotification(n.id)}
+                    >
+                      Open
+                    </button>
+                  ) : n.kind === "MESSAGE" || n.kind === "MESSAGE_REQUEST" ? (
                     <button
                       type="button"
                       onClick={() => {
@@ -1231,7 +1313,9 @@ export function SocialWorkspace({
                     <option value="REQUESTS">
                       Anyone via message request (approval required)
                     </option>
-                    <option value="GROUPS">Shared Research Room members only</option>
+                    <option value="GROUPS">
+                      Shared Research Room members only
+                    </option>
                     <option value="NONE">Nobody</option>
                   </select>
                 </label>
@@ -1345,17 +1429,24 @@ export function GroupNetworkPanel({
   initialDiscussionId,
   notify,
   onOpenProfile,
+  savedScans = [],
+  onOpenAsset,
+  onCloneScan,
 }: {
   groupId: string;
   initialDiscussionId?: string;
   notify: Notice;
   onOpenProfile?: (handle: string) => void;
+  savedScans?: readonly ScanRun[];
+  onOpenAsset?: (symbol: string) => void;
+  onCloneScan?: (formula: string, name?: string) => void;
 }) {
   const [data, setData] = useState<GroupNetwork | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [reply, setReply] = useState<Discussion | null>(null);
   const [text, setText] = useState("");
+  const [roomCard, setRoomCard] = useState<MessageCardAttachment | null>(null);
   const lock = useRef(false);
   const retry = useRef<{ signature: string; key: string } | null>(null);
   const refresh = useCallback(
@@ -1373,7 +1464,9 @@ export function GroupNetworkPanel({
   }, [groupId]);
   useEffect(() => {
     if (initialDiscussionId && data?.group.id === groupId)
-      document.getElementById("ss-discussion-" + initialDiscussionId)?.scrollIntoView({ block: "nearest" });
+      document
+        .getElementById("ss-discussion-" + initialDiscussionId)
+        ?.scrollIntoView({ block: "nearest" });
   }, [initialDiscussionId, data, groupId]);
   async function mutate(input: Record<string, unknown>, success: string) {
     if (lock.current) return false;
@@ -1509,8 +1602,14 @@ export function GroupNetworkPanel({
         )}
         <div className="x2-social-discussions">
           {data?.discussions.map((d) => (
-            <article key={d.id} id={"ss-discussion-" + d.id}
-              className={(d.parentId ? "is-reply " : "") + (initialDiscussionId === d.id ? "x1-alert-selected" : "")}>
+            <article
+              key={d.id}
+              id={"ss-discussion-" + d.id}
+              className={
+                (d.parentId ? "is-reply " : "") +
+                (initialDiscussionId === d.id ? "x1-alert-selected" : "")
+              }
+            >
               <small
                 style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
               >
@@ -1528,7 +1627,25 @@ export function GroupNetworkPanel({
                   {d.parentId ? " · reply" : ""}
                 </span>
               </small>
-              <p>{d.deletedAt ? "Discussion removed." : d.text}</p>
+              {d.deletedAt ? (
+                <p>Discussion removed.</p>
+              ) : (
+                (() => {
+                  const decoded = decodeMessageCards(d.text);
+                  return (
+                    <>
+                      {decoded.text && <p>{decoded.text}</p>}
+                      {decoded.cards.length > 0 && (
+                        <MessageCardList
+                          cards={decoded.cards}
+                          onOpenAsset={onOpenAsset}
+                          onCloneScan={onCloneScan}
+                        />
+                      )}
+                    </>
+                  );
+                })()
+              )}
               {d.sourceUrl && (
                 <a href={d.sourceUrl} target="_blank" rel="noreferrer noopener">
                   Source{d.sourceAsOf ? " · " + d.sourceAsOf : ""}
@@ -1581,7 +1698,9 @@ export function GroupNetworkPanel({
                     : old,
                 );
               } catch (e) {
-                setError((e as Error).message || "Unable to load earlier discussion.");
+                setError(
+                  (e as Error).message || "Unable to load earlier discussion.",
+                );
               }
             }}
           >
@@ -1601,13 +1720,15 @@ export function GroupNetworkPanel({
             const f = new FormData(e.currentTarget),
               sourceUrl = String(f.get("sourceUrl") || ""),
               sourceAsOf = String(f.get("sourceAsOf") || ""),
-              signature = [
-                groupId,
-                text,
-                reply?.id,
-                sourceUrl,
-                sourceAsOf,
-              ].join("|");
+              encodedText = encodeMessageWithCard(text, roomCard);
+            if (!encodedText) return;
+            const signature = [
+              groupId,
+              encodedText,
+              reply?.id,
+              sourceUrl,
+              sourceAsOf,
+            ].join("|");
             if (!retry.current || retry.current.signature !== signature)
               retry.current = { signature, key: newId() };
             if (
@@ -1616,7 +1737,7 @@ export function GroupNetworkPanel({
                   action: "discussion",
                   groupId,
                   parentId: reply?.id,
-                  text,
+                  text: encodedText,
                   sourceUrl: sourceUrl || undefined,
                   sourceAsOf: sourceAsOf || undefined,
                   requestId: retry.current.key,
@@ -1625,6 +1746,7 @@ export function GroupNetworkPanel({
               )
             ) {
               setText("");
+              setRoomCard(null);
               setReply(null);
               retry.current = null;
             }
@@ -1645,13 +1767,19 @@ export function GroupNetworkPanel({
           <label htmlFor={"x2-discussion-" + groupId}>
             Research discussion
           </label>
+          <CardAttachPicker
+            savedScans={savedScans}
+            attached={roomCard}
+            onAttach={setRoomCard}
+            disabled={busy}
+          />
           <textarea
             id={"x2-discussion-" + groupId}
             rows={3}
             value={text}
             onChange={(e) => setText(e.target.value)}
             maxLength={4000}
-            required
+            required={!roomCard}
             placeholder="A question, methodology or permitted analysis summary"
           />
           <details className="x2-social-info">
@@ -1676,7 +1804,7 @@ export function GroupNetworkPanel({
               />
             </label>
           </details>
-          <button type="submit" disabled={busy || !text.trim()}>
+          <button type="submit" disabled={busy || (!text.trim() && !roomCard)}>
             <Send size={15} />
             {busy ? "Saving…" : "Post discussion"}
           </button>

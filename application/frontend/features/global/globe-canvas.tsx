@@ -14,7 +14,11 @@ import {
   unprojectScreenToLatLon,
   xyz,
 } from "../../../backend/services/market-data/globe";
-import type { Exchange } from "../../../backend/services/market-data/exchanges";
+import {
+  GLOBAL_FINANCIAL_HUBS,
+  globalHubSession,
+  type Exchange,
+} from "../../../backend/services/market-data/exchanges";
 import type { GeographicFocus } from "./globe-projection";
 export type GlobePointMarker = {
   id: string;
@@ -232,10 +236,17 @@ export default function GlobeCanvas({
       earthQuality,
       paused,
     }),
-    rotation = useRef(focusCoords ? {
-      yaw: -focusCoords.lon * Math.PI / 180,
-      pitch: Math.max(-1.32, Math.min(1.32, focusCoords.lat * Math.PI / 180)),
-    } : { yaw: -1.36, pitch: 0.34 }),
+    rotation = useRef(
+      focusCoords
+        ? {
+            yaw: (-focusCoords.lon * Math.PI) / 180,
+            pitch: Math.max(
+              -1.32,
+              Math.min(1.32, (focusCoords.lat * Math.PI) / 180),
+            ),
+          }
+        : { yaw: -1.36, pitch: 0.34 },
+    ),
     currentZoom = useRef(clampGlobeZoom(zoom)),
     [failure, setFailure] = useState(false),
     [satelliteStage, setSatelliteStage] = useState<
@@ -250,10 +261,19 @@ export default function GlobeCanvas({
     cameraRef.current = () => {
       const shape = canvas.current?.getBoundingClientRect();
       if (!shape?.width || !shape.height) return null;
-      return unprojectScreenToLatLon(shape.width / 2, shape.height / 2,
-        rotation.current.yaw, rotation.current.pitch, shape.width, shape.height, currentZoom.current);
+      return unprojectScreenToLatLon(
+        shape.width / 2,
+        shape.height / 2,
+        rotation.current.yaw,
+        rotation.current.pitch,
+        shape.width,
+        shape.height,
+        currentZoom.current,
+      );
     };
-    return () => { cameraRef.current = null; };
+    return () => {
+      cameraRef.current = null;
+    };
   }, [cameraRef]);
   useEffect(() => {
     settings.current = {
@@ -514,7 +534,9 @@ export default function GlobeCanvas({
       const timeoutCtrl = new AbortController();
       const timeoutId = window.setTimeout(() => timeoutCtrl.abort(), 15_000);
       const onParentAbort = () => timeoutCtrl.abort();
-      controller.signal.addEventListener("abort", onParentAbort, { once: true });
+      controller.signal.addEventListener("abort", onParentAbort, {
+        once: true,
+      });
       let response: Response;
       try {
         response = await fetch(path, {
@@ -724,7 +746,8 @@ export default function GlobeCanvas({
         // Frame-rate-independent exponential damping (M08) so 60Hz and 120Hz displays glide identically.
         const alpha = 1 - Math.exp(-Math.min(delta, 80) * 0.0085);
         rotation.current.yaw += (target.yaw - rotation.current.yaw) * alpha;
-        rotation.current.pitch += (target.pitch - rotation.current.pitch) * alpha;
+        rotation.current.pitch +=
+          (target.pitch - rotation.current.pitch) * alpha;
         if (
           Math.abs(target.yaw - rotation.current.yaw) +
             Math.abs(target.pitch - rotation.current.pitch) <
@@ -734,7 +757,10 @@ export default function GlobeCanvas({
           target = null;
         }
         dirty = true;
-      } else if (!drag && (Math.abs(velYaw) > 0.00015 || Math.abs(velPitch) > 0.00015)) {
+      } else if (
+        !drag &&
+        (Math.abs(velYaw) > 0.00015 || Math.abs(velPitch) > 0.00015)
+      ) {
         // Gentle inertial coast after drag release
         rotation.current.yaw += velYaw;
         rotation.current.pitch = Math.max(
@@ -756,7 +782,10 @@ export default function GlobeCanvas({
         // Throttle idle rotation to ~30fps on constrained/reduced-quality devices to protect battery
         const throttleIdle = s.earthQuality === "reduced" || constrained;
         if (!throttleIdle || time - lastIdleDraw >= 32) {
-          const stepMs = throttleIdle && lastIdleDraw ? Math.min(120, time - lastIdleDraw) : delta;
+          const stepMs =
+            throttleIdle && lastIdleDraw
+              ? Math.min(120, time - lastIdleDraw)
+              : delta;
           rotation.current.yaw += (stepMs * Math.PI * 2) / 95000;
           lastIdleDraw = time;
           dirty = true;
@@ -842,7 +871,7 @@ export default function GlobeCanvas({
         ...s.conflictPoints,
       ];
       const matchedMarker = s.selectedMarkerId
-        ? allDynamicMarkers.find((m) => m.id === s.selectedMarkerId) ?? null
+        ? (allDynamicMarkers.find((m) => m.id === s.selectedMarkerId) ?? null)
         : null;
       const nextSelMarkerSig = matchedMarker ? matchedMarker.id : "";
       if (nextSelMarkerSig !== selectedMarkerSig) {
@@ -1033,12 +1062,19 @@ export default function GlobeCanvas({
       if (activelyMoving) {
         frame = requestAnimationFrame(safeDraw);
       } else if (idleRotating) {
-        const throttleIdle = s.earthQuality === "reduced" || constrained || adaptiveDprScale < 1;
+        const throttleIdle =
+          s.earthQuality === "reduced" || constrained || adaptiveDprScale < 1;
         if (throttleIdle) {
           if (!idleTimer) {
             idleTimer = window.setTimeout(() => {
               idleTimer = 0;
-              if (!stopped && visible && !document.hidden && !settings.current.paused && !frame) {
+              if (
+                !stopped &&
+                visible &&
+                !document.hidden &&
+                !settings.current.paused &&
+                !frame
+              ) {
                 frame = requestAnimationFrame(safeDraw);
               }
             }, 34);
@@ -1099,7 +1135,10 @@ export default function GlobeCanvas({
       if (document.hidden) {
         cancelAnimationFrame(frame);
         frame = 0;
-        if (idleTimer) { window.clearTimeout(idleTimer); idleTimer = 0; }
+        if (idleTimer) {
+          window.clearTimeout(idleTimer);
+          idleTimer = 0;
+        }
         el.dataset.visibility = "hidden";
       } else {
         last = 0;
@@ -1151,9 +1190,15 @@ export default function GlobeCanvas({
           const nextZoom = clampGlobeZoom(pinchStartZoom * ratio);
           const [first, second] = [...activePointers.values()];
           const bounds = el.getBoundingClientRect();
-          const focus = unprojectScreenToLatLon((first.x + second.x) / 2 - bounds.left,
-            (first.y + second.y) / 2 - bounds.top, rotation.current.yaw, rotation.current.pitch,
-            bounds.width, bounds.height, currentZoom.current);
+          const focus = unprojectScreenToLatLon(
+            (first.x + second.x) / 2 - bounds.left,
+            (first.y + second.y) / 2 - bounds.top,
+            rotation.current.yaw,
+            rotation.current.pitch,
+            bounds.width,
+            bounds.height,
+            currentZoom.current,
+          );
           settings.current.onZoom(Math.round(nextZoom * 100) / 100, focus);
           start();
         }
@@ -1343,8 +1388,15 @@ export default function GlobeCanvas({
       const factor = Math.exp(-e.deltaY * 0.0022);
       const next = clampGlobeZoom(settings.current.zoom * factor);
       const box = el.getBoundingClientRect();
-      const focus = unprojectScreenToLatLon(e.clientX - box.left, e.clientY - box.top,
-        rotation.current.yaw, rotation.current.pitch, box.width, box.height, currentZoom.current);
+      const focus = unprojectScreenToLatLon(
+        e.clientX - box.left,
+        e.clientY - box.top,
+        rotation.current.yaw,
+        rotation.current.pitch,
+        box.width,
+        box.height,
+        currentZoom.current,
+      );
       settings.current.onZoom(Math.round(next * 100) / 100, focus);
       start();
     };
@@ -1424,7 +1476,10 @@ export default function GlobeCanvas({
       observer.disconnect();
       resize.disconnect();
       cancelAnimationFrame(frame);
-      if (idleTimer) { window.clearTimeout(idleTimer); idleTimer = 0; }
+      if (idleTimer) {
+        window.clearTimeout(idleTimer);
+        idleTimer = 0;
+      }
       document.removeEventListener("visibilitychange", onVisibility);
       reduced.removeEventListener("change", start);
       el.removeEventListener("pointerenter", onEnter);
@@ -1479,10 +1534,15 @@ export default function GlobeCanvas({
     paused,
   ]);
   const showFallback = failure || forceFallback;
+  const project2d = (lat: number, lon: number) => ({
+    x: ((lon + 180) / 360) * 1000,
+    y: ((90 - lat) / 180) * 500,
+  });
+  const mumbaiPt = project2d(19.068408, 72.875839);
   return (
     <div
       className="x1-satellite-renderer"
-      data-earth-stage={showFallback ? "failed" : satelliteStage}
+      data-earth-stage={showFallback ? "map2d" : satelliteStage}
     >
       {/* Keep <canvas> mounted while hidden on WebGL context loss so webglcontextrestored can auto-recover; key remounts on explicit retry */}
       <canvas
@@ -1493,33 +1553,148 @@ export default function GlobeCanvas({
         tabIndex={showFallback ? -1 : 0}
         style={showFallback ? { display: "none" } : undefined}
         aria-hidden={showFallback ? "true" : undefined}
-        aria-label="Interactive natural-color 3D Earth with 24 global exchange cities, USGS seismic events, NASA EONET natural disasters, and approximate UTC solar day and night lighting. Drag to rotate, pinch or double-tap to zoom up to 5x, or use arrow keys and plus or minus keys."
+        aria-label="Interactive natural-color 3D Earth with global financial hubs, USGS seismic events, NASA EONET natural disasters, and approximate UTC solar day and night lighting. Drag to rotate, pinch or double-tap to zoom up to 5x, or use arrow keys and plus or minus keys."
       />
       {showFallback ? (
-        <div className="x1-earth-fallback" role="status">
-          {/* eslint-disable-next-line @next/next/no-img-element -- Static Cloudflare Workers asset; exact source bytes preserved without Next image optimizer. */}
-          <img
-            className="x1-earth-static"
-            src="/data/earth-static.jpg"
-            alt="NASA Blue Marble eastern-hemisphere natural-color historical composite"
-          />
-          <p>
-            Natural-color static Earth · WebGL 3D renderer unavailable on this
-            browser. Open Info for keyboard-accessible event and venue records.
-          </p>
-          {failure && !forceFallback && (
-            <button
-              type="button"
-              className="x1-secondary"
-              onClick={() => {
-                setSatelliteStage("preparing");
-                setFailure(false);
-                setRetryNonce((n) => n + 1);
-              }}
-            >
-              Retry 3D globe
-            </button>
-          )}
+        <div
+          className="ve-globe-2d-fallback"
+          role="region"
+          aria-label="Interactive 2D global financial hubs map"
+        >
+          <svg
+            viewBox="0 0 1000 500"
+            className="ve-globe-2d-svg"
+            preserveAspectRatio="xMidYMid slice"
+          >
+            <defs>
+              <radialGradient id="veOceanBg" cx="55%" cy="48%" r="65%">
+                <stop offset="0%" stopColor="#121c2c" />
+                <stop offset="100%" stopColor="#080c12" />
+              </radialGradient>
+              <filter
+                id="veHubGlow"
+                x="-60%"
+                y="-60%"
+                width="220%"
+                height="220%"
+              >
+                <feGaussianBlur stdDeviation="3.5" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+            <rect width="1000" height="500" fill="url(#veOceanBg)" />
+            {[100, 200, 250, 300, 400].map((y) => (
+              <line
+                key={`lat-${y}`}
+                x1="0"
+                y1={y}
+                x2="1000"
+                y2={y}
+                stroke="rgba(148, 163, 184, 0.1)"
+                strokeWidth={y === 250 ? 1 : 0.7}
+                strokeDasharray={y === 250 ? undefined : "4 6"}
+              />
+            ))}
+            {[166, 333, 500, 666, 833].map((x) => (
+              <line
+                key={`lon-${x}`}
+                x1={x}
+                y1="0"
+                x2={x}
+                y2="500"
+                stroke="rgba(148, 163, 184, 0.08)"
+                strokeWidth="0.7"
+                strokeDasharray="4 6"
+              />
+            ))}
+            <g fill="#16202e" stroke="#2a3a52" strokeWidth="1.2">
+              <path d="M90,78 L185,62 L278,76 L310,122 L286,162 L245,192 L222,226 L195,212 L166,184 L128,156 L96,120 Z" />
+              <path d="M242,248 L286,258 L328,295 L344,344 L318,412 L286,445 L268,402 L254,340 L236,288 Z" />
+              <path d="M462,74 L548,66 L615,82 L606,124 L568,144 L528,150 L488,152 L468,128 Z" />
+              <path d="M468,164 L548,162 L606,198 L616,258 L585,332 L548,378 L516,356 L496,294 L464,238 L452,194 Z" />
+              <path d="M585,80 L760,68 L875,92 L902,148 L858,196 L816,228 L762,244 L718,262 L680,226 L632,202 L594,162 Z" />
+              <path d="M784,296 L878,302 L904,350 L876,396 L812,388 L778,348 Z" />
+            </g>
+            {GLOBAL_FINANCIAL_HUBS.filter((h) => h.mic !== "XNSE").map(
+              (hub) => {
+                const pt = project2d(hub.lat, hub.lon);
+                const mx = (pt.x + mumbaiPt.x) / 2;
+                const my = Math.min(pt.y, mumbaiPt.y) - 36;
+                return (
+                  <path
+                    key={`arc-${hub.id}`}
+                    d={`M ${mumbaiPt.x} ${mumbaiPt.y} Q ${mx} ${my} ${pt.x} ${pt.y}`}
+                    fill="none"
+                    stroke="rgba(118, 192, 255, 0.28)"
+                    strokeWidth="1.2"
+                    strokeDasharray="4 4"
+                  />
+                );
+              },
+            )}
+            {GLOBAL_FINANCIAL_HUBS.map((hub) => {
+              const pt = project2d(hub.lat, hub.lon);
+              const sess = globalHubSession(hub);
+              const color =
+                sess.state === "OPEN"
+                  ? "#22c55e"
+                  : sess.state === "PRE_MARKET" || sess.state === "CLOSING"
+                    ? "#f59e0b"
+                    : "#94a3b8";
+              const isSelected = selected?.mic === hub.mic;
+              const venue = venues.find((v) => v.mic === hub.mic);
+              return (
+                <g
+                  key={hub.id}
+                  transform={`translate(${pt.x}, ${pt.y})`}
+                  style={{ cursor: "pointer" }}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`${hub.city} (${hub.exchangeLabel}) — ${sess.label}`}
+                  onClick={() => {
+                    if (venue) onSelect(venue);
+                  }}
+                  onKeyDown={(e) => {
+                    if ((e.key === "Enter" || e.key === " ") && venue) {
+                      e.preventDefault();
+                      onSelect(venue);
+                    }
+                  }}
+                >
+                  <circle
+                    r={isSelected ? 14 : 10}
+                    fill={color}
+                    opacity={isSelected ? 0.28 : 0.16}
+                  />
+                  <circle
+                    r={isSelected ? 6.5 : 5}
+                    fill={color}
+                    stroke="#0b0c0e"
+                    strokeWidth="1.5"
+                    filter="url(#veHubGlow)"
+                  />
+                  <text
+                    x="10"
+                    y="4"
+                    fill="#f0efea"
+                    fontSize="12"
+                    fontWeight="600"
+                    style={{
+                      fontFamily: "Inter, system-ui, sans-serif",
+                      paintOrder: "stroke",
+                      stroke: "#080c12",
+                      strokeWidth: 3,
+                    }}
+                  >
+                    {hub.city}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
         </div>
       ) : (
         (satelliteStage === "preparing" || satelliteStage === "loading") && (

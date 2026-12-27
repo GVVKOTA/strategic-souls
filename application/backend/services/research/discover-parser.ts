@@ -30,9 +30,8 @@ export const DISCOVER_EXAMPLES: readonly {
   query: string;
 }[] = Object.freeze([
   {
-    title: "Consolidation + Resistance Breakout + Volume + Uptrend",
-    query:
-      "Find stocks trading sideways for 15 closed candles, breaking resistance on more than 1.5x volume while the daily trend is rising",
+    title: "Oversold RSI + High Volume",
+    query: "Oversold Nifty stocks with high volume",
   },
   {
     title: "RSI Pullback Above SMA(20)",
@@ -43,16 +42,16 @@ export const DISCOVER_EXAMPLES: readonly {
     query: "EMA 9 crosses above EMA 21 on 2x volume",
   },
   {
-    title: "MACD Momentum + Strong ADX Trend",
-    query: "MACD above signal and ADX above 25",
+    title: "Bullish MACD + Above 200 DMA",
+    query: "Bullish MACD crossover and close above 200 DMA",
   },
   {
     title: "Bollinger Squeeze + Positive Momentum",
     query: "Bollinger squeeze with RSI above 50",
   },
   {
-    title: "20-Bar High Breakout",
-    query: "Close breaks 20-bar high with volume above 1.5x average",
+    title: "Golden Cross + Positive RSI",
+    query: "Golden cross with RSI above 50",
   },
 ]);
 function clampInt(n: number, lo: number, hi: number): number {
@@ -66,11 +65,34 @@ function detectTimeframe(q: string): "30m" | "1h" | "1d" | "1wk" | "1mo" {
   return "1d";
 }
 function detectHorizon(q: string): number {
-  const m = /\b(?:next|over|horizon(?:\s+of)?)\s+(\d{1,3})\s*(?:bars?|candles?|days?|sessions?)\b/i.exec(
-    q,
-  );
+  const m =
+    /\b(?:next|over|horizon(?:\s+of)?)\s+(\d{1,3})\s*(?:bars?|candles?|days?|sessions?)\b/i.exec(
+      q,
+    );
   if (m) return clampInt(Number(m[1]), 1, 250);
   return 10;
+}
+function normalizeMaFn(raw: string): "sma" | "ema" {
+  return raw.toLowerCase() === "ema" ? "ema" : "sma";
+}
+function stripSpan(text: string, match: RegExpExecArray): string {
+  return (
+    text.slice(0, match.index) +
+    " " +
+    text.slice(match.index + match[0].length)
+  )
+    .replace(/\s+/g, " ")
+    .trim();
+}
+function cleanBenignLeftover(text: string): string {
+  return text
+    .replace(
+      /\b(?:nifty\s*50|nifty|nse|bse|indian|stocks?|equities|shares?|assets?|instruments?|pairs?|that|which|where|with|is|are|be|being|currently|trading|the|a|an|in|on|of|for|by|at|to|today|daily|weekly|monthly|closed|candles?|bars?|sessions?|days?)\b/gi,
+      " ",
+    )
+    .replace(/[.,;:!?()[\]"']+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 /**
  * Splits a natural-language research prompt into clauses and translates each recognized
@@ -96,14 +118,16 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
       humanSummary: "No research query provided yet.",
     };
   }
-  // Strip benign leading prompt boilerplate so remaining unmatched text is flagged honestly
   const stripped = originalQuery
     .replace(
-      /^(?:find|scan(?:\s+for)?|show(?:\s+me)?|search(?:\s+for)?|list|get)\s+(?:all\s+)?(?:stocks?|equities|assets?|instruments?|pairs?)?\s*(?:that\s+are|which\s+are|where|with)?\s*/i,
+      /^(?:find|scan(?:\s+for)?|show(?:\s+me)?|search(?:\s+for)?|list|get)\s+(?:all\s+)?(?:(?:nifty\s*50|nifty|nse|bse|indian)\s+)?(?:stocks?|equities|shares?|assets?|instruments?|pairs?)?\s*(?:that\s+are|which\s+are|where|with)?\s*/i,
+      "",
+    )
+    .replace(
+      /^(?:(?:nifty\s*50|nifty|nse|bse|indian)\s+)?(?:stocks?|equities|shares?|assets?|instruments?)\s+(?:that\s+are\s+|which\s+are\s+|where\s+|with\s+)?/i,
       "",
     )
     .trim();
-  // Split on logical connectors while keeping clauses readable
   const segments = stripped
     .split(
       /\s*(?:,|;|\band\b|\bwhile\b|\bwith\b|\bthen\b|\bon\b(?=\s+(?:(?:more\s+than\s+)?\d+(?:\.\d+)?\s*x?\s*vol|(?:high|strong|heavy|elevated|rising|above[\s-]*average|surging|unusual|relative)\s+vol|vol(?:ume)?\s+(?:surge|spike|expansion|breakout))))\s*/i,
@@ -116,7 +140,6 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
   for (const seg of segments) {
     const s = seg.trim();
     if (!s) continue;
-    // Ignore pure horizon/timeframe metadata clauses that were already captured
     if (
       /^(?:on|using|for|over|in)?\s*(?:the\s+)?(?:daily|weekly|monthly|hourly|30\s*min(?:ute)?)\s*(?:timeframe|chart|bars?|candles?)?$/i.test(
         s,
@@ -127,29 +150,32 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
     ) {
       continue;
     }
+    let remainder = s;
     let matched = false;
-    // 1. Sideways / consolidating for N closed candles
+    const consume = (match: RegExpExecArray) => {
+      remainder = stripSpan(remainder, match);
+      matched = true;
+    };
     const sideMatch =
       /(?:trading\s+sideways|consolidat(?:ing|ed|ion)|range[\s-]*bound|flat)\s*(?:for\s+)?(\d{1,3})?\s*(?:closed\s+)?(?:bars?|candles?|days?|sessions?)?/i.exec(
-        s,
+        remainder,
       );
     if (sideMatch) {
       const n = clampInt(Number(sideMatch[1] || 15), 5, 100);
       sidewaysBars = n;
       clauses.push({
-        matchedText: s,
+        matchedText: sideMatch[0].trim(),
         formula: `(lag(rollingmax(high, ${n}), 1) - lag(rollingmin(low, ${n}), 1)) / lag(sma(close, ${n}), 1) <= 0.12`,
         explanation: `Prior ${n} closed bars traded within a <=12% high-low consolidation range`,
         assumptions: [
-          `Interpreted "${s}" as prior ${n}-bar high-low span <= 12% of ${n}-bar average close (excluding current bar).`,
+          `Interpreted "${sideMatch[0].trim()}" as prior ${n}-bar high-low span <= 12% of ${n}-bar average close (excluding current bar).`,
         ],
       });
-      matched = true;
+      consume(sideMatch);
     }
-    // 2. Breaking resistance / N-bar high or low
     const breakHighMatch =
-      /(?:break(?:ing|s|out)?(?:\s+above|\s+out\s+of)?)\s+(?:(?:the\s+)?(?:previous|prior|trailing)?\s*(\d{1,3})[\s-]*(?:bar|candle|day|session)s?\s+high|resistance)/i.exec(
-        s,
+      /(?:(?:close|price)\s+)?(?:break(?:ing|s|out)?(?:\s+above|\s+out\s+of)?)\s+(?:(?:the\s+)?(?:previous|prior|trailing)?\s*(\d{1,3})[\s-]*(?:bar|candle|day|session)s?\s+high|resistance)/i.exec(
+        remainder,
       );
     if (!matched && breakHighMatch) {
       const n = clampInt(
@@ -158,7 +184,7 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
         200,
       );
       clauses.push({
-        matchedText: s,
+        matchedText: breakHighMatch[0].trim(),
         formula: `close > lag(rollingmax(high, ${n}), 1)`,
         explanation: `Close breaks above the previous ${n}-bar high (excluding current bar)`,
         assumptions: breakHighMatch[1]
@@ -167,11 +193,11 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
               `Interpreted "breaking resistance" as close > prior ${n}-bar rolling high (excluding current bar).`,
             ],
       });
-      matched = true;
+      consume(breakHighMatch);
     }
     const breakLowMatch =
-      /(?:break(?:ing|s|down)?(?:\s+below)?)\s+(?:(?:the\s+)?(?:previous|prior|trailing)?\s*(\d{1,3})[\s-]*(?:bar|candle|day|session)s?\s+low|support)/i.exec(
-        s,
+      /(?:(?:close|price)\s+)?(?:break(?:ing|s|down)?(?:\s+below)?)\s+(?:(?:the\s+)?(?:previous|prior|trailing)?\s*(\d{1,3})[\s-]*(?:bar|candle|day|session)s?\s+low|support)/i.exec(
+        remainder,
       );
     if (!matched && breakLowMatch) {
       const n = clampInt(
@@ -180,7 +206,7 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
         200,
       );
       clauses.push({
-        matchedText: s,
+        matchedText: breakLowMatch[0].trim(),
         formula: `close < lag(rollingmin(low, ${n}), 1)`,
         explanation: `Close breaks below the previous ${n}-bar low (excluding current bar)`,
         assumptions: breakLowMatch[1]
@@ -189,79 +215,115 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
               `Interpreted "breaking support" as close < prior ${n}-bar rolling low (excluding current bar).`,
             ],
       });
-      matched = true;
+      consume(breakLowMatch);
     }
-    // 3. Volume multiple (e.g. "more than 1.5x volume", "volume above 2x average")
     const volMatch =
-      /(?:volume\s+(?:is\s+)?(?:above|greater\s+than|over|more\s+than|>)\s*(\d+(?:\.\d+)?)\s*x?|(?:more\s+than|above|over|>)?\s*(\d+(?:\.\d+)?)\s*x\s*(?:average\s+)?volume)/i.exec(
-        s,
+      /(?:volume\s+(?:is\s+)?(?:above|greater\s+than|over|more\s+than|>)\s*(\d+(?:\.\d+)?)\s*x?(?:\s+average)?|(?:more\s+than|above|over|>)?\s*(\d+(?:\.\d+)?)\s*x\s*(?:average\s+)?volume)/i.exec(
+        remainder,
       );
     if (!matched && volMatch) {
-      const mult = Math.max(0.5, Math.min(20, Number(volMatch[1] || volMatch[2])));
+      const mult = Math.max(
+        0.5,
+        Math.min(20, Number(volMatch[1] || volMatch[2])),
+      );
       clauses.push({
-        matchedText: s,
+        matchedText: volMatch[0].trim(),
         formula: `all(volume > 0, volume > lag(sma(volume, 20), 1) * ${mult})`,
         explanation: `Non-zero volume exceeds ${mult}x the prior 20-bar average volume`,
         assumptions: [
           `Volume baseline uses the trailing 20 closed bars excluding the current bar.`,
         ],
       });
-      matched = true;
+      consume(volMatch);
     }
-    // 3b. Qualitative volume / relative-volume phrases (e.g. "high volume", "volume surge", "above average volume")
-    if (
-      !matched &&
-      /(?:\b(?:high|strong|heavy|elevated|rising|surging|above[\s-]*average|unusual|big|large)\s+(?:trading\s+)?volume\b|\bvolume\s+(?:surge|spike|breakout|expansion|is\s+(?:high|strong|elevated|above\s+average|surging))\b|\brelative\s+volume\s+(?:surge|high|above\s+average)\b)/i.test(
-        s,
-      )
-    ) {
+    const qualVolMatch =
+      /(?:\b(?:high|strong|heavy|elevated|rising|surging|above[\s-]*average|unusual|big|large)\s+(?:trading\s+)?volume\b|\bvolume\s+(?:surge|spike|expansion|is\s+(?:high|strong|elevated|above\s+average|surging))\b|\brelative\s+volume\s+(?:surge|high|above\s+average)\b)/i.exec(
+        remainder,
+      );
+    if (!matched && qualVolMatch) {
       clauses.push({
-        matchedText: s,
-        formula: "volume > sma(volume, 20) * 1.5",
-        explanation: "Volume exceeds 1.5x its 20-bar average volume",
+        matchedText: qualVolMatch[0].trim(),
+        formula: "all(volume > 0, volume > lag(sma(volume, 20), 1) * 1.5)",
+        explanation:
+          "Non-zero volume exceeds 1.5x the prior 20-bar average volume",
         assumptions: [
-          `Interpreted "${s}" as volume > sma(volume, 20) * 1.5 (1.5x 20-bar average volume).`,
+          `Interpreted "${qualVolMatch[0].trim()}" as non-zero volume > 1.5x prior 20-bar average volume (excluding current bar).`,
         ],
       });
-      matched = true;
+      consume(qualVolMatch);
     }
-    // 4. Daily/overall trend rising / falling
-    if (
-      !matched &&
-      /(?:(?:daily|primary|overall|market)?\s*trend\s+is\s+(?:rising|up|bullish|positive)|in\s+an?\s+uptrend)/i.test(
-        s,
-      )
-    ) {
+    const goldenCrossMatch = /\bgolden\s+cross(?:over)?\b/i.exec(remainder);
+    if (!matched && goldenCrossMatch) {
       clauses.push({
-        matchedText: s,
+        matchedText: goldenCrossMatch[0].trim(),
+        formula: "crossesAbove(sma(close, 50), sma(close, 200))",
+        explanation: "SMA(50) crosses above SMA(200) (Golden Cross)",
+        assumptions: [],
+      });
+      consume(goldenCrossMatch);
+    }
+    const deathCrossMatch = /\bdeath\s+cross(?:over)?\b/i.exec(remainder);
+    if (!matched && deathCrossMatch) {
+      clauses.push({
+        matchedText: deathCrossMatch[0].trim(),
+        formula: "crossesBelow(sma(close, 50), sma(close, 200))",
+        explanation: "SMA(50) crosses below SMA(200) (Death Cross)",
+        assumptions: [],
+      });
+      consume(deathCrossMatch);
+    }
+    const trendUpMatch =
+      /(?:(?:the\s+)?(?:daily|primary|overall|market)?\s*trend\s+is\s+(?:rising|up|bullish|positive)|in\s+an?\s+uptrend)/i.exec(
+        remainder,
+      );
+    if (!matched && trendUpMatch) {
+      clauses.push({
+        matchedText: trendUpMatch[0].trim(),
         formula: "close > ema(close, 50)",
         explanation: "Close is above EMA(50) (rising trend filter)",
         assumptions: [
-          `Interpreted "${s}" as close > EMA(50) on the selected timeframe.`,
+          `Interpreted "${trendUpMatch[0].trim()}" as close > EMA(50) on the selected timeframe.`,
         ],
       });
-      matched = true;
+      consume(trendUpMatch);
     }
-    if (
-      !matched &&
-      /(?:(?:daily|primary|overall|market)?\s*trend\s+is\s+(?:falling|down|bearish|negative)|in\s+a\s+downtrend)/i.test(
-        s,
-      )
-    ) {
+    const trendDownMatch =
+      /(?:(?:the\s+)?(?:daily|primary|overall|market)?\s*trend\s+is\s+(?:falling|down|bearish|negative)|in\s+a\s+downtrend)/i.exec(
+        remainder,
+      );
+    if (!matched && trendDownMatch) {
       clauses.push({
-        matchedText: s,
+        matchedText: trendDownMatch[0].trim(),
         formula: "close < ema(close, 50)",
         explanation: "Close is below EMA(50) (falling trend filter)",
         assumptions: [
-          `Interpreted "${s}" as close < EMA(50) on the selected timeframe.`,
+          `Interpreted "${trendDownMatch[0].trim()}" as close < EMA(50) on the selected timeframe.`,
         ],
       });
-      matched = true;
+      consume(trendDownMatch);
     }
-    // 5. RSI crosses / thresholds / oversold / overbought
+    const pctMoveMatch =
+      /\b(up|gained?|rose|rising|down|fell|dropped|declined?)\s+(?:more\s+than\s+|over\s+|at\s+least\s+)?(\d+(?:\.\d+)?)\s*%(?:\s+(?:today|in\s+1\s*day|daily))?/i.exec(
+        remainder,
+      );
+    if (!matched && pctMoveMatch) {
+      const isUp = /^(?:up|gain|rose|rising)/i.test(pctMoveMatch[1]);
+      const pct = Math.max(0.1, Math.min(100, Number(pctMoveMatch[2])));
+      clauses.push({
+        matchedText: pctMoveMatch[0].trim(),
+        formula: isUp
+          ? `change(close, 1) >= ${pct}`
+          : `change(close, 1) <= -${pct}`,
+        explanation: isUp
+          ? `1-bar close return is at least +${pct}%`
+          : `1-bar close return is at most -${pct}%`,
+        assumptions: [],
+      });
+      consume(pctMoveMatch);
+    }
     const rsiCross =
-      /rsi(?:\s*\(\s*(\d{1,3})\s*\))?\s*cross(?:es|ed)?\s*(above|below)\s*(\d+(?:\.\d+)?)/i.exec(
-        s,
+      /\brsi(?:\s*\(\s*(\d{1,3})\s*\))?\s*cross(?:es|ed)?\s*(above|below)\s*(\d+(?:\.\d+)?)/i.exec(
+        remainder,
       );
     if (!matched && rsiCross) {
       const p = clampInt(Number(rsiCross[1] || 14), 2, 100);
@@ -269,16 +331,16 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
         rsiCross[2].toLowerCase() === "above" ? "crossesAbove" : "crossesBelow";
       const val = Number(rsiCross[3]);
       clauses.push({
-        matchedText: s,
+        matchedText: rsiCross[0].trim(),
         formula: `${dir}(rsi(close, ${p}), ${val})`,
         explanation: `RSI(${p}) ${rsiCross[2].toLowerCase() === "above" ? "crosses above" : "crosses below"} ${val}`,
         assumptions: [],
       });
-      matched = true;
+      consume(rsiCross);
     }
     const rsiCmp =
-      /rsi(?:\s*\(\s*(\d{1,3})\s*\))?\s*(?:is\s+)?(above|over|greater\s+than|>|>=|below|under|less\s+than|<|<=)\s*(\d+(?:\.\d+)?)/i.exec(
-        s,
+      /\brsi(?:\s*\(\s*(\d{1,3})\s*\))?\s*(?:is\s+)?(above|over|greater\s+than|>=|>|below|under|less\s+than|<=|<)\s*(\d+(?:\.\d+)?)/i.exec(
+        remainder,
       );
     if (!matched && rsiCmp) {
       const p = clampInt(Number(rsiCmp[1] || 14), 2, 100);
@@ -288,161 +350,221 @@ export function parseDiscoverQuery(rawQuery: string): DiscoverBlueprint {
           ? ">="
           : rawOp === "<="
             ? "<="
-            : rawOp.startsWith("a") || rawOp.startsWith("o") || rawOp.startsWith("g") || rawOp === ">"
+            : rawOp.startsWith("a") ||
+                rawOp.startsWith("o") ||
+                rawOp.startsWith("g") ||
+                rawOp === ">"
               ? ">"
               : "<";
       const val = Number(rsiCmp[3]);
       clauses.push({
-        matchedText: s,
+        matchedText: rsiCmp[0].trim(),
         formula: `rsi(close, ${p}) ${op} ${val}`,
         explanation: `Wilder RSI(${p}) ${op} ${val}`,
         assumptions: [],
       });
-      matched = true;
+      consume(rsiCmp);
     }
-    if (!matched && /\boversold\b/i.test(s)) {
+    const oversoldMatch = /\boversold\b/i.exec(remainder);
+    if (!matched && oversoldMatch) {
       clauses.push({
-        matchedText: s,
+        matchedText: oversoldMatch[0].trim(),
         formula: "rsi(close, 14) < 30",
         explanation: "Wilder RSI(14) < 30 (oversold threshold)",
         assumptions: [`Interpreted "oversold" as RSI(14) < 30.`],
       });
-      matched = true;
+      consume(oversoldMatch);
     }
-    if (!matched && /\boverbought\b/i.test(s)) {
+    const overboughtMatch = /\boverbought\b/i.exec(remainder);
+    if (!matched && overboughtMatch) {
       clauses.push({
-        matchedText: s,
+        matchedText: overboughtMatch[0].trim(),
         formula: "rsi(close, 14) > 70",
         explanation: "Wilder RSI(14) > 70 (overbought threshold)",
         assumptions: [`Interpreted "overbought" as RSI(14) > 70.`],
       });
-      matched = true;
+      consume(overboughtMatch);
     }
-    // 6. MA crosses (e.g. "EMA 9 crosses above EMA 21", "SMA 20 crosses below SMA 50")
     const maCross =
-      /(sma|ema)\s*\(?\s*(\d{1,3})\s*\)?\s*cross(?:es|ed)?\s*(above|below)\s*(sma|ema)\s*\(?\s*(\d{1,3})\s*\)?/i.exec(
-        s,
+      /\b(?:(sma|ema|dma)\s*\(?\s*(\d{1,3})\s*\)?|(\d{1,3})[\s-]*(?:day|bar|period)?\s*(sma|ema|dma))\s*cross(?:es|ed)?\s*(above|below)\s*(?:(sma|ema|dma)\s*\(?\s*(\d{1,3})\s*\)?|(\d{1,3})[\s-]*(?:day|bar|period)?\s*(sma|ema|dma))\b/i.exec(
+        remainder,
       );
     if (!matched && maCross) {
-      const fn1 = maCross[1].toLowerCase();
-      const p1 = clampInt(Number(maCross[2]), 2, 250);
+      const fn1 = normalizeMaFn(maCross[1] || maCross[4]);
+      const p1 = clampInt(Number(maCross[2] || maCross[3]), 2, 250);
       const dir =
-        maCross[3].toLowerCase() === "above" ? "crossesAbove" : "crossesBelow";
-      const fn2 = maCross[4].toLowerCase();
-      const p2 = clampInt(Number(maCross[5]), 2, 250);
+        maCross[5].toLowerCase() === "above" ? "crossesAbove" : "crossesBelow";
+      const fn2 = normalizeMaFn(maCross[6] || maCross[9]);
+      const p2 = clampInt(Number(maCross[7] || maCross[8]), 2, 250);
       clauses.push({
-        matchedText: s,
+        matchedText: maCross[0].trim(),
         formula: `${dir}(${fn1}(close, ${p1}), ${fn2}(close, ${p2}))`,
-        explanation: `${fn1.toUpperCase()}(${p1}) ${maCross[3].toLowerCase() === "above" ? "crosses above" : "crosses below"} ${fn2.toUpperCase()}(${p2})`,
+        explanation: `${fn1.toUpperCase()}(${p1}) ${maCross[5].toLowerCase() === "above" ? "crosses above" : "crosses below"} ${fn2.toUpperCase()}(${p2})`,
         assumptions: [],
       });
-      matched = true;
+      consume(maCross);
     }
-    // 7. Close above/below SMA/EMA (supports "close above EMA 50", "above 50 EMA", "below 200-day SMA")
+    const maCmp =
+      /\b(?:(sma|ema|dma)\s*\(?\s*(\d{1,3})\s*\)?|(\d{1,3})[\s-]*(?:day|bar|period)?\s*(sma|ema|dma))\s*(?:is\s+)?(above|over|greater\s+than|>=|>|below|under|less\s+than|<=|<)\s*(?:the\s+)?(?:(sma|ema|dma)\s*\(?\s*(\d{1,3})\s*\)?|(\d{1,3})[\s-]*(?:day|bar|period)?\s*(sma|ema|dma))\b/i.exec(
+        remainder,
+      );
+    if (!matched && maCmp) {
+      const fn1 = normalizeMaFn(maCmp[1] || maCmp[4]);
+      const p1 = clampInt(Number(maCmp[2] || maCmp[3]), 2, 250);
+      const rawOp = maCmp[5].toLowerCase();
+      const op =
+        rawOp === ">="
+          ? ">="
+          : rawOp === "<="
+            ? "<="
+            : /above|over|greater|>/.test(rawOp)
+              ? ">"
+              : "<";
+      const fn2 = normalizeMaFn(maCmp[6] || maCmp[9]);
+      const p2 = clampInt(Number(maCmp[7] || maCmp[8]), 2, 250);
+      clauses.push({
+        matchedText: maCmp[0].trim(),
+        formula: `${fn1}(close, ${p1}) ${op} ${fn2}(close, ${p2})`,
+        explanation: `${fn1.toUpperCase()}(${p1}) ${op} ${fn2.toUpperCase()}(${p2})`,
+        assumptions: [],
+      });
+      consume(maCmp);
+    }
     const closeMa =
-      /(?:(?:close|price)\s*(?:is\s+)?)?(above|below|over|under|>|<)\s*(?:the\s+)?(?:(sma|ema)\s*\(?\s*(\d{1,3})\s*\)?|(\d{1,3})[\s-]*(?:day|bar|period)?\s*(sma|ema))/i.exec(
-        s,
+      /^(?:(?:close|price)\s*(?:is\s+|trading\s+)?|(?:trading\s+))?(above|below|over|under|>=|<=|>|<)\s*(?:the\s+)?(?:(sma|ema|dma)\s*\(?\s*(\d{1,3})\s*\)?|(\d{1,3})[\s-]*(?:day|bar|period)?\s*(sma|ema|dma))\b/i.exec(
+        remainder,
       );
     if (!matched && closeMa) {
-      const op = /above|over|>/i.test(closeMa[1]) ? ">" : "<";
-      const fn = (closeMa[2] || closeMa[5]).toLowerCase();
+      const rawOp = closeMa[1].toLowerCase();
+      const op =
+        rawOp === ">="
+          ? ">="
+          : rawOp === "<="
+            ? "<="
+            : /above|over|>/.test(rawOp)
+              ? ">"
+              : "<";
+      const fn = normalizeMaFn(closeMa[2] || closeMa[5]);
       const p = clampInt(Number(closeMa[3] || closeMa[4]), 2, 250);
       clauses.push({
-        matchedText: s,
+        matchedText: closeMa[0].trim(),
         formula: `close ${op} ${fn}(close, ${p})`,
         explanation: `Close ${op} ${fn.toUpperCase()}(${p})`,
         assumptions: [],
       });
-      matched = true;
+      consume(closeMa);
     }
-    // 8. MACD conditions
-    if (!matched && /macd\s+cross(?:es|ed)?\s+above\s+signal/i.test(s)) {
+    const macdBullCross =
+      /(?:\bmacd\s+cross(?:es|ed)?\s+above\s+signal\b|\bbullish\s+macd(?:\s+cross(?:over)?)?\b|\bmacd\s+bullish\s+cross(?:over)?\b)/i.exec(
+        remainder,
+      );
+    if (!matched && macdBullCross) {
       clauses.push({
-        matchedText: s,
+        matchedText: macdBullCross[0].trim(),
         formula:
           "crossesAbove(macd(close, 12, 26), macdsignal(close, 12, 26, 9))",
         explanation: "MACD(12,26) crosses above its 9-bar signal line",
         assumptions: [],
       });
-      matched = true;
+      consume(macdBullCross);
     }
-    if (!matched && /macd\s+cross(?:es|ed)?\s+below\s+signal/i.test(s)) {
+    const macdBearCross =
+      /(?:\bmacd\s+cross(?:es|ed)?\s+below\s+signal\b|\bbearish\s+macd(?:\s+cross(?:over)?)?\b|\bmacd\s+bearish\s+cross(?:over)?\b)/i.exec(
+        remainder,
+      );
+    if (!matched && macdBearCross) {
       clauses.push({
-        matchedText: s,
+        matchedText: macdBearCross[0].trim(),
         formula:
           "crossesBelow(macd(close, 12, 26), macdsignal(close, 12, 26, 9))",
         explanation: "MACD(12,26) crosses below its 9-bar signal line",
         assumptions: [],
       });
-      matched = true;
+      consume(macdBearCross);
     }
-    if (!matched && /macd\s+(?:is\s+)?above\s+signal/i.test(s)) {
+    const macdAboveSig = /\bmacd\s+(?:is\s+)?above\s+signal\b/i.exec(remainder);
+    if (!matched && macdAboveSig) {
       clauses.push({
-        matchedText: s,
+        matchedText: macdAboveSig[0].trim(),
         formula: "macd(close, 12, 26) > macdsignal(close, 12, 26, 9)",
         explanation: "MACD(12,26) is above its 9-bar signal line",
         assumptions: [],
       });
-      matched = true;
+      consume(macdAboveSig);
     }
-    if (!matched && /macd\s+(?:is\s+)?below\s+signal/i.test(s)) {
+    const macdBelowSig = /\bmacd\s+(?:is\s+)?below\s+signal\b/i.exec(remainder);
+    if (!matched && macdBelowSig) {
       clauses.push({
-        matchedText: s,
+        matchedText: macdBelowSig[0].trim(),
         formula: "macd(close, 12, 26) < macdsignal(close, 12, 26, 9)",
         explanation: "MACD(12,26) is below its 9-bar signal line",
         assumptions: [],
       });
-      matched = true;
+      consume(macdBelowSig);
     }
-    if (!matched && /macd\s+(?:histogram\s+)?(?:is\s+)?(?:above\s+(?:zero|0)|positive)/i.test(s)) {
+    const macdHistPos =
+      /\bmacd\s+(?:histogram\s+)?(?:is\s+)?(?:above\s+(?:zero|0)|positive)\b/i.exec(
+        remainder,
+      );
+    if (!matched && macdHistPos) {
       clauses.push({
-        matchedText: s,
+        matchedText: macdHistPos[0].trim(),
         formula: "macdhist(close, 12, 26, 9) > 0",
         explanation: "MACD(12,26,9) histogram is above zero",
         assumptions: [],
       });
-      matched = true;
+      consume(macdHistPos);
     }
-    // 9. ADX & Bollinger squeeze
     const adxCmp =
-      /adx(?:\s*\(\s*(\d{1,3})\s*\))?\s*(?:is\s+)?(above|over|greater\s+than|>|below|under|less\s+than|<)\s*(\d+(?:\.\d+)?)/i.exec(
-        s,
+      /\badx(?:\s*\(\s*(\d{1,3})\s*\))?\s*(?:is\s+)?(above|over|greater\s+than|>|below|under|less\s+than|<)\s*(\d+(?:\.\d+)?)/i.exec(
+        remainder,
       );
     if (!matched && adxCmp) {
       const p = clampInt(Number(adxCmp[1] || 14), 2, 100);
       const op = /above|over|greater|>/i.test(adxCmp[2]) ? ">" : "<";
       const val = Number(adxCmp[3]);
       clauses.push({
-        matchedText: s,
+        matchedText: adxCmp[0].trim(),
         formula: `adx(${p}) ${op} ${val}`,
         explanation: `Wilder ADX(${p}) ${op} ${val}`,
         assumptions: [],
       });
-      matched = true;
+      consume(adxCmp);
     }
-    if (!matched && /bollinger\s+(?:band\s+)?squeeze/i.test(s)) {
+    const bbSqueezeMatch = /\bbollinger\s+(?:band\s+)?squeeze\b/i.exec(
+      remainder,
+    );
+    if (!matched && bbSqueezeMatch) {
       clauses.push({
-        matchedText: s,
-        formula: "bbwidth(close, 20, 2) <= rollingmin(bbwidth(close, 20, 2), 20)",
+        matchedText: bbSqueezeMatch[0].trim(),
+        formula:
+          "bbwidth(close, 20, 2) <= rollingmin(bbwidth(close, 20, 2), 20)",
         explanation:
           "Bollinger(20,2) bandwidth is at its lowest level of the trailing 20 closed bars",
         assumptions: [
           `Interpreted "Bollinger squeeze" as 20-bar minimum of Bollinger(20,2) bandwidth.`,
         ],
       });
-      matched = true;
+      consume(bbSqueezeMatch);
     }
-    if (!matched && /stochastic\s+(?:k\s+)?cross(?:es|ed)?\s+above\s+d/i.test(s)) {
+    const stochCrossMatch =
+      /\bstochastic\s+(?:k\s+)?cross(?:es|ed)?\s+above\s+d\b/i.exec(remainder);
+    if (!matched && stochCrossMatch) {
       clauses.push({
-        matchedText: s,
+        matchedText: stochCrossMatch[0].trim(),
         formula: "crossesAbove(stochk(14, 3), stochd(14, 3, 3))",
         explanation: "Stochastic(14,3,3) %K crosses above %D",
         assumptions: [],
       });
-      matched = true;
+      consume(stochCrossMatch);
     }
     if (!matched) {
       unsupportedPhrases.push(s);
+    } else {
+      const leftover = cleanBenignLeftover(remainder);
+      if (leftover) {
+        unsupportedPhrases.push(leftover);
+      }
     }
   }
   if (clauses.length === 0) {

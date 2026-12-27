@@ -16,9 +16,7 @@ import {
   Info,
   ArrowRight,
   UserRound,
-  MoreVertical,
   Bell,
-  Search,
 } from "lucide-react";
 import { APP_RELEASE } from "../../../backend/services/release-meta";
 import { notificationLabel } from "../../../backend/services/community/notification-target";
@@ -38,21 +36,30 @@ import AccountQuickPanel, {
 } from "../../features/account/account-quick-panel";
 import EclipseIntro from "./eclipse-intro";
 import GoFeedbackHost from "./go-feedback";
-import { IconCommunity, IconGlobal, IconStrategy } from "./ss-icons";
+import {
+  IconCommunity,
+  IconGlobal,
+  IconPortfolio,
+  IconStrategy,
+} from "./ss-icons";
 import UniversalSearch from "./universal-search";
 import AuthPanel, {
   type AuthSessionResponse,
 } from "../../features/auth/auth-panel";
 import { api, Modal, WorkspaceSkeleton, type WorkspaceState } from "./shared";
 import {
-  GLOBAL_MENU_ITEMS,
+  GLOBAL_SUB_TABS,
+  SOUL_SCAN_SUB_TABS,
+  WORKSPACE_SUB_TABS,
   globalViewUrl,
   parseGlobalViewParam,
   parseIntelligenceSubViewParam,
   type GlobalView,
   type IntelligenceSubView,
+  type SoulScanSubView,
+  type WorkspaceSubView,
 } from "./global-menu";
-type View = "Global" | "Strategy" | "Community";
+type View = "Global" | "Strategy" | "Workspace" | "Community";
 type StrategyPanel = "scan" | "lab";
 const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   "profile",
@@ -80,14 +87,12 @@ export default function X1Workspace() {
       null,
     ),
     [settingsOpen, setSettingsOpen] = useState(false),
-    [helpMenuOpen, setHelpMenuOpen] = useState(false),
     [communityTab, setCommunityTab] = useState<"web" | "chats" | "groups">(
       "web",
     ),
     [communitySavedOnly, setCommunitySavedOnly] = useState(false),
     [communityTabNonce, setCommunityTabNonce] = useState(0),
     [communitySearch, setCommunitySearch] = useState(""),
-    [sectionDrawerOpen, setSectionDrawerOpen] = useState(false),
     [contextHelpOpen, setContextHelpOpen] = useState<boolean | "about">(false),
     [thoughtDismissed, setThoughtDismissed] = useState(false),
     [bellOpen, setBellOpen] = useState(false),
@@ -146,17 +151,15 @@ export default function X1Workspace() {
       ScanUniversePreset | undefined
     >(undefined),
     [strategyPanel, setStrategyPanel] = useState<StrategyPanel>("scan"),
+    [soulScanSub, setSoulScanSub] = useState<SoulScanSubView>("quick"),
+    [workspaceSub, setWorkspaceSub] = useState<WorkspaceSubView>("WATCHLISTS"),
     [busy, setBusy] = useState(false),
     [sessionError, setSessionError] = useState(""),
     [refreshing, setRefreshing] = useState(false);
   const avatarTriggerRef = useRef<HTMLButtonElement>(null);
-  const drawerTriggerRef = useRef<HTMLButtonElement>(null);
-  const drawerCloseRef = useRef<HTMLButtonElement>(null);
   const settingsBaseUrl = useRef("");
   const settingsLocationOpen = useRef(false);
   const settingsReturnFocus = useRef<HTMLElement | null>(null);
-  const helpAnchor = useRef<HTMLDivElement>(null);
-  const helpTrigger = useRef<HTMLButtonElement>(null);
   const bellAnchor = useRef<HTMLDivElement>(null);
   const bellTrigger = useRef<HTMLButtonElement>(null);
   const syncLocationRef = useRef<(() => void) | null>(null);
@@ -178,27 +181,26 @@ export default function X1Workspace() {
       document.removeEventListener("keydown", escape);
     };
   }, [bellOpen]);
-  useEffect(() => {
-    if (!helpMenuOpen) return;
-    function dismiss(event: PointerEvent) {
-      if (!helpAnchor.current?.contains(event.target as Node))
-        setHelpMenuOpen(false);
-    }
-    function escape(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      setHelpMenuOpen(false);
-      helpTrigger.current?.focus();
-    }
-    document.addEventListener("pointerdown", dismiss);
-    document.addEventListener("keydown", escape);
-    return () => {
-      document.removeEventListener("pointerdown", dismiss);
-      document.removeEventListener("keydown", escape);
-    };
-  }, [helpMenuOpen]);
   const selectGlobalView = useCallback(
     (next: GlobalView, sub?: IntelligenceSubView) => {
       setMessage(null);
+      if (
+        next === "WATCHLISTS" ||
+        next === "PORTFOLIO" ||
+        next === "PRICE_ALERTS"
+      ) {
+        setView("Workspace");
+        setWorkspaceSub(next);
+        const url = new URLSearchParams({
+          view: "workspace",
+          section: next.toLowerCase().replaceAll("_", "-"),
+        });
+        window.history.pushState(null, "", "/?" + url);
+        document.getElementById("x1-main")?.focus({ preventScroll: true });
+        window.scrollTo({ top: 0, behavior: "instant" });
+        return;
+      }
+      setView("Global");
       setGlobalViewState(next);
       if (sub) setIntelligenceSubView(sub);
       const url = globalViewUrl(next, sub);
@@ -209,8 +211,29 @@ export default function X1Workspace() {
     },
     [],
   );
+  const selectWorkspaceSub = useCallback((sub: WorkspaceSubView) => {
+    setMessage(null);
+    setView("Workspace");
+    setWorkspaceSub(sub);
+    if (sub === "LAB") setStrategyPanel("lab");
+    const url = new URLSearchParams({
+      view: "workspace",
+      section: sub.toLowerCase().replaceAll("_", "-"),
+    });
+    window.history.pushState(null, "", "/?" + url);
+    document.getElementById("x1-main")?.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, []);
   const selectStrategyPanel = useCallback((panel: StrategyPanel) => {
     setMessage(null);
+    if (panel === "lab") {
+      setView("Workspace");
+      setWorkspaceSub("LAB");
+      setStrategyPanel("lab");
+      window.history.pushState(null, "", "/?view=workspace&section=lab");
+      window.scrollTo({ top: 0, behavior: "instant" });
+      return;
+    }
     const url = new URL(window.location.href);
     url.searchParams.set("view", "strategy");
     url.searchParams.set("panel", panel);
@@ -219,12 +242,11 @@ export default function X1Workspace() {
     setStrategyPanel(panel);
     window.scrollTo({ top: 0, behavior: "instant" });
   }, []);
-  // Reset window and workspace scroll containers to top on every top-level view switch
-  // (e.g., scrolled Strategy -> Community or Global).
+  // Reset window and workspace scroll containers to top on every route, tab, and sub-tab change.
   useEffect(() => {
     if (typeof window === "undefined") return;
     const resetScroll = () => {
-      window.scrollTo(0, 0);
+      window.scrollTo({ top: 0, behavior: "instant" });
       document.documentElement.scrollTop = 0;
       document.body.scrollTop = 0;
       const containers = document.querySelectorAll<HTMLElement>(
@@ -237,19 +259,15 @@ export default function X1Workspace() {
     resetScroll();
     const rafId = window.requestAnimationFrame(resetScroll);
     return () => window.cancelAnimationFrame(rafId);
-  }, [view, globalView, strategyPanel]);
-  useEffect(() => {
-    if (!sectionDrawerOpen) return;
-    drawerCloseRef.current?.focus();
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setSectionDrawerOpen(false);
-        drawerTriggerRef.current?.focus();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [sectionDrawerOpen]);
+  }, [
+    view,
+    globalView,
+    intelligenceSubView,
+    strategyPanel,
+    workspaceSub,
+    soulScanSub,
+    communityTab,
+  ]);
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator))
       return;
@@ -408,7 +426,7 @@ export default function X1Workspace() {
         const trigger = settingsReturnFocus.current;
         settingsReturnFocus.current = null;
         requestAnimationFrame(() => {
-          (trigger.isConnected ? trigger : helpTrigger.current)?.focus({
+          (trigger.isConnected ? trigger : avatarTriggerRef.current)?.focus({
             preventScroll: true,
           });
         });
@@ -437,17 +455,40 @@ export default function X1Workspace() {
       setSelectedAlert(/^[0-9a-f-]{36}$/i.test(alert) ? alert : "");
       if (event) {
         setMessage(null);
-        setSectionDrawerOpen(false);
         setAsset("");
         setAssetAlerts("");
       }
-      setView(
-        target === "strategy"
-          ? "Strategy"
-          : target === "community"
-            ? "Community"
-            : "Global",
-      );
+      const parsedSec = parseGlobalViewParam(sec);
+      if (
+        target === "workspace" ||
+        (target !== "strategy" &&
+          target !== "community" &&
+          (parsedSec === "WATCHLISTS" ||
+            parsedSec === "PORTFOLIO" ||
+            parsedSec === "PRICE_ALERTS"))
+      ) {
+        setView("Workspace");
+        if (sec?.toLowerCase() === "lab") {
+          setWorkspaceSub("LAB");
+          setStrategyPanel("lab");
+        } else if (
+          parsedSec === "PORTFOLIO" ||
+          parsedSec === "PRICE_ALERTS" ||
+          parsedSec === "WATCHLISTS"
+        ) {
+          setWorkspaceSub(parsedSec);
+        } else {
+          setWorkspaceSub("WATCHLISTS");
+        }
+      } else {
+        setView(
+          target === "strategy"
+            ? "Strategy"
+            : target === "community"
+              ? "Community"
+              : "Global",
+        );
+      }
       const rawProf = (params.get("profile") || params.get("handle") || "")
         .trim()
         .replace(/^@+/, "");
@@ -568,7 +609,6 @@ export default function X1Workspace() {
     settingsLocationOpen.current = false;
     setMessage(null);
     setSettingsOpen(false);
-    setHelpMenuOpen(false);
     setQuickMenuOpen(false);
     if (next !== "Community") {
       setCommunitySavedOnly(false);
@@ -594,32 +634,27 @@ export default function X1Workspace() {
     window.scrollTo({ top: 0, behavior: "instant" });
     return true;
   }
-  const openSettings = useCallback(
-    (section: SettingsSection | null = null) => {
-      setHelpMenuOpen(false);
-      setQuickMenuOpen(false);
-      if (!authRef.current.authenticated) {
-        setAuthModal("signin");
-        return;
-      }
-      if (section === "data" || section === "appearance") section = "profile";
-      if (section === "account") section = "privacy";
-      settingsReturnFocus.current = helpMenuOpen
-        ? helpTrigger.current
-        : document.activeElement instanceof HTMLElement
-          ? document.activeElement
-          : null;
-      setSettingsSection(section);
-      const url = new URL(window.location.href);
-      url.searchParams.delete("settings");
-      settingsBaseUrl.current = url.href;
-      url.searchParams.set("settings", section ?? "all");
-      window.history.replaceState(null, "", url);
-      settingsLocationOpen.current = true;
-      setSettingsOpen(true);
-    },
-    [helpMenuOpen],
-  );
+  const openSettings = useCallback((section: SettingsSection | null = null) => {
+    setQuickMenuOpen(false);
+    if (!authRef.current.authenticated) {
+      setAuthModal("signin");
+      return;
+    }
+    if (section === "data" || section === "appearance") section = "profile";
+    if (section === "account") section = "privacy";
+    settingsReturnFocus.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    setSettingsSection(section);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("settings");
+    settingsBaseUrl.current = url.href;
+    url.searchParams.set("settings", section ?? "all");
+    window.history.replaceState(null, "", url);
+    settingsLocationOpen.current = true;
+    setSettingsOpen(true);
+  }, []);
   const closeSettings = useCallback((_skipHistoryBack = false) => {
     void _skipHistoryBack;
     const url = new URL(window.location.href);
@@ -875,22 +910,28 @@ export default function X1Workspace() {
   }
   const nav = [
     {
-      name: "Global",
-      index: "01",
+      name: "Global" as const,
+      label: "Global",
       icon: IconGlobal,
-      detail: "Markets & your world",
+      detail: "Overview, sectors & globe",
     },
     {
-      name: "Strategy",
-      index: "02",
+      name: "Strategy" as const,
+      label: "Soul Scan",
       icon: IconStrategy,
-      detail: "Rules & Soul Scans",
+      detail: "Scanners, AI & Draw",
     },
     {
-      name: "Community",
-      index: "03",
+      name: "Workspace" as const,
+      label: "Workspace",
+      icon: IconPortfolio,
+      detail: "Watchlists, portfolio & lab",
+    },
+    {
+      name: "Community" as const,
+      label: "Community",
       icon: IconCommunity,
-      detail: "Chats, Souls & Rooms",
+      detail: "Soul Feed, chats & rooms",
     },
   ] as const;
   const isSignedIn = authenticated === true;
@@ -941,10 +982,9 @@ export default function X1Workspace() {
                 navigate(item.name);
               }}
             >
-              <span className="x1-nav-number">{item.index}</span>
               <item.icon size={20} />
               <span>
-                <strong>{item.name}</strong>
+                <strong>{item.label}</strong>
                 <small>{item.detail}</small>
               </span>
             </a>
@@ -961,100 +1001,27 @@ export default function X1Workspace() {
         <header
           className={"x1-topbar x11-header x11-header-" + view.toLowerCase()}
         >
-          {/* GLOBAL HEADER: 3-dot Sections Drawer + Universal Search + bordered ? Help + Avatar */}
-          {view === "Global" && (
-            <>
-              <div className="x51-topbar-left">
-                <button
-                  ref={drawerTriggerRef}
-                  type="button"
-                  className="x51-menu-btn"
-                  aria-label="Open Global sections menu"
-                  aria-haspopup="dialog"
-                  aria-expanded={sectionDrawerOpen}
-                  aria-controls="x53-sections-drawer"
-                  onClick={() => setSectionDrawerOpen((v) => !v)}
-                >
-                  <MoreVertical size={18} />
-                </button>
-                <span className="x1-india-identity">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- Static Cloudflare Workers asset. */}
-                  <img
-                    src="/data/india-flag.png"
-                    alt="Flag of India"
-                    width={24}
-                    height={16}
-                  />
-                  <span>
-                    Made in India
-                    <br />
-                    For India ❤️
-                  </span>
-                </span>
-              </div>
-              <div className="x51-topbar-search-wrap">
-                <UniversalSearch
-                  key={memberWorkspace ? "member" : "guest"}
-                  data={data}
-                  authenticated={memberWorkspace}
-                  onAsset={setAsset}
-                  onCommunity={(query) => {
-                    const trimmed = query.trim();
-                    if (trimmed.startsWith("@") && trimmed.length >= 2) {
-                      setInitialProfileHandle(trimmed.slice(1));
-                      setCommunitySearch("");
-                    } else {
-                      setCommunitySearch(trimmed);
-                    }
-                    setCommunityTab("web");
-                    setCommunitySavedOnly(false);
-                    setCommunityTabNonce((n) => n + 1);
-                    navigate("Community");
-                  }}
-                />
-              </div>
-            </>
-          )}
-          {/* Strategy uses the section menu and account controls. */}
-          {view === "Strategy" && (
-            <>
-              <div className="x51-topbar-left">
-                <button
-                  ref={drawerTriggerRef}
-                  type="button"
-                  className="x51-menu-btn"
-                  aria-label="Open Strategy sections menu"
-                  aria-haspopup="dialog"
-                  aria-expanded={sectionDrawerOpen}
-                  aria-controls="x53-sections-drawer"
-                  onClick={() => setSectionDrawerOpen((v) => !v)}
-                >
-                  <MoreVertical size={18} />
-                </button>
-              </div>
-              <div className="x51-topbar-center">
-                <h1 className="x51-topbar-title">Strategy</h1>
-              </div>
-            </>
-          )}
-          {/* COMMUNITY HEADER: Body ID (@handle) Search */}
-          {view === "Community" && (
-            <div className="x51-topbar-search-wrap">
-              <label className="x51-body-search">
-                <Search size={16} aria-hidden="true" />
-                <input
-                  id="ss-v31-community-search"
-                  name="communitySearch"
-                  type="search"
-                  aria-label="Search @handle or Souls"
-                  value={communitySearch}
-                  onChange={(e) => setCommunitySearch(e.target.value)}
-                  placeholder="Search @handle…"
-                />
-              </label>
-            </div>
-          )}
-          {/* UNIFIED HEADER UTILITY CLUSTER: Bell + Help + Account (never wraps to orphan row) */}
+          <div className="x51-topbar-search-wrap">
+            <UniversalSearch
+              key={memberWorkspace ? "member" : "guest"}
+              data={data}
+              authenticated={memberWorkspace}
+              onAsset={setAsset}
+              onCommunity={(query) => {
+                const trimmed = query.trim();
+                if (trimmed.startsWith("@") && trimmed.length >= 2) {
+                  setInitialProfileHandle(trimmed.slice(1));
+                  setCommunitySearch("");
+                } else {
+                  setCommunitySearch(trimmed);
+                }
+                setCommunityTab("web");
+                setCommunitySavedOnly(false);
+                setCommunityTabNonce((n) => n + 1);
+                navigate("Community");
+              }}
+            />
+          </div>
           <div className="x11-header-actions">
             {isSignedIn && (
               <div className="x51-topbar-right">
@@ -1303,50 +1270,6 @@ export default function X1Workspace() {
                 </div>
               </div>
             )}
-            <div className="x11-help-anchor" ref={helpAnchor}>
-              <button
-                ref={helpTrigger}
-                type="button"
-                className="x51-help-btn"
-                aria-label="Help"
-                aria-expanded={helpMenuOpen}
-                aria-controls="x11-help-options"
-                onClick={() => setHelpMenuOpen((open) => !open)}
-              >
-                ?
-              </button>
-              {helpMenuOpen && (
-                <div
-                  id="x11-help-options"
-                  className="x11-help-options"
-                  role="group"
-                  aria-label="Help options"
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setHelpMenuOpen(false);
-                      setContextHelpOpen(true);
-                    }}
-                  >
-                    Help &amp; Guide
-                  </button>
-                  <button type="button" onClick={() => openSettings()}>
-                    {isSignedIn ? "All Settings" : "Sign in for settings"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setHelpMenuOpen(false);
-                      if (isSignedIn) openSettings("about");
-                      else setAbout(true);
-                    }}
-                  >
-                    About
-                  </button>
-                </div>
-              )}
-            </div>
             <div className="x6-account-anchor">
               {authenticated === null ? (
                 <div
@@ -1541,6 +1464,90 @@ export default function X1Workspace() {
               key={view}
               className={"x1-dashboard x1-dashboard-" + view.toLowerCase()}
             >
+              {view === "Global" && (
+                <nav
+                  className="ve-section-subtabs"
+                  aria-label="Global sections"
+                >
+                  {GLOBAL_SUB_TABS.map((tab) => {
+                    const active =
+                      globalView === tab.id &&
+                      (!tab.sub || intelligenceSubView === tab.sub);
+                    return (
+                      <button
+                        key={tab.label}
+                        type="button"
+                        className={
+                          "ve-section-subtab" + (active ? " is-active" : "")
+                        }
+                        aria-current={active ? "page" : undefined}
+                        onClick={() => selectGlobalView(tab.id, tab.sub)}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </nav>
+              )}
+              {view === "Strategy" && (
+                <nav
+                  className="ve-section-subtabs"
+                  aria-label="Soul Scan sections"
+                >
+                  {SOUL_SCAN_SUB_TABS.map((tab) => {
+                    const active = soulScanSub === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        className={
+                          "ve-section-subtab" + (active ? " is-active" : "")
+                        }
+                        aria-current={active ? "page" : undefined}
+                        onClick={() => {
+                          setStrategyPanel("scan");
+                          setSoulScanSub(tab.id);
+                          if (tab.id === "history") {
+                            window.setTimeout(() => {
+                              document
+                                .getElementById("ss-v3-graveyard-heading")
+                                ?.scrollIntoView({
+                                  behavior: "smooth",
+                                  block: "start",
+                                });
+                            }, 60);
+                          }
+                        }}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </nav>
+              )}
+              {view === "Workspace" && (
+                <nav
+                  className="ve-section-subtabs"
+                  aria-label="Workspace sections"
+                >
+                  {WORKSPACE_SUB_TABS.map((tab) => {
+                    const active = workspaceSub === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        className={
+                          "ve-section-subtab" + (active ? " is-active" : "")
+                        }
+                        aria-current={active ? "page" : undefined}
+                        onClick={() => selectWorkspaceSub(tab.id)}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </nav>
+              )}
               {view === "Global" ? (
                 <Global
                   data={data}
@@ -1574,6 +1581,56 @@ export default function X1Workspace() {
                   selectedAlert={selectedAlert}
                   selectedEvent={deepLink.event}
                 />
+              ) : view === "Workspace" ? (
+                workspaceSub === "LAB" ? (
+                  <Strategy
+                    key="workspace-formula-lab"
+                    workspace={workspace}
+                    sessionPending={authenticated === null}
+                    authenticated={isSignedIn && accepted === true}
+                    onRequireAuth={() => setAuthModal("signin")}
+                    reload={reload}
+                    notify={notify}
+                    openAsset={setAsset}
+                    initialFormula=""
+                    panel="lab"
+                    onPanelChange={selectStrategyPanel}
+                    onOpenWatchlist={() => selectWorkspaceSub("WATCHLISTS")}
+                  />
+                ) : (
+                  <Global
+                    data={data}
+                    workspace={workspace}
+                    authenticated={isSignedIn && accepted === true}
+                    onRequireAuth={() => setAuthModal("signin")}
+                    reload={reload}
+                    notify={notify}
+                    analyze={analyze}
+                    openAsset={(id, panel) => {
+                      setAssetEventContext(null);
+                      setAssetAlerts(panel === "alerts" ? id : "");
+                      setAsset(id);
+                    }}
+                    openEventChart={(ctx) => {
+                      setAssetEventContext(ctx);
+                      setAsset(ctx.instrumentId);
+                    }}
+                    refreshData={refreshData}
+                    refreshing={refreshing}
+                    globalView={workspaceSub}
+                    onGlobalViewChange={selectGlobalView}
+                    intelligenceSubView={intelligenceSubView}
+                    onIntelligenceSubViewChange={(sub) =>
+                      selectGlobalView("INTELLIGENCE", sub)
+                    }
+                    onNavigate={navigate}
+                    earthQuality={earthQualityPref}
+                    portfolioBackdrop={authUser?.portfolioBackdrop}
+                    onProfileSynced={handleProfileSynced}
+                    selectedAlert={selectedAlert}
+                    selectedEvent={deepLink.event}
+                  />
+                )
               ) : view === "Strategy" ? (
                 <Strategy
                   key={
@@ -1598,6 +1655,8 @@ export default function X1Workspace() {
                   initialWatchlistId={initialScanWatchlist}
                   panel={strategyPanel}
                   onPanelChange={selectStrategyPanel}
+                  soulScanSub={soulScanSub}
+                  onSoulScanSubChange={setSoulScanSub}
                   initialRunId={deepLink.scan}
                   onOpenCommunityWeb={() => {
                     setCommunityTab("web");
@@ -1605,10 +1664,7 @@ export default function X1Workspace() {
                     setCommunityTabNonce((n) => n + 1);
                     navigate("Community");
                   }}
-                  onOpenWatchlist={() => {
-                    navigate("Global");
-                    selectGlobalView("WATCHLISTS");
-                  }}
+                  onOpenWatchlist={() => selectWorkspaceSub("WATCHLISTS")}
                 />
               ) : (
                 <CommunityNetwork
@@ -1650,6 +1706,7 @@ export default function X1Workspace() {
                   onClearSearch={() => setCommunitySearch("")}
                   onMobileChatActive={setMobileChatActive}
                   onSelectTab={setCommunityTab}
+                  savedScans={workspace?.scans ?? []}
                 />
               )}
             </div>
@@ -1687,7 +1744,19 @@ export default function X1Workspace() {
             )}
           {!(view === "Community" && mobileChatActive) && (
             <footer className="x1-footer">
-              <span>STRATEGIC SOULS X 3.0 / GLOBAL VERTEX VECTORS</span>
+              <div className="ve-footer-brand-row">
+                <span>STRATEGIC SOULS / GLOBAL VERTEX VECTORS</span>
+                <span className="ve-footer-india-badge">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- Static Cloudflare Workers asset. */}
+                  <img
+                    src="/data/india-flag.png"
+                    alt="Flag of India"
+                    width={18}
+                    height={12}
+                  />
+                  <span>Made in India</span>
+                </span>
+              </div>
               <p>
                 Private research and education. Market views are not live order
                 execution or investment advice.
@@ -1715,7 +1784,7 @@ export default function X1Workspace() {
             }}
           >
             <item.icon size={21} />
-            <span>{item.name}</span>
+            <span>{item.label}</span>
           </a>
         ))}
       </nav>
@@ -1797,118 +1866,6 @@ export default function X1Workspace() {
             onAuthenticated={handleAuthenticated}
           />
         </Modal>
-      )}
-      {/* Workspace section navigation */}
-      {sectionDrawerOpen && (
-        <>
-          <div
-            className="x51-drawer-backdrop"
-            aria-hidden="true"
-            onClick={() => {
-              setSectionDrawerOpen(false);
-              drawerTriggerRef.current?.focus();
-            }}
-          />
-          <aside
-            id="x53-sections-drawer"
-            className="x51-drawer"
-            role="dialog"
-            aria-modal="true"
-            aria-label={`${view} menu`}
-          >
-            <div className="x51-drawer-head">
-              <h3>{view === "Strategy" ? "Strategy Builder" : "Global"}</h3>
-              <button
-                ref={drawerCloseRef}
-                type="button"
-                className="x1-icon-button"
-                aria-label="Close sections drawer"
-                onClick={() => {
-                  setSectionDrawerOpen(false);
-                  drawerTriggerRef.current?.focus();
-                }}
-              >
-                <X size={16} />
-              </button>
-            </div>
-            <nav
-              className="x51-drawer-list"
-              aria-label={
-                view === "Strategy" ? "Strategy sections" : "Global sections"
-              }
-            >
-              {view === "Strategy"
-                ? (
-                    [
-                      [
-                        "scan",
-                        "Soul Scan",
-                        "Classic (50 rules) & Advanced Soul Genome",
-                      ],
-                      [
-                        "lab",
-                        "Formula Lab",
-                        "Correlation, BSM/IV, CAGR, XIRR & Historical",
-                      ],
-                    ] as const
-                  ).map(([panel, label, desc]) => (
-                    <button
-                      key={panel}
-                      type="button"
-                      className={
-                        "x51-drawer-item" +
-                        (strategyPanel === panel ? " is-active" : "")
-                      }
-                      aria-current={
-                        strategyPanel === panel ? "page" : undefined
-                      }
-                      onClick={() => {
-                        selectStrategyPanel(panel);
-                        setSectionDrawerOpen(false);
-                        drawerTriggerRef.current?.focus();
-                      }}
-                    >
-                      <span>
-                        <strong>{label}</strong>
-                        <small>{desc}</small>
-                      </span>
-                      <ArrowRight size={14} />
-                    </button>
-                  ))
-                : GLOBAL_MENU_ITEMS.map((group) => (
-                    <section
-                      key={group.label}
-                      aria-label={group.label}
-                      className="x1-global-menu-group"
-                    >
-                      <h3>{group.label}</h3>
-                      {group.items.map((item) => {
-                        const active =
-                          globalView === item.id &&
-                          (!item.sub || intelligenceSubView === item.sub);
-                        return (
-                          <button
-                            key={item.label}
-                            type="button"
-                            className={
-                              "x51-drawer-item" + (active ? " is-active" : "")
-                            }
-                            aria-current={active ? "page" : undefined}
-                            onClick={() => {
-                              setSectionDrawerOpen(false);
-                              selectGlobalView(item.id, item.sub);
-                            }}
-                          >
-                            <strong>{item.label}</strong>
-                            <ArrowRight size={14} aria-hidden="true" />
-                          </button>
-                        );
-                      })}
-                    </section>
-                  ))}
-            </nav>
-          </aside>
-        </>
       )}
       {settingsOpen && authenticated !== null && (
         <Modal
@@ -2031,7 +1988,7 @@ export default function X1Workspace() {
                 </dd>
               </div>
               <div>
-                <dt>Scan History (Graveyard)</dt>
+                <dt>Scan History</dt>
                 <dd>
                   Personal scan archive. Original formulas, cutoffs, digests,
                   and scan reviews stay preserved and immutable.
@@ -2130,7 +2087,8 @@ export default function X1Workspace() {
               <dd>
                 Session-authenticated accounts with HttpOnly cookies, active
                 session controls, and password recovery. Private portfolios,
-                GRAVEYARD scans, and direct messages are never exposed publicly.
+                saved Scan History, and direct messages are never exposed
+                publicly.
               </dd>
             </div>
             <div>
