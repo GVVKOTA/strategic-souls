@@ -1,7 +1,8 @@
-# Strategic Souls
+# Strategic Souls X1.0
+
 **Financial Market Research & Quantitative Accountability Platform — by Global Vertex Vectors (GVV)**
 Strategic Souls turns market hypotheses into immutable, audit-stamped research records with explicit opposing cases, deterministic rule screening, multi-currency cost accounting, and private research collaboration.
-- **Current Product Identity:** `Strategic Souls` (`V3.1` release track, `X 3.0` workspace experience as served by `/api/release`, package `3.1.0`). Internal route/table prefixes (`x1`, `x2`, `x51`, `x78`, `v3`) reflect preserved compatibility and schema contracts rather than separate products.
+- **Product and release identity:** `Strategic Souls X1.0` is the repository-facing product label. The active application remains on the `V3.1` release track, serves the `X 3.0` workspace through `/api/release`, and uses package version `3.1.0`. Internal route/table prefixes (`x1`, `x2`, `x51`, `x78`, `v3`) reflect preserved compatibility and schema contracts, not separate products.
 - **Before editing any file or adding rules:** Read [`application/AGENTS.md`](application/AGENTS.md) and [`documentation/SECURITY_AND_DATA_RIGHTS.md`](documentation/SECURITY_AND_DATA_RIGHTS.md).
 ## Current Verified Status & Explicit Limitations
 - **Active Keyless Official References:** Official daily **ECB Euro FX reference rates** (`13` currency pairs) and **US Treasury par yields** (15-minute shared D1 cache with source dates and retrieval timestamps), USGS earthquakes, NASA EONET natural events, interactive 3D NASA Earth globe (`24` ISO 10383 MIC exchanges + lazy regional MapLibre map), consent-gated TradingView widgets, manual watchlists, manual multi-currency portfolio ledger, deterministic Formula Lab, Classic (`50` presets) & Advanced (`Discover` / `Build` / `Draw`) Soul Scan, immutable Graveyard reviews, and standalone D1 email/password authentication + private community Chats/Rooms.
