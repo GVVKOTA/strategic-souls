@@ -587,16 +587,23 @@
 @media (min-width: 1120px) {
   .x1-app[data-section="strategy"] .ve-strategy-workstation {
     display: grid;
-    grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
-    gap: 18px;
+    grid-template-columns: minmax(320px, 348px) minmax(0, 1fr);
+    gap: 16px;
     align-items: start;
   }
   .x1-app[data-section="strategy"] .ve-strategy-results-col {
     display: flex;
     flex-direction: column;
     gap: 16px;
+    min-width: 0;
     position: static;
     top: auto;
+  }
+}
+@media (min-width: 1360px) {
+  .x1-app[data-section="strategy"] .ve-strategy-workstation {
+    grid-template-columns: minmax(350px, 380px) minmax(0, 1fr);
+    gap: 18px;
   }
 }
 /* Remove nested border fatigue inside Strategy cards */
@@ -2907,30 +2914,35 @@ dialog.x1-dialog::backdrop {
   border-radius: 8px;
   position: relative;
   z-index: 1;
-  -webkit-mask-image: linear-gradient(
-    90deg,
-    transparent 0,
-    #000 18px,
-    #000 calc(100% - 18px),
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    90deg,
-    transparent 0,
-    #000 18px,
-    #000 calc(100% - 18px),
-    transparent 100%
-  );
+}
+.x1-app .ve-tv-ticker-wrap::before,
+.x1-app .ve-tv-ticker-wrap::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 12px;
+  pointer-events: none;
+  z-index: 2;
+}
+.x1-app .ve-tv-ticker-wrap::before {
+  left: 0;
+  background: linear-gradient(90deg, #131518 0%, rgba(19, 21, 24, 0) 100%);
+}
+.x1-app .ve-tv-ticker-wrap::after {
+  right: 0;
+  background: linear-gradient(270deg, #131518 0%, rgba(19, 21, 24, 0) 100%);
 }
 @media (max-width: 900px) {
   .x1-app .ve-tv-pulse-bar {
     flex-wrap: wrap;
+    justify-content: flex-start;
     padding: 10px 12px;
     gap: 10px;
   }
   .x1-app .ve-tv-ticker-wrap {
     flex: 1 1 100%;
-    padding-inline: 4px;
+    padding-inline: 10px;
     order: 2;
   }
   .x1-app .ve-tv-pulse-bar > .ve-pulse-cta {
@@ -3460,7 +3472,8 @@ dialog.x1-dialog::backdrop {
   letter-spacing: -0.01em;
 }
 /* Wave 2: Sticky Rule Builder, Institutional Top-8 Table, 40/30/30 Conviction Bar, Pro Presets, Near-Misses & Inline Delete */
-@media (min-width: 1025px) {
+@media (min-width: 1120px) {
+  .x1-app[data-section="strategy"] .ss-v3-strategy-card.ss-v3-builder-card,
   .x1-app .ss-v3-builder-card {
     position: sticky;
     top: 80px;
@@ -3533,6 +3546,7 @@ dialog.x1-dialog::backdrop {
 }
 .x1-app .ve-top8-table-wrap {
   width: 100%;
+  max-width: 100%;
   overflow-x: auto;
   border: 1px solid #232934;
   border-radius: 12px;
@@ -3541,21 +3555,21 @@ dialog.x1-dialog::backdrop {
 .x1-app .ve-top8-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.84rem;
+  font-size: 0.8rem;
 }
 .x1-app .ve-top8-table thead th {
-  padding: 10px 10px;
+  padding: 9px 7px;
   text-align: left;
-  font-size: 0.72rem;
+  font-size: 0.68rem;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   color: #8f9cad;
   border-bottom: 1px solid #222833;
   white-space: nowrap;
 }
 .x1-app .ve-top8-row td {
-  padding: 10px;
+  padding: 9px 7px;
   border-bottom: 1px solid rgba(36, 43, 55, 0.75);
   vertical-align: middle;
 }
@@ -3565,13 +3579,18 @@ dialog.x1-dialog::backdrop {
 .x1-app .ve-top8-row:hover {
   background: rgba(255, 255, 255, 0.02);
 }
+.x1-app .ve-top8-rank-cell {
+  width: 34px;
+  padding-right: 4px !important;
+}
 .x1-app .ve-top8-sym-cell {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 82px;
 }
 .x1-app .ve-top8-sector {
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   color: #8f9cad;
   white-space: nowrap;
 }
@@ -3585,8 +3604,8 @@ dialog.x1-dialog::backdrop {
   display: inline-flex;
   flex-direction: column;
   gap: 4px;
-  min-width: 84px;
-  padding: 5px 8px;
+  min-width: 72px;
+  padding: 4px 7px;
   border-radius: 8px;
   border: 1px solid #293140;
   background: #151a23;
@@ -3595,7 +3614,7 @@ dialog.x1-dialog::backdrop {
   text-align: left;
 }
 .x1-app .ve-conviction-val {
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -3623,37 +3642,38 @@ dialog.x1-dialog::backdrop {
 }
 .x1-app .ve-top8-score-pop {
   margin-top: 6px;
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   color: #cbd5e1;
   white-space: nowrap;
 }
 .x1-app .ve-why-ranked-pill {
   display: inline-flex;
   align-items: center;
-  padding: 4px 9px;
+  padding: 3px 7px;
   border-radius: 999px;
   border: 1px solid rgba(79, 163, 161, 0.32);
   background: rgba(79, 163, 161, 0.1);
   color: #d7eceb;
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 600;
   white-space: nowrap;
 }
 .x1-app .ve-clean-tag-sm {
-  margin-left: 6px;
-  font-size: 0.68rem;
-  padding: 2px 6px;
+  margin-left: 5px;
+  font-size: 0.66rem;
+  padding: 2px 5px;
 }
 .x1-app .ve-range-compact {
-  min-width: 118px;
+  min-width: 96px;
+  max-width: 118px;
   display: grid;
-  gap: 5px;
+  gap: 4px;
 }
 .x1-app .ve-range-ends {
   display: flex;
   justify-content: space-between;
-  gap: 8px;
-  font-size: 0.72rem;
+  gap: 6px;
+  font-size: 0.68rem;
   color: #9aa7b6;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -3673,8 +3693,14 @@ dialog.x1-dialog::backdrop {
 .x1-app .ve-top8-actions-cell {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   white-space: nowrap;
+}
+.x1-app .ve-top8-actions-cell .ss-v31-tool-btn {
+  min-height: 30px;
+  padding: 4px 8px;
+  font-size: 0.74rem;
+  gap: 4px;
 }
 .x1-app .ve-top8-mobile-list {
   display: none;
@@ -4220,4 +4246,12 @@ dialog.x1-dialog::backdrop {
 .x1-app .ve-room-template-btn span {
   font-size: 0.72rem;
   color: #9aa7b6;
+}
+/* Stage 3B mobile topbar polish: collapse empty identity row so search & actions share one crisp row */
+@media (max-width: 56rem) {
+  .x1-app .x1-topbar.x11-header-global {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "search actions";
+    gap: 8px;
+  }
 }

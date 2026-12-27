@@ -215,7 +215,6 @@ export default function X1Workspace() {
     setMessage(null);
     setView("Workspace");
     setWorkspaceSub(sub);
-    if (sub === "LAB") setStrategyPanel("lab");
     const url = new URLSearchParams({
       view: "workspace",
       section: sub.toLowerCase().replaceAll("_", "-"),
@@ -470,7 +469,6 @@ export default function X1Workspace() {
         setView("Workspace");
         if (sec?.toLowerCase() === "lab") {
           setWorkspaceSub("LAB");
-          setStrategyPanel("lab");
         } else if (
           parsedSec === "PORTFOLIO" ||
           parsedSec === "PRICE_ALERTS" ||
@@ -596,7 +594,7 @@ export default function X1Workspace() {
     }, 5 * 60_000);
     return () => clearInterval(timer);
   }, [refreshData]);
-  function navigate(next: View, nextStrategyPanel = strategyPanel) {
+  function navigate(next: View, nextStrategyPanel?: StrategyPanel) {
     if (
       view === "Strategy" &&
       next !== view &&
@@ -625,9 +623,11 @@ export default function X1Workspace() {
         event: "",
       });
     if (next === "Global") setGlobalViewState("DASHBOARD");
+    const resolvedStrategyPanel: StrategyPanel = nextStrategyPanel ?? "scan";
+    if (next === "Strategy") setStrategyPanel(resolvedStrategyPanel);
     setView(next);
     const url = new URLSearchParams({ view: next.toLowerCase() });
-    if (next === "Strategy" && nextStrategyPanel === "lab")
+    if (next === "Strategy" && resolvedStrategyPanel === "lab")
       url.set("panel", "lab");
     window.history.pushState(null, "", "/?" + url);
     document.getElementById("x1-main")?.focus({ preventScroll: true });
@@ -1594,6 +1594,7 @@ export default function X1Workspace() {
                     openAsset={setAsset}
                     initialFormula=""
                     panel="lab"
+                    hidePanelSwitcher
                     onPanelChange={selectStrategyPanel}
                     onOpenWatchlist={() => selectWorkspaceSub("WATCHLISTS")}
                   />

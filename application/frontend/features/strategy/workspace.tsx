@@ -124,6 +124,7 @@ type Props = {
   initialRunId?: string;
   panel: StrategyTab;
   onPanelChange: (panel: StrategyTab) => void;
+  hidePanelSwitcher?: boolean;
   soulScanSub?: SoulScanSubView;
   onSoulScanSubChange?: (sub: SoulScanSubView) => void;
 };
@@ -214,6 +215,7 @@ export default function Strategy({
   initialRunId,
   panel: section,
   onPanelChange,
+  hidePanelSwitcher = false,
   soulScanSub,
   onSoulScanSubChange,
 }: Props) {
@@ -1643,7 +1645,7 @@ export default function Strategy({
     try {
       await api<{ deleted: boolean; id: string }>(
         `/api/scans/${encodeURIComponent(scanId)}`,
-        undefined,
+        {},
         { method: "DELETE" },
       );
       notify("Scan deleted");
@@ -1865,32 +1867,36 @@ export default function Strategy({
       className="x53-focused-stack ss-strategy-workspace"
     >
       {/* Top Strategy Section Switcher: Soul Scan vs Formula Lab */}
-      <div
-        className="x52-full-tabs-2"
-        role="tablist"
-        aria-label="Strategy tools"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={section === "scan"}
-          className={"x52-full-tab" + (section === "scan" ? " is-active" : "")}
-          onClick={() => onPanelChange("scan")}
+      {!hidePanelSwitcher && (
+        <div
+          className="x52-full-tabs-2"
+          role="tablist"
+          aria-label="Strategy tools"
         >
-          <IconStrategy size={18} />
-          <span>Soul Scan</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={section === "lab"}
-          className={"x52-full-tab" + (section === "lab" ? " is-active" : "")}
-          onClick={() => onPanelChange("lab")}
-        >
-          <SlidersHorizontal size={17} aria-hidden="true" />
-          <span>Formula Lab</span>
-        </button>
-      </div>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={section === "scan"}
+            className={
+              "x52-full-tab" + (section === "scan" ? " is-active" : "")
+            }
+            onClick={() => onPanelChange("scan")}
+          >
+            <IconStrategy size={18} />
+            <span>Soul Scan</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={section === "lab"}
+            className={"x52-full-tab" + (section === "lab" ? " is-active" : "")}
+            onClick={() => onPanelChange("lab")}
+          >
+            <SlidersHorizontal size={17} aria-hidden="true" />
+            <span>Formula Lab</span>
+          </button>
+        </div>
+      )}
       {section === "lab" ? (
         <Suspense
           fallback={
@@ -1963,7 +1969,7 @@ export default function Strategy({
           <div className="ve-strategy-workstation">
             <section
               className={
-                "ss-v3-strategy-card" +
+                "ss-v3-strategy-card ss-v3-builder-card" +
                 (scanTier === "CLASSIC" ? " is-classic-streamlined" : "")
               }
               aria-labelledby="ss-v3-strategy-heading"
@@ -3484,7 +3490,7 @@ export default function Strategy({
                                     <th scope="col">Close / 1D</th>
                                     <th scope="col">Conviction</th>
                                     <th scope="col">Why It Ranked</th>
-                                    <th scope="col">20D Close Range</th>
+                                    <th scope="col">20D Close</th>
                                     <th scope="col">Actions</th>
                                   </tr>
                                 </thead>

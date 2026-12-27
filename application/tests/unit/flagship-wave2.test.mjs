@@ -513,7 +513,7 @@ test("Wave 2 Section 5 Integration: DELETE /api/scans/[id] & /api/scans/bulk enf
     "content-type": "application/json",
   };
 
-  // 1. Unauthenticated guest gets 401
+  // 1. Unauthenticated guest gets 401 (both with JSON header AND bodyless without Content-Type — never 415!)
   h.setUser(null);
   const guestRes = await singleRoute.DELETE(
     new Request("http://localhost:3000/api/scans/scan_a_match", {
@@ -523,6 +523,80 @@ test("Wave 2 Section 5 Integration: DELETE /api/scans/[id] & /api/scans/bulk enf
     { params: Promise.resolve({ id: "scan_a_match" }) },
   );
   assert.equal(guestRes.status, 401);
+
+  const guestBodylessRes = await singleRoute.DELETE(
+    new Request("http://localhost:3000/api/scans/scan_a_match", {
+      method: "DELETE",
+      headers: {
+        origin: "http://localhost:3000",
+        "sec-fetch-site": "same-origin",
+      },
+    }),
+    { params: Promise.resolve({ id: "scan_a_match" }) },
+  );
+  assert.equal(
+    guestBodylessRes.status,
+    401,
+    "Bodyless DELETE without Content-Type must return 401 for guests, never 415",
+  );
+
+  // Cross-origin bodyless DELETE is rejected with 403; text/plain is rejected with 415
+  const crossOriginRes = await singleRoute.DELETE(
+    new Request("http://localhost:3000/api/scans/scan_a_match", {
+      method: "DELETE",
+      headers: {
+        origin: "https://evil.example",
+        "sec-fetch-site": "cross-site",
+      },
+    }),
+    { params: Promise.resolve({ id: "scan_a_match" }) },
+  );
+  assert.equal(crossOriginRes.status, 403);
+
+  const textPlainRes = await singleRoute.DELETE(
+    new Request("http://localhost:3000/api/scans/scan_a_match", {
+      method: "DELETE",
+      headers: {
+        origin: "http://localhost:3000",
+        "content-type": "text/plain",
+      },
+    }),
+    { params: Promise.resolve({ id: "scan_a_match" }) },
+  );
+  assert.equal(textPlainRes.status, 415);
+
+  // Bodyless DELETE without Content-Type succeeds (200) for authenticated owner
+  insertScan("scan_a_bodyless", "user-a", 3);
+  h.setUser({
+    userId: "user-a",
+    email: "a@example.com",
+    displayName: "Alice",
+    fullName: null,
+    authProvider: "email",
+  });
+  const ownerBodylessRes = await singleRoute.DELETE(
+    new Request("http://localhost:3000/api/scans/scan_a_bodyless", {
+      method: "DELETE",
+      headers: {
+        origin: "http://localhost:3000",
+        "sec-fetch-site": "same-origin",
+      },
+    }),
+    { params: Promise.resolve({ id: "scan_a_bodyless" }) },
+  );
+  assert.equal(
+    ownerBodylessRes.status,
+    200,
+    "Bodyless DELETE without Content-Type must return 200 for scan owner, never 415",
+  );
+  assert.deepEqual(await ownerBodylessRes.json(), {
+    deleted: true,
+    id: "scan_a_bodyless",
+  });
+  assert.equal(
+    h.sql.prepare("SELECT id FROM x1_scans WHERE id='scan_a_bodyless'").get(),
+    undefined,
+  );
 
   // 2. Cross-user isolation: user-b trying to delete user-a's scan gets 404 & row stays intact
   h.setUser({
@@ -619,4 +693,47 @@ test("Wave 2 Section 5 Integration: DELETE /api/scans/[id] & /api/scans/bulk enf
   assert.ok(
     h.sql.prepare("SELECT id FROM x1_scans WHERE id='scan_b_zero1'").get(),
   );
+});
+
+test("Stage 3B Hotfix: Formula Lab -> Soul Scan reset, single-scan JSON client, sticky builder, unclipped Top-8 table & mobile topbar", () => {
+  const shellSrc = readFileSync(
+    resolve(appDir, "frontend/components/workspace/workspace.tsx"),
+    "utf8",
+  );
+  const stratSrc = readFileSync(
+    resolve(appDir, "frontend/features/strategy/workspace.tsx"),
+    "utf8",
+  );
+  const veCss = readFileSync(
+    resolve(appDir, "frontend/styles/visual-excellence.css"),
+    "utf8",
+  );
+
+  // Client single-scan DELETE sends JSON object {} cleanly
+  assert.match(
+    stratSrc,
+    /\/api\/scans\/\$\{encodeURIComponent\(scanId\)\}`,\s*\{\},\s*\{\s*method:\s*"DELETE"\s*\}/s,
+  );
+  // navigate("Strategy") resets strategyPanel to "scan" instead of inheriting "lab"
+  assert.match(
+    shellSrc,
+    /const resolvedStrategyPanel:\s*StrategyPanel\s*=\s*nextStrategyPanel\s*\?\?\s*"scan";\s*if\s*\(next === "Strategy"\)\s*setStrategyPanel\(resolvedStrategyPanel\);/s,
+  );
+  // Workspace -> Formula Lab hides redundant inner [Soul Scan | Formula Lab] toggle
+  assert.match(shellSrc, /panel="lab"\s+hidePanelSwitcher/s);
+  assert.match(stratSrc, /\{!hidePanelSwitcher && \(/);
+  // Sticky desktop builder + wider right Scan Results column for unclipped Top-8 table
+  assert.match(stratSrc, /"ss-v3-strategy-card ss-v3-builder-card"/);
+  assert.match(
+    veCss,
+    /\.x1-app\[data-section="strategy"\]\s+\.ss-v3-strategy-card\.ss-v3-builder-card[\s\S]*position:\s*sticky;\s*top:\s*80px;/,
+  );
+  assert.match(
+    veCss,
+    /\.ve-strategy-workstation\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*minmax\(320px,\s*348px\)\s+minmax\(0,\s*1fr\);/s,
+  );
+  // Ticker tape preserves 12px padding without aggressive 18px left-clipping mask
+  assert.doesNotMatch(veCss, /ve-tv-ticker-wrap[\s\S]*#000\s+18px/);
+  // Mobile <= 56rem topbar collapses empty row so search & actions sit on one row
+  assert.match(veCss, /grid-template-areas:\s*"search actions";/);
 });
