@@ -25,13 +25,11 @@ function clientFingerprintFrom(request: Request): string {
   const ua = (request.headers.get("user-agent") || "unknown").slice(0, 120);
   return `${ip}|${ua}`;
 }
-function json(data: unknown, status = 200, isPrivate = true): Response {
+function json(data: unknown, status = 200): Response {
   return Response.json(data, {
     status,
     headers: {
-      "Cache-Control": isPrivate
-        ? "private, no-store"
-        : "public, max-age=30, stale-while-revalidate=60",
+      "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
     },
   });
@@ -44,27 +42,25 @@ export async function GET(request: Request): Promise<Response> {
     const viewerId = user?.userId ?? null;
     if (view === "profile") {
       const handle = params.get("handle") ?? "";
-      return json(await getPublicResearcherProfile(viewerId, handle), 200, true);
+      return json(await getPublicResearcherProfile(viewerId, handle));
     }
     if (view === "search") {
       const q = params.get("q") ?? "";
-      return json(await searchPublicResearchers(viewerId, q), 200, true);
+      return json(await searchPublicResearchers(viewerId, q));
     }
     if (view === "followers" || view === "following") {
       const handle = params.get("handle") ?? "";
       return json(
         await listProfileConnections(viewerId, handle, view),
-        200,
-        true,
       );
     }
     if (view === "comments") {
       const postId = params.get("postId") ?? "";
-      return json(await getPostComments(viewerId, postId), 200, true);
+      return json(await getPostComments(viewerId, postId));
     }
     if (view === "insights") {
       const postId = params.get("postId") ?? "";
-      return json(await getPostInsights(viewerId, postId), 200, true);
+      return json(await getPostInsights(viewerId, postId));
     }
     if (view === "follow-requests") {
       if (!viewerId) {
@@ -72,8 +68,6 @@ export async function GET(request: Request): Promise<Response> {
       }
       return json(
         { requests: await getPendingFollowRequests(viewerId) },
-        200,
-        true,
       );
     }
     if (view === "post") {
@@ -81,7 +75,7 @@ export async function GET(request: Request): Promise<Response> {
       if (!/^[A-Za-z0-9_-]{8,80}$/.test(postId)) throw new HttpError(404, "Soul unavailable.");
       const result = await listWebSouls(viewerId, { postId });
       if (!result.posts.length) throw new HttpError(404, "Soul unavailable.");
-      return json({ post: result.posts[0] }, 200, true);
+      return json({ post: result.posts[0] });
     }
     const rawSort = params.get("sort") ?? "newest";
     const sort =
@@ -102,7 +96,7 @@ export async function GET(request: Request): Promise<Response> {
     });
     // Always disable HTTP caching on the Soul Feed so newly published, edited, or deleted
     // Souls propagate immediately across users and guests without stale edge responses.
-    return json(feed, 200, true);
+    return json(feed);
   } catch (err) {
     return json(
       {
@@ -112,7 +106,6 @@ export async function GET(request: Request): Promise<Response> {
             : "Community network is temporarily unavailable.",
       },
       err instanceof HttpError ? err.status : 503,
-      true,
     );
   }
 }
@@ -128,7 +121,7 @@ export async function POST(request: Request): Promise<Response> {
         String(input.postId ?? ""),
         clientFingerprintFrom(request),
       );
-      return json({ ok: true, ...result }, 200, true);
+      return json({ ok: true, ...result });
     }
     if (action === "record-share") {
       const result = await recordPostShare(
@@ -137,13 +130,13 @@ export async function POST(request: Request): Promise<Response> {
         input.channel,
         clientFingerprintFrom(request),
       );
-      return json({ ok: true, ...result }, 200, true);
+      return json({ ok: true, ...result });
     }
     if (!user) {
       throw new HttpError(401, "Sign in to interact with the Research Network.");
     }
     const result = await mutateResearchNetwork(user.userId, input);
-    return json({ ok: true, ...result }, 200, true);
+    return json({ ok: true, ...result });
   } catch (err) {
     return json(
       {
@@ -153,7 +146,6 @@ export async function POST(request: Request): Promise<Response> {
             : "Could not complete Community action. Retry safely.",
       },
       err instanceof HttpError ? err.status : 503,
-      true,
     );
   }
 }
