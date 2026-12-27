@@ -74,7 +74,9 @@ export default function MarketOverviewGrid({
   const [nowMs, setNowMs] = useState<number>(0);
   const [reloadKey, setReloadKey] = useState(0);
   const [editOpen, setEditOpen] = useState(false);
-  const [draftIds, setDraftIds] = useState<string[]>([...DEFAULT_EIGHT_CARD_IDS]);
+  const [draftIds, setDraftIds] = useState<string[]>([
+    ...DEFAULT_EIGHT_CARD_IDS,
+  ]);
   const [activeSlot, setActiveSlot] = useState<number>(0);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
@@ -99,17 +101,26 @@ export default function MarketOverviewGrid({
     abortRef.current?.abort();
     if (!authenticated) {
       const ids = guestMarketIds();
-      setLayout({ ids, version: 0, updatedAt: null, isDefault: ids.every((id, i) => id === DEFAULT_EIGHT_CARD_IDS[i]) });
+      setLayout({
+        ids,
+        version: 0,
+        updatedAt: null,
+        isDefault: ids.every((id, i) => id === DEFAULT_EIGHT_CARD_IDS[i]),
+      });
       setDraftIds(ids);
       return;
     }
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     try {
-      const res = await api<LayoutResponse>("/api/market/overview?layoutOnly=1", undefined, {
-        signal: ctrl.signal,
-        timeoutMs: OVERVIEW_TIMEOUT_MS,
-      });
+      const res = await api<LayoutResponse>(
+        "/api/market/overview?layoutOnly=1",
+        undefined,
+        {
+          signal: ctrl.signal,
+          timeoutMs: OVERVIEW_TIMEOUT_MS,
+        },
+      );
       if (ctrl.signal.aborted) return;
       const orderedIds = reconcileGlobalMarketIds(res.layout?.ids);
       setLayout({ ...res.layout, ids: orderedIds });
@@ -152,7 +163,8 @@ export default function MarketOverviewGrid({
 
   function swapSlots(from: number, to: number) {
     const maxIdx = DEFAULT_EIGHT_CARD_IDS.length - 1;
-    if (from === to || from < 0 || to < 0 || from > maxIdx || to > maxIdx) return;
+    if (from === to || from < 0 || to < 0 || from > maxIdx || to > maxIdx)
+      return;
     setDraftIds((prev) => {
       const next = [...prev];
       const temp = next[from];
@@ -172,7 +184,10 @@ export default function MarketOverviewGrid({
         if (isReset) {
           window.localStorage.removeItem(GUEST_STORAGE_KEY);
         } else {
-          window.localStorage.setItem(GUEST_STORAGE_KEY, JSON.stringify(cleanIds));
+          window.localStorage.setItem(
+            GUEST_STORAGE_KEY,
+            JSON.stringify(cleanIds),
+          );
         }
       } catch {
         /* Storage optional */
@@ -191,12 +206,15 @@ export default function MarketOverviewGrid({
     }
     setSaving(true);
     try {
-      const res = await api<{ ok: boolean; layout: MarketLayoutRecord }>("/api/market/overview", {
-        action: isReset ? "reset" : "save",
-        ids: cleanIds,
-        expectedVersion: layout.version,
-        layoutOnly: true,
-      });
+      const res = await api<{ ok: boolean; layout: MarketLayoutRecord }>(
+        "/api/market/overview",
+        {
+          action: isReset ? "reset" : "save",
+          ids: cleanIds,
+          expectedVersion: layout.version,
+          layoutOnly: true,
+        },
+      );
       const orderedIds = reconcileGlobalMarketIds(res.layout.ids);
       setLayout({ ...res.layout, ids: orderedIds });
       setDraftIds(orderedIds);
@@ -206,9 +224,14 @@ export default function MarketOverviewGrid({
         isReset ? "Grid reset" : "Market order saved",
         `market-layout-${res.layout.version}-${Date.now()}`,
       );
-      notify(isReset ? "Market tiles reset to defaults." : "Market tile order saved.");
+      notify(
+        isReset
+          ? "Market tiles reset to defaults."
+          : "Market tile order saved.",
+      );
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Could not save market grid.";
+      const msg =
+        err instanceof Error ? err.message : "Could not save market grid.";
       notify(msg, true);
       if (/updated elsewhere|409|conflict/i.test(msg)) {
         await loadLayout();
@@ -219,14 +242,26 @@ export default function MarketOverviewGrid({
   }
 
   return (
-    <section className="x53-dashboard-hero" aria-labelledby="x53-dashboard-title">
+    <section
+      className="x53-dashboard-hero"
+      aria-labelledby="x53-dashboard-title"
+    >
       <div className="x53-dashboard-head">
         <div className="ss-market-overview-lead">
-          <h1 id="x53-dashboard-title" className="x53-dashboard-title ss-v31-page-title">
+          <h1
+            id="x53-dashboard-title"
+            className="x53-dashboard-title ss-v31-page-title"
+          >
             Strategic Dashboard
           </h1>
           <a className="ss-market-atlas" href="#x53-globe-heading">
-            <Image src="/data/strategic-atlas.webp" width={420} height={252} alt="" unoptimized />
+            <Image
+              src="/data/strategic-atlas.webp"
+              width={420}
+              height={252}
+              alt=""
+              unoptimized
+            />
             <span>
               Strategic Globe <ArrowUpRight size={14} aria-hidden="true" />
             </span>
@@ -235,9 +270,14 @@ export default function MarketOverviewGrid({
         <div className="x53-dashboard-bar">
           <div className="x53-dashboard-meta" aria-live="polite">
             {saveBadge ? (
-              <span className="x54-ephemeral-pill ss-v31-teal-pill">{saveBadge}</span>
+              <span className="x54-ephemeral-pill ss-v31-teal-pill">
+                {saveBadge}
+              </span>
             ) : nowMs > 0 ? (
-              <span className="x1-caption" title="Official TradingView live display widgets">
+              <span
+                className="x1-caption"
+                title="Official TradingView live display widgets"
+              >
                 TradingView ·{" "}
                 {new Date(nowMs).toLocaleTimeString("en-IN", {
                   timeZone: "Asia/Kolkata",
@@ -258,7 +298,11 @@ export default function MarketOverviewGrid({
               }}
               aria-label="Refresh TradingView market widgets"
             >
-              <RefreshCw size={14} aria-hidden="true" className="ss-x3-spin-icon" />
+              <RefreshCw
+                size={14}
+                aria-hidden="true"
+                className="ss-x3-spin-icon"
+              />
               <span>Refresh</span>
             </button>
             <button
@@ -274,17 +318,31 @@ export default function MarketOverviewGrid({
         </div>
       </div>
 
-      <div className="ve-market-pulse-bar ve-tv-pulse-bar" role="region" aria-label="Today's Market Pulse">
+      <div
+        className="ve-market-pulse-bar ve-tv-pulse-bar"
+        role="region"
+        aria-label="Today's Market Pulse"
+      >
         {nowMs === 0 ? (
           <span
             className="ve-skel"
-            style={{ display: "inline-block", width: 120, height: 26, borderRadius: 999, flexShrink: 0 }}
+            style={{
+              display: "inline-block",
+              width: 120,
+              height: 26,
+              borderRadius: 999,
+              flexShrink: 0,
+            }}
             aria-label="Checking market session"
           />
         ) : (
           <span
             className={"ve-session-pill" + (isLiveSession ? "" : " is-closed")}
-            title={nseSession?.holidayName ? `${nseSession.holidayName} (NSE/BSE Holiday)` : nseSession?.reason}
+            title={
+              nseSession?.holidayName
+                ? `${nseSession.holidayName} (NSE/BSE Holiday)`
+                : nseSession?.reason
+            }
           >
             <span aria-hidden="true">{isLiveSession ? "●" : "○"}</span>{" "}
             <span>{sessionText}</span>
@@ -297,6 +355,7 @@ export default function MarketOverviewGrid({
             title="Market Pulse Ticker Tape"
             height={46}
             compact
+            nonInteractive
             reloadKey={reloadKey}
             fallbackHref="https://www.tradingview.com/markets/"
             fallbackLabel="TradingView Markets"
@@ -314,7 +373,10 @@ export default function MarketOverviewGrid({
       </div>
 
       <div
-        className={"x51-market-grid ss-v3-market-grid-8 ve-tv-card-grid" + (showAllMarkets ? "" : " x11-markets-collapsed")}
+        className={
+          "x51-market-grid ss-v3-market-grid-8 ve-tv-card-grid" +
+          (showAllMarkets ? "" : " x11-markets-collapsed")
+        }
         id="x11-market-cards"
         aria-label="Market overview tiles"
       >
@@ -331,20 +393,21 @@ export default function MarketOverviewGrid({
               className="x51-mcard ss-v3-mcard ss-v31-mcard ss-x3-tilt-card ve-tv-mcard"
               style={{ "--stagger-i": Math.min(idx, 7) } as React.CSSProperties}
             >
+              <button
+                type="button"
+                className="ve-tv-mcard-overlay"
+                aria-label={`Open ${meta.title} interactive chart`}
+                onClick={() => onOpenAsset(id)}
+              />
               <div className="ve-tv-mcard-head">
                 <div className="ve-tv-mcard-id">
                   <span className="x51-mcard-name">{meta.title}</span>
                   <span className="x51-mcard-venue">{meta.venue}</span>
                 </div>
-                <button
-                  type="button"
-                  className="ve-tv-mcard-open"
-                  aria-label={`Open ${meta.title} interactive chart`}
-                  onClick={() => onOpenAsset(id)}
-                >
+                <span className="ve-tv-mcard-open" aria-hidden="true">
                   <span>Chart</span>
                   <ArrowUpRight size={13} aria-hidden="true" />
-                </button>
+                </span>
               </div>
               <div className="ve-tv-mcard-body">
                 <TradingViewEmbed
@@ -352,6 +415,7 @@ export default function MarketOverviewGrid({
                   config={miniOverviewConfig(meta.tvSymbol)}
                   title={`${meta.title} (${meta.tvSymbol})`}
                   height={166}
+                  nonInteractive
                   reloadKey={reloadKey}
                   fallbackHref={widgetSource("chart", meta.tvSymbol)}
                   fallbackLabel="Open chart"
@@ -393,7 +457,11 @@ export default function MarketOverviewGrid({
               </>
             )}
           </p>
-          <div className="x51-slot-grid ss-v3-slot-grid-8" role="list" aria-label="8 reorderable market tiles">
+          <div
+            className="x51-slot-grid ss-v3-slot-grid-8"
+            role="list"
+            aria-label="8 reorderable market tiles"
+          >
             {draftIds.map((id, idx) => {
               const meta = DASHBOARD_MARKET_CARDS[id];
               const info = registryInstrument(id);
@@ -410,17 +478,44 @@ export default function MarketOverviewGrid({
                     if (dragIndex !== null) swapSlots(dragIndex, idx);
                     setDragIndex(null);
                   }}
-                  className={"x51-slot-item" + (activeSlot === idx ? " is-selected ss-v31-teal-selected" : "")}
+                  className={
+                    "x51-slot-item" +
+                    (activeSlot === idx
+                      ? " is-selected ss-v31-teal-selected"
+                      : "")
+                  }
                   onClick={() => setActiveSlot(idx)}
                 >
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 4 }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 4,
+                    }}
+                  >
                     <span className="x1-caption">#{idx + 1}</span>
                     <GripVertical size={13} aria-hidden="true" />
                   </div>
-                  <strong style={{ fontSize: "0.82rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  <strong
+                    style={{
+                      fontSize: "0.82rem",
+                      whiteSpace: "nowrap",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                    }}
+                  >
                     {label}
                   </strong>
-                  <span className="x1-caption" style={{ fontSize: "0.72rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  <span
+                    className="x1-caption"
+                    style={{
+                      fontSize: "0.72rem",
+                      whiteSpace: "nowrap",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                    }}
+                  >
                     {venue}
                   </span>
                   <div className="x51-slot-controls">
@@ -428,7 +523,10 @@ export default function MarketOverviewGrid({
                       type="button"
                       aria-label={`Move ${label} left`}
                       disabled={idx === 0}
-                      style={{ opacity: idx === 0 ? 0.35 : 1, cursor: idx === 0 ? "not-allowed" : "pointer" }}
+                      style={{
+                        opacity: idx === 0 ? 0.35 : 1,
+                        cursor: idx === 0 ? "not-allowed" : "pointer",
+                      }}
                       onClick={(e) => {
                         e.stopPropagation();
                         swapSlots(idx, idx - 1);
@@ -440,7 +538,14 @@ export default function MarketOverviewGrid({
                       type="button"
                       aria-label={`Move ${label} right`}
                       disabled={idx === DEFAULT_EIGHT_CARD_IDS.length - 1}
-                      style={{ opacity: idx === DEFAULT_EIGHT_CARD_IDS.length - 1 ? 0.35 : 1, cursor: idx === DEFAULT_EIGHT_CARD_IDS.length - 1 ? "not-allowed" : "pointer" }}
+                      style={{
+                        opacity:
+                          idx === DEFAULT_EIGHT_CARD_IDS.length - 1 ? 0.35 : 1,
+                        cursor:
+                          idx === DEFAULT_EIGHT_CARD_IDS.length - 1
+                            ? "not-allowed"
+                            : "pointer",
+                      }}
                       onClick={(e) => {
                         e.stopPropagation();
                         swapSlots(idx, idx + 1);
@@ -453,7 +558,10 @@ export default function MarketOverviewGrid({
               );
             })}
           </div>
-          <div className="x1-actions" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+          <div
+            className="x1-actions"
+            style={{ justifyContent: "space-between", flexWrap: "wrap" }}
+          >
             <button
               type="button"
               className="x1-secondary"
@@ -464,7 +572,11 @@ export default function MarketOverviewGrid({
               <span>Reset Order</span>
             </button>
             <div className="x1-actions">
-              <button type="button" className="x1-secondary" onClick={() => setEditOpen(false)}>
+              <button
+                type="button"
+                className="x1-secondary"
+                onClick={() => setEditOpen(false)}
+              >
                 Cancel
               </button>
               <button

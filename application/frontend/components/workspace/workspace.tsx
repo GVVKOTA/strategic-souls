@@ -24,9 +24,7 @@ import { APP_RELEASE } from "../../../backend/services/release-meta";
 import { notificationLabel } from "../../../backend/services/community/notification-target";
 import type { ScanUniversePreset } from "../../../backend/services/research/research";
 import type { MarketSnapshot } from "../../../backend/services/market-data/market-data";
-import type {
-  UserProfileSnapshot,
-} from "../../../backend/services/profile/profile";
+import type { UserProfileSnapshot } from "../../../backend/services/profile/profile";
 import Global, { AssetDialog } from "../../features/global/dashboard";
 import type { EconomicEventChartContext } from "../../features/global/economic-calendar";
 const Strategy = lazy(() => import("./strategy"));
@@ -57,8 +55,16 @@ import {
 type View = "Global" | "Strategy" | "Community";
 type StrategyPanel = "scan" | "lab";
 const SETTINGS_SECTIONS: readonly SettingsSection[] = [
-  "profile", "appearance", "notifications", "privacy", "data", "account",
-  "security", "sessions", "help", "about",
+  "profile",
+  "appearance",
+  "notifications",
+  "privacy",
+  "data",
+  "account",
+  "security",
+  "sessions",
+  "help",
+  "about",
 ];
 function settingsSectionFromUrl(value: string | null): SettingsSection | null {
   if (value === "all") return null;
@@ -70,10 +76,14 @@ const GLOBAL_THOUGHTS = [
 ];
 export default function X1Workspace() {
   const [view, setView] = useState<View>("Global"),
-    [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null),
+    [settingsSection, setSettingsSection] = useState<SettingsSection | null>(
+      null,
+    ),
     [settingsOpen, setSettingsOpen] = useState(false),
     [helpMenuOpen, setHelpMenuOpen] = useState(false),
-    [communityTab, setCommunityTab] = useState<"web" | "chats" | "groups">("web"),
+    [communityTab, setCommunityTab] = useState<"web" | "chats" | "groups">(
+      "web",
+    ),
     [communitySavedOnly, setCommunitySavedOnly] = useState(false),
     [communityTabNonce, setCommunityTabNonce] = useState(0),
     [communitySearch, setCommunitySearch] = useState(""),
@@ -81,20 +91,31 @@ export default function X1Workspace() {
     [contextHelpOpen, setContextHelpOpen] = useState<boolean | "about">(false),
     [thoughtDismissed, setThoughtDismissed] = useState(false),
     [bellOpen, setBellOpen] = useState(false),
-    [notices, setNotices] = useState<{
-      id: string;
-      kind: string;
-      createdAt?: string;
-      readAt: string | null;
-      label?: string;
-      actorDisplayName?: string | null;
-      actorHandle?: string | null;
-      preview?: string | null;
-    }[]>([]),
-    [followRequests, setFollowRequests] = useState<{ handle: string; displayName: string }[]>([]),
+    [notices, setNotices] = useState<
+      {
+        id: string;
+        kind: string;
+        createdAt?: string;
+        readAt: string | null;
+        label?: string;
+        actorDisplayName?: string | null;
+        actorHandle?: string | null;
+        preview?: string | null;
+      }[]
+    >([]),
+    [followRequests, setFollowRequests] = useState<
+      { handle: string; displayName: string }[]
+    >([]),
     [noticeStatus, setNoticeStatus] = useState(""),
     [noticeBusy, setNoticeBusy] = useState(false),
-    [deepLink, setDeepLink] = useState({ thread: "", room: "", post: "", anchor: "", scan: "", event: "" }),
+    [deepLink, setDeepLink] = useState({
+      thread: "",
+      room: "",
+      post: "",
+      anchor: "",
+      scan: "",
+      event: "",
+    }),
     [globalView, setGlobalViewState] = useState<GlobalView>("DASHBOARD"),
     [intelligenceSubView, setIntelligenceSubView] =
       useState<IntelligenceSubView>("HEADLINES"),
@@ -143,7 +164,8 @@ export default function X1Workspace() {
   useEffect(() => {
     if (!bellOpen) return;
     function dismiss(event: PointerEvent) {
-      if (!bellAnchor.current?.contains(event.target as Node)) setBellOpen(false);
+      if (!bellAnchor.current?.contains(event.target as Node))
+        setBellOpen(false);
     }
     function escape(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
@@ -160,7 +182,8 @@ export default function X1Workspace() {
   useEffect(() => {
     if (!helpMenuOpen) return;
     function dismiss(event: PointerEvent) {
-      if (!helpAnchor.current?.contains(event.target as Node)) setHelpMenuOpen(false);
+      if (!helpAnchor.current?.contains(event.target as Node))
+        setHelpMenuOpen(false);
     }
     function escape(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
@@ -176,20 +199,24 @@ export default function X1Workspace() {
   }, [helpMenuOpen]);
   const selectGlobalView = useCallback(
     (next: GlobalView, sub?: IntelligenceSubView) => {
+      setMessage(null);
       setGlobalViewState(next);
       if (sub) setIntelligenceSubView(sub);
       const url = globalViewUrl(next, sub);
-      if (window.location.pathname + window.location.search !== url) window.history.pushState(null, "", url);
+      if (window.location.pathname + window.location.search !== url)
+        window.history.pushState(null, "", url);
       document.getElementById("x1-main")?.focus({ preventScroll: true });
       window.scrollTo({ top: 0, behavior: "instant" });
     },
     [],
   );
   const selectStrategyPanel = useCallback((panel: StrategyPanel) => {
+    setMessage(null);
     const url = new URL(window.location.href);
     url.searchParams.set("view", "strategy");
     url.searchParams.set("panel", panel);
-    if (url.href !== window.location.href) window.history.pushState(null, "", url);
+    if (url.href !== window.location.href)
+      window.history.pushState(null, "", url);
     setStrategyPanel(panel);
     window.scrollTo({ top: 0, behavior: "instant" });
   }, []);
@@ -225,7 +252,8 @@ export default function X1Workspace() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [sectionDrawerOpen]);
   useEffect(() => {
-    if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
+    if (typeof window === "undefined" || !("serviceWorker" in navigator))
+      return;
     const isSecure =
       window.location.protocol === "https:" ||
       window.location.hostname === "localhost" ||
@@ -305,8 +333,12 @@ export default function X1Workspace() {
   const hydrateForSession = useCallback(
     async (session: AuthSessionResponse, aliveCheck: () => boolean) => {
       const generation = ++sessionGeneration.current;
-      const isCurrent = () => aliveCheck() && generation === sessionGeneration.current;
-      authRef.current = { authenticated: session.authenticated, accepted: session.accepted };
+      const isCurrent = () =>
+        aliveCheck() && generation === sessionGeneration.current;
+      authRef.current = {
+        authenticated: session.authenticated,
+        accepted: session.accepted,
+      };
       setAuthenticated(session.authenticated);
       setAuthUser(session.user);
       setAccepted(session.authenticated ? session.accepted : null);
@@ -342,15 +374,18 @@ export default function X1Workspace() {
     },
     [loadMarket],
   );
-  const handleAuthenticated = useCallback((session: AuthSessionResponse) => {
-    setAuthModal(null);
-    void hydrateForSession(session, () => true);
-    notify(
-      session.accepted
-        ? "Signed in to your private workspace."
-        : "Signed in. Confirm research notices to enable saving.",
-    );
-  }, [hydrateForSession, notify]);
+  const handleAuthenticated = useCallback(
+    (session: AuthSessionResponse) => {
+      setAuthModal(null);
+      void hydrateForSession(session, () => true);
+      notify(
+        session.accepted
+          ? "Signed in to your private workspace."
+          : "Signed in. Confirm research notices to enable saving.",
+      );
+    },
+    [hydrateForSession, notify],
+  );
   useEffect(() => {
     let alive = true;
     const syncLocation = (event?: PopStateEvent) => {
@@ -363,32 +398,57 @@ export default function X1Workspace() {
       settingsLocationOpen.current = isSettingsLocation;
       setSettingsOpen(isSettingsLocation);
       if (isSettingsLocation) {
-        const legacyVerification = target === "settings" && params.has("verify_email");
-        setSettingsSection(legacyVerification ? "security" : settingsSectionFromUrl(settings ?? sec ?? null));
+        const legacyVerification =
+          target === "settings" && params.has("verify_email");
+        setSettingsSection(
+          legacyVerification
+            ? "security"
+            : settingsSectionFromUrl(settings ?? sec ?? null),
+        );
       } else if (settingsReturnFocus.current) {
         const trigger = settingsReturnFocus.current;
         settingsReturnFocus.current = null;
         requestAnimationFrame(() => {
-          (trigger.isConnected ? trigger : helpTrigger.current)?.focus({ preventScroll: true });
+          (trigger.isConnected ? trigger : helpTrigger.current)?.focus({
+            preventScroll: true,
+          });
         });
       }
       const base = new URL(window.location.href);
       base.searchParams.delete("settings");
-      if (event && (wasSettingsLocation || isSettingsLocation) && base.href === settingsBaseUrl.current) return;
+      if (
+        event &&
+        (wasSettingsLocation || isSettingsLocation) &&
+        base.href === settingsBaseUrl.current
+      )
+        return;
       const validId = (name: string) => {
         const id = params.get(name) ?? "";
         return /^[A-Za-z0-9_-]{8,80}$/.test(id) ? id : "";
       };
-      setDeepLink({ thread: validId("thread"), room: validId("room"), post: validId("post"),
-        anchor: validId("anchor"), scan: validId("scan"), event: validId("event") });
+      setDeepLink({
+        thread: validId("thread"),
+        room: validId("room"),
+        post: validId("post"),
+        anchor: validId("anchor"),
+        scan: validId("scan"),
+        event: validId("event"),
+      });
       const alert = params.get("alert") ?? "";
       setSelectedAlert(/^[0-9a-f-]{36}$/i.test(alert) ? alert : "");
       if (event) {
+        setMessage(null);
         setSectionDrawerOpen(false);
         setAsset("");
         setAssetAlerts("");
       }
-      setView(target === "strategy" ? "Strategy" : target === "community" ? "Community" : "Global");
+      setView(
+        target === "strategy"
+          ? "Strategy"
+          : target === "community"
+            ? "Community"
+            : "Global",
+      );
       const rawProf = (params.get("profile") || params.get("handle") || "")
         .trim()
         .replace(/^@+/, "");
@@ -397,29 +457,48 @@ export default function X1Workspace() {
         const tab = params.get("tab")?.toLowerCase();
         setInitialProfileHandle(rawProf || null);
         setCommunitySavedOnly(params.get("saved") === "1");
-        if (rawProf || tab === "souls" || tab === "web" || tab === "feed" || params.get("saved") === "1") setCommunityTab("web");
+        if (
+          rawProf ||
+          tab === "souls" ||
+          tab === "web" ||
+          tab === "feed" ||
+          params.get("saved") === "1"
+        )
+          setCommunityTab("web");
         else if (tab === "rooms" || tab === "groups") setCommunityTab("groups");
         else if (tab === "chats" || validId("thread")) setCommunityTab("chats");
         else {
           try {
             const remembered = localStorage.getItem("ss-community-tab");
-            setCommunityTab(remembered === "chats" || remembered === "groups" ? remembered : "web");
-          } catch { setCommunityTab("web"); }
+            setCommunityTab(
+              remembered === "chats" || remembered === "groups"
+                ? remembered
+                : "web",
+            );
+          } catch {
+            setCommunityTab("web");
+          }
         }
       }
       if (target !== "settings") {
         setGlobalViewState(parseGlobalViewParam(sec));
-        setIntelligenceSubView(parseIntelligenceSubViewParam(params.get("tab") ?? sec));
+        setIntelligenceSubView(
+          parseIntelligenceSubViewParam(params.get("tab") ?? sec),
+        );
       }
       const panelParam = params.get("panel");
       if (target === "strategy") {
-        setStrategyPanel(/^(lab|formula[ -]lab)$/i.test(panelParam ?? "") ? "lab" : "scan");
+        setStrategyPanel(
+          /^(lab|formula[ -]lab)$/i.test(panelParam ?? "") ? "lab" : "scan",
+        );
       } else if (panelParam) {
         setGlobalViewState(parseGlobalViewParam(panelParam));
       }
     };
     syncLocationRef.current = () => syncLocation();
-    queueMicrotask(() => { if (alive) syncLocation(); });
+    queueMicrotask(() => {
+      if (alive) syncLocation();
+    });
     window.addEventListener("popstate", syncLocation);
     const initialGeneration = sessionGeneration.current;
     api<AuthSessionResponse>("/api/auth/session")
@@ -434,7 +513,8 @@ export default function X1Workspace() {
         setSessionError((err as Error).message);
         try {
           const pub = await loadMarket(false);
-          if (alive && initialGeneration === sessionGeneration.current) setData(pub);
+          if (alive && initialGeneration === sessionGeneration.current)
+            setData(pub);
         } catch {
           /* Public feed error surfaced separately if refresh is retried. */
         }
@@ -456,8 +536,11 @@ export default function X1Workspace() {
     return () => window.removeEventListener("ss-unread-synced", onUnreadSynced);
   }, []);
   useEffect(() => {
-    if (!message || message.error) return;
-    const timer = setTimeout(() => setMessage(null), 6000);
+    if (!message) return;
+    const timer = setTimeout(
+      () => setMessage(null),
+      message.error ? 5000 : 6000,
+    );
     return () => clearTimeout(timer);
   }, [message]);
   useEffect(() => {
@@ -484,6 +567,7 @@ export default function X1Workspace() {
     )
       return false;
     settingsLocationOpen.current = false;
+    setMessage(null);
     setSettingsOpen(false);
     setHelpMenuOpen(false);
     setQuickMenuOpen(false);
@@ -492,37 +576,51 @@ export default function X1Workspace() {
       setInitialProfileHandle(null);
       setCommunitySearch("");
     }
-    if (view !== next) setDeepLink({ thread: "", room: "", post: "", anchor: "", scan: "", event: "" });
+    if (view !== next)
+      setDeepLink({
+        thread: "",
+        room: "",
+        post: "",
+        anchor: "",
+        scan: "",
+        event: "",
+      });
     if (next === "Global") setGlobalViewState("DASHBOARD");
     setView(next);
     const url = new URLSearchParams({ view: next.toLowerCase() });
-    if (next === "Strategy" && nextStrategyPanel === "lab") url.set("panel", "lab");
+    if (next === "Strategy" && nextStrategyPanel === "lab")
+      url.set("panel", "lab");
     window.history.pushState(null, "", "/?" + url);
     document.getElementById("x1-main")?.focus({ preventScroll: true });
     window.scrollTo({ top: 0, behavior: "instant" });
     return true;
   }
-  const openSettings = useCallback((section: SettingsSection | null = null) => {
-    setHelpMenuOpen(false);
-    setQuickMenuOpen(false);
-    if (!authRef.current.authenticated) {
-      setAuthModal("signin");
-      return;
-    }
-    if (section === "data" || section === "appearance") section = "profile";
-    if (section === "account") section = "privacy";
-    settingsReturnFocus.current = helpMenuOpen
-      ? helpTrigger.current
-      : document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setSettingsSection(section);
-    const url = new URL(window.location.href);
-    url.searchParams.delete("settings");
-    settingsBaseUrl.current = url.href;
-    url.searchParams.set("settings", section ?? "all");
-    window.history.replaceState(null, "", url);
-    settingsLocationOpen.current = true;
-    setSettingsOpen(true);
-  }, [helpMenuOpen]);
+  const openSettings = useCallback(
+    (section: SettingsSection | null = null) => {
+      setHelpMenuOpen(false);
+      setQuickMenuOpen(false);
+      if (!authRef.current.authenticated) {
+        setAuthModal("signin");
+        return;
+      }
+      if (section === "data" || section === "appearance") section = "profile";
+      if (section === "account") section = "privacy";
+      settingsReturnFocus.current = helpMenuOpen
+        ? helpTrigger.current
+        : document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+      setSettingsSection(section);
+      const url = new URL(window.location.href);
+      url.searchParams.delete("settings");
+      settingsBaseUrl.current = url.href;
+      url.searchParams.set("settings", section ?? "all");
+      window.history.replaceState(null, "", url);
+      settingsLocationOpen.current = true;
+      setSettingsOpen(true);
+    },
+    [helpMenuOpen],
+  );
   const closeSettings = useCallback((_skipHistoryBack = false) => {
     void _skipHistoryBack;
     const url = new URL(window.location.href);
@@ -533,6 +631,7 @@ export default function X1Workspace() {
     url.searchParams.delete("settings");
     window.history.replaceState(null, "", url);
     settingsLocationOpen.current = false;
+    setMessage(null);
     setSettingsOpen(false);
   }, []);
   const handleProfileSynced = useCallback((profile: UserProfileSnapshot) => {
@@ -565,53 +664,97 @@ export default function X1Workspace() {
     setNoticeStatus("Loading notifications…");
     try {
       const [response, requests] = await Promise.all([
-        api<{ notifications: typeof notices; unread: number }>("/api/notifications"),
-        api<{ requests: typeof followRequests }>("/api/community/network?view=follow-requests"),
+        api<{ notifications: typeof notices; unread: number }>(
+          "/api/notifications",
+        ),
+        api<{ requests: typeof followRequests }>(
+          "/api/community/network?view=follow-requests",
+        ),
       ]);
       if (authRef.current !== viewer) return;
       setNotices(response.notifications);
-      window.dispatchEvent(new CustomEvent("ss-unread-synced", { detail: response.unread }));
+      window.dispatchEvent(
+        new CustomEvent("ss-unread-synced", { detail: response.unread }),
+      );
       setFollowRequests(requests.requests);
       setNoticeStatus("");
-    } catch (err) { if (authRef.current === viewer) setNoticeStatus((err as Error).message); }
+    } catch (err) {
+      if (authRef.current === viewer) setNoticeStatus((err as Error).message);
+    }
   }, []);
-  async function respondFollowRequest(handle: string, decision: "APPROVE" | "DECLINE") {
+  async function respondFollowRequest(
+    handle: string,
+    decision: "APPROVE" | "DECLINE",
+  ) {
     if (noticeBusy) return;
     setNoticeBusy(true);
     try {
-      await api("/api/community/network", { action: "respond-follow", handle, decision });
-      setFollowRequests((items) => items.filter((item) => item.handle !== handle));
-    } catch (err) { notify((err as Error).message, true); }
-    finally { setNoticeBusy(false); }
+      await api("/api/community/network", {
+        action: "respond-follow",
+        handle,
+        decision,
+      });
+      setFollowRequests((items) =>
+        items.filter((item) => item.handle !== handle),
+      );
+    } catch (err) {
+      notify((err as Error).message, true);
+    } finally {
+      setNoticeBusy(false);
+    }
   }
   async function markAllNoticesRead() {
     if (noticeBusy) return;
     setNoticeBusy(true);
     try {
-      await api<{ ok: boolean; unread: number }>("/api/notifications", { action: "mark-all-read" });
+      await api<{ ok: boolean; unread: number }>("/api/notifications", {
+        action: "mark-all-read",
+      });
       const nowIso = new Date().toISOString();
-      setNotices((current) => current.map((item) => ({ ...item, readAt: item.readAt ?? nowIso })));
+      setNotices((current) =>
+        current.map((item) => ({ ...item, readAt: item.readAt ?? nowIso })),
+      );
       window.dispatchEvent(new CustomEvent("ss-unread-synced", { detail: 0 }));
-    } catch (err) { notify((err as Error).message, true); }
-    finally { setNoticeBusy(false); }
+    } catch (err) {
+      notify((err as Error).message, true);
+    } finally {
+      setNoticeBusy(false);
+    }
   }
   async function openNotification(id: string) {
-    if (noticeBusy || (view === "Strategy" && researchDirty.current &&
-        !window.confirm("Leave this unsaved research draft?"))) return;
+    if (
+      noticeBusy ||
+      (view === "Strategy" &&
+        researchDirty.current &&
+        !window.confirm("Leave this unsaved research draft?"))
+    )
+      return;
     setNoticeBusy(true);
     try {
-      const response = await api<{ href: string | null; unread: number }>("/api/notifications", { id });
+      const response = await api<{ href: string | null; unread: number }>(
+        "/api/notifications",
+        { id },
+      );
       if (!authRef.current.authenticated) return;
-      setNotices((current) => current.map((item) => item.id === id ? { ...item, readAt: new Date().toISOString() } : item));
-      window.dispatchEvent(new CustomEvent("ss-unread-synced", { detail: response.unread }));
+      setNotices((current) =>
+        current.map((item) =>
+          item.id === id ? { ...item, readAt: new Date().toISOString() } : item,
+        ),
+      );
+      window.dispatchEvent(
+        new CustomEvent("ss-unread-synced", { detail: response.unread }),
+      );
       setBellOpen(false);
       if (response.href?.startsWith("/?")) {
         window.history.pushState(null, "", response.href);
         syncLocationRef.current?.();
         window.scrollTo({ top: 0, behavior: "instant" });
       } else notify("The notification target is no longer available.", true);
-    } catch (err) { notify((err as Error).message, true); }
-    finally { setNoticeBusy(false); }
+    } catch (err) {
+      notify((err as Error).message, true);
+    } finally {
+      setNoticeBusy(false);
+    }
   }
   const [watchlistToggleBusy, setWatchlistToggleBusy] = useState(false);
   const primaryWatchlist =
@@ -698,8 +841,13 @@ export default function X1Workspace() {
       setFollowRequests([]);
       setAccepted(null);
       setWorkspace(null);
-      if (typeof navigator !== "undefined" && navigator.serviceWorker?.controller) {
-        navigator.serviceWorker.controller.postMessage({ type: "CLEAR_USER_CACHES" });
+      if (
+        typeof navigator !== "undefined" &&
+        navigator.serviceWorker?.controller
+      ) {
+        navigator.serviceWorker.controller.postMessage({
+          type: "CLEAR_USER_CACHES",
+        });
       }
       setData(null);
       setMarketUnavailable(false);
@@ -717,7 +865,8 @@ export default function X1Workspace() {
         const publicData = await loadMarket(false);
         if (generation === sessionGeneration.current) setData(publicData);
       } catch {
-        if (generation === sessionGeneration.current) setMarketUnavailable(true);
+        if (generation === sessionGeneration.current)
+          setMarketUnavailable(true);
       }
       notify("Signed out safely.");
     } catch (err) {
@@ -763,7 +912,10 @@ export default function X1Workspace() {
     >
       <EclipseIntro
         ready={
-          !!sessionError || view !== "Global" || globalView !== "DASHBOARD" || !!authModal
+          !!sessionError ||
+          view !== "Global" ||
+          globalView !== "DASHBOARD" ||
+          !!authModal
         }
       />
       <a href="#x1-main" className="x1-skip">
@@ -808,7 +960,9 @@ export default function X1Workspace() {
         </div>
       </aside>
       <div className="x1-content">
-        <header className={"x1-topbar x11-header x11-header-" + view.toLowerCase()}>
+        <header
+          className={"x1-topbar x11-header x11-header-" + view.toLowerCase()}
+        >
           {/* GLOBAL HEADER: 3-dot Sections Drawer + Universal Search + bordered ? Help + Avatar */}
           {view === "Global" && (
             <>
@@ -827,8 +981,17 @@ export default function X1Workspace() {
                 </button>
                 <span className="x1-india-identity">
                   {/* eslint-disable-next-line @next/next/no-img-element -- Static Cloudflare Workers asset. */}
-                  <img src="/data/india-flag.png" alt="Flag of India" width={24} height={16} />
-                  <span>Made in India<br />For India ❤️</span>
+                  <img
+                    src="/data/india-flag.png"
+                    alt="Flag of India"
+                    width={24}
+                    height={16}
+                  />
+                  <span>
+                    Made in India
+                    <br />
+                    For India ❤️
+                  </span>
                 </span>
               </div>
               <div className="x51-topbar-search-wrap">
@@ -933,7 +1096,13 @@ export default function X1Workspace() {
                         }}
                       >
                         <strong>Notifications</strong>
-                        <div style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+                        <div
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 10,
+                          }}
+                        >
                           {isSignedIn && notices.some((n) => !n.readAt) && (
                             <button
                               type="button"
@@ -958,73 +1127,179 @@ export default function X1Workspace() {
                           </button>
                         </div>
                       </div>
-                      {isSignedIn && followRequests.length > 0 && <div className="x1-global-menu-group">
-                        <h3>Follow requests</h3>
-                        {followRequests.map(({ handle, displayName }) => <div className="x1-actions" key={handle}>
-                          <span>{displayName} @{handle}</span>
-                          <button type="button" disabled={noticeBusy} className="x1-text-button"
-                            onClick={() => void respondFollowRequest(handle, "APPROVE")}>Approve</button>
-                          <button type="button" disabled={noticeBusy} className="x1-text-button"
-                            onClick={() => void respondFollowRequest(handle, "DECLINE")}>Decline</button>
-                        </div>)}
-                      </div>}
-                      {noticeStatus ? <p role="status">{noticeStatus}</p> : isSignedIn ? (
-                        notices.length ? <div className="x1-global-menu-group" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                          {notices.map((item) => {
-                            const relTime = item.createdAt ? (() => {
-                              const diffSec = Math.max(0, Math.floor((Date.now() - Date.parse(item.createdAt)) / 1000));
-                              if (!Number.isFinite(diffSec)) return "";
-                              if (diffSec < 60) return "just now";
-                              if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
-                              if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
-                              return `${Math.floor(diffSec / 86400)}d ago`;
-                            })() : "";
-                            const eventLabel = item.label || notificationLabel(item.kind);
-                            const hasActor = Boolean(item.actorDisplayName || item.actorHandle);
-                            const actorLine = item.actorDisplayName
-                              ? `${item.actorDisplayName}${item.actorHandle ? ` @${item.actorHandle}` : ""}`
-                              : item.actorHandle
-                                ? `@${item.actorHandle}`
-                                : eventLabel;
-                            const cleanPreview = item.preview?.trim() ?? "";
-                            const snippet = cleanPreview && cleanPreview !== eventLabel ? cleanPreview : "";
-                            const metaLine = hasActor
-                              ? relTime
-                                ? `${relTime} · ${eventLabel}`
-                                : eventLabel
-                              : relTime;
-                            return (
+                      {isSignedIn && followRequests.length > 0 && (
+                        <div className="x1-global-menu-group">
+                          <h3>Follow requests</h3>
+                          {followRequests.map(({ handle, displayName }) => (
+                            <div className="x1-actions" key={handle}>
+                              <span>
+                                {displayName} @{handle}
+                              </span>
                               <button
                                 type="button"
-                                className={"ve-notice-item" + (item.readAt ? "" : " is-unread")}
-                                key={item.id}
                                 disabled={noticeBusy}
-                                onClick={() => void openNotification(item.id)}
+                                className="x1-text-button"
+                                onClick={() =>
+                                  void respondFollowRequest(handle, "APPROVE")
+                                }
                               >
-                                <div style={{ display: "flex", gap: 8, minWidth: 0, flex: "1 1 auto" }}>
-                                  {!item.readAt && <span className="ve-notice-dot" aria-hidden="true" />}
-                                  <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-                                    <span style={{ fontWeight: 600, fontSize: "0.86rem", color: "#F0EFEA", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                      {actorLine}
-                                    </span>
-                                    {snippet && (
-                                      <span style={{ fontSize: "0.8rem", color: "#9BA3AE", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                        {snippet}
-                                      </span>
-                                    )}
-                                    {metaLine && (
-                                      <span style={{ fontSize: "0.75rem", color: "#7C8694" }}>
-                                        {metaLine}
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-                                <ArrowRight size={14} aria-hidden="true" style={{ flexShrink: 0, marginTop: 4, color: "#9BA3AE" }} />
+                                Approve
                               </button>
-                            );
-                          })}
-                        </div> : <p>No notifications.</p>
-                      ) : <p>Sign in to view notifications.</p>}
+                              <button
+                                type="button"
+                                disabled={noticeBusy}
+                                className="x1-text-button"
+                                onClick={() =>
+                                  void respondFollowRequest(handle, "DECLINE")
+                                }
+                              >
+                                Decline
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {noticeStatus ? (
+                        <p role="status">{noticeStatus}</p>
+                      ) : isSignedIn ? (
+                        notices.length ? (
+                          <div
+                            className="x1-global-menu-group"
+                            style={{
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: 4,
+                            }}
+                          >
+                            {notices.map((item) => {
+                              const relTime = item.createdAt
+                                ? (() => {
+                                    const diffSec = Math.max(
+                                      0,
+                                      Math.floor(
+                                        (Date.now() -
+                                          Date.parse(item.createdAt)) /
+                                          1000,
+                                      ),
+                                    );
+                                    if (!Number.isFinite(diffSec)) return "";
+                                    if (diffSec < 60) return "just now";
+                                    if (diffSec < 3600)
+                                      return `${Math.floor(diffSec / 60)}m ago`;
+                                    if (diffSec < 86400)
+                                      return `${Math.floor(diffSec / 3600)}h ago`;
+                                    return `${Math.floor(diffSec / 86400)}d ago`;
+                                  })()
+                                : "";
+                              const eventLabel =
+                                item.label || notificationLabel(item.kind);
+                              const hasActor = Boolean(
+                                item.actorDisplayName || item.actorHandle,
+                              );
+                              const actorLine = item.actorDisplayName
+                                ? `${item.actorDisplayName}${item.actorHandle ? ` @${item.actorHandle}` : ""}`
+                                : item.actorHandle
+                                  ? `@${item.actorHandle}`
+                                  : eventLabel;
+                              const cleanPreview = item.preview?.trim() ?? "";
+                              const snippet =
+                                cleanPreview && cleanPreview !== eventLabel
+                                  ? cleanPreview
+                                  : "";
+                              const metaLine = hasActor
+                                ? relTime
+                                  ? `${relTime} · ${eventLabel}`
+                                  : eventLabel
+                                : relTime;
+                              return (
+                                <button
+                                  type="button"
+                                  className={
+                                    "ve-notice-item" +
+                                    (item.readAt ? "" : " is-unread")
+                                  }
+                                  key={item.id}
+                                  disabled={noticeBusy}
+                                  onClick={() => void openNotification(item.id)}
+                                >
+                                  <div
+                                    style={{
+                                      display: "flex",
+                                      gap: 8,
+                                      minWidth: 0,
+                                      flex: "1 1 auto",
+                                    }}
+                                  >
+                                    {!item.readAt && (
+                                      <span
+                                        className="ve-notice-dot"
+                                        aria-hidden="true"
+                                      />
+                                    )}
+                                    <div
+                                      style={{
+                                        display: "flex",
+                                        flexDirection: "column",
+                                        gap: 2,
+                                        minWidth: 0,
+                                      }}
+                                    >
+                                      <span
+                                        style={{
+                                          fontWeight: 600,
+                                          fontSize: "0.86rem",
+                                          color: "#F0EFEA",
+                                          overflow: "hidden",
+                                          textOverflow: "ellipsis",
+                                          whiteSpace: "nowrap",
+                                        }}
+                                      >
+                                        {actorLine}
+                                      </span>
+                                      {snippet && (
+                                        <span
+                                          style={{
+                                            fontSize: "0.8rem",
+                                            color: "#9BA3AE",
+                                            overflow: "hidden",
+                                            textOverflow: "ellipsis",
+                                            whiteSpace: "nowrap",
+                                          }}
+                                        >
+                                          {snippet}
+                                        </span>
+                                      )}
+                                      {metaLine && (
+                                        <span
+                                          style={{
+                                            fontSize: "0.75rem",
+                                            color: "#7C8694",
+                                          }}
+                                        >
+                                          {metaLine}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                  <ArrowRight
+                                    size={14}
+                                    aria-hidden="true"
+                                    style={{
+                                      flexShrink: 0,
+                                      marginTop: 4,
+                                      color: "#9BA3AE",
+                                    }}
+                                  />
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <p>No notifications.</p>
+                        )
+                      ) : (
+                        <p>Sign in to view notifications.</p>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1039,26 +1314,48 @@ export default function X1Workspace() {
                 aria-expanded={helpMenuOpen}
                 aria-controls="x11-help-options"
                 onClick={() => setHelpMenuOpen((open) => !open)}
-              >?</button>
+              >
+                ?
+              </button>
               {helpMenuOpen && (
-                <div id="x11-help-options" className="x11-help-options" role="group" aria-label="Help options">
-                  <button type="button" onClick={() => { setHelpMenuOpen(false); setContextHelpOpen(true); }}>
+                <div
+                  id="x11-help-options"
+                  className="x11-help-options"
+                  role="group"
+                  aria-label="Help options"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHelpMenuOpen(false);
+                      setContextHelpOpen(true);
+                    }}
+                  >
                     Help &amp; Guide
                   </button>
                   <button type="button" onClick={() => openSettings()}>
                     {isSignedIn ? "All Settings" : "Sign in for settings"}
                   </button>
-                  <button type="button" onClick={() => {
-                    setHelpMenuOpen(false);
-                    if (isSignedIn) openSettings("about");
-                    else setAbout(true);
-                  }}>About</button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHelpMenuOpen(false);
+                      if (isSignedIn) openSettings("about");
+                      else setAbout(true);
+                    }}
+                  >
+                    About
+                  </button>
                 </div>
               )}
             </div>
             <div className="x6-account-anchor">
               {authenticated === null ? (
-                <div className="ve-skel ve-avatar-skeleton" aria-label="Checking session" role="status" />
+                <div
+                  className="ve-skel ve-avatar-skeleton"
+                  aria-label="Checking session"
+                  role="status"
+                />
               ) : isSignedIn ? (
                 <button
                   ref={avatarTriggerRef}
@@ -1100,7 +1397,7 @@ export default function X1Workspace() {
                 onClose={() => setQuickMenuOpen(false)}
                 triggerRef={avatarTriggerRef}
                 signedIn={isSignedIn}
-                      displayName={authUser?.displayName}
+                displayName={authUser?.displayName}
                 handle={authUser?.handle}
                 avatarId={authUser?.avatarId}
                 genderSymbol={authUser?.genderSymbol}
@@ -1125,7 +1422,11 @@ export default function X1Workspace() {
                   setCommunitySavedOnly(true);
                   setCommunityTabNonce((n) => n + 1);
                   if (navigate("Community")) {
-                    window.history.replaceState(null, "", "/?view=community&tab=souls&saved=1");
+                    window.history.replaceState(
+                      null,
+                      "",
+                      "/?view=community&tab=souls&saved=1",
+                    );
                   }
                 }}
                 onOpenHelp={() => setContextHelpOpen(true)}
@@ -1137,12 +1438,21 @@ export default function X1Workspace() {
           </div>
         </header>
         <main id="x1-main" tabIndex={-1} className="x1-main">
-          {marketUnavailable && view === "Global" && globalView !== "DASHBOARD" && (
-            <div className="x1-callout ve-callout-row" role="status">
-              <span>Market reference data could not be refreshed.</span>
-              <button type="button" className="x1-secondary" onClick={() => void refreshData()} disabled={refreshing}>Retry</button>
-            </div>
-          )}
+          {marketUnavailable &&
+            view === "Global" &&
+            globalView !== "DASHBOARD" && (
+              <div className="x1-callout ve-callout-row" role="status">
+                <span>Market reference data could not be refreshed.</span>
+                <button
+                  type="button"
+                  className="x1-secondary"
+                  onClick={() => void refreshData()}
+                  disabled={refreshing}
+                >
+                  Retry
+                </button>
+              </div>
+            )}
           {sessionError && (
             <div role="alert" className="x1-callout">
               {sessionError}{" "}
@@ -1219,7 +1529,13 @@ export default function X1Workspace() {
             fallback={
               <WorkspaceSkeleton
                 label={`Opening ${view} workspace…`}
-                kind={view === "Community" ? "community" : view === "Strategy" && strategyPanel === "lab" ? "lab" : "workspace"}
+                kind={
+                  view === "Community"
+                    ? "community"
+                    : view === "Strategy" && strategyPanel === "lab"
+                      ? "lab"
+                      : "workspace"
+                }
               />
             }
           >
@@ -1232,7 +1548,7 @@ export default function X1Workspace() {
                   data={data}
                   workspace={workspace}
                   authenticated={isSignedIn && accepted === true}
-                          onRequireAuth={() => setAuthModal("signin")}
+                  onRequireAuth={() => setAuthModal("signin")}
                   reload={reload}
                   notify={notify}
                   analyze={analyze}
@@ -1250,7 +1566,9 @@ export default function X1Workspace() {
                   globalView={globalView}
                   onGlobalViewChange={selectGlobalView}
                   intelligenceSubView={intelligenceSubView}
-                  onIntelligenceSubViewChange={(sub) => selectGlobalView("INTELLIGENCE", sub)}
+                  onIntelligenceSubViewChange={(sub) =>
+                    selectGlobalView("INTELLIGENCE", sub)
+                  }
                   onNavigate={navigate}
                   earthQuality={earthQualityPref}
                   portfolioBackdrop={authUser?.portfolioBackdrop}
@@ -1266,11 +1584,12 @@ export default function X1Workspace() {
                     "-" +
                     initialInstrument +
                     "-" +
-                    (initialUniversePreset ?? "") + initialScanWatchlist
+                    (initialUniversePreset ?? "") +
+                    initialScanWatchlist
                   }
                   data={data}
                   workspace={workspace}
-                          sessionPending={authenticated === null}
+                  sessionPending={authenticated === null}
                   authenticated={isSignedIn && accepted === true}
                   onRequireAuth={() => setAuthModal("signin")}
                   reload={reload}
@@ -1347,30 +1666,37 @@ export default function X1Workspace() {
               )}
             </div>
           </Suspense>
-          {authenticated === false && !sessionError && !(
-            (view === "Global" && (globalView === "PORTFOLIO" || globalView === "PRICE_ALERTS" || globalView === "WATCHLISTS")) ||
-            (view === "Community" && (communityTab === "chats" || communityTab === "groups"))
-          ) && (
-            <div className="x1-callout x2-guest-banner">
-              <span>
-                Sign in to save watchlists, portfolios, scans, and shared research.
-              </span>
-              <div className="x1-actions">
-                <button
-                  className="x1-secondary"
-                  onClick={() => setAuthModal("signin")}
-                >
-                  Sign in
-                </button>
-                <button
-                  className="x1-primary"
-                  onClick={() => setAuthModal("register")}
-                >
-                  Create account
-                </button>
+          {authenticated === false &&
+            !sessionError &&
+            !(
+              (view === "Global" &&
+                (globalView === "PORTFOLIO" ||
+                  globalView === "PRICE_ALERTS" ||
+                  globalView === "WATCHLISTS")) ||
+              (view === "Community" &&
+                (communityTab === "chats" || communityTab === "groups"))
+            ) && (
+              <div className="x1-callout x2-guest-banner">
+                <span>
+                  Sign in to save watchlists, portfolios, scans, and shared
+                  research.
+                </span>
+                <div className="x1-actions">
+                  <button
+                    className="x1-secondary"
+                    onClick={() => setAuthModal("signin")}
+                  >
+                    Sign in
+                  </button>
+                  <button
+                    className="x1-primary"
+                    onClick={() => setAuthModal("register")}
+                  >
+                    Create account
+                  </button>
+                </div>
               </div>
-            </div>
-          )}
+            )}
           {!(view === "Community" && mobileChatActive) && (
             <footer className="x1-footer">
               <span>STRATEGIC SOULS X 3.0 / GLOBAL VERTEX VECTORS</span>
@@ -1519,13 +1845,23 @@ export default function X1Workspace() {
             </div>
             <nav
               className="x51-drawer-list"
-              aria-label={view === "Strategy" ? "Strategy sections" : "Global sections"}
+              aria-label={
+                view === "Strategy" ? "Strategy sections" : "Global sections"
+              }
             >
               {view === "Strategy"
                 ? (
                     [
-                      ["scan", "Soul Scan", "Classic (50 rules) & Advanced Soul Genome"],
-                      ["lab", "Formula Lab", "Correlation, BSM/IV, CAGR, XIRR & Historical"],
+                      [
+                        "scan",
+                        "Soul Scan",
+                        "Classic (50 rules) & Advanced Soul Genome",
+                      ],
+                      [
+                        "lab",
+                        "Formula Lab",
+                        "Correlation, BSM/IV, CAGR, XIRR & Historical",
+                      ],
                     ] as const
                   ).map(([panel, label, desc]) => (
                     <button
@@ -1535,7 +1871,9 @@ export default function X1Workspace() {
                         "x51-drawer-item" +
                         (strategyPanel === panel ? " is-active" : "")
                       }
-                      aria-current={strategyPanel === panel ? "page" : undefined}
+                      aria-current={
+                        strategyPanel === panel ? "page" : undefined
+                      }
                       onClick={() => {
                         selectStrategyPanel(panel);
                         setSectionDrawerOpen(false);
@@ -1550,17 +1888,33 @@ export default function X1Workspace() {
                     </button>
                   ))
                 : GLOBAL_MENU_ITEMS.map((group) => (
-                    <section key={group.label} aria-label={group.label} className="x1-global-menu-group">
+                    <section
+                      key={group.label}
+                      aria-label={group.label}
+                      className="x1-global-menu-group"
+                    >
                       <h3>{group.label}</h3>
                       {group.items.map((item) => {
-                        const active = globalView === item.id && (!item.sub || intelligenceSubView === item.sub);
-                        return <button key={item.label} type="button"
-                          className={"x51-drawer-item" + (active ? " is-active" : "")}
-                          aria-current={active ? "page" : undefined}
-                          onClick={() => { setSectionDrawerOpen(false); selectGlobalView(item.id, item.sub); }}>
-                          <strong>{item.label}</strong>
-                          <ArrowRight size={14} aria-hidden="true" />
-                        </button>;
+                        const active =
+                          globalView === item.id &&
+                          (!item.sub || intelligenceSubView === item.sub);
+                        return (
+                          <button
+                            key={item.label}
+                            type="button"
+                            className={
+                              "x51-drawer-item" + (active ? " is-active" : "")
+                            }
+                            aria-current={active ? "page" : undefined}
+                            onClick={() => {
+                              setSectionDrawerOpen(false);
+                              selectGlobalView(item.id, item.sub);
+                            }}
+                          >
+                            <strong>{item.label}</strong>
+                            <ArrowRight size={14} aria-hidden="true" />
+                          </button>
+                        );
                       })}
                     </section>
                   ))}
@@ -1591,15 +1945,25 @@ export default function X1Workspace() {
           onClose={() => closeSettings(false)}
         >
           {isSignedIn ? (
-            <Suspense fallback={<WorkspaceSkeleton label="Opening settings…" kind="panel" />}>
+            <Suspense
+              fallback={
+                <WorkspaceSkeleton label="Opening settings…" kind="panel" />
+              }
+            >
               <SettingsView
                 key={settingsSection ?? "all"}
                 initialSection={settingsSection}
-                      notify={notify}
+                notify={notify}
                 onProfileSynced={handleProfileSynced}
                 onSignOut={() => void handleSignOut()}
-                onOpenNotification={(id) => { closeSettings(true); void openNotification(id); }}
-                onOpenPriceAlerts={() => { closeSettings(true); if (navigate("Global")) selectGlobalView("PRICE_ALERTS"); }}
+                onOpenNotification={(id) => {
+                  closeSettings(true);
+                  void openNotification(id);
+                }}
+                onOpenPriceAlerts={() => {
+                  closeSettings(true);
+                  if (navigate("Global")) selectGlobalView("PRICE_ALERTS");
+                }}
               />
             </Suspense>
           ) : settingsSection === "security" ? (
@@ -1610,10 +1974,16 @@ export default function X1Workspace() {
           ) : (
             <div className="x1-panel">
               <p>Sign in to manage your profile, privacy and preferences.</p>
-              <button type="button" className="x1-primary" onClick={() => {
-                closeSettings(false);
-                setAuthModal("signin");
-              }}>Sign in</button>
+              <button
+                type="button"
+                className="x1-primary"
+                onClick={() => {
+                  closeSettings(false);
+                  setAuthModal("signin");
+                }}
+              >
+                Sign in
+              </button>
             </div>
           )}
         </Modal>
@@ -1622,12 +1992,25 @@ export default function X1Workspace() {
       {contextHelpOpen === true && (
         <Modal
           title={
-            view === "Strategy" ? "Strategy Builder · Help & Allowances" : view === "Community" ? "Community · Help & Guide" : "Global Workspace · Help & Data Rights"
+            view === "Strategy"
+              ? "Strategy Builder · Help & Allowances"
+              : view === "Community"
+                ? "Community · Help & Guide"
+                : "Global Workspace · Help & Data Rights"
           }
           onClose={() => setContextHelpOpen(false)}
         >
           {!thoughtDismissed && (
-            <div className="x1-callout" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 12 }}>
+            <div
+              className="x1-callout"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                marginBottom: 12,
+              }}
+            >
               <span>{GLOBAL_THOUGHTS[view === "Strategy" ? 1 : 0]}</span>
               <button
                 type="button"
@@ -1654,9 +2037,9 @@ export default function X1Workspace() {
                 <dt>Advanced Mode</dt>
                 <dd>
                   Discover (natural-language Blueprint), Build (visual blocks +
-                  AST), and Draw (interactive shape similarity + Soul Genome). 1
-                  completed scan per rolling 60 minutes. Failed runs never
-                  deduct quota.
+                  AST), and Draw (interactive shape similarity + Soul Genome).
+                  20 completed scans per IST civil day (00:00 IST reset). Failed
+                  runs never deduct quota.
                 </dd>
               </div>
               <div>
@@ -1681,9 +2064,9 @@ export default function X1Workspace() {
                 <dt>8-Tile Markets Grid</dt>
                 <dd>
                   Displays the 8 core instruments (NIFTY 50, SENSEX, BANK NIFTY,
-                  Nifty Midcap Select, GOLD, SILVER, Crude Oil (WTI), and USD/INR) in a balanced
-                  2×4 desktop and 2-column mobile grid. Tap Reorder to arrange
-                  your view.
+                  Nifty Midcap Select, GOLD, SILVER, Crude Oil (WTI), and
+                  USD/INR) in a balanced 2×4 desktop and 2-column mobile grid.
+                  Tap Reorder to arrange your view.
                 </dd>
               </div>
               <div>
@@ -1707,8 +2090,8 @@ export default function X1Workspace() {
                 <dd>
                   Open Market Intelligence / Economic Calendar (Headlines,
                   Calendar &amp; Market Vox), Heatmap (NSE sector leaders &amp;
-                  Asset Comparison), or focused Strategic Globe from the top-left
-                  menu.
+                  Asset Comparison), or focused Strategic Globe from the
+                  top-left menu.
                 </dd>
               </div>
             </dl>
@@ -1765,8 +2148,9 @@ export default function X1Workspace() {
             <div>
               <dt>Research</dt>
               <dd>
-                Deterministic formulas evaluated strictly on completed historical
-                bars. Never fabricates prices, candles, or performance claims.
+                Deterministic formulas evaluated strictly on completed
+                historical bars. Never fabricates prices, candles, or
+                performance claims.
               </dd>
             </div>
           </dl>

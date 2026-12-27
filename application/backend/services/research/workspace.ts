@@ -1,4 +1,8 @@
-import { archivalScanRows, isRetainableRawDataset, isSharedExchangeDataset } from "./scan-retention";
+import {
+  archivalScanRows,
+  isRetainableRawDataset,
+  isSharedExchangeDataset,
+} from "./scan-retention";
 import { database, rate } from "../../../database/queries/repository";
 import { HttpError } from "../../middleware/security";
 import { digest } from "../../../database/queries/notebook-repository";
@@ -8,9 +12,20 @@ import {
   summarizePortfolio,
   type Transaction,
 } from "../../engines/portfolio";
-import { compileDrawRule, compileFormula, computeScanMetrics, evaluateScan, requiredScanBars, type ScanResult } from "../../engines/scan";
+import {
+  compileDrawRule,
+  compileFormula,
+  computeScanMetrics,
+  evaluateScan,
+  requiredScanBars,
+  type ScanResult,
+} from "../../engines/scan";
 import { computeSignalAnalysis } from "../../engines/signal-score";
-import { exchangeScanAvailable, researchUniverse, type ResearchUniverse } from "../market-data/data-service";
+import {
+  exchangeScanAvailable,
+  researchUniverse,
+  type ResearchUniverse,
+} from "../market-data/data-service";
 import { evaluateNifty50PackedScan } from "../market-data/nifty50-pack-scan";
 import { backtestResearch } from "../../engines/backtest";
 import {
@@ -199,7 +214,16 @@ export async function workspaceState(
       "A complete snapshot export cannot use a history cursor.",
     );
   const archivedLimit = includeSnapshots ? 1000 : 100;
-  const [records, archived, ledger, scans, events, scanQuota, pinnedFormulaIds, marketScanAvailable] = await Promise.all([
+  const [
+    records,
+    archived,
+    ledger,
+    scans,
+    events,
+    scanQuota,
+    pinnedFormulaIds,
+    marketScanAvailable,
+  ] = await Promise.all([
     db
       .prepare(
         "SELECT * FROM x1_records WHERE subject=? AND archived=0 ORDER BY created_at,id LIMIT 101",
@@ -307,7 +331,7 @@ export async function workspaceState(
     advanced: {
       billingEnabled: false,
       allowance:
-        "Classic: 20 completed scans / IST day · Advanced: 1 completed scan / rolling 60 min · Zero paid credits.",
+        "Classic: 20 completed scans / IST day · Advanced: 20 completed scans / IST day · Zero paid credits.",
     },
     scanQuota,
     marketScanAvailable,
@@ -445,19 +469,26 @@ async function replayOwnedScan(
   signature: string,
 ) {
   const prior = await db
-    .prepare("SELECT id,payload FROM x1_scans WHERE subject=? AND request_key=?")
+    .prepare(
+      "SELECT id,payload FROM x1_scans WHERE subject=? AND request_key=?",
+    )
     .bind(subject, requestId)
     .first<{ id: string; payload: string }>();
   if (!prior) return null;
   const parsed = JSON.parse(prior.payload);
   if (parsed.requestDigest !== signature)
-    throw new HttpError(409, "Scan retry ID already used for different inputs.");
+    throw new HttpError(
+      409,
+      "Scan retry ID already used for different inputs.",
+    );
   const projection = await projectResearchSnapshot(parsed, false);
   return {
     id: prior.id,
     replayed: true,
     results: projection.payload.results,
-    ...(projection.payload.drawReport ? { drawReport: projection.payload.drawReport } : {}),
+    ...(projection.payload.drawReport
+      ? { drawReport: projection.payload.drawReport }
+      : {}),
   };
 }
 async function scanSource(
@@ -469,7 +500,9 @@ async function scanSource(
   formulaDependencies?: readonly string[],
 ) {
   const preset = definition.universePreset;
-  const hasCsv = typeof customCsv === "string" && customCsv.trim().length > 0 &&
+  const hasCsv =
+    typeof customCsv === "string" &&
+    customCsv.trim().length > 0 &&
     (preset === undefined || preset === "CUSTOM_CSV");
   const unavailable = (source: string, reason: string): ResearchUniverse => ({
     datasets: [],
@@ -482,13 +515,17 @@ async function scanSource(
     lineage: [],
   });
   if (preset === "CUSTOM_CSV" && !hasCsv)
-    return unavailable("Private CSV", "Upload a dated daily CSV to scan this universe.");
+    return unavailable(
+      "Private CSV",
+      "Upload a dated daily CSV to scan this universe.",
+    );
   if ((hasCsv || preset === "CUSTOM_CSV") && definition.interval !== "1d")
     return unavailable(
       "Private CSV",
       `Private CSV uploads supply daily bars and cannot run on ${definition.interval}. Select Daily (1d).`,
     );
-  const ecbOnly = preset === "ECB_DAILY" || (!preset && definition.universe === "ECB_DAILY");
+  const ecbOnly =
+    preset === "ECB_DAILY" || (!preset && definition.universe === "ECB_DAILY");
   if (ecbOnly && isIntradayInterval(definition.interval)) {
     return unavailable(
       "ECB Daily Reference FX",
@@ -503,9 +540,12 @@ async function scanSource(
       throw new HttpError(400, (err as Error).message);
     }
     const filtered = definition.instrumentIds.length
-      ? parsed.datasets.filter((d) =>
-          definition.instrumentIds.includes(d.instrumentId) ||
-          definition.instrumentIds.includes(d.instrumentId.replace(/^CSV:/, "")),
+      ? parsed.datasets.filter(
+          (d) =>
+            definition.instrumentIds.includes(d.instrumentId) ||
+            definition.instrumentIds.includes(
+              d.instrumentId.replace(/^CSV:/, ""),
+            ),
         )
       : parsed.datasets;
     return {
@@ -530,26 +570,69 @@ async function scanSource(
       })),
     };
   }
-  const options = { interval: definition.interval, minimumBars, formulaDependencies, universePreset: preset, traceId };
+  const options = {
+    interval: definition.interval,
+    minimumBars,
+    formulaDependencies,
+    universePreset: preset,
+    traceId,
+  };
   if (preset === "MY_WATCHLIST") {
     const watchlist = await database()
-      .prepare("SELECT payload FROM x1_records WHERE subject=? AND kind='watchlist' AND archived=0 AND (? IS NULL OR id=?) ORDER BY created_at,id LIMIT 1")
-      .bind(subject, definition.watchlistId ?? null, definition.watchlistId ?? null)
+      .prepare(
+        "SELECT payload FROM x1_records WHERE subject=? AND kind='watchlist' AND archived=0 AND (? IS NULL OR id=?) ORDER BY created_at,id LIMIT 1",
+      )
+      .bind(
+        subject,
+        definition.watchlistId ?? null,
+        definition.watchlistId ?? null,
+      )
       .first<{ payload: string }>();
     if (!watchlist && definition.watchlistId)
-      return unavailable("Watchlist", "The selected watchlist is unavailable. Choose one of your active watchlists.");
-    const saved = watchlist ? JSON.parse(watchlist.payload).items as string[] : [];
+      return unavailable(
+        "Watchlist",
+        "The selected watchlist is unavailable. Choose one of your active watchlists.",
+      );
+    const saved = watchlist
+      ? (JSON.parse(watchlist.payload).items as string[])
+      : [];
     if (!saved.length)
-      return unavailable("Watchlist", "Your Watchlist is empty. Add instruments to your active watchlist or switch Scan Source to Market.");
+      return unavailable(
+        "Watchlist",
+        "Your Watchlist is empty. Add instruments to your active watchlist or switch Scan Source to Market.",
+      );
     const requested = new Set(definition.instrumentIds);
-    const members = [...new Set(saved)].filter((id) => !requested.size || requested.has(id));
-    const excluded = definition.instrumentIds.filter((id) => !saved.includes(id))
-      .map((id) => ({ id, kind: "denied" as const, reason: "Instrument is outside your active watchlist." }));
+    const members = [...new Set(saved)].filter(
+      (id) => !requested.size || requested.has(id),
+    );
+    const excluded = definition.instrumentIds
+      .filter((id) => !saved.includes(id))
+      .map((id) => ({
+        id,
+        kind: "denied" as const,
+        reason: "Instrument is outside your active watchlist.",
+      }));
     const ecb = members.filter((id) => id.startsWith("ECB:"));
     const connected = members.filter((id) => !id.startsWith("ECB:"));
     const sources = await Promise.all([
-      ...(ecb.length ? [researchUniverse(subject, { ...options, provider: "ECB", instrumentIds: ecb })] : []),
-      ...(connected.length ? [researchUniverse(subject, { ...options, provider: "CONNECTED_MARKETS", instrumentIds: connected })] : []),
+      ...(ecb.length
+        ? [
+            researchUniverse(subject, {
+              ...options,
+              provider: "ECB",
+              instrumentIds: ecb,
+            }),
+          ]
+        : []),
+      ...(connected.length
+        ? [
+            researchUniverse(subject, {
+              ...options,
+              provider: "CONNECTED_MARKETS",
+              instrumentIds: connected,
+            }),
+          ]
+        : []),
     ]);
     const datasets = sources.flatMap((source) => source.datasets);
     return {
@@ -563,7 +646,8 @@ async function scanSource(
       lineage: sources.flatMap((source) => source.lineage),
     };
   }
-  const ecb = preset === "ECB_DAILY" || (!preset && definition.universe === "ECB_DAILY");
+  const ecb =
+    preset === "ECB_DAILY" || (!preset && definition.universe === "ECB_DAILY");
   const data = await researchUniverse(subject, {
     ...options,
     provider: ecb ? "ECB" : "CONNECTED_MARKETS",
@@ -580,7 +664,9 @@ async function scanSource(
             : preset === "INDIAN_EQUITIES"
               ? "Indian Equities"
               : "ECB Daily Reference FX";
-    if (data.diagnostics?.failureCategory === "SHARED_MARKET_DATA_UNCONFIGURED") {
+    if (
+      data.diagnostics?.failureCategory === "SHARED_MARKET_DATA_UNCONFIGURED"
+    ) {
       return unavailable(
         label,
         "Shared NSE, BSE, and MCX market history is not yet active for standard accounts on this deployment. Your scan quota was not charged.",
@@ -591,10 +677,9 @@ async function scanSource(
       "Eligible historical market data is temporarily unavailable for this timeframe. Retry shortly; your scan quota was not charged.",
     );
   }
-  const datasets =
-    !ecb
-      ? data.datasets.filter((d) => !d.instrumentId.startsWith("ECB:"))
-      : data.datasets;
+  const datasets = !ecb
+    ? data.datasets.filter((d) => !d.instrumentId.startsWith("ECB:"))
+    : data.datasets;
   return { ...data, datasets };
 }
 function computeBreadthSummary(rows: readonly ScanResult[]) {
@@ -662,7 +747,12 @@ function compactScanResultsForStorage(
         changePct: r.metrics?.changePct ?? -999,
       };
     })
-    .sort((a, b) => b.score - a.score || b.changePct - a.changePct || a.row.instrumentId.localeCompare(b.row.instrumentId))
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        b.changePct - a.changePct ||
+        a.row.instrumentId.localeCompare(b.row.instrumentId),
+    )
     .map((x) => x.row);
 
   if (matched.length > 0) {
@@ -691,7 +781,11 @@ export async function mutateWorkspace(
   const db = database(),
     action = input.action,
     now = new Date().toISOString();
-  if (action === "preflight-scan" || action === "run-scan" || action === "run-draw-scan") {
+  if (
+    action === "preflight-scan" ||
+    action === "run-scan" ||
+    action === "run-draw-scan"
+  ) {
     try {
       validateScanRequestScope(input);
     } catch (error) {
@@ -700,7 +794,8 @@ export async function mutateWorkspace(
   }
   await rate(subject + ":x1write", 120, 60000);
   if (action === "pin-formula" || action === "unpin-formula") {
-    const formulaId = typeof input.formulaId === "string" ? input.formulaId.trim() : "";
+    const formulaId =
+      typeof input.formulaId === "string" ? input.formulaId.trim() : "";
     if (!VALID_CLASSIC_FORMULA_IDS.has(formulaId)) {
       throw new HttpError(400, "Choose a valid Classic formula to pin.");
     }
@@ -718,7 +813,12 @@ export async function mutateWorkspace(
         .run();
     }
     const pinnedFormulaIds = await listPinnedFormulaIds(db, subject);
-    return { ok: true, pinned: action === "pin-formula", formulaId, pinnedFormulaIds };
+    return {
+      ok: true,
+      pinned: action === "pin-formula",
+      formulaId,
+      pinnedFormulaIds,
+    };
   }
   if (action === "research-preferences") {
     if (typeof input.reusePersonal !== "boolean")
@@ -978,7 +1078,8 @@ export async function mutateWorkspace(
         !Array.isArray(input.items) ||
         input.items.length > 80 ||
         input.items.some(
-          (i) => typeof i !== "string" || !/^[A-Za-z0-9:._/!&\-]{1,80}$/.test(i),
+          (i) =>
+            typeof i !== "string" || !/^[A-Za-z0-9:._/!&\-]{1,80}$/.test(i),
         ) ||
         new Set(input.items).size !== input.items.length
       )
@@ -1006,42 +1107,97 @@ export async function mutateWorkspace(
   }
   if (action === "correct-transaction" || action === "delete-transaction") {
     const record = await owned(subject, input.portfolioId);
-    if (record.kind !== "portfolio") throw new HttpError(400, "Portfolio required.");
+    if (record.kind !== "portfolio")
+      throw new HttpError(400, "Portfolio required.");
     const id = input.transactionId;
-    if (typeof id !== "string" || !/^[a-zA-Z0-9_-]{8,80}$/.test(id)) throw new HttpError(404, "Transaction unavailable.");
+    if (typeof id !== "string" || !/^[a-zA-Z0-9_-]{8,80}$/.test(id))
+      throw new HttpError(404, "Transaction unavailable.");
     const key = retryKey(input.requestId);
     let replacement: Transaction | null = null;
     if (action === "correct-transaction") {
-      try { replacement = validateTransaction(input.transaction, now); }
-      catch (err) { throw new HttpError(400, (err as Error).message); }
+      try {
+        replacement = validateTransaction(input.transaction, now);
+      } catch (err) {
+        throw new HttpError(400, (err as Error).message);
+      }
     }
     const hash = await digest({ portfolioId: record.id, id, replacement });
-    const prior = () => db.prepare("SELECT ledger_id,digest FROM x1_ledger_corrections WHERE subject=? AND request_key=?")
-      .bind(subject, key).first<{ ledger_id: string; digest: string }>();
+    const prior = () =>
+      db
+        .prepare(
+          "SELECT ledger_id,digest FROM x1_ledger_corrections WHERE subject=? AND request_key=?",
+        )
+        .bind(subject, key)
+        .first<{ ledger_id: string; digest: string }>();
     const previous = await prior();
     if (previous) {
-      if (previous.digest !== hash) throw new HttpError(409, "Request ID belongs to another transaction change.");
+      if (previous.digest !== hash)
+        throw new HttpError(
+          409,
+          "Request ID belongs to another transaction change.",
+        );
       return { id: previous.ledger_id, replayed: true };
     }
-    if (input.version !== record.version) throw new HttpError(409, "Portfolio changed. Refresh before editing.");
-    const { results } = await db.prepare("SELECT id,payload FROM x1_effective_ledger WHERE subject=? AND portfolio_id=? LIMIT 2001")
-      .bind(subject, record.id).all<{ id: string; payload: string }>();
+    if (input.version !== record.version)
+      throw new HttpError(409, "Portfolio changed. Refresh before editing.");
+    const { results } = await db
+      .prepare(
+        "SELECT id,payload FROM x1_effective_ledger WHERE subject=? AND portfolio_id=? LIMIT 2001",
+      )
+      .bind(subject, record.id)
+      .all<{ id: string; payload: string }>();
     const current = results.find((row) => row.id === id);
     if (!current) throw new HttpError(404, "Transaction unavailable.");
     type Ordered = Transaction & { ledgerSequence?: number };
-    const amended: Ordered | null = replacement ? { ...replacement,
-      ledgerSequence: (JSON.parse(current.payload) as Ordered).ledgerSequence } : null;
-    const next = results.flatMap((row) => row.id !== id ? [JSON.parse(row.payload) as Ordered] : amended ? [amended] : []);
-    next.sort((a, b) => a.date.localeCompare(b.date) || (a.ledgerSequence ?? 0) - (b.ledgerSequence ?? 0));
-    try { summarizePortfolio(next, JSON.parse(record.payload).currency); }
-    catch (err) { throw new HttpError(400, (err as Error).message); }
+    const amended: Ordered | null = replacement
+      ? {
+          ...replacement,
+          ledgerSequence: (JSON.parse(current.payload) as Ordered)
+            .ledgerSequence,
+        }
+      : null;
+    const next = results.flatMap((row) =>
+      row.id !== id
+        ? [JSON.parse(row.payload) as Ordered]
+        : amended
+          ? [amended]
+          : [],
+    );
+    next.sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) ||
+        (a.ledgerSequence ?? 0) - (b.ledgerSequence ?? 0),
+    );
+    try {
+      summarizePortfolio(next, JSON.parse(record.payload).currency);
+    } catch (err) {
+      throw new HttpError(400, (err as Error).message);
+    }
     const op = crypto.randomUUID();
     const [, inserted] = await db.batch([
-      db.prepare(`UPDATE x1_records SET version=version+1,last_write=?,updated_at=?
-        WHERE id=? AND subject=? AND version=? AND archived=0`).bind(op, now, record.id, subject, record.version),
-      db.prepare(`INSERT INTO x1_ledger_corrections(subject,ledger_id,revision,request_key,digest,payload,created_at)
-        SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM x1_records WHERE id=? AND subject=? AND last_write=?)`)
-        .bind(subject, id, record.version + 1, key, hash, amended ? JSON.stringify(amended) : null, now, record.id, subject, op),
+      db
+        .prepare(
+          `UPDATE x1_records SET version=version+1,last_write=?,updated_at=?
+        WHERE id=? AND subject=? AND version=? AND archived=0`,
+        )
+        .bind(op, now, record.id, subject, record.version),
+      db
+        .prepare(
+          `INSERT INTO x1_ledger_corrections(subject,ledger_id,revision,request_key,digest,payload,created_at)
+        SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM x1_records WHERE id=? AND subject=? AND last_write=?)`,
+        )
+        .bind(
+          subject,
+          id,
+          record.version + 1,
+          key,
+          hash,
+          amended ? JSON.stringify(amended) : null,
+          now,
+          record.id,
+          subject,
+          op,
+        ),
     ]);
     if (!inserted.meta.changes && (await prior())?.digest !== hash)
       throw new HttpError(409, "Portfolio changed. Refresh before editing.");
@@ -1152,8 +1308,14 @@ export async function mutateWorkspace(
         x: Math.round(p.x * 10000) / 10000,
         y: Math.round(p.y * 10000) / 10000,
       })),
-      windowBars: Math.max(8, Math.min(60, Math.round(Number(input.windowBars ?? 20)))),
-      minPatternFit: Math.max(35, Math.min(95, Math.round(Number(input.minPatternFit ?? 75)))),
+      windowBars: Math.max(
+        8,
+        Math.min(60, Math.round(Number(input.windowBars ?? 20))),
+      ),
+      minPatternFit: Math.max(
+        35,
+        Math.min(95, Math.round(Number(input.minPatternFit ?? 75))),
+      ),
     });
     const before = await db
       .prepare("SELECT * FROM x1_records WHERE id=?")
@@ -1166,7 +1328,10 @@ export async function mutateWorkspace(
         before.name !== patternName ||
         before.payload !== payload
       ) {
-        throw new HttpError(409, "Request ID already used for different pattern.");
+        throw new HttpError(
+          409,
+          "Request ID already used for different pattern.",
+        );
       }
       return { id: before.id, replayed: true };
     }
@@ -1199,7 +1364,8 @@ export async function mutateWorkspace(
     }
     const name = rawName;
     const description =
-      typeof input.description === "string" && input.description.trim().length >= 10
+      typeof input.description === "string" &&
+      input.description.trim().length >= 10
         ? input.description.trim().slice(0, 2000)
         : "Interactive Draw shape search using Z-normalized Pearson + bounded Sakoe-Chiba DTW.";
     const strokePoints = Array.isArray(input.strokePoints)
@@ -1222,7 +1388,11 @@ export async function mutateWorkspace(
     let drawRule;
     let instrumentIds: string[];
     try {
-      drawRule = compileDrawRule({ points: strokePoints, windowBars, minPatternFit });
+      drawRule = compileDrawRule({
+        points: strokePoints,
+        windowBars,
+        minPatternFit,
+      });
       evaluateScan(drawRule, [], now);
       instrumentIds = validateScanInstrumentIds(input.instrumentIds);
     } catch (err) {
@@ -1233,7 +1403,9 @@ export async function mutateWorkspace(
       Math.min(60, Math.round(Number(input.horizonBars ?? 10))),
     );
     const universe =
-      input.universe === "CONNECTED_MARKETS" ? "CONNECTED_MARKETS" : "ECB_DAILY";
+      input.universe === "CONNECTED_MARKETS"
+        ? "CONNECTED_MARKETS"
+        : "ECB_DAILY";
     const interval = normalizeIntervalInput(String(input.interval ?? "1d"));
     if (!interval) {
       throw new HttpError(400, "Choose a supported timeframe.");
@@ -1250,9 +1422,13 @@ export async function mutateWorkspace(
       formula: "close > 0",
       mode: "ADVANCED",
       universe,
-      ...(isScanUniversePreset(input.universePreset) ? { universePreset: input.universePreset } : {}),
-      ...(input.universePreset === "MY_WATCHLIST" && typeof input.watchlistId === "string"
-        ? { watchlistId: input.watchlistId } : {}),
+      ...(isScanUniversePreset(input.universePreset)
+        ? { universePreset: input.universePreset }
+        : {}),
+      ...(input.universePreset === "MY_WATCHLIST" &&
+      typeof input.watchlistId === "string"
+        ? { watchlistId: input.watchlistId }
+        : {}),
       interval,
       partialPolicy: "ALLOW_UNKNOWN",
       outcome: {
@@ -1271,19 +1447,37 @@ export async function mutateWorkspace(
       strokePoints,
       windowBars,
       minPatternFit,
-      ...(definition.universePreset === "CUSTOM_CSV" && typeof input.customCsv === "string"
-        ? { csvDigest: await digest(input.customCsv) } : {}),
+      ...(definition.universePreset === "CUSTOM_CSV" &&
+      typeof input.customCsv === "string"
+        ? { csvDigest: await digest(input.customCsv) }
+        : {}),
     });
     const prior = await replayOwnedScan(db, subject, requestId, signature);
     if (prior) return prior;
-    const reservation = await reserveScanSlot(db, subject, "ADVANCED", requestId);
+    const reservation = await reserveScanSlot(
+      db,
+      subject,
+      "ADVANCED",
+      requestId,
+    );
     if (reservation.reusedCompletedScanId) {
-      const completed = await replayOwnedScan(db, subject, requestId, signature);
+      const completed = await replayOwnedScan(
+        db,
+        subject,
+        requestId,
+        signature,
+      );
       if (completed) return completed;
       throw new HttpError(503, "The prior scan could not be confirmed.");
     }
     try {
-      const data = await scanSource(subject, definition, input.customCsv, windowBars, traceId);
+      const data = await scanSource(
+        subject,
+        definition,
+        input.customCsv,
+        windowBars,
+        traceId,
+      );
       if (!data.datasets.length) {
         await releaseScanReservation(db, reservation.id, subject, "FAILED");
         throw new HttpError(
@@ -1309,9 +1503,13 @@ export async function mutateWorkspace(
           querySeries: drawReport.matches[0]?.normalizedQuery,
         },
       );
-      const datasetById = new Map(data.datasets.map((d) => [d.instrumentId, d]));
+      const datasetById = new Map(
+        data.datasets.map((d) => [d.instrumentId, d]),
+      );
       const matchedIds = new Set(drawReport.matches.map((m) => m.instrumentId));
-      const excludedIds = new Set(drawReport.excluded.map((e) => e.instrumentId));
+      const excludedIds = new Set(
+        drawReport.excluded.map((e) => e.instrumentId),
+      );
       const results = {
         version: "x1-rule-1" as const,
         asOf,
@@ -1335,7 +1533,11 @@ export async function mutateWorkspace(
             };
           }),
           ...data.datasets
-            .filter((ds) => !matchedIds.has(ds.instrumentId) && !excludedIds.has(ds.instrumentId))
+            .filter(
+              (ds) =>
+                !matchedIds.has(ds.instrumentId) &&
+                !excludedIds.has(ds.instrumentId),
+            )
             .map((ds) => ({
               instrumentId: ds.instrumentId,
               status: "FAIL" as const,
@@ -1354,7 +1556,8 @@ export async function mutateWorkspace(
         ],
       };
       const retainedDrawDatasets = data.datasets.filter(isRetainableRawDataset);
-      const isLargeDrawUniverse = data.datasets.length > 50 && retainedDrawDatasets.length === 0;
+      const isLargeDrawUniverse =
+        data.datasets.length > 50 && retainedDrawDatasets.length === 0;
       const drawBreadth = computeBreadthSummary(results.results);
       const storedDrawRows = isLargeDrawUniverse
         ? results.results.filter((r) => r.status === "PASS").slice(0, 60)
@@ -1365,7 +1568,11 @@ export async function mutateWorkspace(
         research: definition,
         description,
         drawReport: isLargeDrawUniverse
-          ? { ...drawReport, matches: drawReport.matches.slice(0, 20), excluded: drawReport.excluded.slice(0, 10) }
+          ? {
+              ...drawReport,
+              matches: drawReport.matches.slice(0, 20),
+              excluded: drawReport.excluded.slice(0, 10),
+            }
           : drawReport,
         patternRecipe: { points: strokePoints, windowBars, minPatternFit },
         soulGenome,
@@ -1394,7 +1601,10 @@ export async function mutateWorkspace(
       };
       // Hard D1 compactness guard for large Nifty 500 pattern scans: keep persisted x1_scans.payload strictly < 40 KB.
       let serializedDrawPayload = JSON.stringify(payload);
-      if (isLargeDrawUniverse && new TextEncoder().encode(serializedDrawPayload).byteLength > 38_000) {
+      if (
+        isLargeDrawUniverse &&
+        new TextEncoder().encode(serializedDrawPayload).byteLength > 38_000
+      ) {
         payload.results.results = payload.results.results.map((r) => ({
           ...r,
           reasons: r.reasons.slice(0, 1),
@@ -1403,12 +1613,15 @@ export async function mutateWorkspace(
           const step = Math.ceil(payload.patternRecipe.points.length / 64);
           payload.patternRecipe = {
             ...payload.patternRecipe,
-            points: payload.patternRecipe.points.filter((_, idx) => idx % step === 0),
+            points: payload.patternRecipe.points.filter(
+              (_, idx) => idx % step === 0,
+            ),
           };
         }
         serializedDrawPayload = JSON.stringify(payload);
         while (
-          (payload.results.results.length > 15 || payload.drawReport.matches.length > 8) &&
+          (payload.results.results.length > 15 ||
+            payload.drawReport.matches.length > 8) &&
           new TextEncoder().encode(serializedDrawPayload).byteLength > 38_000
         ) {
           if (payload.drawReport.matches.length > 8) {
@@ -1416,7 +1629,10 @@ export async function mutateWorkspace(
               ...payload.drawReport,
               matches: payload.drawReport.matches.slice(
                 0,
-                Math.max(8, Math.floor(payload.drawReport.matches.length * 0.7)),
+                Math.max(
+                  8,
+                  Math.floor(payload.drawReport.matches.length * 0.7),
+                ),
               ),
               excluded: payload.drawReport.excluded.slice(0, 5),
             };
@@ -1433,7 +1649,11 @@ export async function mutateWorkspace(
       const id = crypto.randomUUID();
       await persistReservedScan(db, {
         reservationId: reservation.id,
-        subject, id, requestKey: requestId, mode: "ADVANCED", name,
+        subject,
+        id,
+        requestKey: requestId,
+        mode: "ADVANCED",
+        name,
         payload: serializedDrawPayload,
         digest: await digest(payload),
         completedAt: asOf,
@@ -1450,7 +1670,10 @@ export async function mutateWorkspace(
         matches: results.results.filter((r) => r.status === "PASS"),
         totalEvaluated: results.eligible,
       });
-      const projection = await projectResearchSnapshot({ ...payload, results }, false);
+      const projection = await projectResearchSnapshot(
+        { ...payload, results },
+        false,
+      );
       return {
         id,
         results: projection.payload.results,
@@ -1469,7 +1692,8 @@ export async function mutateWorkspace(
     const hasCustomCsv =
       typeof input.customCsv === "string" &&
       input.customCsv.trim().length > 0 &&
-      (definition.universePreset === undefined || definition.universePreset === "CUSTOM_CSV");
+      (definition.universePreset === undefined ||
+        definition.universePreset === "CUSTOM_CSV");
     if (!hasCustomCsv && isIntradayInterval(definition.interval)) {
       throw new HttpError(
         400,
@@ -1492,7 +1716,8 @@ export async function mutateWorkspace(
     }
     const minimumBars = requiredScanBars(rule.ast);
     const signature = await digest(
-      definition.universePreset === "CUSTOM_CSV" && typeof input.customCsv === "string"
+      definition.universePreset === "CUSTOM_CSV" &&
+        typeof input.customCsv === "string"
         ? { definition, csvDigest: await digest(input.customCsv) }
         : definition,
     );
@@ -1500,7 +1725,12 @@ export async function mutateWorkspace(
     if (prior) return prior;
     const reservation = await reserveScanSlot(db, subject, scanTier, requestId);
     if (reservation.reusedCompletedScanId) {
-      const completed = await replayOwnedScan(db, subject, requestId, signature);
+      const completed = await replayOwnedScan(
+        db,
+        subject,
+        requestId,
+        signature,
+      );
       if (completed) return completed;
       throw new HttpError(503, "The prior scan could not be confirmed.");
     }
@@ -1508,11 +1738,15 @@ export async function mutateWorkspace(
       const canUsePackedNifty50 =
         definition.interval === "1d" &&
         !definition.instrumentIds?.length &&
-        !(typeof input.customCsv === "string" && input.customCsv.trim().length > 0) &&
+        !(
+          typeof input.customCsv === "string" &&
+          input.customCsv.trim().length > 0
+        ) &&
         (definition.universePreset === "MARKET" ||
           definition.universePreset === "NIFTY_50" ||
           (!definition.universePreset &&
-            (definition.universe === "CONNECTED_MARKETS" || definition.universe === "NIFTY_500")));
+            (definition.universe === "CONNECTED_MARKETS" ||
+              definition.universe === "NIFTY_500")));
       const packedRun = canUsePackedNifty50
         ? await evaluateNifty50PackedScan([rule], { minimumBars })
         : null;
@@ -1567,7 +1801,9 @@ export async function mutateWorkspace(
                 discovered,
                 deferred: 0,
                 excluded,
-                coveragePct: Math.round((packedReport.eligible / discovered) * 100),
+                coveragePct: Math.round(
+                  (packedReport.eligible / discovered) * 100,
+                ),
               },
               results: packedReport,
             };
@@ -1624,7 +1860,10 @@ export async function mutateWorkspace(
             ? "CLASSIC"
             : "BUILD";
       const asOfMs = Date.parse(asOf) || Date.now();
-      const historyWindow = historyWindowForInterval(definition.interval, asOfMs);
+      const historyWindow = historyWindowForInterval(
+        definition.interval,
+        asOfMs,
+      );
       const direction = inferSignalDirection(formula);
       const ruleSignature = await computeRuleSignature(
         formula,
@@ -1633,7 +1872,9 @@ export async function mutateWorkspace(
         direction,
       );
       const frozenMemory = await captureFrozenSoulMemory(subject, asOfMs);
-      const originalMatches = results.results.filter((r) => r.status === "PASS");
+      const originalMatches = results.results.filter(
+        (r) => r.status === "PASS",
+      );
       const soulMemory = rankMatchesWithSoulMemory({
         matches: originalMatches,
         frozen: frozenMemory,
@@ -1648,7 +1889,8 @@ export async function mutateWorkspace(
           ? input.rerunOfScanId
           : null;
       const rerunMode: RerunMode =
-        input.rerunMode === "RERUN_LATEST" || input.rerunMode === "REPRODUCE_ORIGINAL"
+        input.rerunMode === "RERUN_LATEST" ||
+        input.rerunMode === "REPRODUCE_ORIGINAL"
           ? input.rerunMode
           : rerunOfScanId
             ? "RERUN_LATEST"
@@ -1679,9 +1921,14 @@ export async function mutateWorkspace(
         createdAt: asOf,
       });
       const isLargeUniverse =
-        (Boolean(packedRun) || datasets.length > 50) && retainedDatasets.length === 0;
+        (Boolean(packedRun) || datasets.length > 50) &&
+        retainedDatasets.length === 0;
       const breadth = computeBreadthSummary(results.results);
-      const storedRows = compactScanResultsForStorage(results.results, formula, isLargeUniverse);
+      const storedRows = compactScanResultsForStorage(
+        results.results,
+        formula,
+        isLargeUniverse,
+      );
       const compactSoulMemory = isLargeUniverse
         ? { ...soulMemory, rankings: soulMemory.rankings.slice(0, 40) }
         : soulMemory;
@@ -1722,7 +1969,9 @@ export async function mutateWorkspace(
         soulMemory: compactSoulMemory,
         breadth,
         preflight: compactPreflight,
-        sourceExclusions: isLargeUniverse ? data.excluded.slice(0, 10) : data.excluded,
+        sourceExclusions: isLargeUniverse
+          ? data.excluded.slice(0, 10)
+          : data.excluded,
         replay,
         ...(soulGenome ? { soulGenome } : {}),
         backtest:
@@ -1757,7 +2006,10 @@ export async function mutateWorkspace(
       };
       // Hard D1 compactness guard for large Nifty 500 scans: keep persisted x1_scans.payload strictly < 40 KB.
       let serializedPayload = JSON.stringify(payload);
-      if (isLargeUniverse && new TextEncoder().encode(serializedPayload).byteLength > 38_000) {
+      if (
+        isLargeUniverse &&
+        new TextEncoder().encode(serializedPayload).byteLength > 38_000
+      ) {
         // Strip secondary proof lines first, then trim ranked match list so payload always stays < 40 KB.
         payload.results.results = payload.results.results.map((r) => ({
           ...r,
@@ -1777,7 +2029,11 @@ export async function mutateWorkspace(
       }
       await persistReservedScan(db, {
         reservationId: reservation.id,
-        subject, id, requestKey: requestId, mode, name,
+        subject,
+        id,
+        requestKey: requestId,
+        mode,
+        name,
         payload: serializedPayload,
         digest: await digest(payload),
         completedAt: asOf,
@@ -1803,7 +2059,10 @@ export async function mutateWorkspace(
               results: results.results.map((r) => ({
                 instrumentId: r.instrumentId,
                 status: r.status,
-                reasons: r.status === "PASS" ? r.reasons.slice(0, 3) : r.reasons.slice(0, 1),
+                reasons:
+                  r.status === "PASS"
+                    ? r.reasons.slice(0, 3)
+                    : r.reasons.slice(0, 1),
                 latestEventAt: r.latestEventAt,
                 source: r.source,
                 ...(r.metrics ? { metrics: r.metrics } : {}),

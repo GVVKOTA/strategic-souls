@@ -2,10 +2,10 @@
 import { useEffect, useState } from "react";
 import { Copy, Plus, MoveUp, MoveDown, Trash2, Info } from "lucide-react";
 import {
+  type RuleConditionOp,
   type RuleTree,
   type assessEvidence,
 } from "../../../backend/services/research/research";
-import type { SimpleRule } from "../../../backend/engines/scan";
 import { api, Panel, number, moment } from "../../components/workspace/shared";
 import { EmpiricalProbabilityChart } from "./evidence-charts";
 export function ResearchInfo({
@@ -28,12 +28,25 @@ export function ResearchInfo({
 const fields = [
   ["close", "Latest close/reference"],
   ["sma20", "SMA (20)"],
+  ["sma50", "SMA (50)"],
+  ["sma200", "SMA (200)"],
+  ["ema9", "EMA (9)"],
   ["ema20", "EMA (20)"],
+  ["ema21", "EMA (21)"],
+  ["ema50", "EMA (50)"],
   ["rsi14", "Wilder RSI (14)"],
   ["changepct", "Change (%)"],
   ["macd", "MACD (12,26)"],
+  ["macdsignal", "MACD Signal (9)"],
+  ["macdhist", "MACD Histogram"],
+  ["bbupper20", "Bollinger Upper (20,2)"],
+  ["bblower20", "Bollinger Lower (20,2)"],
   ["volume", "Volume"],
   ["atr14", "ATR (14)"],
+  ["adx14", "ADX (14)"],
+  ["plusdi14", "+DI (14)"],
+  ["minusdi14", "-DI (14)"],
+  ["mfi14", "MFI (14)"],
   ["pe", "P/E"],
   ["pb", "P/B"],
   ["roe", "ROE (%)"],
@@ -44,6 +57,16 @@ const fields = [
   ["iv", "IV (%)"],
   ["earningsindays", "Days to earnings"],
   ["yield10y", "10Y yield (%)"],
+] as const;
+const RULE_OPS: readonly [RuleConditionOp, string][] = [
+  [">", ">"],
+  [">=", ">="],
+  ["<", "<"],
+  ["<=", "<="],
+  ["==", "=="],
+  ["!=", "!="],
+  ["crossesAbove", "Crosses above"],
+  ["crossesBelow", "Crosses below"],
 ];
 const leaf = (): RuleTree => ({
   kind: "condition",
@@ -54,11 +77,15 @@ export function RuleEditor({
   onChange,
   path = "1",
   depth = 0,
+  isNegated = false,
+  onRemoveNegate,
 }: {
   tree: RuleTree;
   onChange: (value: RuleTree) => void;
   path?: string;
   depth?: number;
+  isNegated?: boolean;
+  onRemoveNegate?: () => void;
 }) {
   const [drag, setDrag] = useState<number | null>(null);
   function reorder(from: number, to: number) {
@@ -106,36 +133,75 @@ export function RuleEditor({
                   ...tree,
                   rule: {
                     ...tree.rule,
-                    op: e.target.value as SimpleRule["op"],
+                    op: e.target.value as RuleConditionOp,
                   },
                 })
               }
             >
-              {[">", ">=", "<", "<=", "==", "!="].map((op) => (
-                <option key={op}>{op}</option>
+              {RULE_OPS.map(([op, label]) => (
+                <option value={op} key={op}>
+                  {label}
+                </option>
               ))}
             </select>
           </label>
-          <label>
-            <span className="ss-rule-label">Threshold</span>
-            <input
-              type="number"
-              step="any"
-              min={-1000000}
-              max={1000000}
-              aria-label={`Rule ${path} threshold`}
-              value={Number.isFinite(tree.rule.value) ? tree.rule.value : ""}
-              onChange={(e) =>
-                onChange({
-                  ...tree,
-                  rule: {
-                    ...tree.rule,
-                    value: e.target.value === "" ? NaN : Number(e.target.value),
-                  },
-                })
-              }
-            />
-          </label>
+          {tree.rule.rightField ? (
+            <label>
+              <span className="ss-rule-label">Target</span>
+              <select
+                aria-label={`Rule ${path} target indicator`}
+                value={tree.rule.rightField}
+                onChange={(e) => {
+                  const nextVal = e.target.value;
+                  if (nextVal === "__NUMBER__") {
+                    const { rightField: _removed, ...rest } = tree.rule;
+                    void _removed;
+                    onChange({
+                      ...tree,
+                      rule: {
+                        ...rest,
+                        value: Number.isFinite(rest.value) ? rest.value : 0,
+                      },
+                    });
+                  } else {
+                    onChange({
+                      ...tree,
+                      rule: { ...tree.rule, rightField: nextVal },
+                    });
+                  }
+                }}
+              >
+                {fields.map(([value, label]) => (
+                  <option value={value} key={value}>
+                    {label}
+                  </option>
+                ))}
+                <option value="__NUMBER__">Numeric threshold…</option>
+              </select>
+            </label>
+          ) : (
+            <label>
+              <span className="ss-rule-label">Threshold</span>
+              <input
+                type="number"
+                step="any"
+                min={-1000000}
+                max={1000000}
+                aria-label={`Rule ${path} threshold`}
+                value={Number.isFinite(tree.rule.value) ? tree.rule.value : ""}
+                onChange={(e) =>
+                  onChange({
+                    ...tree,
+                    rule: {
+                      ...tree.rule,
+                      value:
+                        e.target.value === "" ? NaN : Number(e.target.value),
+                    },
+                  })
+                }
+              />
+            </label>
+          )}
         </div>
       ) : tree.kind === "NOT" ? (
         <>
@@ -154,6 +220,8 @@ export function RuleEditor({
             onChange={(child) => onChange({ kind: "NOT", child })}
             path={path + ".not"}
             depth={depth + 1}
+            isNegated
+            onRemoveNegate={() => onChange(tree.child)}
           />
         </>
       ) : (
@@ -172,7 +240,10 @@ export function RuleEditor({
                 <option value="ANY">ANY / OR</option>
               </select>
             </label>
-            <span className="ss-rule-count">{tree.children.length} {tree.children.length === 1 ? "rule" : "rules"}</span>
+            <span className="ss-rule-count">
+              {tree.children.length}{" "}
+              {tree.children.length === 1 ? "rule" : "rules"}
+            </span>
           </div>
           {tree.children.map((child, i) => (
             <div
@@ -222,10 +293,16 @@ export function RuleEditor({
                   className="x1-icon-button"
                   disabled={tree.children.length >= 12}
                   aria-label={`Duplicate rule ${path}.${i + 1}`}
-                  onClick={() => onChange({
-                    ...tree, children: [...tree.children.slice(0, i + 1),
-                      structuredClone(child), ...tree.children.slice(i + 1)],
-                  })}
+                  onClick={() =>
+                    onChange({
+                      ...tree,
+                      children: [
+                        ...tree.children.slice(0, i + 1),
+                        structuredClone(child),
+                        ...tree.children.slice(i + 1),
+                      ],
+                    })
+                  }
                 >
                   <Copy size={14} />
                 </button>
@@ -277,14 +354,20 @@ export function RuleEditor({
           </div>
         </>
       )}
-      {tree.kind !== "NOT" && depth < 6 && (
+      {tree.kind !== "NOT" && (isNegated || depth < 6) && (
         <button
           type="button"
           className="x1-text-button x2-negate"
-          aria-pressed={false}
-          onClick={() => onChange({ kind: "NOT", child: tree })}
+          aria-pressed={isNegated}
+          onClick={() =>
+            isNegated
+              ? onRemoveNegate?.()
+              : onChange({ kind: "NOT", child: tree })
+          }
         >
-          <span className="x2-negate-box" aria-hidden="true" />
+          <span className="x2-negate-box" aria-hidden="true">
+            {isNegated ? "✓" : ""}
+          </span>
           <span>Negate {tree.kind === "condition" ? "rule" : "group"}</span>
         </button>
       )}

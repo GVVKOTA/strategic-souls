@@ -11,6 +11,7 @@ type Props = {
   fallbackHref?: string;
   fallbackLabel?: string;
   compact?: boolean;
+  nonInteractive?: boolean;
   reloadKey?: number;
 };
 
@@ -23,11 +24,14 @@ export function TradingViewEmbed({
   fallbackHref = "https://www.tradingview.com/markets/",
   fallbackLabel = "Open on TradingView",
   compact = false,
+  nonInteractive = false,
   reloadKey = 0,
 }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [attempt, setAttempt] = useState(0);
-  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [status, setStatus] = useState<"loading" | "ready" | "error">(
+    "loading",
+  );
   const configJson = JSON.stringify(config);
 
   useEffect(() => {
@@ -71,6 +75,10 @@ export function TradingViewEmbed({
       frame.style.border = "0";
       frame.style.colorScheme = "light";
       frame.style.background = "transparent";
+      if (nonInteractive) {
+        frame.style.pointerEvents = "none";
+        frame.tabIndex = -1;
+      }
       frame.addEventListener(
         "load",
         () => {
@@ -103,12 +111,21 @@ export function TradingViewEmbed({
       document.removeEventListener("securitypolicyviolation", onPolicy);
       root.replaceChildren();
     };
-  }, [scriptUrl, configJson, title, attempt, reloadKey]);
+  }, [scriptUrl, configJson, title, attempt, reloadKey, nonInteractive]);
 
   return (
     <div
-      className={"tv-embed-shell" + (className ? ` ${className}` : "")}
-      style={{ height, position: "relative", width: "100%", overflow: "hidden" }}
+      className={
+        "tv-embed-shell" +
+        (nonInteractive ? " is-non-interactive" : "") +
+        (className ? ` ${className}` : "")
+      }
+      style={{
+        height,
+        position: "relative",
+        width: "100%",
+        overflow: "hidden",
+      }}
     >
       <div
         ref={hostRef}
@@ -118,6 +135,7 @@ export function TradingViewEmbed({
           height: "100%",
           opacity: status === "error" ? 0 : 1,
           transition: "opacity 160ms ease",
+          pointerEvents: nonInteractive ? "none" : undefined,
         }}
       />
       {status === "loading" && (

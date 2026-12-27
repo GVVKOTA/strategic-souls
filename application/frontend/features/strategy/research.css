@@ -38,14 +38,18 @@
 }
 .x2-condition-fields {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 64px 85px;
-  gap: 6px;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.85fr) minmax(0, 0.95fr);
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
 }
 .x2-condition-fields label,
 .x2-condition-fields select,
 .x2-condition-fields input {
   min-width: 0;
   width: 100%;
+  box-sizing: border-box;
 }
 .x2-condition-fields input,
 .x2-condition-fields select {

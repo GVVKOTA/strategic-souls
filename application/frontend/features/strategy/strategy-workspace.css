@@ -6,7 +6,10 @@
   --strategy-spacing: 24px;
   gap: var(--strategy-spacing);
   min-width: 0;
-  font: 400 1rem/1.5 Inter, "Segoe UI", sans-serif;
+  font:
+    400 1rem/1.5 Inter,
+    "Segoe UI",
+    sans-serif;
 }
 @media (max-width: 767px) {
   .ss-strategy-workspace {
@@ -19,7 +22,9 @@
   gap: var(--strategy-spacing);
   min-width: 0;
 }
-.x1-app[data-section="strategy"] .ss-strategy-workspace .ve-strategy-results-col {
+.x1-app[data-section="strategy"]
+  .ss-strategy-workspace
+  .ve-strategy-results-col {
   position: static;
 }
 .ss-strategy-workspace :is(.ss-v3-results-card, .x53-graveyard-shell) {
@@ -28,11 +33,17 @@
 .ss-strategy-workspace .ss-v3-results-card {
   container: scan-results / inline-size;
 }
-.x1-app[data-section="strategy"] .ss-strategy-workspace :is(#ss-v3-strategy-heading, #ss-v3-results-heading, .x53-graveyard-title) {
-  font: 600 clamp(1.25rem, 1rem + 0.65vw, 1.65rem)/1.2 "Space Grotesk", Inter, sans-serif;
+.x1-app[data-section="strategy"]
+  .ss-strategy-workspace
+  :is(#ss-v3-strategy-heading, #ss-v3-results-heading, .x53-graveyard-title) {
+  font:
+    600 clamp(1.25rem, 1rem + 0.65vw, 1.65rem)/1.2 "Space Grotesk",
+    Inter,
+    sans-serif;
   letter-spacing: -0.025em;
 }
-.ss-strategy-workspace :is(.x54-field-label, .ss-rule-label, .ss-rule-count, .x51-chip) {
+.ss-strategy-workspace
+  :is(.x54-field-label, .ss-rule-label, .ss-rule-count, .x51-chip) {
   font-size: 0.875rem;
   line-height: 1.35;
 }
@@ -49,7 +60,16 @@
   flex-wrap: wrap;
   row-gap: 8px;
 }
-.x1-app[data-section="strategy"] .ss-strategy-workspace :is(.ss-v3-seg-btn, .x54-quota-info-btn, .ss-v31-tool-btn, .x51-chip, .x1-secondary, .x51-accent-btn) {
+.x1-app[data-section="strategy"]
+  .ss-strategy-workspace
+  :is(
+    .ss-v3-seg-btn,
+    .x54-quota-info-btn,
+    .ss-v31-tool-btn,
+    .x51-chip,
+    .x1-secondary,
+    .x51-accent-btn
+  ) {
   min-height: 44px;
 }
 .ss-strategy-workspace .ss-x3-tf-grid-3 {
@@ -126,6 +146,9 @@
 .ss-strategy-workspace .x2-condition-fields {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
 }
 .ss-strategy-workspace .x2-rule-node .x2-rule-node .x2-condition-fields {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -133,15 +156,21 @@
 .ss-strategy-workspace .x2-condition-fields > label {
   display: grid;
   gap: 5px;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
 }
 .ss-strategy-workspace .x2-condition-fields > label:first-child {
   grid-column: 1 / -1;
 }
 .ss-strategy-workspace .x2-rule-node :is(input, select) {
   min-width: 0;
+  width: 100%;
   max-width: 100%;
   min-height: 44px;
-  font-size: 1rem;
+  padding: 8px 10px;
+  box-sizing: border-box;
+  font-size: 0.95rem;
   border-radius: 8px;
 }
 .ss-strategy-workspace .x2-rule-tools {
@@ -152,7 +181,9 @@
   flex-flow: row wrap;
   gap: 2px;
 }
-.ss-strategy-workspace .x2-rule-child:has(> .x2-rule-condition) > .x2-rule-tools {
+.ss-strategy-workspace
+  .x2-rule-child:has(> .x2-rule-condition)
+  > .x2-rule-tools {
   grid-column: 2;
 }
 .ss-strategy-workspace .x2-rule-tools button {
@@ -164,22 +195,34 @@
   font-size: 0.875rem;
   margin-block: 0;
 }
-@container scan-rule (min-width: 400px) {
-  .ss-strategy-workspace .x2-rule-child > .x2-rule-condition .x2-condition-fields {
-    grid-template-columns: minmax(0, 1fr) minmax(96px, 0.43fr) minmax(96px, 0.43fr);
+@container scan-rule (min-width: 480px) {
+  .ss-strategy-workspace
+    .x2-rule-child
+    > .x2-rule-condition
+    .x2-condition-fields {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.9fr) minmax(0, 0.95fr);
   }
-  .ss-strategy-workspace .x2-rule-child > .x2-rule-condition .x2-condition-fields > label:first-child {
+  .ss-strategy-workspace
+    .x2-rule-child
+    > .x2-rule-condition
+    .x2-condition-fields
+    > label:first-child {
     grid-column: auto;
   }
 }
 @container scan-rule (max-width: 254px) {
-  .ss-strategy-workspace .x2-rule-child:has(> .x2-rule-condition) > .x2-rule-tools {
+  .ss-strategy-workspace
+    .x2-rule-child:has(> .x2-rule-condition)
+    > .x2-rule-tools {
     grid-column: 1 / -1;
     justify-self: start;
   }
 }
 @container scan-rule (max-width: 180px) {
-  .ss-strategy-workspace .x2-rule-child > .x2-rule-condition .x2-condition-fields {
+  .ss-strategy-workspace
+    .x2-rule-child
+    > .x2-rule-condition
+    .x2-condition-fields {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -294,7 +337,13 @@
   line-height: 1.3;
   overflow-wrap: anywhere;
 }
-.ss-strategy-workspace :is(.x53-graveyard-card-top time, .ss-archive-meta, .ss-archive-counts, .ss-archive-disclosure .x1-caption) {
+.ss-strategy-workspace
+  :is(
+    .x53-graveyard-card-top time,
+    .ss-archive-meta,
+    .ss-archive-counts,
+    .ss-archive-disclosure .x1-caption
+  ) {
   font-size: 0.875rem;
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
@@ -316,7 +365,10 @@
 .ss-strategy-workspace .x53-graveyard-main code {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: 400 0.875rem/1.45 "IBM Plex Mono", Consolas, monospace;
+  font:
+    400 0.875rem/1.45 "IBM Plex Mono",
+    Consolas,
+    monospace;
 }
 .ss-strategy-workspace .ss-v3-graveyard-actions {
   display: flex;

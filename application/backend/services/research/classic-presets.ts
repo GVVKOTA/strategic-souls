@@ -66,7 +66,11 @@ export const CLASSIC_50_PRESETS: readonly ClassicPreset[] = Object.freeze([
     minBars: 21,
     requiresOhlc: false,
     requiresVolume: false,
-    synonyms: ["ema 20 breakout", "price crosses above 20 ema", "short term trend turn up"],
+    synonyms: [
+      "ema 20 breakout",
+      "price crosses above 20 ema",
+      "short term trend turn up",
+    ],
     note: "Prior closed bar close <= EMA(20) and latest closed bar close > EMA(20).",
   },
   {
@@ -86,7 +90,11 @@ export const CLASSIC_50_PRESETS: readonly ClassicPreset[] = Object.freeze([
     minBars: 21,
     requiresOhlc: false,
     requiresVolume: false,
-    synonyms: ["ema 20 breakdown", "price crosses below 20 ema", "short term trend turn down"],
+    synonyms: [
+      "ema 20 breakdown",
+      "price crosses below 20 ema",
+      "short term trend turn down",
+    ],
     note: "Prior closed bar close >= EMA(20) and latest closed bar close < EMA(20).",
   },
   {
@@ -106,7 +114,11 @@ export const CLASSIC_50_PRESETS: readonly ClassicPreset[] = Object.freeze([
     minBars: 51,
     requiresOhlc: false,
     requiresVolume: false,
-    synonyms: ["ema crossover", "20 50 ema bullish cross", "swing trend crossover"],
+    synonyms: [
+      "ema crossover",
+      "20 50 ema bullish cross",
+      "swing trend crossover",
+    ],
     note: "20-bar EMA <= 50-bar EMA on prior closed bar and > 50-bar EMA on latest closed bar.",
   },
   {
@@ -186,7 +198,11 @@ export const CLASSIC_50_PRESETS: readonly ClassicPreset[] = Object.freeze([
     minBars: 35,
     requiresOhlc: false,
     requiresVolume: false,
-    synonyms: ["macd crosses above signal", "macd buy cross", "momentum turn up"],
+    synonyms: [
+      "macd crosses above signal",
+      "macd buy cross",
+      "momentum turn up",
+    ],
     note: "MACD(12,26) <= Signal(9) on bar t-1 and MACD(12,26) > Signal(9) on bar t.",
   },
   {
@@ -206,7 +222,11 @@ export const CLASSIC_50_PRESETS: readonly ClassicPreset[] = Object.freeze([
     minBars: 35,
     requiresOhlc: false,
     requiresVolume: false,
-    synonyms: ["macd crosses below signal", "macd sell cross", "momentum turn down"],
+    synonyms: [
+      "macd crosses below signal",
+      "macd sell cross",
+      "momentum turn down",
+    ],
     note: "MACD(12,26) >= Signal(9) on bar t-1 and MACD(12,26) < Signal(9) on bar t.",
   },
   {
@@ -226,7 +246,11 @@ export const CLASSIC_50_PRESETS: readonly ClassicPreset[] = Object.freeze([
     minBars: 22,
     requiresOhlc: true,
     requiresVolume: false,
-    synonyms: ["donchian 20 breakout", "monthly high breakout", "resistance breakout"],
+    synonyms: [
+      "donchian 20 breakout",
+      "monthly high breakout",
+      "resistance breakout",
+    ],
     note: "close[t] > MAX(high[t-20..t-1]) and close[t-1] <= MAX(high[t-21..t-2]), excluding active bar high.",
   },
   {
@@ -246,7 +270,11 @@ export const CLASSIC_50_PRESETS: readonly ClassicPreset[] = Object.freeze([
     minBars: 22,
     requiresOhlc: true,
     requiresVolume: false,
-    synonyms: ["donchian 20 breakdown", "monthly low breakdown", "support breakdown"],
+    synonyms: [
+      "donchian 20 breakdown",
+      "monthly low breakdown",
+      "support breakdown",
+    ],
     note: "close[t] < MIN(low[t-20..t-1]) and close[t-1] >= MIN(low[t-21..t-2]), excluding active bar low.",
   },
   {
@@ -366,7 +394,11 @@ export const CLASSIC_50_PRESETS: readonly ClassicPreset[] = Object.freeze([
     minBars: 200,
     requiresOhlc: false,
     requiresVolume: false,
-    synonyms: ["200 day moving average", "long term uptrend filter", "above 200 sma"],
+    synonyms: [
+      "200 day moving average",
+      "long term uptrend filter",
+      "above 200 sma",
+    ],
     note: "close[t] > SMA(close, 200)[t] (requires at least 200 completed bars).",
   },
   {
@@ -386,7 +418,11 @@ export const CLASSIC_50_PRESETS: readonly ClassicPreset[] = Object.freeze([
     minBars: 200,
     requiresOhlc: false,
     requiresVolume: false,
-    synonyms: ["below 200 sma", "long term downtrend filter", "200 day average below"],
+    synonyms: [
+      "below 200 sma",
+      "long term downtrend filter",
+      "200 day average below",
+    ],
     note: "close[t] < SMA(close, 200)[t] (requires at least 200 completed bars).",
   },
   {
@@ -426,7 +462,11 @@ export const CLASSIC_50_PRESETS: readonly ClassicPreset[] = Object.freeze([
     minBars: 201,
     requiresOhlc: false,
     requiresVolume: false,
-    synonyms: ["death cross", "50 200 sma cross down", "major bearish crossover"],
+    synonyms: [
+      "death cross",
+      "50 200 sma cross down",
+      "major bearish crossover",
+    ],
     note: "SMA(50) >= SMA(200) on bar t-1 and SMA(50) < SMA(200) on bar t.",
   },
   {
@@ -446,7 +486,11 @@ export const CLASSIC_50_PRESETS: readonly ClassicPreset[] = Object.freeze([
     minBars: 21,
     requiresOhlc: false,
     requiresVolume: false,
-    synonyms: ["bollinger upper breakout", "bbands upper cross", "volatility expansion up"],
+    synonyms: [
+      "bollinger upper breakout",
+      "bbands upper cross",
+      "volatility expansion up",
+    ],
     note: "close[t-1] <= BB_upper(20,2)[t-1] and close[t] > BB_upper(20,2)[t].",
   },
   {
@@ -466,7 +510,11 @@ export const CLASSIC_50_PRESETS: readonly ClassicPreset[] = Object.freeze([
     minBars: 21,
     requiresOhlc: false,
     requiresVolume: false,
-    synonyms: ["bollinger lower breakdown", "bbands lower cross", "oversold band extension"],
+    synonyms: [
+      "bollinger lower breakdown",
+      "bbands lower cross",
+      "oversold band extension",
+    ],
     note: "close[t-1] >= BB_lower(20,2)[t-1] and close[t] < BB_lower(20,2)[t].",
   },
   {
@@ -506,7 +554,11 @@ export const CLASSIC_50_PRESETS: readonly ClassicPreset[] = Object.freeze([
     minBars: 16,
     requiresOhlc: true,
     requiresVolume: false,
-    synonyms: ["dmi bullish crossover", "directional movement up", "plus di cross"],
+    synonyms: [
+      "dmi bullish crossover",
+      "directional movement up",
+      "plus di cross",
+    ],
     note: "Wilder +DI(14) <= -DI(14) on bar t-1 and +DI(14) > -DI(14) on bar t.",
   },
   {
@@ -526,7 +578,11 @@ export const CLASSIC_50_PRESETS: readonly ClassicPreset[] = Object.freeze([
     minBars: 16,
     requiresOhlc: true,
     requiresVolume: false,
-    synonyms: ["dmi bearish crossover", "directional movement down", "minus di cross"],
+    synonyms: [
+      "dmi bearish crossover",
+      "directional movement down",
+      "minus di cross",
+    ],
     note: "Wilder -DI(14) <= +DI(14) on bar t-1 and -DI(14) > +DI(14) on bar t.",
   },
   {
@@ -626,7 +682,11 @@ export const CLASSIC_50_PRESETS: readonly ClassicPreset[] = Object.freeze([
     minBars: 21,
     requiresOhlc: false,
     requiresVolume: true,
-    synonyms: ["double volume", "2x volume spike", "heavy institutional volume"],
+    synonyms: [
+      "double volume",
+      "2x volume spike",
+      "heavy institutional volume",
+    ],
     note: "volume[t] >= 2 * SMA(volume[t-20..t-1]) with positive volume required across the window.",
   },
   {
@@ -646,7 +706,11 @@ export const CLASSIC_50_PRESETS: readonly ClassicPreset[] = Object.freeze([
     minBars: 12,
     requiresOhlc: true,
     requiresVolume: false,
-    synonyms: ["two week high breakout", "10 day high breakout", "short term range breakout"],
+    synonyms: [
+      "two week high breakout",
+      "10 day high breakout",
+      "short term range breakout",
+    ],
     note: "close[t] > MAX(high[t-10..t-1]) and close[t-1] <= MAX(high[t-11..t-2]), excluding active bar high.",
   },
   {
@@ -666,7 +730,11 @@ export const CLASSIC_50_PRESETS: readonly ClassicPreset[] = Object.freeze([
     minBars: 12,
     requiresOhlc: true,
     requiresVolume: false,
-    synonyms: ["two week low breakdown", "10 day low breakdown", "short term support break"],
+    synonyms: [
+      "two week low breakdown",
+      "10 day low breakdown",
+      "short term support break",
+    ],
     note: "close[t] < MIN(low[t-10..t-1]) and close[t-1] >= MIN(low[t-11..t-2]), excluding active bar low.",
   },
   {
@@ -837,7 +905,8 @@ export const CLASSIC_50_PRESETS: readonly ClassicPreset[] = Object.freeze([
     label: "Bollinger bandwidth expansion",
     shortDescription:
       "Bollinger(20,2) bandwidth expands more than 20% above its prior 20-bar average bandwidth.",
-    formula: "bbwidth(close, 20, 2) > lag(sma(bbwidth(close, 20, 2), 20), 1) * 1.2",
+    formula:
+      "bbwidth(close, 20, 2) > lag(sma(bbwidth(close, 20, 2), 20), 1) * 1.2",
     params: { period: 20, stdDev: 2, expansionRatio: 1.2 },
     prerequisites: ["close", "Bollinger Bandwidth(20,2)", "SMA(BBW,20)"],
     ruleType: "state",
@@ -846,7 +915,11 @@ export const CLASSIC_50_PRESETS: readonly ClassicPreset[] = Object.freeze([
     minBars: 40,
     requiresOhlc: false,
     requiresVolume: false,
-    synonyms: ["volatility squeeze release", "bbw expansion", "bollinger squeeze breakout"],
+    synonyms: [
+      "volatility squeeze release",
+      "bbw expansion",
+      "bollinger squeeze breakout",
+    ],
     note: "BBW(20,2)[t] > 1.20 * SMA(BBW(20,2), 20)[t-1].",
   },
   {
@@ -886,7 +959,11 @@ export const CLASSIC_50_PRESETS: readonly ClassicPreset[] = Object.freeze([
     minBars: 15,
     requiresOhlc: true,
     requiresVolume: false,
-    synonyms: ["low atr percentage", "quiet range compression", "natr below 1.5%"],
+    synonyms: [
+      "low atr percentage",
+      "quiet range compression",
+      "natr below 1.5%",
+    ],
     note: "close[t] > 0 and 100 * ATR(14)[t] / close[t] < 1.5.",
   },
   {
@@ -897,7 +974,8 @@ export const CLASSIC_50_PRESETS: readonly ClassicPreset[] = Object.freeze([
     label: "Price rise with strong volume",
     shortDescription:
       "Price closes higher than the previous bar while volume reaches at least 1.5× the prior 20-bar average.",
-    formula: "all(close > lag(close, 1), volume >= lag(sma(volume, 20), 1) * 1.5)",
+    formula:
+      "all(close > lag(close, 1), volume >= lag(sma(volume, 20), 1) * 1.5)",
     params: { volumeLookback: 20, volumeMultiplier: 1.5 },
     prerequisites: ["close", "volume", "SMA(volume,20)"],
     ruleType: "state",
@@ -906,7 +984,11 @@ export const CLASSIC_50_PRESETS: readonly ClassicPreset[] = Object.freeze([
     minBars: 21,
     requiresOhlc: false,
     requiresVolume: true,
-    synonyms: ["accumulation day", "up bar on high volume", "bullish volume expansion"],
+    synonyms: [
+      "accumulation day",
+      "up bar on high volume",
+      "bullish volume expansion",
+    ],
     note: "close[t] > close[t-1] and volume[t] >= 1.5 * SMA(volume[t-20..t-1]).",
   },
   {
@@ -927,7 +1009,11 @@ export const CLASSIC_50_PRESETS: readonly ClassicPreset[] = Object.freeze([
     minBars: 5,
     requiresOhlc: false,
     requiresVolume: true,
-    synonyms: ["on balance volume rising", "obv uptrend", "volume accumulation streak"],
+    synonyms: [
+      "on balance volume rising",
+      "obv uptrend",
+      "volume accumulation streak",
+    ],
     note: "Three strictly increasing closed-bar On-Balance Volume steps.",
   },
   {
@@ -948,7 +1034,11 @@ export const CLASSIC_50_PRESETS: readonly ClassicPreset[] = Object.freeze([
     minBars: 5,
     requiresOhlc: false,
     requiresVolume: true,
-    synonyms: ["on balance volume falling", "obv downtrend", "volume distribution streak"],
+    synonyms: [
+      "on balance volume falling",
+      "obv downtrend",
+      "volume distribution streak",
+    ],
     note: "Three strictly decreasing closed-bar On-Balance Volume steps.",
   },
   {
@@ -988,7 +1078,10 @@ export const CLASSIC_50_PRESETS: readonly ClassicPreset[] = Object.freeze([
     minBars: 16,
     requiresOhlc: true,
     requiresVolume: true,
-    synonyms: ["money flow index oversold bounce", "volume weighted rsi cross above 20"],
+    synonyms: [
+      "money flow index oversold bounce",
+      "volume weighted rsi cross above 20",
+    ],
     note: "MFI(14)[t-1] <= 20 and MFI(14)[t] > 20.",
   },
   {
@@ -1008,7 +1101,10 @@ export const CLASSIC_50_PRESETS: readonly ClassicPreset[] = Object.freeze([
     minBars: 16,
     requiresOhlc: true,
     requiresVolume: true,
-    synonyms: ["money flow index overbought cross down", "volume weighted rsi cross below 80"],
+    synonyms: [
+      "money flow index overbought cross down",
+      "volume weighted rsi cross below 80",
+    ],
     note: "MFI(14)[t-1] >= 80 and MFI(14)[t] < 80.",
   },
   {
@@ -1105,15 +1201,18 @@ export const LEGACY_CLASSIC_PRESET_ALIASES: Readonly<Record<string, string>> =
     "classic-33-close-cross-above-bb-mid": "classic-32-close-cross-above-sma20",
     "classic-34-close-cross-below-bb-mid": "classic-33-close-cross-below-sma20",
     "classic-35-bb-width-lowest-20": "classic-40-bollinger-bandwidth-expansion",
-    "classic-36-bb-width-increasing": "classic-40-bollinger-bandwidth-expansion",
+    "classic-36-bb-width-increasing":
+      "classic-40-bollinger-bandwidth-expansion",
     "classic-37-atr-above-median": "classic-41-atr14-above-2pct-price",
     "classic-38-atr-below-median": "classic-42-atr14-below-1-5pct-price",
     "classic-39-breakout-20-high": "classic-09-20bar-high-breakout",
     "classic-40-breakdown-20-low": "classic-10-20bar-low-breakdown",
     "classic-41-adx-above-25": "classic-22-adx14-above-25",
     "classic-42-adx-below-20": "classic-22-adx14-above-25",
-    "classic-43-plusdi-above-minusdi": "classic-23-plusdi14-cross-above-minusdi14",
-    "classic-44-plusdi-cross-above-minusdi": "classic-23-plusdi14-cross-above-minusdi14",
+    "classic-43-plusdi-above-minusdi":
+      "classic-23-plusdi14-cross-above-minusdi14",
+    "classic-44-plusdi-cross-above-minusdi":
+      "classic-23-plusdi14-cross-above-minusdi14",
     "classic-45-volume-above-1-5x": "classic-11-volume-surge-1-5x",
     "classic-46-volume-above-2x": "classic-29-volume-surge-2x",
     "classic-47-close-above-prev-high": "classic-30-10bar-high-breakout",
@@ -1134,13 +1233,18 @@ export function findClassicPresetByFormula(
   formula: string,
 ): ClassicPreset | undefined {
   try {
-    return classicPresetsByCanonicalFormula.get(compileFormula(formula).formula);
+    return classicPresetsByCanonicalFormula.get(
+      compileFormula(formula).formula,
+    );
   } catch {
     return undefined;
   }
 }
 const classicPresetsByCanonicalFormula = new Map(
-  CLASSIC_50_PRESETS.map((preset) => [compileFormula(preset.formula).formula, preset]),
+  CLASSIC_50_PRESETS.map((preset) => [
+    compileFormula(preset.formula).formula,
+    preset,
+  ]),
 );
 export function searchClassicPresets(
   query = "",
@@ -1148,28 +1252,41 @@ export function searchClassicPresets(
 ): readonly ClassicPreset[] {
   const normalizedCategory = category || "ALL";
   const q = query.trim().toLowerCase();
-  return CLASSIC_50_PRESETS.filter((preset) => {
-    if (
-      normalizedCategory !== "ALL" &&
-      preset.category !== normalizedCategory
-    ) {
-      return false;
-    }
-    if (!q) return true;
-    const haystack = [
+  const inCategory = CLASSIC_50_PRESETS.filter(
+    (preset) =>
+      normalizedCategory === "ALL" || preset.category === normalizedCategory,
+  );
+  if (!q) return inCategory;
+  const tokens = q.split(/\s+/).filter(Boolean);
+  const scored: { preset: ClassicPreset; score: number }[] = [];
+  for (const preset of inCategory) {
+    const label = preset.label.toLowerCase();
+    const synonyms = preset.synonyms.join(" ").toLowerCase();
+    const meta = [
       preset.rankCode,
       `#${preset.rankCode}`,
-      preset.label,
-      preset.shortDescription,
       preset.category,
       preset.ruleType,
       preset.signalBias,
-      preset.formula,
-      ...preset.prerequisites,
-      ...preset.synonyms,
     ]
       .join(" ")
       .toLowerCase();
-    return q.split(/\s+/).every((token) => haystack.includes(token));
-  });
+    const desc = preset.shortDescription.toLowerCase();
+    const technical = [preset.formula, ...preset.prerequisites]
+      .join(" ")
+      .toLowerCase();
+    const haystack = `${label} ${synonyms} ${meta} ${desc} ${technical}`;
+    if (!tokens.every((token) => haystack.includes(token))) continue;
+    let score = 0;
+    for (const token of tokens) {
+      if (label.includes(token)) score += 100;
+      else if (synonyms.includes(token) || meta.includes(token)) score += 40;
+      else if (desc.includes(token)) score += 20;
+      else score += 5;
+    }
+    if (label.includes(q)) score += 50;
+    scored.push({ preset, score });
+  }
+  scored.sort((a, b) => b.score - a.score || a.preset.number - b.preset.number);
+  return scored.map((entry) => entry.preset);
 }

@@ -1,5 +1,12 @@
 "use client";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   BookmarkPlus,
   Eraser,
@@ -30,11 +37,20 @@ import {
   type Notice,
   type SavedPatternRecord,
 } from "../../components/workspace/shared";
-import { cancelMarketScan, MarketScanStoppedError, waitForMarketScan, type MarketScanProgress } from "./market-scan-client";
+import {
+  cancelMarketScan,
+  MarketScanStoppedError,
+  waitForMarketScan,
+  type MarketScanProgress,
+} from "./market-scan-client";
 import { resultPhase } from "./scan-helpers";
 import { triggerGoFeedback } from "../../components/workspace/go-feedback";
 type Props = {
-  initialRecipe?: { points: DrawPoint[]; windowBars: number; minPatternFit: number };
+  initialRecipe?: {
+    points: DrawPoint[];
+    windowBars: number;
+    minPatternFit: number;
+  };
   authenticated: boolean;
   onRequireAuth?: () => void;
   scanName?: string;
@@ -47,12 +63,17 @@ type Props = {
   instrumentIds?: string[];
   savedPatterns?: SavedPatternRecord[];
   onPatternSaved?: () => Promise<void> | void;
+  quotaExhausted?: boolean;
+  quotaLimitMessage?: string;
+  onTemplateSelected?: (label: string) => void;
   busy: boolean;
-  onScanComplete: (res: MarketScanProgress & {
-    id: string;
-    drawReport?: DrawScanReport;
-    soulGenome?: SoulGenomeReport;
-  }) => Promise<void> | void;
+  onScanComplete: (
+    res: MarketScanProgress & {
+      id: string;
+      drawReport?: DrawScanReport;
+      soulGenome?: SoulGenomeReport;
+    },
+  ) => Promise<void> | void;
   onOpenAsset: (id: string) => void;
   notify: Notice;
 };
@@ -109,7 +130,11 @@ function NormalizedOverlaySvg({ match }: { match: DrawMatchResult }) {
       .join(" ");
   const seriesDelta = s[s.length - 1] - s[0];
   const seriesStroke =
-    seriesDelta > 1e-6 ? "#42CF91" : seriesDelta < -1e-6 ? "#EF666A" : "#929CA7";
+    seriesDelta > 1e-6
+      ? "#42CF91"
+      : seriesDelta < -1e-6
+        ? "#EF666A"
+        : "#929CA7";
   return (
     <svg
       viewBox="0 0 220 64"
@@ -125,12 +150,7 @@ function NormalizedOverlaySvg({ match }: { match: DrawMatchResult }) {
         strokeWidth="1.7"
         strokeDasharray="4 3"
       />
-      <path
-        d={toPath(s)}
-        fill="none"
-        stroke={seriesStroke}
-        strokeWidth="2"
-      />
+      <path d={toPath(s)} fill="none" stroke={seriesStroke} strokeWidth="2" />
     </svg>
   );
 }
@@ -154,6 +174,9 @@ export default function PatternDrawCanvas({
   watchlistId,
   savedPatterns = [],
   onPatternSaved,
+  quotaExhausted = false,
+  quotaLimitMessage = "",
+  onTemplateSelected,
   busy,
   onScanComplete,
   onOpenAsset,
@@ -181,8 +204,12 @@ export default function PatternDrawCanvas({
   const [localName, setLocalName] = useState("");
   const [localNameError, setLocalNameError] = useState("");
   const [shapeError, setShapeError] = useState("");
+  const [drawError, setDrawError] = useState("");
+  const [canvasReady, setCanvasReady] = useState(false);
   const [windowBars, setWindowBars] = useState(initialRecipe?.windowBars ?? 20);
-  const [minPatternFit, setMinPatternFit] = useState(initialRecipe?.minPatternFit ?? 75);
+  const [minPatternFit, setMinPatternFit] = useState(
+    initialRecipe?.minPatternFit ?? 75,
+  );
   const [submitting, setSubmitting] = useState(false);
   const [savingPattern, setSavingPattern] = useState(false);
   const [lastReport, setLastReport] = useState<DrawScanReport | null>(null);
@@ -309,6 +336,7 @@ export default function PatternDrawCanvas({
   }, [points]);
   useEffect(() => {
     renderCanvas();
+    queueMicrotask(() => setCanvasReady(true));
   }, [renderCanvas, fullscreen]);
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -330,7 +358,10 @@ export default function PatternDrawCanvas({
     );
     const y = Math.max(
       0,
-      Math.min(1, 1 - (e.clientY - rect.top - 16) / Math.max(1, rect.height - 32)),
+      Math.min(
+        1,
+        1 - (e.clientY - rect.top - 16) / Math.max(1, rect.height - 32),
+      ),
     );
     return { x, y };
   }
@@ -355,7 +386,10 @@ export default function PatternDrawCanvas({
   }
   function handlePointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
     // Ignore secondary touches (e.g. accidental palm or second finger) while an active stroke is in progress
-    if (activePointerId.current !== null && activePointerId.current !== e.pointerId) {
+    if (
+      activePointerId.current !== null &&
+      activePointerId.current !== e.pointerId
+    ) {
       return;
     }
     if (e.button !== 0 && e.pointerType === "mouse") return;
@@ -422,13 +456,24 @@ export default function PatternDrawCanvas({
       });
     }
   }
-  function applyTemplate(templateId: string, pts: readonly DrawPoint[]) {
-    if (points.length > 0 && !activeTemplate && !window.confirm("Replace the current drawing? You can undo this.")) return;
+  function applyTemplate(
+    templateId: string,
+    pts: readonly DrawPoint[],
+    label?: string,
+  ) {
+    if (
+      points.length > 0 &&
+      !activeTemplate &&
+      !window.confirm("Replace the current drawing? You can undo this.")
+    )
+      return;
     if (points.length > 0) pushHistory(points);
     setActiveTemplate(templateId);
     setEraseMode(false);
     setShapeError("");
+    setDrawError("");
     setPoints([...pts]);
+    if (label) onTemplateSelected?.(label);
   }
   function handleUndo() {
     const previous = history.at(-1);
@@ -482,7 +527,11 @@ export default function PatternDrawCanvas({
         requestId: crypto.randomUUID(),
       });
       await onPatternSaved?.();
-      triggerGoFeedback("Pattern saved", `pattern-${crypto.randomUUID()}`, true);
+      triggerGoFeedback(
+        "Pattern saved",
+        `pattern-${crypto.randomUUID()}`,
+        true,
+      );
       notify("Pattern saved privately to your account.");
     } catch (err) {
       notify(
@@ -495,13 +544,23 @@ export default function PatternDrawCanvas({
   }
   async function runDrawScan() {
     setShapeError("");
+    setDrawError("");
+    if (quotaExhausted) {
+      setDrawError(
+        quotaLimitMessage ||
+          "Advanced daily scan limit reached. Try again after 12:00 am IST.",
+      );
+      return;
+    }
     if (!authenticated) {
       onRequireAuth?.();
       return;
     }
     const trimmedName = effectiveName.trim();
     if ([...trimmedName].length < 3) {
-      const msg = trimmedName ? "Enter a Soul name of at least 3 characters." : "Enter a Soul name.";
+      const msg = trimmedName
+        ? "Enter a Soul name of at least 3 characters."
+        : "Enter a Soul name.";
       if (onRequireName) {
         onRequireName(msg);
       } else {
@@ -519,7 +578,8 @@ export default function PatternDrawCanvas({
     if (submitting || busy) return;
     const input = {
       action: "run-draw-scan",
-      ...(universePreset && universePreset !== "MARKET" && { scopeIntent: "EXPLICIT" }),
+      ...(universePreset &&
+        universePreset !== "MARKET" && { scopeIntent: "EXPLICIT" }),
       scanRequestVersion: SCAN_REQUEST_VERSION,
       name: trimmedName,
       description: `Pattern similarity search (${windowBars}-bar lookback, min fit ${minPatternFit}%).`,
@@ -542,10 +602,12 @@ export default function PatternDrawCanvas({
     abortRef.current = ctrl;
     setSubmitting(true);
     try {
-      const initial = await api<MarketScanProgress & {
-        drawReport?: DrawScanReport;
-        soulGenome?: SoulGenomeReport;
-      }>(
+      const initial = await api<
+        MarketScanProgress & {
+          drawReport?: DrawScanReport;
+          soulGenome?: SoulGenomeReport;
+        }
+      >(
         "/api/strategy/scan",
         {
           ...input,
@@ -558,7 +620,9 @@ export default function PatternDrawCanvas({
       let resolvedReport = res.drawReport ?? null;
       if (!resolvedReport) {
         try {
-          const saved = await api<{ payload?: { drawReport?: DrawScanReport } }>(
+          const saved = await api<{
+            payload?: { drawReport?: DrawScanReport };
+          }>(
             "/api/x1/workspace?scanId=" + encodeURIComponent(res.id),
             undefined,
             { signal: ctrl.signal, timeoutMs: 15_000 },
@@ -571,21 +635,38 @@ export default function PatternDrawCanvas({
       }
       if (!mounted.current || ctrl.signal.aborted) return;
       setLastReport(resolvedReport);
-      await onScanComplete({ ...res, ...(resolvedReport ? { drawReport: resolvedReport } : {}) });
+      await onScanComplete({
+        ...res,
+        ...(resolvedReport ? { drawReport: resolvedReport } : {}),
+      });
       request.current = null;
-      if (mounted.current && !ctrl.signal.aborted) notify(resultPhase(res) === "PARTIAL" ? "Some market data was unavailable. Partial results were saved." : "Pattern scan complete.");
+      if (mounted.current && !ctrl.signal.aborted)
+        notify(
+          resultPhase(res) === "PARTIAL"
+            ? "Some market data was unavailable. Partial results were saved."
+            : "Pattern scan complete.",
+        );
     } catch (err) {
       const errStatus = (err as { status?: number })?.status;
-      if (err instanceof MarketScanStoppedError || (typeof errStatus === "number" && errStatus >= 400 && errStatus < 500)) {
+      if (
+        err instanceof MarketScanStoppedError ||
+        (typeof errStatus === "number" && errStatus >= 400 && errStatus < 500)
+      ) {
         request.current = null;
       }
       if (!mounted.current || ctrl.signal.aborted) return;
-      notify(
-        err instanceof Error ? err.message : "Pattern scan could not complete.",
-        true,
-      );
+      const msg =
+        err instanceof Error ? err.message : "Pattern scan could not complete.";
+      setDrawError(msg);
+      if (errStatus === 429) {
+        void onPatternSaved?.();
+      }
+      notify(msg, true);
     } finally {
-      if (mounted.current) { setSubmitting(false); setJob(null); }
+      if (mounted.current) {
+        setSubmitting(false);
+        setJob(null);
+      }
     }
   }
   function cancelPointerStroke() {
@@ -657,7 +738,7 @@ export default function PatternDrawCanvas({
                 type="button"
                 className={"ss-v31-tpl-card" + (active ? " is-active" : "")}
                 aria-pressed={active}
-                onClick={() => applyTemplate(tpl.id, tpl.points)}
+                onClick={() => applyTemplate(tpl.id, tpl.points, tpl.label)}
                 title={tpl.description}
               >
                 <TemplateThumbnail points={tpl.points} active={active} />
@@ -679,8 +760,9 @@ export default function PatternDrawCanvas({
                     (activeTemplate === `saved:${sp.id}` ? " is-active" : "")
                   }
                   onClick={() => {
-                    applyTemplate(`saved:${sp.id}`, sp.payload.points);
-                    if (sp.payload.windowBars) setWindowBars(sp.payload.windowBars);
+                    applyTemplate(`saved:${sp.id}`, sp.payload.points, sp.name);
+                    if (sp.payload.windowBars)
+                      setWindowBars(sp.payload.windowBars);
                     if (sp.payload.minPatternFit) {
                       setMinPatternFit(sp.payload.minPatternFit);
                     }
@@ -696,28 +778,56 @@ export default function PatternDrawCanvas({
       {/* Canvas Container (inline or fullscreen modal surface) */}
       <CanvasShell
         ref={(element: HTMLDivElement | HTMLDialogElement | null) => {
-          fullscreenDialogRef.current = element instanceof HTMLDialogElement ? element : null;
+          fullscreenDialogRef.current =
+            element instanceof HTMLDialogElement ? element : null;
         }}
-        className={
-          "ss-v31-canvas-shell" + (fullscreen ? " is-fullscreen" : "")
+        className={"ss-v31-canvas-shell" + (fullscreen ? " is-fullscreen" : "")}
+        aria-label={
+          fullscreen ? "Fullscreen pattern drawing canvas" : undefined
         }
-        aria-label={fullscreen ? "Fullscreen pattern drawing canvas" : undefined}
-        onCancel={fullscreen ? (event) => {
-          event.preventDefault();
-          toggleFullscreen(false);
-        } : undefined}
+        onCancel={
+          fullscreen
+            ? (event) => {
+                event.preventDefault();
+                toggleFullscreen(false);
+              }
+            : undefined
+        }
       >
-        <div className="ss-v31-canvas-toolbar" style={{ flexWrap: "wrap", gap: 6 }}>
-          <div className="ss-v31-canvas-tools" style={{ flexWrap: "wrap", gap: 6 }}>
-            <button type="button" className={"ss-v31-tool-btn" + (!eraseMode ? " is-teal-active" : "")}
-              style={{ padding: "0 10px", minHeight: 36, whiteSpace: "nowrap", flexShrink: 0 }}
-              aria-pressed={!eraseMode} onClick={() => setEraseMode(false)}>
-              <PenTool size={14} aria-hidden="true" /><span>Draw</span>
+        <div
+          className="ss-v31-canvas-toolbar"
+          style={{ flexWrap: "wrap", gap: 6 }}
+        >
+          <div
+            className="ss-v31-canvas-tools"
+            style={{ flexWrap: "wrap", gap: 6 }}
+          >
+            <button
+              type="button"
+              className={
+                "ss-v31-tool-btn" + (!eraseMode ? " is-teal-active" : "")
+              }
+              style={{
+                padding: "0 10px",
+                minHeight: 36,
+                whiteSpace: "nowrap",
+                flexShrink: 0,
+              }}
+              aria-pressed={!eraseMode}
+              onClick={() => setEraseMode(false)}
+            >
+              <PenTool size={14} aria-hidden="true" />
+              <span>Draw</span>
             </button>
             <button
               type="button"
               className="ss-v31-tool-btn"
-              style={{ padding: "0 8px", minHeight: 36, whiteSpace: "nowrap", flexShrink: 0 }}
+              style={{
+                padding: "0 8px",
+                minHeight: 36,
+                whiteSpace: "nowrap",
+                flexShrink: 0,
+              }}
               disabled={history.length === 0}
               onClick={handleUndo}
               title="Undo"
@@ -728,7 +838,12 @@ export default function PatternDrawCanvas({
             <button
               type="button"
               className="ss-v31-tool-btn"
-              style={{ padding: "0 8px", minHeight: 36, whiteSpace: "nowrap", flexShrink: 0 }}
+              style={{
+                padding: "0 8px",
+                minHeight: 36,
+                whiteSpace: "nowrap",
+                flexShrink: 0,
+              }}
               disabled={!redo.length}
               onClick={handleRedo}
               title="Redo"
@@ -741,7 +856,12 @@ export default function PatternDrawCanvas({
               className={
                 "ss-v31-tool-btn" + (eraseMode ? " is-teal-active" : "")
               }
-              style={{ padding: "0 10px", minHeight: 36, whiteSpace: "nowrap", flexShrink: 0 }}
+              style={{
+                padding: "0 10px",
+                minHeight: 36,
+                whiteSpace: "nowrap",
+                flexShrink: 0,
+              }}
               aria-pressed={eraseMode}
               onClick={() => setEraseMode((v) => !v)}
             >
@@ -751,7 +871,12 @@ export default function PatternDrawCanvas({
             <button
               type="button"
               className="ss-v31-tool-btn"
-              style={{ padding: "0 10px", minHeight: 36, whiteSpace: "nowrap", flexShrink: 0 }}
+              style={{
+                padding: "0 10px",
+                minHeight: 36,
+                whiteSpace: "nowrap",
+                flexShrink: 0,
+              }}
               disabled={points.length === 0}
               onClick={handleClear}
             >
@@ -759,11 +884,19 @@ export default function PatternDrawCanvas({
               <span>Clear</span>
             </button>
           </div>
-          <div className="ss-v31-canvas-tools" style={{ flexWrap: "nowrap", gap: 6, flexShrink: 0 }}>
+          <div
+            className="ss-v31-canvas-tools"
+            style={{ flexWrap: "nowrap", gap: 6, flexShrink: 0 }}
+          >
             <button
               type="button"
               className="ss-v31-tool-btn"
-              style={{ padding: "0 10px", minHeight: 36, whiteSpace: "nowrap", flexShrink: 0 }}
+              style={{
+                padding: "0 10px",
+                minHeight: 36,
+                whiteSpace: "nowrap",
+                flexShrink: 0,
+              }}
               disabled={savingPattern || points.length < 2}
               onClick={() => void saveCustomPattern()}
               title="Save pattern privately"
@@ -775,8 +908,15 @@ export default function PatternDrawCanvas({
               ref={fullscreenToggleRef}
               type="button"
               className="ss-v31-tool-btn"
-              style={{ padding: "0 8px", minHeight: 36, whiteSpace: "nowrap", flexShrink: 0 }}
-              aria-label={fullscreen ? "Exit fullscreen drawing" : "Expand drawing canvas"}
+              style={{
+                padding: "0 8px",
+                minHeight: 36,
+                whiteSpace: "nowrap",
+                flexShrink: 0,
+              }}
+              aria-label={
+                fullscreen ? "Exit fullscreen drawing" : "Expand drawing canvas"
+              }
               onClick={() => toggleFullscreen(!fullscreen)}
             >
               {fullscreen ? (
@@ -790,21 +930,36 @@ export default function PatternDrawCanvas({
             </button>
           </div>
         </div>
-        <canvas
-          ref={canvasRef}
-          className={
-            "x51-draw-canvas ss-v31-draw-canvas" +
-            (fullscreen ? " is-fullscreen" : "")
-          }
-          aria-label="Draw price trajectory left to right"
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={finishPointer}
-          onPointerCancel={(event) => {
-            if (activePointerId.current === event.pointerId) cancelPointerStroke();
-          }}
-          onLostPointerCapture={finishPointer}
-        />
+        <div style={{ position: "relative" }}>
+          {!canvasReady && (
+            <div
+              className="ve-skel"
+              aria-hidden="true"
+              style={{
+                position: "absolute",
+                inset: 0,
+                borderRadius: 10,
+                pointerEvents: "none",
+              }}
+            />
+          )}
+          <canvas
+            ref={canvasRef}
+            className={
+              "x51-draw-canvas ss-v31-draw-canvas" +
+              (fullscreen ? " is-fullscreen" : "")
+            }
+            aria-label="Draw price trajectory left to right"
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={finishPointer}
+            onPointerCancel={(event) => {
+              if (activePointerId.current === event.pointerId)
+                cancelPointerStroke();
+            }}
+            onLostPointerCapture={finishPointer}
+          />
+        </div>
       </CanvasShell>
       {shapeError && (
         <p className="x54-inline-error" role="alert" style={{ margin: 0 }}>
@@ -835,20 +990,38 @@ export default function PatternDrawCanvas({
           )}
         </label>
       )}
-      {submitting && job?.jobId && <div className="x1-actions">
-        <progress aria-label="Draw scan progress" value={job.progress ?? 0} max={100} />
-        <button type="button" className="x1-secondary" onClick={() => {
-          if (!job.jobId) return;
-          const controller = abortRef.current;
-          void cancelMarketScan(job.jobId).then((status) => {
-            if (status.state === "CANCELLED" && mounted.current && abortRef.current === controller) {
-              request.current = null;
-              controller?.abort();
-              notify("Scan cancelled. Your scan quota was not charged.");
-            }
-          }).catch((error: Error) => notify(error.message, true));
-        }}>Cancel</button>
-      </div>}
+      {submitting && job?.jobId && (
+        <div className="x1-actions">
+          <progress
+            aria-label="Draw scan progress"
+            value={job.progress ?? 0}
+            max={100}
+          />
+          <button
+            type="button"
+            className="x1-secondary"
+            onClick={() => {
+              if (!job.jobId) return;
+              const controller = abortRef.current;
+              void cancelMarketScan(job.jobId)
+                .then((status) => {
+                  if (
+                    status.state === "CANCELLED" &&
+                    mounted.current &&
+                    abortRef.current === controller
+                  ) {
+                    request.current = null;
+                    controller?.abort();
+                    notify("Scan cancelled. Your scan quota was not charged.");
+                  }
+                })
+                .catch((error: Error) => notify(error.message, true));
+            }}
+          >
+            Cancel
+          </button>
+        </div>
+      )}
       {/* Single clean Similarity slider */}
       <label className="ss-v31-slider-row" htmlFor="ss-v31-similarity-slider">
         <span className="ss-v31-slider-head">
@@ -890,11 +1063,22 @@ export default function PatternDrawCanvas({
           />
         </label>
       </details>
+      {quotaExhausted && quotaLimitMessage && (
+        <div className="ve-amber-notice" role="status" style={{ margin: 0 }}>
+          {quotaLimitMessage}
+        </div>
+      )}
+      {drawError && (
+        <div className="x1-callout" role="alert" style={{ margin: 0 }}>
+          <strong>Pattern scan could not complete</strong>
+          <div style={{ marginTop: 4 }}>{drawError}</div>
+        </div>
+      )}
       {/* Primary High-Visibility CTA */}
       <button
         type="button"
         className="ss-v3-run-cta ve-primary-cta"
-        disabled={submitting || busy || points.length < 2}
+        disabled={submitting || busy || points.length < 2 || quotaExhausted}
         aria-busy={submitting}
         onClick={() => void runDrawScan()}
       >
@@ -932,8 +1116,8 @@ export default function PatternDrawCanvas({
                   </div>
                   <NormalizedOverlaySvg match={m} />
                   <p className="x1-caption" style={{ margin: 0 }}>
-                    {m.windowStartAt.slice(0, 10)} → {m.windowEndAt.slice(0, 10)} ·{" "}
-                    r={m.correlation.toFixed(2)}
+                    {m.windowStartAt.slice(0, 10)} →{" "}
+                    {m.windowEndAt.slice(0, 10)} · r={m.correlation.toFixed(2)}
                   </p>
                   <p className="x1-caption" style={{ margin: 0 }}>
                     Dashed teal: your drawing · Solid: observed closes

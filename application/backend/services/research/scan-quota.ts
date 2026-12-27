@@ -1,7 +1,7 @@
 /**
  * Strategic Souls V3.1 — Atomic, Race-Safe Scan Quota State Machine.
  * - Classic: 20 SUCCESSFULLY COMPLETED scans per account per Asia/Kolkata civil day (resets 00:00 IST).
- * - Advanced: 1 SUCCESSFULLY COMPLETED scan per rolling 60 minutes (no midnight reset).
+ * - Advanced (Rule Builder, Discover, Draw): 20 SUCCESSFULLY COMPLETED scans per account per Asia/Kolkata civil day (resets 00:00 IST).
  * - Failed/blocked runs release reservation and NEVER deduct user allowance.
  * - Valid completed scans with zero matching stocks DO count toward allowance.
  */
@@ -9,8 +9,9 @@ import type { database } from "../../../database/queries/repository";
 import { HttpError } from "../../middleware/security";
 export type QuotaDb = ReturnType<typeof database>;
 export const CLASSIC_DAILY_LIMIT = 20;
-export const ADVANCED_ROLLING_LIMIT = 1;
-export const ADVANCED_ROLLING_WINDOW_MS = 60 * 60 * 1000;
+export const ADVANCED_DAILY_LIMIT = 20;
+export const ADVANCED_ROLLING_LIMIT = ADVANCED_DAILY_LIMIT;
+export const ADVANCED_ROLLING_WINDOW_MS = 24 * 60 * 60 * 1000;
 export const RESERVATION_LEASE_MS = 90 * 1000;
 export type ScanQuotaTier = "CLASSIC" | "ADVANCED";
 export type ScanQuotaSummary = {
@@ -23,8 +24,11 @@ export type ScanQuotaSummary = {
   };
   advanced: {
     limit: number;
+    used: number;
     usedInWindow: number;
     remaining: number;
+    istDay: string;
+    resetsAtUTC: string;
     rollingWindowMinutes: number;
     lastCompletedAtUTC: string | null;
     nextEligibleAtUTC: string | null;
@@ -37,6 +41,19 @@ const IST_DATE_FMT = new Intl.DateTimeFormat("en-CA", {
   month: "2-digit",
   day: "2-digit",
 });
+const IST_TIME_FMT = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata",
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+});
+/** Formats a UTC ISO timestamp as concise Asia/Kolkata local time (e.g. "11:41 am IST"). */
+export function formatIstTime(utcIso: string | null | undefined): string {
+  if (!utcIso) return "12:00 am IST";
+  const ms = Date.parse(utcIso);
+  if (!Number.isFinite(ms)) return "12:00 am IST";
+  return `${IST_TIME_FMT.format(new Date(ms)).toLowerCase()} IST`;
+}
 /** Returns YYYY-MM-DD in IANA Asia/Kolkata civil calendar day. */
 export function istCalendarDay(nowMs: number): string {
   return IST_DATE_FMT.format(new Date(nowMs));
@@ -52,7 +69,10 @@ export function nextIstMidnightUtc(nowMs: number): string {
   }
   return new Date(nextMidnightUtcMs).toISOString();
 }
-async function expireStaleReservations(db: QuotaDb, nowIso: string): Promise<void> {
+async function expireStaleReservations(
+  db: QuotaDb,
+  nowIso: string,
+): Promise<void> {
   try {
     await db
       .prepare(
@@ -72,9 +92,6 @@ export async function getScanQuotaSummary(
   const nowIso = new Date(nowMs).toISOString();
   const istDay = istCalendarDay(nowMs);
   const resetsAtUTC = nextIstMidnightUtc(nowMs);
-  const windowStartIso = new Date(
-    nowMs - ADVANCED_ROLLING_WINDOW_MS,
-  ).toISOString();
   // The predicates ignore expired leases. A quota read never mutates account state.
   const [classicRow, advRow] = await Promise.all([
     db
@@ -88,21 +105,21 @@ export async function getScanQuotaSummary(
     db
       .prepare(
         `SELECT
-           MAX(CASE WHEN state='COMPLETED' AND completed_at > ? THEN completed_at END) AS last_completed,
-           SUM(CASE WHEN (state='COMPLETED' AND completed_at > ?) OR (state IN ('RESERVED','RUNNING') AND lease_expires_at >= ?) THEN 1 ELSE 0 END) AS active_count
+           MAX(CASE WHEN state='COMPLETED' AND ist_day=? THEN completed_at END) AS last_completed,
+           SUM(CASE WHEN (state='COMPLETED' AND ist_day=?) OR (state IN ('RESERVED','RUNNING') AND lease_expires_at >= ?) THEN 1 ELSE 0 END) AS active_count
          FROM x51_scan_reservations
          WHERE subject=? AND tier='ADVANCED'`,
       )
-      .bind(windowStartIso, windowStartIso, nowIso, subject)
+      .bind(istDay, istDay, nowIso, subject)
       .first<{ last_completed: string | null; active_count: number | null }>(),
   ]);
-  if (!classicRow || !advRow) throw new Error("Scan quota summary unavailable.");
+  if (!classicRow || !advRow)
+    throw new Error("Scan quota summary unavailable.");
   const classicUsed = Number(classicRow.n);
   const advCompletedAt = advRow.last_completed;
-  const advActiveCount = Number(advRow.active_count ?? 0);
-  const nextEligibleAtUTC = advCompletedAt
-    ? new Date(Date.parse(advCompletedAt) + ADVANCED_ROLLING_WINDOW_MS).toISOString()
-    : null;
+  const advUsed = Number(advRow.active_count ?? 0);
+  const advRemaining = Math.max(0, ADVANCED_DAILY_LIMIT - advUsed);
+  const nextEligibleAtUTC = advRemaining === 0 ? resetsAtUTC : null;
   return {
     classic: {
       limit: CLASSIC_DAILY_LIMIT,
@@ -112,10 +129,13 @@ export async function getScanQuotaSummary(
       resetsAtUTC,
     },
     advanced: {
-      limit: ADVANCED_ROLLING_LIMIT,
-      usedInWindow: Math.min(ADVANCED_ROLLING_LIMIT, advActiveCount),
-      remaining: Math.max(0, ADVANCED_ROLLING_LIMIT - advActiveCount),
-      rollingWindowMinutes: 60,
+      limit: ADVANCED_DAILY_LIMIT,
+      used: advUsed,
+      usedInWindow: Math.min(ADVANCED_DAILY_LIMIT, advUsed),
+      remaining: advRemaining,
+      istDay,
+      resetsAtUTC,
+      rollingWindowMinutes: 1440,
       lastCompletedAtUTC: advCompletedAt,
       nextEligibleAtUTC,
     },
@@ -141,9 +161,6 @@ export async function reserveScanSlot(
   const nowIso = new Date(nowMs).toISOString();
   const leaseExpiresAt = new Date(nowMs + RESERVATION_LEASE_MS).toISOString();
   const istDay = istCalendarDay(nowMs);
-  const windowStartIso = new Date(
-    nowMs - ADVANCED_ROLLING_WINDOW_MS,
-  ).toISOString();
   await expireStaleReservations(db, nowIso);
   // Check if this exact idempotencyKey already has a reservation row
   const existing = await db
@@ -210,7 +227,7 @@ export async function reserveScanSlot(
       const nextReset = nextIstMidnightUtc(nowMs);
       throw new HttpError(
         429,
-        `Classic scan allowance reached (${CLASSIC_DAILY_LIMIT}/${CLASSIC_DAILY_LIMIT} completed scans for ${istDay} IST). Resets at ${nextReset} (00:00 IST).`,
+        `Classic scan allowance reached (${CLASSIC_DAILY_LIMIT}/${CLASSIC_DAILY_LIMIT} completed scans for ${istDay} IST). Resets at ${formatIstTime(nextReset)}.`,
       );
     }
   } else {
@@ -219,14 +236,11 @@ export async function reserveScanSlot(
         `INSERT OR IGNORE INTO x51_scan_reservations
            (id, subject, tier, idempotency_key, ist_day, state, lease_expires_at, completed_at, scan_id, created_at)
          SELECT ?, ?, 'ADVANCED', ?, ?, 'RESERVED', ?, NULL, NULL, ?
-         WHERE NOT EXISTS (
-           SELECT 1 FROM x51_scan_reservations
+         WHERE (
+           SELECT count(*) FROM x51_scan_reservations
            WHERE subject=? AND tier='ADVANCED'
-             AND (
-               (state='COMPLETED' AND completed_at > ?)
-               OR (state IN ('RESERVED','RUNNING') AND lease_expires_at >= ?)
-             )
-         )`,
+             AND ((state='COMPLETED' AND ist_day=?) OR (state IN ('RESERVED','RUNNING') AND lease_expires_at >= ?))
+         ) < ?`,
       )
       .bind(
         reservationId,
@@ -236,18 +250,16 @@ export async function reserveScanSlot(
         leaseExpiresAt,
         nowIso,
         subject,
-        windowStartIso,
+        istDay,
         nowIso,
+        ADVANCED_DAILY_LIMIT,
       )
       .run();
     if (!res.meta.changes) {
-      const summary = await getScanQuotaSummary(db, subject, nowMs);
-      const nextText = summary.advanced.nextEligibleAtUTC
-        ? ` Next eligible at ${summary.advanced.nextEligibleAtUTC}.`
-        : " Another Advanced scan is currently active.";
+      const nextReset = nextIstMidnightUtc(nowMs);
       throw new HttpError(
         429,
-        `Advanced scan limit is 1 completed scan per rolling 60 minutes.${nextText}`,
+        `Advanced scan allowance reached (${ADVANCED_DAILY_LIMIT}/${ADVANCED_DAILY_LIMIT} completed scans for ${istDay} IST). Resets at ${formatIstTime(nextReset)}.`,
       );
     }
   }
@@ -268,27 +280,62 @@ export async function persistReservedScan(
   },
 ): Promise<void> {
   if (new TextEncoder().encode(scan.payload).byteLength > 1_500_000)
-    throw new HttpError(413, "This scan snapshot is too large. Narrow the instrument selection and retry.");
+    throw new HttpError(
+      413,
+      "This scan snapshot is too large. Narrow the instrument selection and retry.",
+    );
   // A Worker/DB failure cannot leave a saved result and an uncharged reservation.
   const [stored, completed] = await db.batch([
-    db.prepare(`
+    db
+      .prepare(
+        `
       INSERT INTO x1_scans (id,subject,request_key,mode,name,payload,digest,created_at)
       SELECT ?,?,?,?,?,?,?,?
       WHERE EXISTS (
         SELECT 1 FROM x51_scan_reservations WHERE id=? AND subject=? AND idempotency_key=?
           AND state IN ('RESERVED','RUNNING') AND lease_expires_at >= ?
       )
-    `).bind(scan.id, scan.subject, scan.requestKey, scan.mode, scan.name, scan.payload,
-      scan.digest, scan.completedAt, scan.reservationId, scan.subject, scan.requestKey, scan.completedAt),
-    db.prepare(`
+    `,
+      )
+      .bind(
+        scan.id,
+        scan.subject,
+        scan.requestKey,
+        scan.mode,
+        scan.name,
+        scan.payload,
+        scan.digest,
+        scan.completedAt,
+        scan.reservationId,
+        scan.subject,
+        scan.requestKey,
+        scan.completedAt,
+      ),
+    db
+      .prepare(
+        `
       UPDATE x51_scan_reservations SET state='COMPLETED', completed_at=?, scan_id=?, ist_day=?
       WHERE id=? AND subject=? AND idempotency_key=? AND state IN ('RESERVED','RUNNING')
         AND EXISTS (SELECT 1 FROM x1_scans WHERE id=? AND subject=? AND request_key=?)
-    `).bind(scan.completedAt, scan.id, istCalendarDay(Date.parse(scan.completedAt)), scan.reservationId, scan.subject, scan.requestKey,
-      scan.id, scan.subject, scan.requestKey),
+    `,
+      )
+      .bind(
+        scan.completedAt,
+        scan.id,
+        istCalendarDay(Date.parse(scan.completedAt)),
+        scan.reservationId,
+        scan.subject,
+        scan.requestKey,
+        scan.id,
+        scan.subject,
+        scan.requestKey,
+      ),
   ]);
   if (stored.meta.changes !== 1 || completed.meta.changes !== 1)
-    throw new HttpError(409, "The scan reservation expired before the result could be saved. Retry the scan.");
+    throw new HttpError(
+      409,
+      "The scan reservation expired before the result could be saved. Retry the scan.",
+    );
 }
 export async function releaseScanReservation(
   db: QuotaDb,

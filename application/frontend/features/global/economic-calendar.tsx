@@ -63,7 +63,10 @@ function formatDateChip(
       }).format(d);
       return { dateLabel, timeLabel: "Time not announced" };
     } catch {
-      return { dateLabel: event.scheduledDate, timeLabel: "Time not announced" };
+      return {
+        dateLabel: event.scheduledDate,
+        timeLabel: "Time not announced",
+      };
     }
   }
   try {
@@ -87,28 +90,44 @@ function formatDateChip(
 function StatusIcon({ status }: { status: EconomicEvent["status"] }) {
   if (status === "RELEASED") {
     return (
-      <span title="Released" aria-label="Released" className="x53-cal-icon is-released">
+      <span
+        title="Released"
+        aria-label="Released"
+        className="x53-cal-icon is-released"
+      >
         <CheckCircle2 size={15} aria-hidden="true" />
       </span>
     );
   }
   if (status === "RESCHEDULED") {
     return (
-      <span title="Rescheduled" aria-label="Rescheduled" className="x53-cal-icon is-warn">
+      <span
+        title="Rescheduled"
+        aria-label="Rescheduled"
+        className="x53-cal-icon is-warn"
+      >
         <AlertTriangle size={15} aria-hidden="true" />
       </span>
     );
   }
   if (status === "CANCELLED") {
     return (
-      <span title="Cancelled" aria-label="Cancelled" className="x53-cal-icon is-cancel">
+      <span
+        title="Cancelled"
+        aria-label="Cancelled"
+        className="x53-cal-icon is-cancel"
+      >
         <XCircle size={15} aria-hidden="true" />
       </span>
     );
   }
   if (status === "TIME_NOT_ANNOUNCED") {
     return (
-      <span title="Time not announced" aria-label="Time not announced" className="x53-cal-icon is-warn">
+      <span
+        title="Time not announced"
+        aria-label="Time not announced"
+        className="x53-cal-icon is-warn"
+      >
         <Clock size={15} aria-hidden="true" />
       </span>
     );
@@ -149,36 +168,45 @@ export default function EconomicCalendar({
   const [events, setEvents] = useState<EconomicEvent[]>([]);
   const [reminderIds, setReminderIds] = useState<string[]>([]);
   const [lastVerified, setLastVerified] = useState<string | null>(null);
-  const [expandedId, setExpandedId] = useState<string | null>(initialEventId ?? null);
+  const [expandedId, setExpandedId] = useState<string | null>(
+    initialEventId ?? null,
+  );
   const [showAll, setShowAll] = useState(!!initialEventId);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [busyReminder, setBusyReminder] = useState<string | null>(null);
-  const loadCalendar = useCallback(async (signal?: AbortSignal) => {
-    setLoading(true);
-    setLoadError("");
-    try {
-      const qs = new URLSearchParams({
-        range,
-        country,
-      });
-      const res = await api<CalendarResponse>(`/api/calendar/events?${qs}`, undefined, { signal });
-      if (signal?.aborted) return;
-      setEvents(res.events);
-      setReminderIds(res.reminderIds ?? []);
-      setLastVerified(res.lastVerifiedAtUTC ?? null);
-    } catch (err) {
-      if (signal?.aborted) return;
-      const msg =
-        err instanceof Error
-          ? err.message
-          : "Could not load Economic Calendar.";
-      setLoadError(msg);
-      notify(msg, true);
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }, [range, country, notify]);
+  const loadCalendar = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      setLoadError("");
+      try {
+        const qs = new URLSearchParams({
+          range,
+          country,
+        });
+        const res = await api<CalendarResponse>(
+          `/api/calendar/events?${qs}`,
+          undefined,
+          { signal },
+        );
+        if (signal?.aborted) return;
+        setEvents(res.events);
+        setReminderIds(res.reminderIds ?? []);
+        setLastVerified(res.lastVerifiedAtUTC ?? null);
+      } catch (err) {
+        if (signal?.aborted) return;
+        const msg =
+          err instanceof Error
+            ? err.message
+            : "Could not load Economic Calendar.";
+        setLoadError(msg);
+        notify(msg, true);
+      } finally {
+        if (!signal?.aborted) setLoading(false);
+      }
+    },
+    [range, country, notify],
+  );
   useEffect(() => {
     const controller = new AbortController();
     queueMicrotask(() => {
@@ -187,7 +215,10 @@ export default function EconomicCalendar({
     return () => controller.abort();
   }, [loadCalendar]);
   useEffect(() => {
-    if (initialEventId && !loading) document.getElementById("ss-calendar-" + initialEventId)?.scrollIntoView({ block: "nearest" });
+    if (initialEventId && !loading)
+      document
+        .getElementById("ss-calendar-" + initialEventId)
+        ?.scrollIntoView({ block: "nearest" });
   }, [initialEventId, loading]);
   async function toggleReminder(eventId: string) {
     if (!authenticated) {
@@ -204,7 +235,9 @@ export default function EconomicCalendar({
       setReminderIds(res.reminderIds);
       const saved = res.reminderIds.includes(eventId);
       notify(
-        saved ? "Saved in-app calendar reminder." : "Removed calendar reminder.",
+        saved
+          ? "Saved in-app calendar reminder."
+          : "Removed calendar reminder.",
       );
     } catch (err) {
       notify(
@@ -227,9 +260,12 @@ export default function EconomicCalendar({
     a.remove();
     URL.revokeObjectURL(url);
   }
-  const visibleEvents = onViewCalendar ? events.slice(0, 3) : showAll ? events : events.slice(0, 6);
-  const tzShort =
-    TIMEZONES.find((t) => t.id === timeZone)?.label ?? "IST";
+  const visibleEvents = onViewCalendar
+    ? events.slice(0, 3)
+    : showAll
+      ? events
+      : events.slice(0, 6);
+  const tzShort = TIMEZONES.find((t) => t.id === timeZone)?.label ?? "IST";
   return (
     <section
       className="x53-cal-section"
@@ -238,86 +274,120 @@ export default function EconomicCalendar({
     >
       <div className="x53-cal-header">
         <div>
-          {!compactHeader && <h2 id="x53-calendar-heading">Economic Calendar</h2>}
+          {!compactHeader && (
+            <h2 id="x53-calendar-heading">Economic Calendar</h2>
+          )}
           <p className="x51-section-sub">
             Official agency schedules (RBI, MoSPI, FOMC, BLS, BEA, EIA, ECB) ·
             Verified coverage through Mar 2027
           </p>
         </div>
         {onViewCalendar ? (
-          <button type="button" className="x1-secondary" onClick={onViewCalendar}>View calendar</button>
-        ) : <label className="x53-cal-tz x52-zone-picker">
-          <span className="x1-caption">Timezone</span>
-          <select
-            id="ss-v31-calendar-tz"
-            name="calendarTimezone"
-            aria-label="Calendar timezone"
-            value={timeZone}
-            onChange={(e) => setTimeZone(e.target.value)}
-            className="x53-cal-tz-select"
+          <button
+            type="button"
+            className="x1-secondary"
+            onClick={onViewCalendar}
           >
-            {TIMEZONES.map((tz) => (
-              <option key={tz.id} value={tz.id}>
-                {tz.label}
-              </option>
-            ))}
-          </select>
-        </label>}
+            View calendar
+          </button>
+        ) : (
+          <label className="x53-cal-tz x52-zone-picker">
+            <span className="x1-caption">Timezone</span>
+            <select
+              id="ss-v31-calendar-tz"
+              name="calendarTimezone"
+              aria-label="Calendar timezone"
+              value={timeZone}
+              onChange={(e) => setTimeZone(e.target.value)}
+              className="x53-cal-tz-select"
+            >
+              {TIMEZONES.map((tz) => (
+                <option key={tz.id} value={tz.id}>
+                  {tz.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
-      {!onViewCalendar && <div className="x53-cal-controls">
-        <div className="x53-cal-chips" role="group" aria-label="Time range">
-          {(
-            [
-              ["today", "Today"],
-              ["week", "This Week"],
-              ["upcoming", "Upcoming"],
-              ["all", "All dates"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              className={"x53-cal-chip" + (range === id ? " is-active" : "")}
-              aria-pressed={range === id}
-              onClick={() => {
-                setRange(id);
-                setShowAll(false);
-              }}
-            >
-              {label}
-            </button>
-          ))}
+      {!onViewCalendar && (
+        <div className="x53-cal-controls">
+          <div className="x53-cal-chips" role="group" aria-label="Time range">
+            {(
+              [
+                ["today", "Today"],
+                ["week", "This Week"],
+                ["upcoming", "Upcoming"],
+                ["all", "All dates"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                className={"x53-cal-chip" + (range === id ? " is-active" : "")}
+                aria-pressed={range === id}
+                onClick={() => {
+                  setRange(id);
+                  setShowAll(false);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div
+            className="x53-cal-chips"
+            role="group"
+            aria-label="Region filter"
+          >
+            {(
+              [
+                ["ALL", "All regions"],
+                ["IN", "India"],
+                ["US", "US"],
+                ["EU", "Euro Area"],
+                ["GLOBAL", "Global"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                className={
+                  "x53-cal-chip" + (country === id ? " is-active" : "")
+                }
+                aria-pressed={country === id}
+                onClick={() => {
+                  setCountry(id);
+                  setShowAll(false);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="x53-cal-chips" role="group" aria-label="Region filter">
-          {(
-            [
-              ["ALL", "All regions"],
-              ["IN", "India"],
-              ["US", "US"],
-              ["EU", "Euro Area"],
-              ["GLOBAL", "Global"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              className={"x53-cal-chip" + (country === id ? " is-active" : "")}
-              aria-pressed={country === id}
-              onClick={() => {
-                setCountry(id);
-                setShowAll(false);
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>}
+      )}
       {loading ? (
-        <div className="x55-feed-skeleton" aria-busy="true" aria-label="Loading economic calendar">
-          <div className="x55-skel-card" style={{ height: 56 }} />
-          <div className="x55-skel-card" style={{ height: 56 }} />
-          <div className="x55-skel-card" style={{ height: 56 }} />
+        <div
+          className="ve-cal-skeleton"
+          role="status"
+          aria-busy="true"
+          aria-label="Loading economic calendar"
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 10,
+            paddingBlock: 6,
+          }}
+        >
+          {[0, 1, 2].map((idx) => (
+            <div
+              key={idx}
+              className="ve-skel"
+              style={{ width: "100%", height: 56, borderRadius: 10 }}
+              aria-hidden="true"
+            />
+          ))}
         </div>
       ) : loadError ? (
         <div className="x1-callout" role="alert">
@@ -334,13 +404,15 @@ export default function EconomicCalendar({
         <div className="x1-callout">
           <CalendarIcon size={16} aria-hidden="true" /> No official scheduled
           releases in this window.{" "}
-          {!onViewCalendar && <button
-            type="button"
-            className="x1-text-button"
-            onClick={() => setRange("upcoming")}
-          >
-            View Upcoming
-          </button>}
+          {!onViewCalendar && (
+            <button
+              type="button"
+              className="x1-text-button"
+              onClick={() => setRange("upcoming")}
+            >
+              View Upcoming
+            </button>
+          )}
         </div>
       ) : (
         <>
@@ -353,7 +425,9 @@ export default function EconomicCalendar({
               const expanded = expandedId === ev.eventId;
               const reminded = reminderIds.includes(ev.eventId);
               const { dateLabel, timeLabel } = formatDateChip(ev, timeZone);
-              const hasTime = Boolean(ev.scheduledAtUTC && !ev.announcedDateOnly);
+              const hasTime = Boolean(
+                ev.scheduledAtUTC && !ev.announcedDateOnly,
+              );
               return (
                 <div
                   key={ev.eventId}
@@ -380,7 +454,10 @@ export default function EconomicCalendar({
                           <Bell
                             size={13}
                             aria-label="Reminder saved"
-                            style={{ color: "var(--x1-title-blue)", flexShrink: 0 }}
+                            style={{
+                              color: "var(--x1-title-blue)",
+                              flexShrink: 0,
+                            }}
                           />
                         )}
                       </div>
@@ -433,12 +510,19 @@ export default function EconomicCalendar({
                           </span>
                         )}
                       </div>
-                      <div className="x1-actions" style={{ flexWrap: "wrap", gap: 8 }}>
+                      <div
+                        className="x1-actions"
+                        style={{ flexWrap: "wrap", gap: 8 }}
+                      >
                         {onOpenEventChart && (
                           <button
                             type="button"
                             className="x51-accent-btn"
-                            style={{ minHeight: 38, fontSize: "0.84rem", padding: "0 12px" }}
+                            style={{
+                              minHeight: 38,
+                              fontSize: "0.84rem",
+                              padding: "0 12px",
+                            }}
                             onClick={() =>
                               onOpenEventChart({
                                 instrumentId: defaultInstrumentForEvent(ev),
@@ -479,7 +563,11 @@ export default function EconomicCalendar({
                           disabled={busyReminder === ev.eventId}
                           onClick={() => void toggleReminder(ev.eventId)}
                         >
-                          {reminded ? <BellOff size={14} /> : <Bell size={14} />}
+                          {reminded ? (
+                            <BellOff size={14} />
+                          ) : (
+                            <Bell size={14} />
+                          )}
                           <span>{reminded ? "Remove" : "Remind"}</span>
                         </button>
                       </div>
@@ -497,7 +585,9 @@ export default function EconomicCalendar({
                 style={{ minHeight: 38, fontSize: "0.84rem" }}
                 onClick={() => setShowAll((v) => !v)}
               >
-                {showAll ? "Show fewer events" : `Show all ${events.length} events`}
+                {showAll
+                  ? "Show fewer events"
+                  : `Show all ${events.length} events`}
               </button>
             )}
             {lastVerified && (

@@ -4,7 +4,11 @@
  * synchronously against real cached IndianAPI Daily Close + Volume data from src/lib/marketData.ts.
  */
 import { getAuthenticatedUser } from "../../../../backend/auth/session";
-import { account, database, rate } from "../../../../database/queries/repository";
+import {
+  account,
+  database,
+  rate,
+} from "../../../../database/queries/repository";
 import { istCalendarDay } from "../../../../backend/services/research/scan-quota";
 import {
   assertAdultConsent,
@@ -24,7 +28,11 @@ import {
 } from "../../../../backend/services/research/soul-memory";
 import { getScanLineage } from "../../../../backend/services/research/reproducible-research";
 import { mutateWorkspace } from "../../../../backend/services/research/workspace";
-import { compileFormula, evaluateScan, requiredScanBars } from "../../../../backend/engines/scan";
+import {
+  compileFormula,
+  evaluateScan,
+  requiredScanBars,
+} from "../../../../backend/engines/scan";
 import { researchUniverse } from "../../../../backend/services/market-data/data-service";
 import { evaluateNifty50PackedScan } from "../../../../backend/services/market-data/nifty50-pack-scan";
 import type { Interval } from "../../../../backend/services/market-data/data-types";
@@ -84,9 +92,20 @@ async function computeFeaturedDailyCounts(subject = "guest") {
   const cached = await readMetaCache<{
     asOf: string;
     universeCount: number;
-    items: { id: string; label: string; presetId: string; formula: string; matched: number; eligible: number }[];
+    items: {
+      id: string;
+      label: string;
+      presetId: string;
+      formula: string;
+      matched: number;
+      eligible: number;
+    }[];
   }>(FEATURED_CACHE_KEY);
-  if (cached && nowMs - cached.updatedAt < FEATURED_CACHE_TTL_MS && cached.value.universeCount > 0) {
+  if (
+    cached &&
+    nowMs - cached.updatedAt < FEATURED_CACHE_TTL_MS &&
+    cached.value.universeCount > 0
+  ) {
     return cached.value;
   }
   const compiledPresets = DAILY_FEATURED_SCANS.map((preset) => ({
@@ -112,17 +131,29 @@ async function computeFeaturedDailyCounts(subject = "guest") {
         eligible: report?.eligible ?? packed.universeCount,
       };
     });
-    const computed = { asOf: packed.asOf, universeCount: packed.universeCount, items };
-    await writeMetaCache(FEATURED_CACHE_KEY, "FEATURED_NIFTY50", computed, nowMs).catch(() => {});
+    const computed = {
+      asOf: packed.asOf,
+      universeCount: packed.universeCount,
+      items,
+    };
+    await writeMetaCache(
+      FEATURED_CACHE_KEY,
+      "FEATURED_NIFTY50",
+      computed,
+      nowMs,
+    ).catch(() => {});
     return computed;
   }
 
-  const data = await researchUniverse(subject === "guest" ? "public-read" : subject, {
-    interval: "1d",
-    universePreset: "MARKET",
-    limit: 50,
-    cacheOnly: true,
-  });
+  const data = await researchUniverse(
+    subject === "guest" ? "public-read" : subject,
+    {
+      interval: "1d",
+      universePreset: "MARKET",
+      limit: 50,
+      cacheOnly: true,
+    },
+  );
   const asOf = data.asOf;
   const items = compiledPresets.map(({ preset, rule }) => {
     try {
@@ -148,7 +179,12 @@ async function computeFeaturedDailyCounts(subject = "guest") {
   });
   const computed = { asOf, universeCount: data.datasets.length, items };
   if (data.datasets.length > 0) {
-    await writeMetaCache(FEATURED_CACHE_KEY, "FEATURED_NIFTY50", computed, nowMs).catch(() => {});
+    await writeMetaCache(
+      FEATURED_CACHE_KEY,
+      "FEATURED_NIFTY50",
+      computed,
+      nowMs,
+    ).catch(() => {});
   }
   return computed;
 }
@@ -191,11 +227,16 @@ async function buildReconciledSoulMemory(userId: string) {
 async function handle(request: Request): Promise<Response> {
   const traceId = crypto.randomUUID();
   const started = Date.now();
-  const headers = { "Cache-Control": "private, no-store", "X-Scan-Trace-Id": traceId };
+  const headers = {
+    "Cache-Control": "private, no-store",
+    "X-Scan-Trace-Id": traceId,
+  };
   try {
     const searchParams = new URL(request.url).searchParams;
     if (request.method === "GET" && searchParams.get("featured") === "1") {
-      await rate(guestRateKey(request) + ":featured", 60, 60_000).catch(() => {});
+      await rate(guestRateKey(request) + ":featured", 60, 60_000).catch(
+        () => {},
+      );
       const maybeUser = await getAuthenticatedUser(request).catch(() => null);
       if (!canAccessExchangeMarketData(Boolean(maybeUser)).allowed) {
         return Response.json(
@@ -207,13 +248,15 @@ async function handle(request: Request): Promise<Response> {
               universeCount: 0,
               source: "IndianAPI",
               gated: true,
-              message: "IndianAPI Nifty 50 daily setups are temporarily unavailable.",
+              message:
+                "IndianAPI Nifty 50 daily setups are temporarily unavailable.",
               items: [],
             },
           },
           { headers },
         );
       }
+      // prettier-ignore
       const featured = await computeFeaturedDailyCounts(maybeUser?.userId ?? "guest");
       return Response.json(
         { ok: true, featured: { ...featured, source: "IndianAPI" } },
@@ -248,7 +291,9 @@ async function handle(request: Request): Promise<Response> {
           const interval: Interval = "1d";
           const rule = compileFormula(rawFormula);
           const minBars = requiredScanBars(rule.ast);
-          const packed = await evaluateNifty50PackedScan([rule], { minimumBars: minBars });
+          const packed = await evaluateNifty50PackedScan([rule], {
+            minimumBars: minBars,
+          });
           let report = packed ? packed.reports[0] : null;
           let sourceLabel = packed
             ? `IndianAPI Nifty 50 (${packed.universeCount} / 50 cached NSE stocks)`
@@ -266,8 +311,16 @@ async function handle(request: Request): Promise<Response> {
             sourceLabel = data.source;
           }
           // Public read-only Nifty 50 preview: breadth summary + all evaluated rows (<= 50 rows), zero DB writes.
-          const evaluatedRows = report.results.filter((r) => r.status === "PASS" || r.status === "FAIL");
-          let up = 0, down = 0, flat = 0, aboveEma20 = 0, emaTotal = 0, rsiSum = 0, rsiCount = 0;
+          const evaluatedRows = report.results.filter(
+            (r) => r.status === "PASS" || r.status === "FAIL",
+          );
+          let up = 0,
+            down = 0,
+            flat = 0,
+            aboveEma20 = 0,
+            emaTotal = 0,
+            rsiSum = 0,
+            rsiCount = 0;
           for (const row of evaluatedRows) {
             const m = row.metrics;
             if (!m) continue;
@@ -289,7 +342,17 @@ async function handle(request: Request): Promise<Response> {
               preview: true,
               id: `preview-${traceId.slice(0, 12)}`,
               results: { ...report, results: report.results.slice(0, 50) },
-              breadth: { up, down, flat, aboveEma20, emaTotal, avgRsi: rsiCount > 0 ? Math.round((rsiSum / rsiCount) * 10) / 10 : null },
+              breadth: {
+                up,
+                down,
+                flat,
+                aboveEma20,
+                emaTotal,
+                avgRsi:
+                  rsiCount > 0
+                    ? Math.round((rsiSum / rsiCount) * 10) / 10
+                    : null,
+              },
               source: sourceLabel,
             },
             { headers },
@@ -299,6 +362,13 @@ async function handle(request: Request): Promise<Response> {
       throw new HttpError(401, "Sign in to run Soul Scans.");
     }
     await rate(user.userId + ":x51-scan-req", 90, 60_000);
+    const clientIp =
+      request.headers.get("cf-connecting-ip") ??
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+      "";
+    if (clientIp) {
+      await rate(`scan-ip:${clientIp.slice(0, 48)}`, 60, 60_000);
+    }
     const current = await account(user.userId);
     assertAdultConsent(
       !!current &&
@@ -308,11 +378,15 @@ async function handle(request: Request): Promise<Response> {
     if (request.method === "GET") {
       const jobId = searchParams.get("jobId");
       if (jobId) {
-        return Response.json(await marketScanStatus(user.userId, jobId, true), { headers });
+        return Response.json(await marketScanStatus(user.userId, jobId, true), {
+          headers,
+        });
       }
       const lineageScanId = searchParams.get("lineage");
       if (lineageScanId && /^[a-zA-Z0-9_-]{8,80}$/.test(lineageScanId)) {
-        return Response.json(await getScanLineage(user.userId, lineageScanId), { headers });
+        return Response.json(await getScanLineage(user.userId, lineageScanId), {
+          headers,
+        });
       }
       if (searchParams.get("soulMemory") === "1") {
         const soulMemory = await buildReconciledSoulMemory(user.userId);
@@ -342,14 +416,17 @@ async function handle(request: Request): Promise<Response> {
       throw new HttpError(400, "Unsupported strategy scan action.");
     }
     if (action === "cancel") {
-      return Response.json(await cancelMarketScan(user.userId, input.jobId), { headers });
+      return Response.json(await cancelMarketScan(user.userId, input.jobId), {
+        headers,
+      });
     }
 
     const normalizedInput: Record<string, unknown> =
       action === "run-watchlist-scan" || action === "run-watchlist-draw"
         ? {
             ...input,
-            action: action === "run-watchlist-scan" ? "run-scan" : "run-draw-scan",
+            action:
+              action === "run-watchlist-scan" ? "run-scan" : "run-draw-scan",
             universe: "CONNECTED_MARKETS",
             universePreset: "MY_WATCHLIST",
           }
@@ -365,14 +442,28 @@ async function handle(request: Request): Promise<Response> {
           : input;
 
     const result = await mutateWorkspace(user.userId, normalizedInput, traceId);
-    console.info({ event: "soul_scan_request", traceId, action, status: 200, durationMs: Date.now() - started });
+    console.info({
+      event: "soul_scan_request",
+      traceId,
+      action,
+      status: 200,
+      durationMs: Date.now() - started,
+    });
     return Response.json({ ok: true, ...result }, { headers });
   } catch (err) {
     const status = err instanceof HttpError ? err.status : 503;
-    const errorCode = err instanceof ScanActionError ? err.errorCode : undefined;
-    const retryable = err instanceof ScanActionError ? err.retryable : status >= 500;
+    const errorCode =
+      err instanceof ScanActionError ? err.errorCode : undefined;
+    const retryable =
+      err instanceof ScanActionError ? err.retryable : status >= 500;
     const details = err instanceof ScanActionError ? err.details : undefined;
-    console.warn({ event: "soul_scan_request", traceId, status, errorCode, durationMs: Date.now() - started });
+    console.warn({
+      event: "soul_scan_request",
+      traceId,
+      status,
+      errorCode,
+      durationMs: Date.now() - started,
+    });
     return Response.json(
       {
         error:

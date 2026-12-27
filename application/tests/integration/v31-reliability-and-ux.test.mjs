@@ -60,19 +60,27 @@ async function loadTs(relOrAbsPath) {
           moduleCache.set(
             spec,
             Promise.resolve(
-              new vm.SyntheticModule(["env"], function () {
-                this.setExport("env", {});
-              }, { context }),
+              new vm.SyntheticModule(
+                ["env"],
+                function () {
+                  this.setExport("env", {});
+                },
+                { context },
+              ),
             ),
           );
         }
         return moduleCache.get(spec);
       }
       const base = resolve(dirname(refer.identifier), spec);
-      const target = [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`].find((p) =>
-        existsSync(p),
-      );
-      if (!target) throw new Error(`Cannot resolve ${spec} from ${refer.identifier}`);
+      const target = [
+        base,
+        `${base}.ts`,
+        `${base}.tsx`,
+        `${base}/index.ts`,
+      ].find((p) => existsSync(p));
+      if (!target)
+        throw new Error(`Cannot resolve ${spec} from ${refer.identifier}`);
       await loadTs(target);
       return moduleCache.get(target);
     });
@@ -82,15 +90,11 @@ async function loadTs(relOrAbsPath) {
   moduleCache.set(file, promise);
   return (await promise).namespace;
 }
-const {
-  MARKET_REGISTRY,
-  NIFTY_50_SCAN_UNIVERSE,
-  resolveMarketSymbol,
-} = await loadTs("src/lib/marketData.ts");
-const {
-  getIndianExchangeSession,
-  getNymexGlobexSession,
-} = await loadTs("backend/services/market-data/exchange-calendar.ts");
+const { MARKET_REGISTRY, NIFTY_50_SCAN_UNIVERSE, resolveMarketSymbol } =
+  await loadTs("src/lib/marketData.ts");
+const { getIndianExchangeSession, getNymexGlobexSession } = await loadTs(
+  "backend/services/market-data/exchange-calendar.ts",
+);
 const {
   CLASSIC_DAILY_LIMIT,
   ADVANCED_ROLLING_LIMIT,
@@ -105,16 +109,14 @@ const {
   formulaRequiresOhlc,
   requiredScanBars,
 } = await loadTs("backend/engines/scan.ts");
-const { CLASSIC_50_PRESETS } = await loadTs("backend/services/research/classic-presets.ts");
-const {
-  PATTERN_TEMPLATES,
-  matchDrawnPattern,
-  validateStrokePoints,
-} = await loadTs("backend/engines/pattern-draw.ts");
-const {
-  indianDailyPrices,
-  resolveIndianApiConfig,
-} = await loadTs("backend/services/market-data/providers.ts");
+const { CLASSIC_50_PRESETS } = await loadTs(
+  "backend/services/research/classic-presets.ts",
+);
+const { PATTERN_TEMPLATES, matchDrawnPattern, validateStrokePoints } =
+  await loadTs("backend/engines/pattern-draw.ts");
+const { indianDailyPrices, resolveIndianApiConfig } = await loadTs(
+  "backend/services/market-data/providers.ts",
+);
 const { APP_RELEASE } = await loadTs("backend/services/release-meta.ts");
 // Lightweight synchronous D1 adapter backed by in-memory node:sqlite for quota concurrency tests
 function createTestQuotaDb() {
@@ -201,22 +203,32 @@ test("V3.1 R05: MCX partial-holiday schedule and NYMEX Globex CL schedule are ti
   assert.equal(clOpen.state, "OPEN");
   const clMaint = getNymexGlobexSession(Date.parse("2026-11-24T22:30:00.000Z"));
   assert.equal(clMaint.state, "CLOSED");
-  const clWeekend = getNymexGlobexSession(Date.parse("2026-11-21T15:00:00.000Z"));
+  const clWeekend = getNymexGlobexSession(
+    Date.parse("2026-11-21T15:00:00.000Z"),
+  );
   assert.equal(clWeekend.state, "CLOSED");
   assert.match(clWeekend.label, /Weekend/i);
-  const clSundayReopen = getNymexGlobexSession(Date.parse("2026-11-22T23:30:00.000Z")); // Sun 18:30 EST
+  const clSundayReopen = getNymexGlobexSession(
+    Date.parse("2026-11-22T23:30:00.000Z"),
+  ); // Sun 18:30 EST
   assert.equal(clSundayReopen.state, "OPEN");
 });
 // 2. R09 & R19: Atomic 20/day Classic quota, concurrency & parity
 test("V3.1 R09/R19: Classic quota enforces exact 20/day limit, blocks concurrent 20th-slot race, enforces owner/member parity, and recovers expired leases", async () => {
   assert.equal(CLASSIC_DAILY_LIMIT, 20);
-  assert.equal(ADVANCED_ROLLING_LIMIT, 1);
+  assert.equal(ADVANCED_ROLLING_LIMIT, 20);
   const db = createTestQuotaDb();
   const baseMs = Date.parse("2026-11-23T06:00:00.000Z"); // 11:30 IST
   // Complete 19 distinct scans for ordinary member
   for (let i = 1; i <= 19; i++) {
     const reqKey = `member_scan_${i}_${randomUUID().slice(0, 8)}`;
-    const res = await reserveScanSlot(db, "member-1", "CLASSIC", reqKey, baseMs + i * 1000);
+    const res = await reserveScanSlot(
+      db,
+      "member-1",
+      "CLASSIC",
+      reqKey,
+      baseMs + i * 1000,
+    );
     await persistReservedScan(db, {
       reservationId: res.id,
       subject: "member-1",
@@ -234,16 +246,40 @@ test("V3.1 R09/R19: Classic quota enforces exact 20/day limit, blocks concurrent
   assert.equal(beforeRace.classic.remaining, 1);
   // Two simultaneous requests racing for final 20th slot: strictly ONE succeeds, ONE rejected 429
   const raceOutcomes = await Promise.allSettled([
-    reserveScanSlot(db, "member-1", "CLASSIC", "race_req_alpha_12345", baseMs + 30_000),
-    reserveScanSlot(db, "member-1", "CLASSIC", "race_req_beta_67890", baseMs + 30_000),
+    reserveScanSlot(
+      db,
+      "member-1",
+      "CLASSIC",
+      "race_req_alpha_12345",
+      baseMs + 30_000,
+    ),
+    reserveScanSlot(
+      db,
+      "member-1",
+      "CLASSIC",
+      "race_req_beta_67890",
+      baseMs + 30_000,
+    ),
   ]);
   const fulfilled = raceOutcomes.filter((r) => r.status === "fulfilled");
   const rejected = raceOutcomes.filter((r) => r.status === "rejected");
-  assert.equal(fulfilled.length, 1, "Only one concurrent reservation may take the 20th slot");
-  assert.equal(rejected.length, 1, "Second concurrent request must fail with 429");
+  assert.equal(
+    fulfilled.length,
+    1,
+    "Only one concurrent reservation may take the 20th slot",
+  );
+  assert.equal(
+    rejected.length,
+    1,
+    "Second concurrent request must fail with 429",
+  );
   assert.equal(rejected[0].reason.status, 429);
   // If that 20th reservation never completes and lease expires (>90s), slot recovers automatically!
-  const afterLeaseExpiry = await getScanQuotaSummary(db, "member-1", baseMs + 130_000);
+  const afterLeaseExpiry = await getScanQuotaSummary(
+    db,
+    "member-1",
+    baseMs + 130_000,
+  );
   assert.equal(afterLeaseExpiry.classic.used, 19);
   assert.equal(afterLeaseExpiry.classic.remaining, 1);
   // Owner account gets the exact same 20/day limit (parity)
@@ -253,7 +289,11 @@ test("V3.1 R09/R19: Classic quota enforces exact 20/day limit, blocks concurrent
 });
 // 3. R13 & R14: IndianAPI daily close + volume parser & OHLC requirement detection
 test("V3.1 R13/R14: indianDailyPrices parses verified NSE daily close + volume and formulaRequiresOhlc detects OHLC-only expressions", async () => {
-  assert.equal(resolveIndianApiConfig({ INDIA_API_KEY: "FIXTURE_VALID_KEY_1234" }).configured, true);
+  assert.equal(
+    resolveIndianApiConfig({ INDIA_API_KEY: "FIXTURE_VALID_KEY_1234" })
+      .configured,
+    true,
+  );
   assert.equal(resolveIndianApiConfig({ INDIA_API_KEY: "" }).configured, false);
   let capturedUrl = "";
   const bars = await indianDailyPrices(
@@ -291,9 +331,15 @@ test("V3.1 R13/R14: indianDailyPrices parses verified NSE daily close + volume a
   assert.equal(bars.length, 2);
   assert.equal(bars[1].close, 806);
   assert.equal(bars[1].volume, 12000);
-  assert.equal(formulaRequiresOhlc(compileFormula("close > sma(close, 20)").ast), false);
+  assert.equal(
+    formulaRequiresOhlc(compileFormula("close > sma(close, 20)").ast),
+    false,
+  );
   assert.equal(formulaRequiresOhlc(compileFormula("atr(14) > 5").ast), true);
-  assert.equal(formulaRequiresOhlc(compileFormula("high > low * 1.02").ast), true);
+  assert.equal(
+    formulaRequiresOhlc(compileFormula("high > low * 1.02").ast),
+    true,
+  );
 });
 // 4. R10 & R16: Independent Differential Math + All 50 Classic Presets
 function refSma(arr, n) {
@@ -344,8 +390,14 @@ function makeOhlcvDataset(instrumentId, closes, volumeFn = () => 100_000) {
 }
 test("V3.1 R10/R16: Independent differential indicator verification, editable Classic AST changes outcome, and all 50 presets evaluate cleanly", () => {
   // Deterministic non-trivial 260-bar series (oscillating uptrend ~65 RSI, downtrend ~25 RSI, flat)
-  const rising = Array.from({ length: 260 }, (_, i) => 100 + i * 0.6 + Math.sin(i / 2.2) * 5);
-  const falling = Array.from({ length: 260 }, (_, i) => 400 - i * 0.9 + Math.cos(i / 2.5) * 4);
+  const rising = Array.from(
+    { length: 260 },
+    (_, i) => 100 + i * 0.6 + Math.sin(i / 2.2) * 5,
+  );
+  const falling = Array.from(
+    { length: 260 },
+    (_, i) => 400 - i * 0.9 + Math.cos(i / 2.5) * 4,
+  );
   const flat = Array.from({ length: 260 }, () => 150);
   const asOf = "2026-12-31T00:00:00.000Z";
   // Independent differential check: SMA(20), EMA(20), Wilder RSI(14), MACD(12,26)
@@ -353,13 +405,19 @@ test("V3.1 R10/R16: Independent differential indicator verification, editable Cl
   const expectedEma20 = refEma(rising, 20);
   const expectedRsi14 = refWilderRsi(rising, 14);
   const expectedMacd = refEma(rising, 12) - refEma(rising, 26);
-  const dsRising = makeOhlcvDataset("FIXTURE:RISE", rising, (i) => (i === 259 ? 500_000 : 100_000));
+  const dsRising = makeOhlcvDataset("FIXTURE:RISE", rising, (i) =>
+    i === 259 ? 500_000 : 100_000,
+  );
   const dsFalling = makeOhlcvDataset("FIXTURE:FALL", falling);
   const dsFlat = makeOhlcvDataset("FIXTURE:FLAT", flat);
   // Verify production AST agrees with independent reference within 1e-6
   const checkBound = (expr, ds, expectedPass) => {
     const rep = evaluateScan(compileFormula(expr), [ds], asOf);
-    assert.equal(rep.results[0].status, expectedPass ? "PASS" : "FAIL", `Failed differential check: ${expr}`);
+    assert.equal(
+      rep.results[0].status,
+      expectedPass ? "PASS" : "FAIL",
+      `Failed differential check: ${expr}`,
+    );
   };
   checkBound(`sma(close, 20) > ${expectedSma20 - 1e-5}`, dsRising, true);
   checkBound(`sma(close, 20) < ${expectedSma20 + 1e-5}`, dsRising, true);
@@ -371,19 +429,39 @@ test("V3.1 R10/R16: Independent differential indicator verification, editable Cl
   checkBound(`macd(close, 12, 26) < ${expectedMacd + 1e-5}`, dsRising, true);
   // Flat series RSI convention == 50, all-gains == 100, all-losses == 0
   checkBound("rsi(close, 14) == 50", dsFlat, true);
-  const allUp = makeOhlcvDataset("FIXTURE:ALLUP", Array.from({ length: 40 }, (_, i) => 100 + i));
-  const allDn = makeOhlcvDataset("FIXTURE:ALLDN", Array.from({ length: 40 }, (_, i) => 200 - i));
+  const allUp = makeOhlcvDataset(
+    "FIXTURE:ALLUP",
+    Array.from({ length: 40 }, (_, i) => 100 + i),
+  );
+  const allDn = makeOhlcvDataset(
+    "FIXTURE:ALLDN",
+    Array.from({ length: 40 }, (_, i) => 200 - i),
+  );
   checkBound("rsi(close, 14) == 100", allUp, true);
   checkBound("rsi(close, 14) == 0", allDn, true);
   // Divide-by-zero yields UNKNOWN cleanly (never NaN or uncaught throw)
-  const divZero = evaluateScan(compileFormula("close / (close - close) > 1"), [dsRising], asOf);
+  const divZero = evaluateScan(
+    compileFormula("close / (close - close) > 1"),
+    [dsRising],
+    asOf,
+  );
   assert.equal(divZero.results[0].status, "UNKNOWN");
   // Editing a Classic formula parameter genuinely changes AST evaluation outcome while keeping preset immutable
-  const rsiPreset = CLASSIC_50_PRESETS.find((p) => p.formula.includes("rsi(close, 14)"));
+  const rsiPreset = CLASSIC_50_PRESETS.find((p) =>
+    p.formula.includes("rsi(close, 14)"),
+  );
   assert.ok(rsiPreset);
   const originalFormula = rsiPreset.formula;
-  const origOutcome = evaluateScan(compileFormula("rsi(close, 14) < 35"), [dsRising, dsFalling], asOf);
-  const editedOutcome = evaluateScan(compileFormula("rsi(close, 14) < 85"), [dsRising, dsFalling], asOf);
+  const origOutcome = evaluateScan(
+    compileFormula("rsi(close, 14) < 35"),
+    [dsRising, dsFalling],
+    asOf,
+  );
+  const editedOutcome = evaluateScan(
+    compileFormula("rsi(close, 14) < 85"),
+    [dsRising, dsFalling],
+    asOf,
+  );
   assert.equal(origOutcome.matches, 1);
   assert.equal(editedOutcome.matches, 2);
   assert.notEqual(
@@ -391,17 +469,32 @@ test("V3.1 R10/R16: Independent differential indicator verification, editable Cl
     editedOutcome.matches,
     "Editing Classic threshold from 35 to 85 must change actual AST match outcome",
   );
-  assert.equal(rsiPreset.formula, originalFormula, "Canonical Classic preset must remain immutable");
+  assert.equal(
+    rsiPreset.formula,
+    originalFormula,
+    "Canonical Classic preset must remain immutable",
+  );
   // All 50 Classic presets compile, compute valid requiredScanBars, and run deterministically with zero errors
   assert.equal(CLASSIC_50_PRESETS.length, 50);
   for (const preset of CLASSIC_50_PRESETS) {
     const compiled = compileFormula(preset.formula);
     const minBars = requiredScanBars(compiled.ast);
-    assert.ok(minBars >= 1 && minBars <= 400, `${preset.id} minBars out of bounds: ${minBars}`);
+    assert.ok(
+      minBars >= 1 && minBars <= 400,
+      `${preset.id} minBars out of bounds: ${minBars}`,
+    );
     const run1 = evaluateScan(compiled, [dsRising, dsFalling, dsFlat], asOf);
     const run2 = evaluateScan(compiled, [dsRising, dsFalling, dsFlat], asOf);
-    assert.deepEqual(run1, run2, `Preset ${preset.id} must be 100% deterministic`);
-    assert.equal(run1.matches + run1.failed + run1.unknown, 3, `Disjoint partition conserved for ${preset.id}`);
+    assert.deepEqual(
+      run1,
+      run2,
+      `Preset ${preset.id} must be 100% deterministic`,
+    );
+    assert.equal(
+      run1.matches + run1.failed + run1.unknown,
+      3,
+      `Disjoint partition conserved for ${preset.id}`,
+    );
   }
 });
 // 5. R17 & R18: Pattern Scan validation, flat-line rejection & no look-ahead
@@ -418,15 +511,19 @@ test("V3.1 R17/R18: Pattern Scan rejects flat/invalid shapes, ignores future bar
   );
   // Reject nonfinite coordinates
   assert.throws(
-    () => validateStrokePoints([{ x: 0, y: Number.NaN }, { x: 1, y: 0.2 }]),
+    () =>
+      validateStrokePoints([
+        { x: 0, y: Number.NaN },
+        { x: 1, y: 0.2 },
+      ]),
     /finite/i,
   );
   // Build dataset that matches Double Bottom in trailing 20 bars, plus a flat constant dataset, plus future bar
   const tpl = PATTERN_TEMPLATES[0]; // double_bottom
   const base = Date.parse("2026-10-01T00:00:00.000Z");
   const wCloses = [
-    182, 165, 145, 130, 114, 128, 142, 152, 160, 150,
-    138, 125, 116, 135, 158, 172, 180, 185, 188, 190,
+    182, 165, 145, 130, 114, 128, 142, 152, 160, 150, 138, 125, 116, 135, 158,
+    172, 180, 185, 188, 190,
   ];
   const dsMatch = {
     instrumentId: "FIXTURE:WSHAPE",
@@ -438,10 +535,17 @@ test("V3.1 R17/R18: Pattern Scan rejects flat/invalid shapes, ignores future bar
         return { eventAt: ts, knownAt: ts, close: c };
       }),
       // Future bar AFTER asOf cutoff — must be ignored (no look-ahead!)
-      { eventAt: "2026-12-15T00:00:00.000Z", knownAt: "2026-12-15T00:00:00.000Z", close: 10 },
+      {
+        eventAt: "2026-12-15T00:00:00.000Z",
+        knownAt: "2026-12-15T00:00:00.000Z",
+        close: 10,
+      },
     ],
   };
-  const dsFlat = makeOhlcvDataset("FIXTURE:FLATLINE", Array.from({ length: 25 }, () => 100));
+  const dsFlat = makeOhlcvDataset(
+    "FIXTURE:FLATLINE",
+    Array.from({ length: 25 }, () => 100),
+  );
   const rep1 = matchDrawnPattern(tpl.points, [dsMatch, dsFlat], {
     windowBars: 20,
     minPatternFit: 75,
@@ -455,35 +559,62 @@ test("V3.1 R17/R18: Pattern Scan rejects flat/invalid shapes, ignores future bar
   assert.deepEqual(rep1, rep2);
   assert.equal(rep1.matches.length, 1);
   assert.equal(rep1.matches[0].instrumentId, "FIXTURE:WSHAPE");
-  assert.ok(rep1.matches[0].patternFit >= 75 && rep1.matches[0].patternFit <= 100);
-  assert.ok(Date.parse(rep1.matches[0].windowEndAt) <= Date.parse("2026-11-01T00:00:00.000Z"));
+  assert.ok(
+    rep1.matches[0].patternFit >= 75 && rep1.matches[0].patternFit <= 100,
+  );
+  assert.ok(
+    Date.parse(rep1.matches[0].windowEndAt) <=
+      Date.parse("2026-11-01T00:00:00.000Z"),
+  );
 });
 // 6. R01, R05, R07, R08, R10, R17, R23: V3.1 UI & Security Contracts
 test("V3.1 UI & Release Contracts: zero 'Last available', clean chart-first Asset Research, editable Classic 20/day, simplified Pattern Scan, teal tokens, clean release meta", () => {
   assert.equal(APP_RELEASE.releaseTrack, "X 3.0");
   assert.equal(APP_RELEASE.revisionMarker, "x3-release-2026-11-28");
   assert.equal(APP_RELEASE.workspaceExperience, "X 3.0");
-  const gridSrc = readFileSync("frontend/features/global/market-grid.tsx", "utf8");
-  assert.doesNotMatch(gridSrc, /Last available/i, "Repetitive 'Last available' badge must be removed");
+  const gridSrc = readFileSync(
+    "frontend/features/global/market-grid.tsx",
+    "utf8",
+  );
+  assert.doesNotMatch(
+    gridSrc,
+    /Last available/i,
+    "Repetitive 'Last available' badge must be removed",
+  );
   assert.doesNotMatch(gridSrc, /SharedLiveClock|Live market clock/);
   assert.match(gridSrc, /TradingViewEmbed/);
   assert.match(gridSrc, /tickerTapeConfig/);
   assert.match(gridSrc, /miniOverviewConfig/);
   assert.match(gridSrc, /layoutOnly=1/);
-  const assetSrc = readFileSync("frontend/features/global/asset-terminal.tsx", "utf8");
+  const assetSrc = readFileSync(
+    "frontend/features/global/asset-terminal.tsx",
+    "utf8",
+  );
   assert.match(assetSrc, /Scan Asset/);
-  assert.match(assetSrc, /"1D",\s*\n\s*"1W",\s*\n\s*"1M",\s*\n\s*"3M",\s*\n\s*"1Y",\s*\n\s*"ALL"/);
+  assert.match(
+    assetSrc,
+    /"1D",\s*\n\s*"1W",\s*\n\s*"1M",\s*\n\s*"3M",\s*\n\s*"1Y",\s*\n\s*"ALL"/,
+  );
   assert.doesNotMatch(assetSrc, /Private Owner Read-Only/i);
   assert.doesNotMatch(assetSrc, /Token \{ownerQuote\.token\}/);
-  const stratSrc = readFileSync("frontend/features/strategy/workspace.tsx", "utf8");
+  const stratSrc = readFileSync(
+    "frontend/features/strategy/workspace.tsx",
+    "utf8",
+  );
   assert.match(stratSrc, /Browse 50 Rules/);
   assert.match(stratSrc, /ve-classic-rule-card/);
   assert.match(stratSrc, /Did not match:/);
   assert.doesNotMatch(stratSrc, /\boptional\b/i);
   assert.doesNotMatch(stratSrc, /8 scans per IST day/);
-  const drawSrc = readFileSync("frontend/features/strategy/draw-canvas.tsx", "utf8");
+  const drawSrc = readFileSync(
+    "frontend/features/strategy/draw-canvas.tsx",
+    "utf8",
+  );
   assert.match(drawSrc, /Pattern Scan/);
-  assert.match(drawSrc, /Draw a pattern\. Find similar historical market movements\./);
+  assert.match(
+    drawSrc,
+    /Draw a pattern\. Find similar historical market movements\./,
+  );
   assert.match(drawSrc, /Find Similar Patterns/);
   assert.match(drawSrc, /#4FA3A1/);
   assert.doesNotMatch(drawSrc, /5-stock Indian equity CSV fixture/i);
@@ -497,7 +628,11 @@ test("V3.1 UI & Release Contracts: zero 'Last available', clean chart-first Asse
 test("Soul Scan registry covers 50 unique Nifty 50 NSE equities + 3 core MCX INR commodities with clean canonical IDs", () => {
   assert.equal(NIFTY_50_SCAN_UNIVERSE.length, 50);
   const ids = MARKET_REGISTRY.map((i) => i.id);
-  assert.equal(new Set(ids).size, ids.length, "All registry IDs must be unique");
+  assert.equal(
+    new Set(ids).size,
+    ids.length,
+    "All registry IDs must be unique",
+  );
   for (const id of ids) {
     assert.match(
       id,
@@ -506,15 +641,21 @@ test("Soul Scan registry covers 50 unique Nifty 50 NSE equities + 3 core MCX INR
     );
   }
   const mcxRoots = new Set(
-    MARKET_REGISTRY.filter((i) => i.exchange === "MCX" && i.assetClass === "FUTURE").map((i) => i.symbol),
+    MARKET_REGISTRY.filter(
+      (i) => i.exchange === "MCX" && i.assetClass === "FUTURE",
+    ).map((i) => i.symbol),
   );
   for (const root of ["GOLD", "SILVER", "CRUDEOIL"]) {
-    assert.ok(mcxRoots.has(root), `Core MCX commodity ${root} missing from registry`);
+    assert.ok(
+      mcxRoots.has(root),
+      `Core MCX commodity ${root} missing from registry`,
+    );
   }
 });
 test("evaluateScan computes independently verified deterministic metrics, crossover proof, and handles index null volume", () => {
-  const closes = Array.from({ length: 65 }, (_, i) =>
-    100 + i * 0.4 + Math.sin(i / 4) * 2.5,
+  const closes = Array.from(
+    { length: 65 },
+    (_, i) => 100 + i * 0.4 + Math.sin(i / 4) * 2.5,
   );
   // Force clean upward crossover above EMA20 on the final bar
   closes[closes.length - 2] = refEma(closes.slice(0, -1), 20) - 0.8;
@@ -528,12 +669,18 @@ test("evaluateScan computes independently verified deterministic metrics, crosso
   const dsIndex = makeOhlcvDataset("NSE:NIFTY", closes);
   for (const obs of dsIndex.observations) obs.volume = null;
   const rule = compileFormula("crossesAbove(close, ema(close, 20))");
-  const report = evaluateScan(rule, [dsEq, dsIndex], "2026-12-01T00:00:00.000Z");
+  const report = evaluateScan(
+    rule,
+    [dsEq, dsIndex],
+    "2026-12-01T00:00:00.000Z",
+  );
   const sbin = report.results.find((r) => r.instrumentId === "NSE:SBIN");
   assert.ok(sbin && sbin.metrics);
   assert.equal(sbin.status, "PASS");
   assert.ok(
-    sbin.reasons.some((line) => /crossesAbove/i.test(line) && /PASS/.test(line)),
+    sbin.reasons.some(
+      (line) => /crossesAbove/i.test(line) && /PASS/.test(line),
+    ),
     "Crossover scans must record explicit prev -> now comparison proof",
   );
   assert.equal(sbin.metrics.barsEvaluated, 65);
@@ -565,7 +712,10 @@ test("evaluateScan computes independently verified deterministic metrics, crosso
   assert.equal(emptyMetrics.barsEvaluated, 0);
 });
 test("Soul Scan UI exposes trading analysis metrics, breadth, sort, CSV export, evaluated snapshot, and 65s timeout cleanly", () => {
-  const stratSrc = readFileSync("frontend/features/strategy/workspace.tsx", "utf8");
+  const stratSrc = readFileSync(
+    "frontend/features/strategy/workspace.tsx",
+    "utf8",
+  );
   assert.match(stratSrc, /Universe Breadth/);
   assert.match(stratSrc, /Export CSV/);
   assert.match(stratSrc, /Evaluated Market Snapshot/);
@@ -574,27 +724,58 @@ test("Soul Scan UI exposes trading analysis metrics, breadth, sort, CSV export, 
   assert.match(stratSrc, /timeoutMs:\s*65_000/);
   assert.doesNotMatch(stratSrc, /angel\s*one|smartapi/i);
   assert.doesNotMatch(stratSrc, /\boptional\b/i);
-  const projSrc = readFileSync("backend/services/research/scan-projection.ts", "utf8");
+  const projSrc = readFileSync(
+    "backend/services/research/scan-projection.ts",
+    "utf8",
+  );
   assert.match(projSrc, /raw && derived && row\.metrics/);
 });
 test("unavailable quota storage never reports a fresh allowance", async () => {
-  const broken = { prepare() { throw new Error("quota store offline"); } };
-  await assert.rejects(getScanQuotaSummary(broken, "fixture"), /quota store offline/);
+  const broken = {
+    prepare() {
+      throw new Error("quota store offline");
+    },
+  };
+  await assert.rejects(
+    getScanQuotaSummary(broken, "fixture"),
+    /quota store offline/,
+  );
 });
 test("Step 4 UI, navigation, Formula Lab, and mobile dock regressions remain fixed", () => {
-  const stratSrc = readFileSync("frontend/features/strategy/workspace.tsx", "utf8");
-  assert.match(stratSrc, /DEFAULT_ADVANCED_FORMULA\s*=\s*compileTree\(DEFAULT_ADVANCED_TREE\)\.formula/);
-  assert.match(stratSrc, /sortedEvaluated\.length === 1 \? "instrument" : "instruments"/);
-  const formulaSrc = readFileSync("frontend/features/strategy/formula-lab.tsx", "utf8");
+  const stratSrc = readFileSync(
+    "frontend/features/strategy/workspace.tsx",
+    "utf8",
+  );
+  assert.match(
+    stratSrc,
+    /DEFAULT_ADVANCED_FORMULA\s*=\s*compileTree\(DEFAULT_ADVANCED_TREE\)\.formula/,
+  );
+  assert.match(
+    stratSrc,
+    /sortedEvaluated\.length === 1 \? "instrument" : "instruments"/,
+  );
+  const formulaSrc = readFileSync(
+    "frontend/features/strategy/formula-lab.tsx",
+    "utf8",
+  );
   assert.match(formulaSrc, /Ready to compute/);
-  const gridSrc = readFileSync("frontend/features/global/market-grid.tsx", "utf8");
+  const gridSrc = readFileSync(
+    "frontend/features/global/market-grid.tsx",
+    "utf8",
+  );
   assert.doesNotMatch(gridSrc, /Replay eclipse/);
-  const wsSrc = readFileSync("frontend/components/workspace/workspace.tsx", "utf8");
+  const wsSrc = readFileSync(
+    "frontend/components/workspace/workspace.tsx",
+    "utf8",
+  );
   assert.doesNotMatch(wsSrc, /Preview silver eclipse/);
   assert.match(wsSrc, /\/legal\/compliance/);
   const slugSrc = readFileSync("app/[slug]/page.tsx", "utf8");
   assert.match(slugSrc, /generateMetadata/);
   assert.match(slugSrc, /\/legal\/compliance/);
   const x2Css = readFileSync("frontend/styles/x2.css", "utf8");
-  assert.match(x2Css, /padding:\s*0 16px calc\(94px \+ env\(safe-area-inset-bottom\)\)/);
+  assert.match(
+    x2Css,
+    /padding:\s*0 16px calc\(94px \+ env\(safe-area-inset-bottom\)\)/,
+  );
 });

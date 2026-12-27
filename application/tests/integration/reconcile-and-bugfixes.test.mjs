@@ -20,7 +20,10 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 import { d1MigrationsDir } from "../helpers/paths.mjs";
-import { clearMarketCacheForTests, marketSnapshot } from "../../backend/services/market-data/market-data.ts";
+import {
+  clearMarketCacheForTests,
+  marketSnapshot,
+} from "../../backend/services/market-data/market-data.ts";
 import { computePortfolioAllocation } from "../../backend/engines/analytics.ts";
 const appDir = resolve(d1MigrationsDir, "..", "..", "application");
 const NOW = Date.parse("2026-12-04T11:30:00.000Z");
@@ -35,7 +38,9 @@ class FixedClock extends Date {
 function createHarness(envOverrides = {}) {
   const sql = new DatabaseSync(":memory:");
   sql.exec("PRAGMA foreign_keys = ON;");
-  for (const file of readdirSync(d1MigrationsDir).filter((f) => f.endsWith(".sql")).sort()) {
+  for (const file of readdirSync(d1MigrationsDir)
+    .filter((f) => f.endsWith(".sql"))
+    .sort()) {
     sql.exec(readFileSync(resolve(d1MigrationsDir, file), "utf8"));
   }
   class Statement {
@@ -49,10 +54,13 @@ function createHarness(envOverrides = {}) {
     async first(col) {
       const row = sql.prepare(this.query).get(...this.args);
       if (!row) return null;
-      return col ? row[col] ?? null : row;
+      return col ? (row[col] ?? null) : row;
     }
     async all() {
-      return { results: sql.prepare(this.query).all(...this.args), success: true };
+      return {
+        results: sql.prepare(this.query).all(...this.args),
+        success: true,
+      };
     }
     execute() {
       const r = sql.prepare(this.query).run(...this.args);
@@ -116,7 +124,13 @@ function createHarness(envOverrides = {}) {
   const modules = new Map();
   const resolveFile = (from, spec) => {
     const base = resolve(dirname(from), spec);
-    for (const candidate of [base, `${base}.ts`, `${base}.tsx`, `${base}.mjs`, `${base}/index.ts`]) {
+    for (const candidate of [
+      base,
+      `${base}.ts`,
+      `${base}.tsx`,
+      `${base}.mjs`,
+      `${base}/index.ts`,
+    ]) {
       if (existsSync(candidate)) return candidate;
     }
     throw new Error(`Cannot resolve ${spec} from ${from}`);
@@ -134,7 +148,8 @@ function createHarness(envOverrides = {}) {
           const m = new vm.SyntheticModule(
             Object.keys(exportsObj),
             function () {
-              for (const [k, v] of Object.entries(exportsObj)) this.setExport(k, v);
+              for (const [k, v] of Object.entries(exportsObj))
+                this.setExport(k, v);
             },
             { context, identifier: key },
           );
@@ -168,7 +183,8 @@ function createHarness(envOverrides = {}) {
         },
       });
       await mod.link(async (spec) => {
-        if (spec === "cloudflare:workers") return synthetic("virtual:cloudflare:workers", { env });
+        if (spec === "cloudflare:workers")
+          return synthetic("virtual:cloudflare:workers", { env });
         if (spec === "next/headers") {
           return synthetic("virtual:next/headers", {
             cookies: async () => ({ get: () => undefined }),
@@ -201,15 +217,21 @@ function createHarness(envOverrides = {}) {
   }
   function seedAccount(subject, handle, displayName, discoverable = 1) {
     const now = new Date(NOW).toISOString();
-    sql.prepare(
-      "INSERT INTO accounts (subject,alias,consent_at,consent_version,adult_confirmed,last_active) VALUES (?,?,?,?,1,?)",
-    ).run(subject, displayName, now, "2026-11-14-v4", now);
-    sql.prepare(
-      "INSERT INTO x1_bodies (subject,handle,display_name,bio,avatar,created_at,updated_at) VALUES (?,?,?,'Bio','av01',?,?)",
-    ).run(subject, handle, displayName, now, now);
-    sql.prepare(
-      "INSERT INTO x2_social_preferences (subject,discoverable,messages,notifications,updated_at) VALUES (?,?,'EVERYONE',1,?)",
-    ).run(subject, discoverable, now);
+    sql
+      .prepare(
+        "INSERT INTO accounts (subject,alias,consent_at,consent_version,adult_confirmed,last_active) VALUES (?,?,?,?,1,?)",
+      )
+      .run(subject, displayName, now, "2026-11-14-v4", now);
+    sql
+      .prepare(
+        "INSERT INTO x1_bodies (subject,handle,display_name,bio,avatar,created_at,updated_at) VALUES (?,?,?,'Bio','av01',?,?)",
+      )
+      .run(subject, handle, displayName, now, now);
+    sql
+      .prepare(
+        "INSERT INTO x2_social_preferences (subject,discoverable,messages,notifications,updated_at) VALUES (?,?,'EVERYONE',1,?)",
+      )
+      .run(subject, discoverable, now);
   }
   return {
     sql,
@@ -236,9 +258,13 @@ test("Market Data: UTC month-rollover Treasury fallback serves prior month XML a
   const urls = [];
   const fetcher = async (url) => {
     urls.push(url);
-    if (url.includes("ecb.europa.eu")) return new Response(ecbXml("2026-12-01"), { status: 200 });
+    if (url.includes("ecb.europa.eu"))
+      return new Response(ecbXml("2026-12-01"), { status: 200 });
     if (url.includes("field_tdr_date_value_month=202612")) {
-      return new Response('<?xml version="1.0" encoding="utf-8"?><feed></feed>', { status: 200 });
+      return new Response(
+        '<?xml version="1.0" encoding="utf-8"?><feed></feed>',
+        { status: 200 },
+      );
     }
     if (url.includes("field_tdr_date_value_month=202611")) {
       return new Response(ustXml("2026-11-30"), { status: 200 });
@@ -246,19 +272,30 @@ test("Market Data: UTC month-rollover Treasury fallback serves prior month XML a
     return new Response("", { status: 404 });
   };
   const snap = await marketSnapshot(fetcher, rolloverNow);
-  assert.ok(urls.some((u) => u.includes("202612")), "tries current month first");
-  assert.ok(urls.some((u) => u.includes("202611")), "falls back to previous month on UTC day <= 5");
+  assert.ok(
+    urls.some((u) => u.includes("202612")),
+    "tries current month first",
+  );
+  assert.ok(
+    urls.some((u) => u.includes("202611")),
+    "falls back to previous month on UTC day <= 5",
+  );
   assert.equal(snap.providers[1].state, "CONNECTED");
   assert.equal(snap.yields.find((y) => y.id === "UST:10Y")?.value, 4.35);
   // Negative case: both months empty/failing -> UST fails closed while ECB remains CONNECTED
   clearMarketCacheForTests();
   const badSnap = await marketSnapshot(async (url) => {
-    if (url.includes("ecb.europa.eu")) return new Response(ecbXml("2026-12-01"), { status: 200 });
-    return new Response('<?xml version="1.0" encoding="utf-8"?><feed></feed>', { status: 200 });
+    if (url.includes("ecb.europa.eu"))
+      return new Response(ecbXml("2026-12-01"), { status: 200 });
+    return new Response('<?xml version="1.0" encoding="utf-8"?><feed></feed>', {
+      status: 200,
+    });
   }, rolloverNow);
   assert.equal(badSnap.providers[0].state, "CONNECTED");
   assert.equal(badSnap.providers[1].state, "ERROR");
-  assert.ok(badSnap.yields.every((y) => y.value === null && y.state === "UNAVAILABLE"));
+  assert.ok(
+    badSnap.yields.every((y) => y.value === null && y.state === "UNAVAILABLE"),
+  );
 });
 test("Market Data: Workers runtime avoids sharing cross-request inFlight I/O promises", async () => {
   clearMarketCacheForTests();
@@ -271,7 +308,8 @@ test("Market Data: Workers runtime avoids sharing cross-request inFlight I/O pro
     let ustCalls = 0;
     const fetcher = async (url) => {
       await new Promise((r) => setTimeout(r, 15));
-      if (url.includes("ecb.europa.eu")) return new Response(ecbXml("2026-12-03"), { status: 200 });
+      if (url.includes("ecb.europa.eu"))
+        return new Response(ecbXml("2026-12-03"), { status: 200 });
       ustCalls += 1;
       return new Response(ustXml("2026-12-03"), { status: 200 });
     };
@@ -279,11 +317,16 @@ test("Market Data: Workers runtime avoids sharing cross-request inFlight I/O pro
       marketSnapshot(fetcher, NOW),
       marketSnapshot(fetcher, NOW),
     ]);
-    assert.equal(ustCalls, 2, "Cloudflare-Workers mode must not share I/O promises across concurrent requests");
+    assert.equal(
+      ustCalls,
+      2,
+      "Cloudflare-Workers mode must not share I/O promises across concurrent requests",
+    );
     assert.equal(a.providers[1].state, "CONNECTED");
     assert.equal(b.providers[1].state, "CONNECTED");
   } finally {
-    if (origNavDesc) Object.defineProperty(globalThis, "navigator", origNavDesc);
+    if (origNavDesc)
+      Object.defineProperty(globalThis, "navigator", origNavDesc);
     else delete globalThis.navigator;
     clearMarketCacheForTests();
   }
@@ -295,14 +338,30 @@ test("Market Data: resolveMarketSymbol normalizes NIFTY MID SELECT to NSE:MIDCPN
   assert.equal(normalized?.id, "NSE:MIDCPNIFTY");
   const route = await h.load("app/api/market/instruments/route.ts");
   h.setUser(null);
-  const guestRes = await (await route.GET(new Request("https://app.local/api/market/instruments?q=TCS&exchange=NSE"))).json();
+  const guestRes = await (
+    await route.GET(
+      new Request(
+        "https://app.local/api/market/instruments?q=TCS&exchange=NSE",
+      ),
+    )
+  ).json();
   assert.equal(
     guestRes.instruments.some((i) => i.id === "NSE:TCS"),
     true,
     "Top search bar returns Nifty 500 NSE equities cleanly for guests",
   );
-  h.setUser({ userId: "alice", email: "alice@example.test", displayName: "Alice" });
-  const memberRes = await (await route.GET(new Request("https://app.local/api/market/instruments?q=MIDCPNIFTY&exchange=NSE"))).json();
+  h.setUser({
+    userId: "alice",
+    email: "alice@example.test",
+    displayName: "Alice",
+  });
+  const memberRes = await (
+    await route.GET(
+      new Request(
+        "https://app.local/api/market/instruments?q=MIDCPNIFTY&exchange=NSE",
+      ),
+    )
+  ).json();
   assert.equal(
     memberRes.instruments.some((i) => i.id === "NSE:MIDCPNIFTY"),
     true,
@@ -312,37 +371,41 @@ test("Market Data: resolveMarketSymbol normalizes NIFTY MID SELECT to NSE:MIDCPN
 test("Market Data: cached IndianAPI MCX Crude Oil quote renders in eight-card overview for signed-in users", async () => {
   const h = createHarness();
   const nowIso = new Date(NOW).toISOString();
-  h.sql.prepare(
-    `INSERT INTO market_data_cache (cache_key, kind, symbol, payload, updated_at)
+  h.sql
+    .prepare(
+      `INSERT INTO market_data_cache (cache_key, kind, symbol, payload, updated_at)
      VALUES ('indianapi:commodities:mcx', 'quote', 'MCX:COMMODITIES', ?, ?)`,
-  ).run(
-    JSON.stringify({
-      fetchedAt: nowIso,
-      contracts: [
-        {
-          product: "CRUDEOIL",
-          productMonth: "JAN 2027",
-          expiry: "19 JAN 2027",
-          expiryIso: "2027-01-19",
-          ltp: 6145,
-          open: 6080,
-          high: 6170,
-          low: 6065,
-          prevClose: 6090,
-          change: 55,
-          changePct: 0.9,
-          volume: 32500,
-          openInterest: 14100,
-          unit: "1 BBL",
-          quotationLot: "1",
-          lastTradedTimeIst: "2026-12-04 17:00:00",
-          lastTradedTimeUtc: nowIso,
-        },
-      ],
-    }),
-    NOW - 30_000,
+    )
+    .run(
+      JSON.stringify({
+        fetchedAt: nowIso,
+        contracts: [
+          {
+            product: "CRUDEOIL",
+            productMonth: "JAN 2027",
+            expiry: "19 JAN 2027",
+            expiryIso: "2027-01-19",
+            ltp: 6145,
+            open: 6080,
+            high: 6170,
+            low: 6065,
+            prevClose: 6090,
+            change: 55,
+            changePct: 0.9,
+            volume: 32500,
+            openInterest: 14100,
+            unit: "1 BBL",
+            quotationLot: "1",
+            lastTradedTimeIst: "2026-12-04 17:00:00",
+            lastTradedTimeUtc: nowIso,
+          },
+        ],
+      }),
+      NOW - 30_000,
+    );
+  const nineCard = await h.load(
+    "backend/services/market-data/nine-card-markets.ts",
   );
-  const nineCard = await h.load("backend/services/market-data/nine-card-markets.ts");
   const overview = await nineCard.getMarketOverviewPayload("owner-subj", {
     asOf: nowIso,
     quotes: [],
@@ -354,14 +417,25 @@ test("Market Data: cached IndianAPI MCX Crude Oil quote renders in eight-card ov
   });
   const crude = overview.cards.find((c) => c.canonicalId === "MCX:CRUDEOIL");
   assert.ok(crude, "MCX:CRUDEOIL tile exists");
-  assert.equal(crude.value, 6145, "Cached MCX:CRUDEOIL IndianAPI quote renders cleanly on dashboard");
+  assert.equal(
+    crude.value,
+    6145,
+    "Cached MCX:CRUDEOIL IndianAPI quote renders cleanly on dashboard",
+  );
   assert.equal(crude.currency, "INR");
-  assert.equal(crude.redistributable, false, "Public exchange redistribution stays disabled by default");
+  assert.equal(
+    crude.redistributable,
+    false,
+    "Public exchange redistribution stays disabled by default",
+  );
 });
 test("Auth: safeRelativeReturnPath blocks backslash open redirects and /api/auth/register revokes prior session", async () => {
   const h = createHarness();
   const sessionMod = await h.load("backend/auth/session.ts");
-  assert.equal(sessionMod.safeRelativeReturnPath("/?view=strategy&tab=draw"), "/?view=strategy&tab=draw");
+  assert.equal(
+    sessionMod.safeRelativeReturnPath("/?view=strategy&tab=draw"),
+    "/?view=strategy&tab=draw",
+  );
   assert.equal(sessionMod.safeRelativeReturnPath("/\\evil.com"), "/");
   assert.equal(sessionMod.safeRelativeReturnPath("//evil.com"), "/");
   assert.equal(sessionMod.safeRelativeReturnPath("/signin?foo=1"), "/");
@@ -370,7 +444,10 @@ test("Auth: safeRelativeReturnPath blocks backslash open redirects and /api/auth
   const regA = await authRoute.POST(
     new Request("https://app.local/api/auth/register", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Origin: "https://app.local" },
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://app.local",
+      },
       body: JSON.stringify({
         email: "user-a@example.test",
         password: "StrongPassword!123",
@@ -406,11 +483,17 @@ test("Auth: safeRelativeReturnPath blocks backslash open redirects and /api/auth
   );
   assert.equal(regB.status, 201);
   const checkA = await authRoute.GET(
-    new Request("https://app.local/api/auth/session", { headers: { Cookie: cookieA } }),
+    new Request("https://app.local/api/auth/session", {
+      headers: { Cookie: cookieA },
+    }),
     { params: Promise.resolve({ action: ["session"] }) },
   );
   const bodyA = await checkA.json();
-  assert.equal(bodyA.authenticated, false, "Prior browser session must be revoked on new registration");
+  assert.equal(
+    bodyA.authenticated,
+    false,
+    "Prior browser session must be revoked on new registration",
+  );
 });
 test("Strategy & Research: Test CSV publish blocked for ALL audiences, NSE:M&M allowed, and sync ADVANCED quota enforced", async () => {
   const h = createHarness();
@@ -426,11 +509,19 @@ test("Strategy & Research: Test CSV publish blocked for ALL audiences, NSE:M&M a
       description: "Simulated TEST DATA fixture",
       research: { universe: "CUSTOM_CSV", interval: "1d" },
       rule: { formula: "close > sma(20)" },
-      results: { matches: 1, eligible: 1, results: [{ instrumentId: "CSV:NSE:SBIN", status: "PASS" }] },
+      results: {
+        matches: 1,
+        eligible: 1,
+        results: [{ instrumentId: "CSV:NSE:SBIN", status: "PASS" }],
+      },
     },
   };
   const summary = rn.buildShareSafeSoulSummary(testCsvScan, "PUBLIC");
-  assert.equal(summary.allowed, false, "Test CSV scan must be blocked for PUBLIC audience");
+  assert.equal(
+    summary.allowed,
+    false,
+    "Test CSV scan must be blocked for PUBLIC audience",
+  );
   // Positive: Watchlist accepts canonical NSE:M&M and NSE:M&MFIN; Negative: rejects invalid spaces
   const created = await ws.mutateWorkspace("owner-subj", {
     action: "create-list",
@@ -446,7 +537,10 @@ test("Strategy & Research: Test CSV publish blocked for ALL audiences, NSE:M&M a
     items: ["NSE:M&M", "NSE:M&MFIN"],
   });
   assert.equal(updated.saved, true);
-  const storedList = JSON.parse(h.sql.prepare("SELECT payload FROM x1_records WHERE id=?").get(listId).payload);
+  const storedList = JSON.parse(
+    h.sql.prepare("SELECT payload FROM x1_records WHERE id=?").get(listId)
+      .payload,
+  );
   assert.deepEqual(storedList.items, ["NSE:M&M", "NSE:M&MFIN"]);
   await assert.rejects(
     () =>
@@ -458,31 +552,34 @@ test("Strategy & Research: Test CSV publish blocked for ALL audiences, NSE:M&M a
       }),
     /unique instrument IDs/i,
   );
-  // Negative: Spoofing scanTier: "CLASSIC" on mode: "ADVANCED" still enforces ADVANCED quota (1/hr)
-  const csv = "symbol,date,open,high,low,close,volume\n" +
+  // Negative: Spoofing scanTier: "CLASSIC" on mode: "ADVANCED" still enforces ADVANCED quota (20/day)
+  const csv =
+    "symbol,date,open,high,low,close,volume\n" +
     Array.from({ length: 30 }, (_, i) => {
       const d = new Date(Date.UTC(2026, 9, 1 + i)).toISOString().slice(0, 10);
       const c = 100 + i;
       return `NSE:TESTA,${d},${c - 1},${c + 1},${c - 2},${c},10000`;
     }).join("\n");
-  const firstAdv = await ws.mutateWorkspace("owner-subj", {
-    action: "run-scan",
-    name: "Adv Spoof One",
-    description: "Test hypothesis for advanced quota enforcement.",
-    mode: "ADVANCED",
-    scanTier: "CLASSIC",
-    formula: "close > sma(close, 5)",
-    universePreset: "CUSTOM_CSV",
-    customCsv: csv,
-    requestId: randomUUID(),
-  });
-  assert.ok(firstAdv.id);
+  for (let i = 1; i <= 20; i++) {
+    const advRun = await ws.mutateWorkspace("owner-subj", {
+      action: "run-scan",
+      name: `Adv Spoof ${i}`,
+      description: "Test hypothesis for advanced quota enforcement.",
+      mode: "ADVANCED",
+      scanTier: "CLASSIC",
+      formula: "close > sma(close, 5)",
+      universePreset: "CUSTOM_CSV",
+      customCsv: csv,
+      requestId: randomUUID(),
+    });
+    assert.ok(advRun.id);
+  }
   await assert.rejects(
     () =>
       ws.mutateWorkspace("owner-subj", {
         action: "run-scan",
-        name: "Adv Spoof Two",
-        description: "Second test hypothesis for advanced quota enforcement.",
+        name: "Adv Spoof TwentyOne",
+        description: "21st test hypothesis for advanced quota enforcement.",
         mode: "ADVANCED",
         scanTier: "CLASSIC",
         formula: "close > sma(close, 5)",
@@ -490,8 +587,11 @@ test("Strategy & Research: Test CSV publish blocked for ALL audiences, NSE:M&M a
         customCsv: csv,
         requestId: randomUUID(),
       }),
-    (err) => err.status === 429,
-    "Second ADVANCED scan within 60m must be blocked with 429 even if client sends scanTier: CLASSIC",
+    (err) =>
+      err.status === 429 &&
+      /IST/.test(err.message) &&
+      !/\d{4}-\d{2}-\d{2}T/.test(err.message),
+    "21st ADVANCED scan in same IST day must be blocked with IST-formatted 429 even if client sends scanTier: CLASSIC",
   );
 });
 test("Community: short @handle report, follow count privacy, DM mark-read sync, bilateral blocks, and idempotent comment-soul", async () => {
@@ -516,31 +616,52 @@ test("Community: short @handle report, follow count privacy, DM mark-read sync, 
     active: true,
   });
   assert.equal(privFollow.state, "PENDING");
-  assert.equal(privFollow.counts, undefined, "Pending follow on private profile must not leak counts");
+  assert.equal(
+    privFollow.counts,
+    undefined,
+    "Pending follow on private profile must not leak counts",
+  );
   // 3. DM mark-read clears the latest message's notification cleanly
-  const started = await social.mutateSocial("subj-a", { action: "start-thread", handle: "bob" });
+  const started = await social.mutateSocial("subj-a", {
+    action: "start-thread",
+    handle: "bob",
+  });
   const sent = await social.mutateSocial("subj-a", {
     action: "send",
     threadId: started.threadId,
     text: "Hello Bob",
     requestId: randomUUID(),
   });
-  const unreadBefore = h.sql.prepare("SELECT count(*) AS n FROM x2_notifications WHERE subject='subj-b' AND read_at IS NULL").get().n;
+  const unreadBefore = h.sql
+    .prepare(
+      "SELECT count(*) AS n FROM x2_notifications WHERE subject='subj-b' AND read_at IS NULL",
+    )
+    .get().n;
   assert.equal(unreadBefore, 1);
   await social.mutateSocial("subj-b", {
     action: "mark-read",
     threadId: started.threadId,
     lastMessageId: sent.messageId,
   });
-  const unreadAfter = h.sql.prepare("SELECT count(*) AS n FROM x2_notifications WHERE subject='subj-b' AND read_at IS NULL").get().n;
-  assert.equal(unreadAfter, 0, "mark-read must clear notification for the latest read message");
+  const unreadAfter = h.sql
+    .prepare(
+      "SELECT count(*) AS n FROM x2_notifications WHERE subject='subj-b' AND read_at IS NULL",
+    )
+    .get().n;
+  assert.equal(
+    unreadAfter,
+    0,
+    "mark-read must clear notification for the latest read message",
+  );
   // 4. Idempotent comment-soul retry returns existing commentId and emits only 1 notification
   const postId = randomUUID();
   const nowIso = new Date(NOW).toISOString();
-  h.sql.prepare(
-    `INSERT INTO x51_web_souls (id, author_subject, author_handle, scan_id, title, summary, mode, formula, timeframe, universe_label, matched_symbols_json, evidence_status, source_attribution, risk_note, blueprint_json, audience, idempotency_key, source_digest, created_at)
+  h.sql
+    .prepare(
+      `INSERT INTO x51_web_souls (id, author_subject, author_handle, scan_id, title, summary, mode, formula, timeframe, universe_label, matched_symbols_json, evidence_status, source_attribution, risk_note, blueprint_json, audience, idempotency_key, source_digest, created_at)
      VALUES (?, 'subj-a', 'alice', 'scan-1', 'Public Soul', 'Summary', 'CLASSIC', 'close > sma(20)', '1d', 'Markets', '[]', 'OK', 'ECB', 'Note', '{}', 'PUBLIC', 'idem-1', 'digest-1', ?)`,
-  ).run(postId, nowIso);
+    )
+    .run(postId, nowIso);
   const reqKey = randomUUID();
   const c1 = await rn.mutateResearchNetwork("subj-b", {
     action: "comment-soul",
@@ -554,22 +675,63 @@ test("Community: short @handle report, follow count privacy, DM mark-read sync, 
     text: "Great observation",
     requestId: reqKey,
   });
-  assert.equal(c1.commentId, c2.commentId, "Idempotent comment retry must return original commentId");
-  const commentNotifs = h.sql.prepare("SELECT count(*) AS n FROM x2_notifications WHERE subject='subj-a' AND kind='SOUL_COMMENT'").get().n;
-  assert.equal(commentNotifs, 1, "Idempotent comment retry must not send duplicate notifications");
+  assert.equal(
+    c1.commentId,
+    c2.commentId,
+    "Idempotent comment retry must return original commentId",
+  );
+  const commentNotifs = h.sql
+    .prepare(
+      "SELECT count(*) AS n FROM x2_notifications WHERE subject='subj-a' AND kind='SOUL_COMMENT'",
+    )
+    .get().n;
+  assert.equal(
+    commentNotifs,
+    1,
+    "Idempotent comment retry must not send duplicate notifications",
+  );
   // 5. Bilateral blocks sever follows, hide comments on third-party posts, and reject respond-follow
-  await rn.mutateResearchNetwork("subj-b", { action: "follow", handle: "alice", active: true });
-  await social.mutateSocial("subj-a", { action: "block", handle: "bob", active: true });
-  const followRemaining = h.sql.prepare("SELECT count(*) AS n FROM x51_follows WHERE follower_subject='subj-b' AND target_subject='subj-a'").get().n;
+  await rn.mutateResearchNetwork("subj-b", {
+    action: "follow",
+    handle: "alice",
+    active: true,
+  });
+  await social.mutateSocial("subj-a", {
+    action: "block",
+    handle: "bob",
+    active: true,
+  });
+  const followRemaining = h.sql
+    .prepare(
+      "SELECT count(*) AS n FROM x51_follows WHERE follower_subject='subj-b' AND target_subject='subj-a'",
+    )
+    .get().n;
   assert.equal(followRemaining, 0, "Blocking must sever existing follows");
   const commentsForAlice = await rn.getPostComments("subj-a", postId);
-  assert.equal(commentsForAlice.comments.length, 0, "Blocked author's comments must be hidden from blocker");
+  assert.equal(
+    commentsForAlice.comments.length,
+    0,
+    "Blocked author's comments must be hidden from blocker",
+  );
   // Pending follow request across a block cannot be approved
-  await social.mutateSocial("subj-priv", { action: "block", handle: "alice", active: true });
+  await social.mutateSocial("subj-priv", {
+    action: "block",
+    handle: "alice",
+    active: true,
+  });
   const pendingPriv = await rn.getPendingFollowRequests("subj-priv");
-  assert.equal(pendingPriv.length, 0, "Blocked user's pending follow request must not surface");
+  assert.equal(
+    pendingPriv.length,
+    0,
+    "Blocked user's pending follow request must not surface",
+  );
   await assert.rejects(
-    () => rn.mutateResearchNetwork("subj-priv", { action: "respond-follow", handle: "alice", decision: "APPROVE" }),
+    () =>
+      rn.mutateResearchNetwork("subj-priv", {
+        action: "respond-follow",
+        handle: "alice",
+        decision: "APPROVE",
+      }),
     (err) => err.status === 404,
   );
 });
@@ -583,9 +745,19 @@ test("Portfolio Allocation: positive cash included in Position view and sums to 
     ],
   });
   assert.equal(mixed.status, "OK");
-  assert.equal(mixed.value.byPosition.find((p) => p.label === "Cash")?.weightPct, 25);
-  assert.equal(mixed.value.byPosition.reduce((sum, p) => sum + p.weightPct, 0), 100);
-  const cashOnly = computePortfolioAllocation({ currency: "INR", cash: 50000, holdings: [] });
+  assert.equal(
+    mixed.value.byPosition.find((p) => p.label === "Cash")?.weightPct,
+    25,
+  );
+  assert.equal(
+    mixed.value.byPosition.reduce((sum, p) => sum + p.weightPct, 0),
+    100,
+  );
+  const cashOnly = computePortfolioAllocation({
+    currency: "INR",
+    cash: 50000,
+    holdings: [],
+  });
   assert.equal(cashOnly.status, "OK");
   assert.equal(cashOnly.value.byPosition.length, 1);
   assert.equal(cashOnly.value.byPosition[0].label, "Cash");
@@ -594,7 +766,9 @@ test("Portfolio Allocation: positive cash included in Position view and sums to 
 test("UI Source Contracts: Strategy reconciliation, SOUL MEMORY, SCAN_COMPLETE, Backdrop, Globe retry & Mobile CSS", () => {
   const read = (p) => readFileSync(resolve(appDir, p), "utf8");
   const strategyWs = read("frontend/features/strategy/workspace.tsx");
-  const snapshotComp = read("frontend/features/strategy/evaluated-snapshot.tsx");
+  const snapshotComp = read(
+    "frontend/features/strategy/evaluated-snapshot.tsx",
+  );
   const dashboard = read("frontend/features/global/dashboard.tsx");
   const globeCanvas = read("frontend/features/global/globe-canvas.tsx");
   const shellWs = read("frontend/components/workspace/workspace.tsx");
@@ -602,16 +776,35 @@ test("UI Source Contracts: Strategy reconciliation, SOUL MEMORY, SCAN_COMPLETE, 
   const veCss = read("frontend/styles/visual-excellence.css");
   const messengerTypes = read("frontend/features/community/messenger/types.ts");
   assert.match(strategyWs, /useGraveyardHistory/);
-  assert.match(strategyWs, /rk\.researchRankingIndex/, "SOUL MEMORY must read researchRankingIndex, never NaN");
-  assert.doesNotMatch(strategyWs, /\.then\(\(record\) => \{ if \(!controller\.signal\.aborted\) setReview\(record\); \}\)/);
+  assert.match(
+    strategyWs,
+    /rk\.researchRankingIndex/,
+    "SOUL MEMORY must read researchRankingIndex, never NaN",
+  );
+  assert.doesNotMatch(
+    strategyWs,
+    /\.then\(\(record\) => \{ if \(!controller\.signal\.aborted\) setReview\(record\); \}\)/,
+  );
   assert.match(snapshotComp, /status === "UNKNOWN".*Insufficient data/);
   assert.match(snapshotComp, /status === "WITHHELD".*Withheld/);
-  assert.match(dashboard, /action: "update-preferences",\s*portfolioBackdrop: backdropDraft/);
+  assert.match(
+    dashboard,
+    /action: "update-preferences",\s*portfolioBackdrop: backdropDraft/,
+  );
   assert.match(dashboard, /<strong>\{openHoldings\.length\}<\/strong>/);
   assert.match(globeCanvas, /key=\{retryNonce\}/);
-  assert.match(shellWs, /if \(next === "Global"\) setGlobalViewState\("DASHBOARD"\)/);
+  assert.match(
+    shellWs,
+    /if \(next === "Global"\) setGlobalViewState\("DASHBOARD"\)/,
+  );
   assert.match(shellWs, /data-motion=\{motionPref\}/);
-  assert.match(x51Css, /@media \(max-width: 680px\)\s*\{\s*\.x51-bell-dropdown\s*\{\s*position: fixed;/);
-  assert.match(veCss, /@media \(max-width: 30rem\)\s*\{\s*\.x1-app \.x11-header-actions \.x6-avatar-trigger-guest/);
+  assert.match(
+    x51Css,
+    /@media \(max-width: 680px\)\s*\{\s*\.x51-bell-dropdown\s*\{\s*position: fixed;/,
+  );
+  assert.match(
+    veCss,
+    /@media \(max-width: 30rem\)\s*\{\s*\.x1-app \.x11-header-actions \.x6-avatar-trigger-guest/,
+  );
   assert.match(messengerTypes, /RETRACTED:\s*4/);
 });

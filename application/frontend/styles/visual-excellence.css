@@ -54,13 +54,17 @@
   object-fit: cover;
   filter: none;
   background: #000000;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 4px 16px rgba(0, 0, 0, 0.52);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 4px 16px rgba(0, 0, 0, 0.52);
   transition:
     transform var(--ve-dur-ui) var(--ve-ease-functional),
     box-shadow var(--ve-dur-ui) var(--ve-ease-micro);
 }
 .x1-app .x1-brand:hover img {
-  box-shadow: 0 0 0 1px rgba(196, 228, 216, 0.34), 0 6px 20px rgba(0, 0, 0, 0.58);
+  box-shadow:
+    0 0 0 1px rgba(196, 228, 216, 0.34),
+    0 6px 20px rgba(0, 0, 0, 0.58);
 }
 .x1-app .x2-header-logo img {
   width: 38px;
@@ -179,7 +183,9 @@
 }
 .x1-app .ss-market-overview-lead .x53-dashboard-title {
   margin: 0;
-  font: 500 clamp(1.55rem, 3vw, 2.45rem) / 1.08 "Space Grotesk", sans-serif;
+  font:
+    500 clamp(1.55rem, 3vw, 2.45rem) / 1.08 "Space Grotesk",
+    sans-serif;
   letter-spacing: -0.04em;
   color: var(--x1-text-primary);
 }
@@ -192,7 +198,11 @@
   padding: 6px 14px 6px 8px;
   border-radius: var(--ve-radius-pill);
   border: 1px solid var(--x51-green-border);
-  background: linear-gradient(135deg, rgba(110, 231, 183, 0.1) 0%, rgba(15, 19, 24, 0.94) 100%);
+  background: linear-gradient(
+    135deg,
+    rgba(110, 231, 183, 0.1) 0%,
+    rgba(15, 19, 24, 0.94) 100%
+  );
   color: var(--x51-green);
   text-decoration: none;
   white-space: nowrap;
@@ -204,7 +214,11 @@
 }
 .x1-app .ss-market-atlas:hover {
   border-color: rgba(110, 231, 183, 0.56);
-  background: linear-gradient(135deg, rgba(110, 231, 183, 0.16) 0%, rgba(21, 26, 34, 0.98) 100%);
+  background: linear-gradient(
+    135deg,
+    rgba(110, 231, 183, 0.16) 0%,
+    rgba(21, 26, 34, 0.98) 100%
+  );
   transform: translateY(-1px);
 }
 .x1-app .ss-market-atlas img {
@@ -275,7 +289,9 @@
   color: var(--x1-text-muted);
 }
 .x1-app .x11-reference-card strong {
-  font: 600 clamp(1.18rem, 1.8vw, 1.65rem) / 1.15 "IBM Plex Mono", monospace;
+  font:
+    600 clamp(1.18rem, 1.8vw, 1.65rem) / 1.15 "IBM Plex Mono",
+    monospace;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.025em;
   color: var(--x1-text-primary);
@@ -330,16 +346,23 @@
   background: var(--ve-surface-2);
   border-color: var(--ve-hairline-hover);
 }
-.x1-app[data-section="global"] .ss-v3-market-grid-8 > button.ss-v31-mcard.has-live-value:hover {
+.x1-app[data-section="global"]
+  .ss-v3-market-grid-8
+  > button.ss-v31-mcard.has-live-value:hover {
   border-color: var(--x51-green-border);
 }
 /* Only populated cards get subtle desktop perspective tilt — unavailable cards stay calm & still */
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .x1-app:not([data-motion="minimal"]) .ss-v3-market-grid-8 > button.ss-v31-mcard.is-unavailable:hover {
+  .x1-app:not([data-motion="minimal"])
+    .ss-v3-market-grid-8
+    > button.ss-v31-mcard.is-unavailable:hover {
     transform: none;
   }
-  .x1-app:not([data-motion="minimal"]) .ss-v3-market-grid-8 > button.ss-v31-mcard.has-live-value.ss-x3-tilt-card:hover {
-    transform: perspective(900px) translateY(-2px) rotateX(var(--tilt-rx, 0deg)) rotateY(var(--tilt-ry, 0deg));
+  .x1-app:not([data-motion="minimal"])
+    .ss-v3-market-grid-8
+    > button.ss-v31-mcard.has-live-value.ss-x3-tilt-card:hover {
+    transform: perspective(900px) translateY(-2px) rotateX(var(--tilt-rx, 0deg))
+      rotateY(var(--tilt-ry, 0deg));
   }
 }
 .x1-app .ss-v31-mcard .x51-mcard-name {
@@ -374,6 +397,7 @@
 /* Portfolio & Watchlist Compact Overview Cards — Tonal Separation */
 .x1-app .x53-pw-grid {
   gap: 12px;
+  align-items: start;
 }
 .x1-app .x53-pw-card {
   border-radius: var(--ve-radius-md);
@@ -407,9 +431,15 @@
 .x1-app .x53-globe-stage {
   border-radius: var(--ve-radius-lg);
   border: 1px solid var(--ve-hairline-default);
-  background:
-    radial-gradient(circle at 50% 48%, rgba(36, 86, 138, 0.2) 0%, rgba(12, 22, 36, 0.55) 42%, #05070a 78%);
-  box-shadow: inset 0 0 80px rgba(0, 0, 0, 0.65), var(--ve-shadow-card);
+  background: radial-gradient(
+    circle at 50% 48%,
+    rgba(36, 86, 138, 0.2) 0%,
+    rgba(12, 22, 36, 0.55) 42%,
+    #05070a 78%
+  );
+  box-shadow:
+    inset 0 0 80px rgba(0, 0, 0, 0.65),
+    var(--ve-shadow-card);
   overflow: hidden;
 }
 .x1-app .x53-globe-pill {
@@ -546,7 +576,9 @@
   color: var(--x1-text-primary);
 }
 .x1-app[data-section="strategy"] .x52-full-tabs-2 .x52-full-tab.is-active,
-.x1-app[data-section="strategy"] .x52-full-tabs-2 .x52-full-tab[aria-selected="true"] {
+.x1-app[data-section="strategy"]
+  .x52-full-tabs-2
+  .x52-full-tab[aria-selected="true"] {
   color: var(--x1-title-blue);
   border-bottom-color: var(--x1-title-blue) !important;
   box-shadow: none !important;
@@ -604,7 +636,8 @@
     border-color var(--ve-dur-micro) var(--ve-ease-micro),
     color var(--ve-dur-micro) var(--ve-ease-micro);
 }
-.x1-app[data-section="strategy"] .ss-v3-seg-btn:hover:not(:disabled):not(.is-active) {
+.x1-app[data-section="strategy"]
+  .ss-v3-seg-btn:hover:not(:disabled):not(.is-active) {
   background: var(--ve-surface-2);
   color: var(--x1-text-primary);
 }
@@ -652,15 +685,25 @@
   min-height: 48px;
   border-radius: var(--ve-radius-sm);
   border: 1px solid rgba(118, 192, 255, 0.55);
-  background: linear-gradient(180deg, rgba(118, 192, 255, 0.22) 0%, rgba(118, 192, 255, 0.12) 100%);
+  background: linear-gradient(
+    180deg,
+    rgba(118, 192, 255, 0.22) 0%,
+    rgba(118, 192, 255, 0.12) 100%
+  );
   color: var(--x1-text-primary);
   font-weight: 600;
   letter-spacing: -0.01em;
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 8px 22px rgba(24, 90, 150, 0.22);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.08) inset,
+    0 8px 22px rgba(24, 90, 150, 0.22);
 }
 .x1-app[data-section="strategy"] .ss-v3-run-cta:hover:not(:disabled) {
   border-color: rgba(148, 208, 255, 0.78);
-  background: linear-gradient(180deg, rgba(118, 192, 255, 0.3) 0%, rgba(118, 192, 255, 0.16) 100%);
+  background: linear-gradient(
+    180deg,
+    rgba(118, 192, 255, 0.3) 0%,
+    rgba(118, 192, 255, 0.16) 100%
+  );
 }
 /* Desktop Strategy vertical rhythm — placed after base rules so Run Scan sits 100% above 900px fold */
 @media (min-width: 1120px) {
@@ -704,7 +747,11 @@
   padding: 14px 16px;
   border-radius: var(--ve-radius-sm);
   border: 1px solid rgba(118, 192, 255, 0.28);
-  background: linear-gradient(135deg, rgba(118, 192, 255, 0.08) 0%, var(--ve-surface-0) 100%);
+  background: linear-gradient(
+    135deg,
+    rgba(118, 192, 255, 0.08) 0%,
+    var(--ve-surface-0) 100%
+  );
   margin-top: 8px;
 }
 .ve-scan-progress-head {
@@ -739,8 +786,12 @@
   animation: veScanSweep 1.35s var(--ve-ease-signature) infinite;
 }
 @keyframes veScanSweep {
-  0% { transform: translateX(-110%); }
-  100% { transform: translateX(330%); }
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(330%);
+  }
 }
 /* Signature Experience C: SOUL MEMORY Compact Constellation Visualization */
 .x1-app .ss-x3-soul-memory-strip {
@@ -767,14 +818,23 @@
   transition: opacity var(--ve-dur-surface) var(--ve-ease-functional);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .x1-app:not([data-motion="minimal"]) .ss-x3-soul-memory-strip[data-memory-status="ACTIVE"] .ve-memory-node-pulse,
-  .x1-app:not([data-motion="minimal"]) .ss-x3-soul-memory-strip[data-memory-status="LEARNING"] .ve-memory-node-pulse {
+  .x1-app:not([data-motion="minimal"])
+    .ss-x3-soul-memory-strip[data-memory-status="ACTIVE"]
+    .ve-memory-node-pulse,
+  .x1-app:not([data-motion="minimal"])
+    .ss-x3-soul-memory-strip[data-memory-status="LEARNING"]
+    .ve-memory-node-pulse {
     animation: veMemoryPulse 2.8s ease-in-out infinite;
   }
 }
 @keyframes veMemoryPulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.45; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
 }
 /* 5. COMMUNITY — EDITORIAL READING FOCUS, RAZOR LAVENDER RAIL & CALM STATES */
 .x1-app[data-section="community"] .ss-v3-comm-header {
@@ -994,9 +1054,7 @@ html[data-motion="minimal"] .ve-scan-fill.is-indeterminate,
   white-space: nowrap;
 }
 
-/* ============================================================================
-   9. ROOT-CAUSE ARCHITECTURAL POLISH & CLAUDE + OBSIDIAN DESIGN SYSTEM
-   ============================================================================ */
+/* 9. ROOT-CAUSE ARCHITECTURAL POLISH & CLAUDE + OBSIDIAN DESIGN SYSTEM */
 
 /* 9A. Global Checkbox & Radio Reset (fixes oversized stacked squares everywhere) */
 .x1-app input[type="checkbox"],
@@ -1053,7 +1111,9 @@ html[data-motion="minimal"] .ve-scan-fill.is-indeterminate,
   font-weight: 500 !important;
   white-space: nowrap;
   cursor: pointer;
-  transition: border-color var(--ve-dur-micro) var(--ve-ease-micro), background var(--ve-dur-micro) var(--ve-ease-micro);
+  transition:
+    border-color var(--ve-dur-micro) var(--ve-ease-micro),
+    background var(--ve-dur-micro) var(--ve-ease-micro);
 }
 .x1-app .x2-negate:hover {
   border-color: rgba(118, 192, 255, 0.45) !important;
@@ -1370,7 +1430,10 @@ dialog.x1-dialog::backdrop {
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: background var(--ve-dur-micro) var(--ve-ease-micro), color var(--ve-dur-micro) var(--ve-ease-micro), border-color var(--ve-dur-micro) var(--ve-ease-micro);
+  transition:
+    background var(--ve-dur-micro) var(--ve-ease-micro),
+    color var(--ve-dur-micro) var(--ve-ease-micro),
+    border-color var(--ve-dur-micro) var(--ve-ease-micro);
 }
 .x1-app .x6-comm-tabs button:hover {
   color: #f0efea;
@@ -1399,8 +1462,12 @@ dialog.x1-dialog::backdrop {
 
 /* 9G. Crisp Shimmer Skeletons (Formula Lab, Community, Draw, Header Auth Pending) */
 @keyframes veShimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
 }
 .x1-app .ve-skel {
   border-radius: 8px;
@@ -1447,7 +1514,9 @@ dialog.x1-dialog::backdrop {
   text-align: left;
   cursor: pointer;
   color: #f0efea;
-  transition: background var(--ve-dur-micro) var(--ve-ease-micro), border-color var(--ve-dur-micro) var(--ve-ease-micro);
+  transition:
+    background var(--ve-dur-micro) var(--ve-ease-micro),
+    border-color var(--ve-dur-micro) var(--ve-ease-micro);
 }
 .x1-app .ve-notice-item:hover {
   background: #181b20;
@@ -1545,7 +1614,9 @@ dialog.x1-dialog::backdrop {
   font-weight: 500;
   text-align: left;
   cursor: pointer;
-  transition: border-color var(--ve-dur-micro) var(--ve-ease-micro), background var(--ve-dur-micro) var(--ve-ease-micro);
+  transition:
+    border-color var(--ve-dur-micro) var(--ve-ease-micro),
+    background var(--ve-dur-micro) var(--ve-ease-micro);
 }
 .x1-app .ve-featured-chip:hover {
   border-color: rgba(118, 192, 255, 0.5);
@@ -1607,9 +1678,7 @@ dialog.x1-dialog::backdrop {
   gap: 10px 14px;
 }
 
-/* ============================================================================
-   10. LAUNCH POLISH P0–P2 (Pulse 1-Row, Asset Tabs, Community Pills, Clipping, Mobile)
-   ============================================================================ */
+/* 10. LAUNCH POLISH P0–P2 (Pulse 1-Row, Asset Tabs, Community Pills, Clipping, Mobile) */
 
 /* 10A. Today's Market Pulse — Clear Chip Spacing, Zero Collisions, Responsive Single Row */
 .x1-app .ve-market-pulse-bar {
@@ -1754,7 +1823,9 @@ dialog.x1-dialog::backdrop {
   color: #f0efea;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background var(--ve-dur-micro) var(--ve-ease-micro), border-color var(--ve-dur-micro) var(--ve-ease-micro);
+  transition:
+    background var(--ve-dur-micro) var(--ve-ease-micro),
+    border-color var(--ve-dur-micro) var(--ve-ease-micro);
 }
 .x1-app .ve-asset-close-btn:hover {
   background: #1e232b;
@@ -1774,15 +1845,24 @@ dialog.x1-dialog::backdrop {
   line-height: 1.25;
   font-size: 0.72rem;
 }
+.x1-app .x52-mini-hm {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  padding: 6px;
+}
 .x1-app .x52-hm-tile {
-  padding: 5px 5px;
+  padding: 6px 7px;
   gap: 2px;
 }
 .x1-app .x52-hm-tile span {
-  font-size: 0.67rem;
-  letter-spacing: -0.02em;
+  font-size: 0.72rem;
+  letter-spacing: -0.015em;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.x1-app .x1-form-grid,
+.x1-app .ve-date-pair-grid {
+  align-items: end;
 }
 
 /* 10D. Formula Lab & Strategy Notices + 3-Col Correlation Lab KPIs */
@@ -1886,7 +1966,10 @@ dialog.x1-dialog::backdrop {
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: background var(--ve-dur-micro) var(--ve-ease-micro), border-color var(--ve-dur-micro) var(--ve-ease-micro), color var(--ve-dur-micro) var(--ve-ease-micro);
+  transition:
+    background var(--ve-dur-micro) var(--ve-ease-micro),
+    border-color var(--ve-dur-micro) var(--ve-ease-micro),
+    color var(--ve-dur-micro) var(--ve-ease-micro);
 }
 .x1-app .ve-ghost-btn:hover {
   background: rgba(255, 255, 255, 0.05);
@@ -1924,7 +2007,9 @@ dialog.x1-dialog::backdrop {
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-  transition: background var(--ve-dur-micro) var(--ve-ease-micro), border-color var(--ve-dur-micro) var(--ve-ease-micro);
+  transition:
+    background var(--ve-dur-micro) var(--ve-ease-micro),
+    border-color var(--ve-dur-micro) var(--ve-ease-micro);
 }
 .x1-app .ve-pill-scan-btn:hover {
   background: rgba(110, 231, 183, 0.22);
@@ -1953,7 +2038,10 @@ dialog.x1-dialog::backdrop {
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: background var(--ve-dur-micro) var(--ve-ease-micro), border-color var(--ve-dur-micro) var(--ve-ease-micro), color var(--ve-dur-micro) var(--ve-ease-micro);
+  transition:
+    background var(--ve-dur-micro) var(--ve-ease-micro),
+    border-color var(--ve-dur-micro) var(--ve-ease-micro),
+    color var(--ve-dur-micro) var(--ve-ease-micro);
 }
 .x1-app .x6-map-chip:hover {
   border-color: rgba(196, 181, 253, 0.45);
@@ -2007,7 +2095,11 @@ dialog.x1-dialog::backdrop {
   padding: 14px 16px;
   border-radius: 12px;
   border: 1px solid rgba(196, 181, 253, 0.28);
-  background: linear-gradient(135deg, rgba(196, 181, 253, 0.08) 0%, #131518 100%);
+  background: linear-gradient(
+    135deg,
+    rgba(196, 181, 253, 0.08) 0%,
+    #131518 100%
+  );
 }
 .x1-app .ve-nifty-setups-head {
   display: flex;
@@ -2046,7 +2138,9 @@ dialog.x1-dialog::backdrop {
   text-align: left;
   cursor: pointer;
   min-height: 44px;
-  transition: border-color var(--ve-dur-micro) var(--ve-ease-micro), background var(--ve-dur-micro) var(--ve-ease-micro);
+  transition:
+    border-color var(--ve-dur-micro) var(--ve-ease-micro),
+    background var(--ve-dur-micro) var(--ve-ease-micro);
 }
 .x1-app .ve-nifty-setup-item:hover {
   border-color: rgba(196, 181, 253, 0.52);
@@ -2112,10 +2206,7 @@ dialog.x1-dialog::backdrop {
   }
 }
 
-/* ============================================================================
-   11. MASTER PRODUCT UPGRADE — EYE-TRACKING, HIGH-CONTRAST SYSTEM, TOP 8 PICKS,
-       NIFTY 50 & ASSET TECHNICAL SNAPSHOT
-   ============================================================================ */
+/* 11. MASTER PRODUCT UPGRADE — EYE-TRACKING, HIGH-CONTRAST SYSTEM, TOP 8 PICKS, NIFTY 50 & ASSET TECHNICAL SNAPSHOT */
 
 /* 11A. Visual Breathing Room & Single Clean Surfaces */
 .x1-app .x53-dashboard-stack,
@@ -2157,7 +2248,10 @@ dialog.x1-dialog::backdrop {
   font-size: 0.96rem !important;
   letter-spacing: -0.01em;
   box-shadow: 0 6px 18px rgba(59, 130, 246, 0.28) !important;
-  transition: background 140ms ease, transform 120ms ease, box-shadow 140ms ease;
+  transition:
+    background 140ms ease,
+    transform 120ms ease,
+    box-shadow 140ms ease;
 }
 .x1-app .ve-primary-cta:hover:not(:disabled),
 .x1-app .ss-v3-run-cta:hover:not(:disabled) {
@@ -2187,7 +2281,10 @@ dialog.x1-dialog::backdrop {
   color: #ffffff !important;
   font-weight: 600 !important;
   box-shadow: 0 5px 16px rgba(16, 185, 129, 0.28) !important;
-  transition: background 140ms ease, transform 120ms ease, box-shadow 140ms ease;
+  transition:
+    background 140ms ease,
+    transform 120ms ease,
+    box-shadow 140ms ease;
 }
 .x1-app .ve-primary-emerald:hover:not(:disabled),
 .x1-app .x1-secondary.ve-primary-emerald:hover:not(:disabled),
@@ -2236,7 +2333,9 @@ dialog.x1-dialog::backdrop {
   color: #f3f4f6 !important;
   font-weight: 500;
   border-radius: 9px;
-  transition: background 140ms ease, border-color 140ms ease;
+  transition:
+    background 140ms ease,
+    border-color 140ms ease;
 }
 .x1-app .ve-secondary-action:hover:not(:disabled),
 .x1-app .ss-v31-browse-cta:hover:not(:disabled),
@@ -2563,12 +2662,18 @@ dialog.x1-dialog::backdrop {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  font-size: 0.77rem;
+  flex-wrap: nowrap;
+  gap: 6px;
+  font-size: clamp(0.66rem, 0.95vw, 0.75rem);
+  letter-spacing: -0.02em;
+  white-space: nowrap;
   color: #9ba3ae;
   font-family: "IBM Plex Mono", monospace;
   font-variant-numeric: tabular-nums;
+}
+.x1-app .ve-range-labels > span {
+  white-space: nowrap;
+  min-width: 0;
 }
 .x1-app .ve-range-labels strong {
   color: #e2e8f0;
@@ -2725,7 +2830,9 @@ dialog.x1-dialog::backdrop {
   .x1-app[data-section="strategy"] .ve-classic-rule-controls {
     gap: 8px;
   }
-  .x1-app[data-section="strategy"] .ve-classic-rule-controls .ss-v31-browse-cta {
+  .x1-app[data-section="strategy"]
+    .ve-classic-rule-controls
+    .ss-v31-browse-cta {
     min-height: 42px;
     padding: 0 12px;
     font-size: 0.84rem;
@@ -2738,23 +2845,43 @@ dialog.x1-dialog::backdrop {
   background: transparent;
   border: 0;
 }
+.x1-app .tv-embed-shell.is-non-interactive .tv-embed-host,
+.x1-app .tv-embed-shell.is-non-interactive iframe,
+.x1-app .ve-tv-mcard-body .tv-embed-host,
+.x1-app .ve-tv-mcard-body iframe,
+.x1-app .ve-tv-ticker-wrap .tv-embed-host,
+.x1-app .ve-tv-ticker-wrap iframe {
+  pointer-events: none !important;
+}
 .x1-app .ve-tv-pulse-bar {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   flex-wrap: nowrap;
-  padding: 6px 12px;
+  padding: 8px 14px;
   border-radius: 12px;
   border: 1px solid #262c36;
   background: #131518;
   min-width: 0;
+  overflow: hidden;
+}
+.x1-app .ve-tv-pulse-bar > .ve-session-pill,
+.x1-app .ve-tv-pulse-bar > .ve-pulse-cta {
+  flex-shrink: 0;
+  white-space: nowrap;
+  position: relative;
+  z-index: 2;
 }
 .x1-app .ve-tv-ticker-wrap {
-  flex: 1 1 auto;
+  flex: 1 1 0%;
   min-width: 0;
   height: 46px;
   overflow: hidden;
+  padding-inline: 10px;
+  box-sizing: border-box;
   border-radius: 8px;
+  position: relative;
+  z-index: 1;
 }
 @media (max-width: 900px) {
   .x1-app .ve-tv-pulse-bar {
@@ -2764,6 +2891,7 @@ dialog.x1-dialog::backdrop {
   }
   .x1-app .ve-tv-ticker-wrap {
     flex: 1 1 100%;
+    padding-inline: 4px;
     order: 2;
   }
   .x1-app .ve-tv-pulse-bar > .ve-pulse-cta {
@@ -2776,6 +2904,7 @@ dialog.x1-dialog::backdrop {
   gap: 12px;
 }
 .x1-app .ve-tv-mcard {
+  position: relative;
   display: flex;
   flex-direction: column;
   padding: 10px 12px 8px !important;
@@ -2784,11 +2913,36 @@ dialog.x1-dialog::backdrop {
   border-radius: 14px;
   min-width: 0;
   overflow: hidden;
-  cursor: default;
+  cursor: pointer;
+}
+.x1-app .ve-tv-mcard:hover,
+.x1-app .ve-tv-mcard:focus-within {
+  border-color: rgba(118, 192, 255, 0.45) !important;
+}
+.x1-app .ve-tv-mcard-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+}
+.x1-app .ve-tv-mcard-overlay:focus-visible {
+  outline: 2px solid var(--x1-title-blue);
+  outline-offset: -2px;
+  border-radius: 14px;
 }
 .x1-app .ve-tv-mcard-head {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 4px;
@@ -2796,15 +2950,26 @@ dialog.x1-dialog::backdrop {
 }
 .x1-app .ve-tv-mcard-id {
   display: flex;
-  align-items: baseline;
-  gap: 6px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
   min-width: 0;
-  overflow: hidden;
+  flex: 1 1 auto;
+  overflow: visible;
 }
 .x1-app .ve-tv-mcard-id .x51-mcard-name {
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow: visible;
+  text-overflow: clip;
+  font-size: 0.88rem;
+  line-height: 1.2;
+}
+.x1-app .ve-tv-mcard-id .x51-mcard-venue {
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+  font-size: 0.7rem;
+  line-height: 1.15;
 }
 .x1-app .ve-tv-mcard-open {
   display: inline-flex;
@@ -2820,11 +2985,13 @@ dialog.x1-dialog::backdrop {
   font-weight: 600;
   white-space: nowrap;
   flex-shrink: 0;
-  cursor: pointer;
-  transition: border-color var(--ve-dur-micro) var(--ve-ease-micro), color var(--ve-dur-micro) var(--ve-ease-micro), background var(--ve-dur-micro) var(--ve-ease-micro);
+  transition:
+    border-color var(--ve-dur-micro) var(--ve-ease-micro),
+    color var(--ve-dur-micro) var(--ve-ease-micro),
+    background var(--ve-dur-micro) var(--ve-ease-micro);
 }
-.x1-app .ve-tv-mcard-open:hover,
-.x1-app .ve-tv-mcard-open:focus-visible {
+.x1-app .ve-tv-mcard:hover .ve-tv-mcard-open,
+.x1-app .ve-tv-mcard:focus-within .ve-tv-mcard-open {
   border-color: rgba(118, 192, 255, 0.55);
   color: #f3f4f6;
   background: #1a1f28;
@@ -2868,6 +3035,8 @@ dialog.x1-dialog::backdrop {
 .x1-app .tv-embed-fallback {
   position: absolute;
   inset: 0;
+  z-index: 3;
+  pointer-events: auto;
   display: flex;
   flex-direction: column;
   align-items: center;

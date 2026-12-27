@@ -1,5 +1,4 @@
-export const LEGAL_VERSION =
-  "Strategic Souls X 3.0 · Updated 24 December 2026";
+export const LEGAL_VERSION = "Strategic Souls X 3.0 · Updated 24 December 2026";
 export type LegalDoc = {
   title: string;
   intro: string;
@@ -7,7 +6,8 @@ export type LegalDoc = {
 };
 export const officialSources = [
   {
-    title: "SEBI Research Analysts amendment · official October 2026 notification",
+    title:
+      "SEBI Research Analysts amendment · official October 2026 notification",
     url: "https://www.sebi.gov.in/web/?file=https%3A%2F%2Fwww.sebi.gov.in%2Fsebi_data%2Fattachdocs%2Foct-2026%2F1791796596784.pdf",
   },
   {
@@ -103,7 +103,7 @@ export const documents: Record<string, LegalDoc> = {
       },
       {
         title: "Market data and fair use",
-        body: "Exchange prices require configured, entitled provider keys and completed exchange sessions; unavailable symbols fail closed honestly. Fair-use quotas allow 20 completed Classic scans per IST day and 1 completed Advanced scan per rolling 60 minutes (failed scans do not deduct quota).",
+        body: "Exchange prices require configured, entitled provider keys and completed exchange sessions; unavailable symbols fail closed honestly. Fair-use quotas allow 20 completed Classic scans per IST day and 20 completed Advanced scans per IST day (failed scans do not deduct quota).",
       },
     ],
   },
@@ -207,7 +207,7 @@ export const documents: Record<string, LegalDoc> = {
     sections: [
       {
         title: "Fair-use scan allowances",
-        body: "Classic Soul Scan allows up to 20 completed scans per IST civil day (resetting at 00:00 IST). Advanced Soul Scan (Discover, Build, and Draw) allows 1 completed scan per rolling 60-minute window. Failed or unentitled runs never deduct quota.",
+        body: "Classic Soul Scan allows up to 20 completed scans per IST civil day (resetting at 00:00 IST). Advanced Soul Scan (Discover, Build, and Draw) allows up to 20 completed scans per IST civil day (resetting at 00:00 IST). Failed or unentitled runs never deduct quota.",
       },
       {
         title: "No active billing",

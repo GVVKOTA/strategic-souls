@@ -26,15 +26,25 @@ export const SCAN_REQUEST_VERSION = 2;
 export const MAX_SCAN_INSTRUMENTS = 1000;
 export function scanUniverseForPreset(preset: ScanUniversePreset | undefined) {
   if (preset === "NIFTY_500") return "NIFTY_500" as const;
-  return preset === "ECB_DAILY" ? "ECB_DAILY" as const : "CONNECTED_MARKETS" as const;
+  return preset === "ECB_DAILY"
+    ? ("ECB_DAILY" as const)
+    : ("CONNECTED_MARKETS" as const);
 }
-export function isScanUniversePreset(value: unknown): value is ScanUniversePreset {
+export function isScanUniversePreset(
+  value: unknown,
+): value is ScanUniversePreset {
   return SCAN_UNIVERSE_PRESETS.some((preset) => preset === value);
 }
 export function validateScanInstrumentIds(value: unknown): string[] {
   const instrumentIds = value ?? [];
-  if (!Array.isArray(instrumentIds) || instrumentIds.length > MAX_SCAN_INSTRUMENTS ||
-      instrumentIds.some((id) => typeof id !== "string" || !/^[A-Za-z0-9_:./!+&^-]{1,160}$/.test(id))) {
+  if (
+    !Array.isArray(instrumentIds) ||
+    instrumentIds.length > MAX_SCAN_INSTRUMENTS ||
+    instrumentIds.some(
+      (id) =>
+        typeof id !== "string" || !/^[A-Za-z0-9_:./!+&^-]{1,160}$/.test(id),
+    )
+  ) {
     throw new Error("Choose at most 1,000 exact instrument identifiers.");
   }
   return instrumentIds;
@@ -50,13 +60,19 @@ export function validateScanRequestScope(input: Record<string, unknown>) {
     throw new Error("The selected source and requested dataset do not agree.");
   if (input.interval !== undefined) {
     const normalized = String(input.interval).trim().toLowerCase();
-    if (!["30m", "1h", "3h", "6h", "1d", "24h", "1wk", "1mo"].includes(normalized))
+    if (
+      !["30m", "1h", "3h", "6h", "1d", "24h", "1wk", "1mo"].includes(normalized)
+    )
       throw new Error("Choose a supported scan timeframe.");
   }
   if (input.universePreset !== "CUSTOM_CSV" && input.customCsv !== undefined)
     throw new Error("Custom bar uploads are not enabled for this scan source.");
-  if (input.watchlistId !== undefined && (input.universePreset !== "MY_WATCHLIST" ||
-    typeof input.watchlistId !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(input.watchlistId)))
+  if (
+    input.watchlistId !== undefined &&
+    (input.universePreset !== "MY_WATCHLIST" ||
+      typeof input.watchlistId !== "string" ||
+      !/^[A-Za-z0-9_-]{1,80}$/.test(input.watchlistId))
+  )
     throw new Error("Choose an active watchlist.");
 }
 export function matchesScanMarketPreset(
@@ -68,22 +84,39 @@ export function matchesScanMarketPreset(
 ) {
   if (preset === "NIFTY_500") return false;
   if (preset === "MARKET") {
-    if ((exchange === "NSE" || exchange === "BSE") && (assetClass === "EQUITY" || assetClass === "INDEX")) {
+    if (
+      (exchange === "NSE" || exchange === "BSE") &&
+      (assetClass === "EQUITY" || assetClass === "INDEX")
+    ) {
       return true;
     }
     if (exchange === "MCX" && assetClass === "FUTURE") {
       return !!expiry && Date.parse(`${expiry}T23:59:59+05:30`) >= now;
     }
-    if (exchange === "GLOBAL" && (assetClass === "EQUITY" || assetClass === "INDEX" || assetClass === "FUTURE")) {
-      return assetClass !== "FUTURE" || (!!expiry && Date.parse(`${expiry}T23:59:59Z`) >= now);
+    if (
+      exchange === "GLOBAL" &&
+      (assetClass === "EQUITY" ||
+        assetClass === "INDEX" ||
+        assetClass === "FUTURE")
+    ) {
+      return (
+        assetClass !== "FUTURE" ||
+        (!!expiry && Date.parse(`${expiry}T23:59:59Z`) >= now)
+      );
     }
     return false;
   }
   if (preset === "INDIAN_EQUITIES")
-    return (exchange === "NSE" || exchange === "BSE") && assetClass === "EQUITY";
+    return (
+      (exchange === "NSE" || exchange === "BSE") && assetClass === "EQUITY"
+    );
   if (preset === "MCX_FUTURES")
-    return exchange === "MCX" && assetClass === "FUTURE" &&
-      !!expiry && Date.parse(`${expiry}T23:59:59+05:30`) >= now;
+    return (
+      exchange === "MCX" &&
+      assetClass === "FUTURE" &&
+      !!expiry &&
+      Date.parse(`${expiry}T23:59:59+05:30`) >= now
+    );
   return true;
 }
 export type OutcomeDefinition = {
@@ -107,8 +140,17 @@ export type ResearchDefinition = {
   outcome: OutcomeDefinition;
   instrumentIds: string[];
 };
+export type RuleConditionOp =
+  SimpleRule["op"] | "crossesAbove" | "crossesBelow";
+export type RuleCondition = {
+  id?: string;
+  field: string;
+  op: RuleConditionOp;
+  value: number;
+  rightField?: string;
+};
 export type RuleTree =
-  | { kind: "condition"; rule: SimpleRule }
+  | { kind: "condition"; rule: RuleCondition }
   | { kind: "ALL" | "ANY"; children: RuleTree[] }
   | { kind: "NOT"; child: RuleTree };
 export type BeginnerScanPreset = {
@@ -122,80 +164,81 @@ export type BeginnerScanPreset = {
   requires: string;
 };
 /** Guided Beginner presets that compile through the same canonical AST as Intermediate and Advanced. */
-export const BEGINNER_SCAN_PRESETS: readonly BeginnerScanPreset[] = Object.freeze([
-  {
-    id: "oversold-rsi",
-    label: "Oversold RSI (14)",
-    goal: "Pullback / mean-reversion study",
-    plainLanguage:
-      "Matches instruments whose 14-session Wilder RSI is below 40. Missing history stays UNKNOWN.",
-    formula: "rsi(close, 14) < 40",
-    defaultName: "Oversold RSI pullback study",
-    defaultDescription:
-      "Evaluate instruments where 14-session Wilder RSI is below 40 using eligible daily close observations.",
-    requires: "15+ daily closes (works keyless on ECB daily FX)",
-  },
-  {
-    id: "above-sma20",
-    label: "Trend above 20-day SMA",
-    goal: "Trend strength study",
-    plainLanguage:
-      "Matches instruments closing above their 20-session simple moving average.",
-    formula: "close > sma(close, 20)",
-    defaultName: "Above 20-session SMA trend study",
-    defaultDescription:
-      "Test whether eligible instruments currently close above their 20-session simple moving average.",
-    requires: "20+ daily closes (works keyless on ECB daily FX)",
-  },
-  {
-    id: "ema-not-overbought",
-    label: "EMA trend without stretched RSI",
-    goal: "Balanced momentum filter",
-    plainLanguage:
-      "Matches instruments above their 20-session EMA while 14-session RSI is not above 70.",
-    formula: "all(close > ema(close, 20), not(rsi(close, 14) > 70))",
-    defaultName: "EMA trend with RSI guardrail",
-    defaultDescription:
-      "Filter for instruments closing above their 20-session EMA while excluding RSI(14) above 70.",
-    requires: "20+ daily closes (works keyless on ECB daily FX)",
-  },
-  {
-    id: "positive-macd",
-    label: "Positive MACD (12, 26)",
-    goal: "Momentum continuation study",
-    plainLanguage:
-      "Matches instruments where the 12/26 exponential moving average spread (MACD) is above zero.",
-    formula: "macd(close, 12, 26) > 0",
-    defaultName: "Positive MACD momentum study",
-    defaultDescription:
-      "Examine instruments whose 12/26 MACD line is above zero on eligible daily observations.",
-    requires: "26+ daily closes (works keyless on ECB daily FX)",
-  },
-  {
-    id: "sma20-crossover",
-    label: "Fresh SMA(20) upward cross",
-    goal: "Regime-shift event study",
-    plainLanguage:
-      "Matches instruments whose latest close crossed above the 20-session SMA from below.",
-    formula: "crossesAbove(close, sma(close, 20))",
-    defaultName: "SMA 20 upward crossover study",
-    defaultDescription:
-      "Detect instruments whose latest eligible close crossed above the 20-session simple moving average.",
-    requires: "21+ daily closes (works keyless on ECB daily FX)",
-  },
-  {
-    id: "overbought-rsi",
-    label: "Stretched RSI (14) > 70",
-    goal: "Overextension monitor",
-    plainLanguage:
-      "Matches instruments whose 14-session Wilder RSI exceeds 70 on eligible closes.",
-    formula: "rsi(close, 14) > 70",
-    defaultName: "Stretched RSI overextension study",
-    defaultDescription:
-      "Identify instruments where 14-session Wilder RSI is above 70 under eligible daily closes.",
-    requires: "15+ daily closes (works keyless on ECB daily FX)",
-  },
-]);
+export const BEGINNER_SCAN_PRESETS: readonly BeginnerScanPreset[] =
+  Object.freeze([
+    {
+      id: "oversold-rsi",
+      label: "Oversold RSI (14)",
+      goal: "Pullback / mean-reversion study",
+      plainLanguage:
+        "Matches instruments whose 14-session Wilder RSI is below 40. Missing history stays UNKNOWN.",
+      formula: "rsi(close, 14) < 40",
+      defaultName: "Oversold RSI pullback study",
+      defaultDescription:
+        "Evaluate instruments where 14-session Wilder RSI is below 40 using eligible daily close observations.",
+      requires: "15+ daily closes (works keyless on ECB daily FX)",
+    },
+    {
+      id: "above-sma20",
+      label: "Trend above 20-day SMA",
+      goal: "Trend strength study",
+      plainLanguage:
+        "Matches instruments closing above their 20-session simple moving average.",
+      formula: "close > sma(close, 20)",
+      defaultName: "Above 20-session SMA trend study",
+      defaultDescription:
+        "Test whether eligible instruments currently close above their 20-session simple moving average.",
+      requires: "20+ daily closes (works keyless on ECB daily FX)",
+    },
+    {
+      id: "ema-not-overbought",
+      label: "EMA trend without stretched RSI",
+      goal: "Balanced momentum filter",
+      plainLanguage:
+        "Matches instruments above their 20-session EMA while 14-session RSI is not above 70.",
+      formula: "all(close > ema(close, 20), not(rsi(close, 14) > 70))",
+      defaultName: "EMA trend with RSI guardrail",
+      defaultDescription:
+        "Filter for instruments closing above their 20-session EMA while excluding RSI(14) above 70.",
+      requires: "20+ daily closes (works keyless on ECB daily FX)",
+    },
+    {
+      id: "positive-macd",
+      label: "Positive MACD (12, 26)",
+      goal: "Momentum continuation study",
+      plainLanguage:
+        "Matches instruments where the 12/26 exponential moving average spread (MACD) is above zero.",
+      formula: "macd(close, 12, 26) > 0",
+      defaultName: "Positive MACD momentum study",
+      defaultDescription:
+        "Examine instruments whose 12/26 MACD line is above zero on eligible daily observations.",
+      requires: "26+ daily closes (works keyless on ECB daily FX)",
+    },
+    {
+      id: "sma20-crossover",
+      label: "Fresh SMA(20) upward cross",
+      goal: "Regime-shift event study",
+      plainLanguage:
+        "Matches instruments whose latest close crossed above the 20-session SMA from below.",
+      formula: "crossesAbove(close, sma(close, 20))",
+      defaultName: "SMA 20 upward crossover study",
+      defaultDescription:
+        "Detect instruments whose latest eligible close crossed above the 20-session simple moving average.",
+      requires: "21+ daily closes (works keyless on ECB daily FX)",
+    },
+    {
+      id: "overbought-rsi",
+      label: "Stretched RSI (14) > 70",
+      goal: "Overextension monitor",
+      plainLanguage:
+        "Matches instruments whose 14-session Wilder RSI exceeds 70 on eligible closes.",
+      formula: "rsi(close, 14) > 70",
+      defaultName: "Stretched RSI overextension study",
+      defaultDescription:
+        "Identify instruments where 14-session Wilder RSI is above 70 under eligible daily closes.",
+      requires: "15+ daily closes (works keyless on ECB daily FX)",
+    },
+  ]);
 export const RESEARCH_GLOSSARY: readonly { term: string; meaning: string }[] =
   Object.freeze([
     {
@@ -245,8 +288,7 @@ export function validateResearch(
   const name = typeof input.name === "string" ? input.name.trim() : "",
     description =
       typeof input.description === "string" ? input.description.trim() : "";
-  if ([...name].length === 0)
-    throw new Error("Enter a Soul name.");
+  if ([...name].length === 0) throw new Error("Enter a Soul name.");
   if ([...name].length < 3 || [...name].length > 100)
     throw new Error("Scan name requires 3–100 characters.");
   if ([...description].length < 10 || [...description].length > 2000)
@@ -254,11 +296,17 @@ export function validateResearch(
   if (input.mode !== "SIMPLE" && input.mode !== "ADVANCED")
     throw new Error("Choose Simple or Advanced mode.");
   const formula = compileFormula(String(input.formula ?? "")).formula;
-  const rawInterval = String(input.interval ?? "1d").trim().toLowerCase();
+  const rawInterval = String(input.interval ?? "1d")
+    .trim()
+    .toLowerCase();
   const interval = rawInterval === "24h" ? "1d" : rawInterval;
   const universe = input.universe ?? "ECB_DAILY",
     partialPolicy = input.partialPolicy ?? "STRICT";
-  if (universe !== "ECB_DAILY" && universe !== "CONNECTED_MARKETS" && universe !== "NIFTY_500")
+  if (
+    universe !== "ECB_DAILY" &&
+    universe !== "CONNECTED_MARKETS" &&
+    universe !== "NIFTY_500"
+  )
     throw new Error("Choose a supported universe.");
   const universePreset = input.universePreset;
   if (universePreset !== undefined && !isScanUniversePreset(universePreset))
@@ -296,13 +344,89 @@ export function validateResearch(
     mode: input.mode,
     universe,
     ...(universePreset === undefined ? {} : { universePreset }),
-    ...(universePreset === "MY_WATCHLIST" && typeof input.watchlistId === "string" &&
-      /^[A-Za-z0-9_-]{1,80}$/.test(input.watchlistId) ? { watchlistId: input.watchlistId } : {}),
+    ...(universePreset === "MY_WATCHLIST" &&
+    typeof input.watchlistId === "string" &&
+    /^[A-Za-z0-9_-]{1,80}$/.test(input.watchlistId)
+      ? { watchlistId: input.watchlistId }
+      : {}),
     interval: interval as ResearchDefinition["interval"],
     partialPolicy,
     outcome,
     instrumentIds: [...new Set(instrumentIds)],
   };
+}
+const TREE_SERIES_ALIASES: Record<string, string> = {
+  close: "close",
+  open: "open",
+  high: "high",
+  low: "low",
+  volume: "volume",
+  sma20: "sma(close, 20)",
+  sma50: "sma(close, 50)",
+  sma200: "sma(close, 200)",
+  ema9: "ema(close, 9)",
+  ema20: "ema(close, 20)",
+  ema21: "ema(close, 21)",
+  ema50: "ema(close, 50)",
+  rsi14: "rsi(close, 14)",
+  changepct: "change(close, 1)",
+  macd: "macd(close, 12, 26)",
+  macdsignal: "macdsignal(close, 12, 26, 9)",
+  macdhist: "macdhist(close, 12, 26, 9)",
+  bbupper20: "bbupper(close, 20, 2)",
+  bblower20: "bblower(close, 20, 2)",
+  atr14: "atr(14)",
+  adx14: "adx(14)",
+  plusdi14: "plusdi(14)",
+  minusdi14: "minusdi(14)",
+  mfi14: "mfi(14)",
+  pe: "pe",
+  pb: "pb",
+  roe: "roe",
+  roce: "roce",
+  revenuegrowth: "revenuegrowth",
+  debtequity: "debtequity",
+  openinterest: "openinterest",
+  iv: "iv",
+  earningsindays: "earningsindays",
+  yield10y: "yield10y",
+};
+const TREE_COMPARISON_OPS = new Set([">", ">=", "<", "<=", "==", "!="]);
+const TREE_SERIES_AST_KEYS: [string, string][] = Object.entries(
+  TREE_SERIES_ALIASES,
+).map(([key, expr]) => {
+  const compiled = compileFormula(`${expr} >= 0`).ast;
+  const leftAst = compiled.kind === "binary" ? compiled.left : compiled;
+  return [key, JSON.stringify(leftAst)];
+});
+function matchTreeSeriesKey(ast: Ast): string | null {
+  if (ast.kind === "field" && Object.hasOwn(TREE_SERIES_ALIASES, ast.name)) {
+    return ast.name;
+  }
+  const serialized = JSON.stringify(ast);
+  for (const [key, expected] of TREE_SERIES_AST_KEYS) {
+    if (serialized === expected) return key;
+  }
+  return null;
+}
+function extractTreeLiteral(ast: Ast): number | null {
+  if (ast.kind === "number" && Number.isFinite(ast.value)) return ast.value;
+  if (
+    ast.kind === "unary" &&
+    ast.op === "-" &&
+    ast.arg.kind === "number" &&
+    Number.isFinite(ast.arg.value)
+  ) {
+    return -ast.arg.value;
+  }
+  return null;
+}
+function renderTreeSeriesExpr(field: string): string {
+  const key = field.trim().toLowerCase();
+  if (!Object.hasOwn(TREE_SERIES_ALIASES, key)) {
+    throw new Error(`Unsupported visual rule indicator: ${field}`);
+  }
+  return TREE_SERIES_ALIASES[key];
 }
 export function compileTree(tree: RuleTree): CanonicalRule {
   let nodes = 0;
@@ -312,14 +436,44 @@ export function compileTree(tree: RuleTree): CanonicalRule {
         "Keep the visual rule tree within 60 nodes and eight levels.",
       );
     if (node.kind === "condition") {
-      const rule = compileRules([node.rule], "ALL");
-      return renderFormula(
-        rule.ast.kind === "call" &&
-          rule.ast.name === "all" &&
-          rule.ast.args.length === 1
-          ? rule.ast.args[0]
-          : rule.ast,
-      );
+      const cond = node.rule;
+      const hasRightField =
+        typeof cond.rightField === "string" &&
+        cond.rightField.trim().length > 0;
+      const isCross = cond.op === "crossesAbove" || cond.op === "crossesBelow";
+      if (isCross || hasRightField || !TREE_COMPARISON_OPS.has(cond.op)) {
+        const leftExpr = renderTreeSeriesExpr(cond.field);
+        const rightExpr = hasRightField
+          ? renderTreeSeriesExpr(cond.rightField!)
+          : Number.isFinite(cond.value)
+            ? String(cond.value)
+            : (() => {
+                throw new Error("Invalid visual rule threshold.");
+              })();
+        if (isCross) {
+          return `${cond.op}(${leftExpr}, ${rightExpr})`;
+        }
+        if (!TREE_COMPARISON_OPS.has(cond.op)) {
+          throw new Error("Invalid visual rule operator.");
+        }
+        return `${leftExpr} ${cond.op} ${rightExpr}`;
+      }
+      const leftExpr = renderTreeSeriesExpr(cond.field);
+      if (!Number.isFinite(cond.value)) {
+        throw new Error("Invalid visual rule threshold.");
+      }
+      try {
+        const rule = compileRules([cond as SimpleRule], "ALL");
+        return renderFormula(
+          rule.ast.kind === "call" &&
+            rule.ast.name === "all" &&
+            rule.ast.args.length === 1
+            ? rule.ast.args[0]
+            : rule.ast,
+        );
+      } catch {
+        return `${leftExpr} ${cond.op} ${cond.value}`;
+      }
     }
     if (node.kind === "NOT") return `not(${render(node.child, depth + 1)})`;
     if (
@@ -357,6 +511,49 @@ export function treeFromFormula(formula: string): RuleTree | null {
     ) {
       const child = convert(ast.kind === "unary" ? ast.arg : ast.args[0]);
       return child ? { kind: "NOT", child } : null;
+    }
+    if (
+      ast.kind === "call" &&
+      (ast.name === "crossesabove" || ast.name === "crossesbelow") &&
+      ast.args.length === 2
+    ) {
+      const field = matchTreeSeriesKey(ast.args[0]);
+      if (!field) return null;
+      const op: RuleConditionOp =
+        ast.name === "crossesabove" ? "crossesAbove" : "crossesBelow";
+      const literal = extractTreeLiteral(ast.args[1]);
+      if (literal !== null) {
+        return { kind: "condition", rule: { field, op, value: literal } };
+      }
+      const rightField = matchTreeSeriesKey(ast.args[1]);
+      if (rightField) {
+        return { kind: "condition", rule: { field, op, value: 0, rightField } };
+      }
+      return null;
+    }
+    if (ast.kind === "binary" && TREE_COMPARISON_OPS.has(ast.op)) {
+      const field = matchTreeSeriesKey(ast.left);
+      if (field) {
+        const literal = extractTreeLiteral(ast.right);
+        if (literal !== null) {
+          return {
+            kind: "condition",
+            rule: { field, op: ast.op as RuleConditionOp, value: literal },
+          };
+        }
+        const rightField = matchTreeSeriesKey(ast.right);
+        if (rightField) {
+          return {
+            kind: "condition",
+            rule: {
+              field,
+              op: ast.op as RuleConditionOp,
+              value: 0,
+              rightField,
+            },
+          };
+        }
+      }
     }
     const simple = toSimpleRules(compileFormula(renderFormula(ast)));
     return simple?.blocks.length === 1
@@ -421,10 +618,15 @@ export function parsePrivateCsvDataset(
   source: string;
 } {
   if (typeof csvText !== "string" || !csvText.trim()) {
-    throw new Error("Paste or upload a non-empty CSV with symbol,date,open,high,low,close,volume.");
+    throw new Error(
+      "Paste or upload a non-empty CSV with symbol,date,open,high,low,close,volume.",
+    );
   }
   const maxCsvBytes = 500_000;
-  if (csvText.length > maxCsvBytes || new TextEncoder().encode(csvText).byteLength > maxCsvBytes) {
+  if (
+    csvText.length > maxCsvBytes ||
+    new TextEncoder().encode(csvText).byteLength > maxCsvBytes
+  ) {
     throw new Error("Private CSV import is bounded to 500 KB per scan.");
   }
   const lines = csvText
@@ -434,10 +636,14 @@ export function parsePrivateCsvDataset(
     .map((l) => l.trim())
     .filter((l) => l.length > 0 && !l.startsWith("#"));
   if (lines.length < 2) {
-    throw new Error("CSV must include a header row and at least one observation row.");
+    throw new Error(
+      "CSV must include a header row and at least one observation row.",
+    );
   }
   const header = lines[0].split(",").map((h) => h.trim().toLowerCase());
-  const symIdx = header.findIndex((h) => ["symbol", "id", "instrument", "ticker"].includes(h));
+  const symIdx = header.findIndex((h) =>
+    ["symbol", "id", "instrument", "ticker"].includes(h),
+  );
   const dateIdx = header.indexOf("date");
   const closeIdx = header.indexOf("close");
   const openIdx = header.indexOf("open");
@@ -445,7 +651,9 @@ export function parsePrivateCsvDataset(
   const lowIdx = header.indexOf("low");
   const volIdx = header.indexOf("volume");
   if (symIdx === -1 || dateIdx === -1 || closeIdx === -1) {
-    throw new Error("CSV header must contain at least: symbol,date,close (plus optional open,high,low,volume).");
+    throw new Error(
+      "CSV header must contain at least: symbol,date,close (plus optional open,high,low,volume).",
+    );
   }
   const knownAt = new Date(nowMs).toISOString();
   const bySymbol = new Map<
@@ -469,19 +677,27 @@ export function parsePrivateCsvDataset(
     const rawSym = (cols[symIdx] ?? "").toUpperCase();
     const dateStr = cols[dateIdx] ?? "";
     if (!rawSym || !/^[A-Z0-9_:./!+-]{1,60}$/.test(rawSym)) {
-      throw new Error(`Row ${i + 1}: invalid instrument identifier "${cols[symIdx] ?? ""}".`);
+      throw new Error(
+        `Row ${i + 1}: invalid instrument identifier "${cols[symIdx] ?? ""}".`,
+      );
     }
     const sym = rawSym.includes(":") ? rawSym : `CSV:${rawSym}`;
     if (!isValidIsoCalendarDate(dateStr)) {
-      throw new Error(`Row ${i + 1} (${sym}): date "${dateStr}" must be a valid YYYY-MM-DD calendar date.`);
+      throw new Error(
+        `Row ${i + 1} (${sym}): date "${dateStr}" must be a valid YYYY-MM-DD calendar date.`,
+      );
     }
     const eventMs = Date.parse(`${dateStr}T00:00:00.000Z`);
     if (eventMs > nowMs) {
-      throw new Error(`Row ${i + 1} (${sym}): future-dated bar "${dateStr}" is rejected.`);
+      throw new Error(
+        `Row ${i + 1} (${sym}): future-dated bar "${dateStr}" is rejected.`,
+      );
     }
     const close = Number(cols[closeIdx]);
     if (!Number.isFinite(close) || close <= 0) {
-      throw new Error(`Row ${i + 1} (${sym}): close must be a positive finite number.`);
+      throw new Error(
+        `Row ${i + 1} (${sym}): close must be a positive finite number.`,
+      );
     }
     let open: number | undefined;
     let high: number | undefined;
@@ -490,35 +706,55 @@ export function parsePrivateCsvDataset(
     if (openIdx !== -1 && cols[openIdx] !== "" && cols[openIdx] !== undefined) {
       open = Number(cols[openIdx]);
       if (!Number.isFinite(open) || open <= 0) {
-        throw new Error(`Row ${i + 1} (${sym}): open must be a positive finite number.`);
+        throw new Error(
+          `Row ${i + 1} (${sym}): open must be a positive finite number.`,
+        );
       }
     }
     if (highIdx !== -1 && cols[highIdx] !== "" && cols[highIdx] !== undefined) {
       high = Number(cols[highIdx]);
       if (!Number.isFinite(high) || high <= 0) {
-        throw new Error(`Row ${i + 1} (${sym}): high must be a positive finite number.`);
+        throw new Error(
+          `Row ${i + 1} (${sym}): high must be a positive finite number.`,
+        );
       }
     }
     if (lowIdx !== -1 && cols[lowIdx] !== "" && cols[lowIdx] !== undefined) {
       low = Number(cols[lowIdx]);
       if (!Number.isFinite(low) || low <= 0) {
-        throw new Error(`Row ${i + 1} (${sym}): low must be a positive finite number.`);
+        throw new Error(
+          `Row ${i + 1} (${sym}): low must be a positive finite number.`,
+        );
       }
     }
     if (volIdx !== -1 && cols[volIdx] !== "" && cols[volIdx] !== undefined) {
       volume = Number(cols[volIdx]);
       if (!Number.isFinite(volume) || volume < 0) {
-        throw new Error(`Row ${i + 1} (${sym}): volume cannot be negative or NaN.`);
+        throw new Error(
+          `Row ${i + 1} (${sym}): volume cannot be negative or NaN.`,
+        );
       }
     }
     if (high !== undefined && low !== undefined && high < low) {
-      throw new Error(`Row ${i + 1} (${sym}): impossible OHLC (high ${high} < low ${low}).`);
+      throw new Error(
+        `Row ${i + 1} (${sym}): impossible OHLC (high ${high} < low ${low}).`,
+      );
     }
-    if (high !== undefined && (high < close || (open !== undefined && high < open))) {
-      throw new Error(`Row ${i + 1} (${sym}): impossible OHLC (high below open/close).`);
+    if (
+      high !== undefined &&
+      (high < close || (open !== undefined && high < open))
+    ) {
+      throw new Error(
+        `Row ${i + 1} (${sym}): impossible OHLC (high below open/close).`,
+      );
     }
-    if (low !== undefined && (low > close || (open !== undefined && low > open))) {
-      throw new Error(`Row ${i + 1} (${sym}): impossible OHLC (low above open/close).`);
+    if (
+      low !== undefined &&
+      (low > close || (open !== undefined && low > open))
+    ) {
+      throw new Error(
+        `Row ${i + 1} (${sym}): impossible OHLC (low above open/close).`,
+      );
     }
     let bucket = bySymbol.get(sym);
     if (!bucket) {
@@ -526,7 +762,9 @@ export function parsePrivateCsvDataset(
       bySymbol.set(sym, bucket);
     }
     if (bucket.dates.has(dateStr)) {
-      throw new Error(`Row ${i + 1} (${sym}): duplicate date "${dateStr}" rejected.`);
+      throw new Error(
+        `Row ${i + 1} (${sym}): duplicate date "${dateStr}" rejected.`,
+      );
     }
     bucket.dates.add(dateStr);
     bucket.bars.push({
@@ -549,15 +787,17 @@ export function parsePrivateCsvDataset(
       permitted: true,
       frequency: "USER_IMPORTED_OHLCV",
       maxAgeMs: 3650 * 86_400_000,
-      observations: bucket.bars.map(({ eventAt, knownAt, open, high, low, close, volume }) => ({
-        eventAt,
-        knownAt,
-        close,
-        ...(open !== undefined ? { open } : {}),
-        ...(high !== undefined ? { high } : {}),
-        ...(low !== undefined ? { low } : {}),
-        ...(volume !== undefined ? { volume } : {}),
-      })),
+      observations: bucket.bars.map(
+        ({ eventAt, knownAt, open, high, low, close, volume }) => ({
+          eventAt,
+          knownAt,
+          close,
+          ...(open !== undefined ? { open } : {}),
+          ...(high !== undefined ? { high } : {}),
+          ...(low !== undefined ? { low } : {}),
+          ...(volume !== undefined ? { volume } : {}),
+        }),
+      ),
     });
   }
   return {
@@ -576,27 +816,45 @@ export function preflightResearch(
 ) {
   const rule = compileFormula(definition.formula),
     result = evaluateScan(rule, datasets, asOf);
-  const observationsById = new Map(datasets.map((d) => [d.instrumentId, d.observations]));
+  const observationsById = new Map(
+    datasets.map((d) => [d.instrumentId, d.observations]),
+  );
   const cutoff = Date.parse(asOf);
-  const exclusions = result.results.filter((row) => row.status === "UNKNOWN").map((row) => {
-    const available = observationsById.get(row.instrumentId)?.filter(
-      (bar) => Date.parse(bar.eventAt) <= cutoff && Date.parse(bar.knownAt) <= cutoff,
-    ).length;
-    return {
-      id: row.instrumentId,
-      reasons: minimumBars !== null && available !== undefined && available < minimumBars
-        ? [`Rule requires ${minimumBars} bars · ${available} available.`, ...row.reasons]
-        : row.reasons,
-    };
-  });
+  const exclusions = result.results
+    .filter((row) => row.status === "UNKNOWN")
+    .map((row) => {
+      const available = observationsById
+        .get(row.instrumentId)
+        ?.filter(
+          (bar) =>
+            Date.parse(bar.eventAt) <= cutoff &&
+            Date.parse(bar.knownAt) <= cutoff,
+        ).length;
+      return {
+        id: row.instrumentId,
+        reasons:
+          minimumBars !== null &&
+          available !== undefined &&
+          available < minimumBars
+            ? [
+                `Rule requires ${minimumBars} bars · ${available} available.`,
+                ...row.reasons,
+              ]
+            : row.reasons,
+      };
+    });
   const blocked =
     !datasets.length ||
     result.eligible === 0 ||
     (definition.partialPolicy === "STRICT" && result.unknown > 0);
   const candidates = new Set(datasets.map(({ instrumentId }) => instrumentId));
-  const excluded = [...new Map(sourceExclusions
-    .filter(({ id, kind }) => kind !== "scope" && !candidates.has(id))
-    .map((entry) => [entry.id, entry])).values()];
+  const excluded = [
+    ...new Map(
+      sourceExclusions
+        .filter(({ id, kind }) => kind !== "scope" && !candidates.has(id))
+        .map((entry) => [entry.id, entry]),
+    ).values(),
+  ];
   const discovered = datasets.length + excluded.length;
   const authorized = datasets.filter((d) => d.permitted !== false).length;
   const accounting: ScanUniverseAccounting = {
@@ -635,7 +893,8 @@ export function preflightResearch(
     minimumBars,
     blocked,
     reason: !datasets.length
-      ? sourceExclusions[0]?.reason ?? "Connect an entitled source for this universe and timeframe."
+      ? (sourceExclusions[0]?.reason ??
+        "Connect an entitled source for this universe and timeframe.")
       : !result.eligible
         ? "No instrument has all required fields/history. No scan will be saved."
         : blocked
@@ -645,7 +904,8 @@ export function preflightResearch(
     results: result,
     accounting,
     batchPlan,
-    quota: "Classic: 20 completed scans / IST day · Advanced: 1 / rolling 60 min · Zero paid credits",
+    quota:
+      "Classic: 20 completed scans / IST day · Advanced: 20 completed scans / IST day · Zero paid credits",
     sourceMode:
       definition.universe === "ECB_DAILY"
         ? "DAILY REFERENCE"

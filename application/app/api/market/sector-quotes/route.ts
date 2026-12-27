@@ -15,12 +15,18 @@ import {
 
 export const dynamic = "force-dynamic";
 
-function buildStarterSectorGroups(): NseSectorIndex[] {
-  const bySector = new Map<string, { id: string; symbol: string; name: string; weightApproxNote: string }[]>();
+function buildStarterSectorGroups(
+  cachedIds?: ReadonlySet<string>,
+): NseSectorIndex[] {
+  const bySector = new Map<
+    string,
+    { id: string; symbol: string; name: string; weightApproxNote: string }[]
+  >();
   const starterSet = new Set(STARTER_SCAN_UNIVERSE);
   for (const entry of MARKET_REGISTRY) {
     if (entry.assetClass !== "EQUITY" || entry.exchange !== "NSE") continue;
     if (!starterSet.has(entry.id)) continue;
+    if (cachedIds && cachedIds.size > 0 && !cachedIds.has(entry.id)) continue;
     const rawSector = (entry.sector || "NSE Equities").split("·")[0].trim();
     const list = bySector.get(rawSector) ?? [];
     list.push({
@@ -66,7 +72,8 @@ export async function GET(request: Request) {
           quotes: [],
           groups: starterGroups,
           industryQuotes: [],
-          status: "Sign in to view IndianAPI NSE sector quotes (public exchange redistribution is disabled).",
+          status:
+            "Sign in to view IndianAPI NSE sector quotes (public exchange redistribution is disabled).",
         },
         { headers },
       );
@@ -76,13 +83,17 @@ export async function GET(request: Request) {
       if (period !== "1W" && period !== "1M" && period !== "YTD") {
         throw new HttpError(400, "Choose a sector and a historical period.");
       }
-      const sector = [...NSE_SECTOR_INDICES, ...starterGroups].find((row) => row.id === sectorId);
+      const sector = [...NSE_SECTOR_INDICES, ...starterGroups].find(
+        (row) => row.id === sectorId,
+      );
       if (!sector) {
         throw new HttpError(400, "Choose a sector and a historical period.");
       }
       const targetIds = sector.constituents.map((stock) => stock.id);
       const histories = await mapWithConcurrency(targetIds, 6, (id) =>
-        getHistoricalDailyPrices(id, "1d", { cacheOnly: true }).catch(() => null),
+        getHistoricalDailyPrices(id, "1d", { cacheOnly: true }).catch(
+          () => null,
+        ),
       );
       const quotes = [];
       for (const hist of histories) {
@@ -92,7 +103,9 @@ export async function GET(request: Request) {
         const start =
           period === "YTD"
             ? `${latest.date.slice(0, 4)}-01-01`
-            : new Date(end - (period === "1W" ? 7 : 31) * 86_400_000).toISOString().slice(0, 10);
+            : new Date(end - (period === "1W" ? 7 : 31) * 86_400_000)
+                .toISOString()
+                .slice(0, 10);
         const base = hist.bars.findLast((bar) =>
           period === "YTD" ? bar.date < start : bar.date <= start,
         );
@@ -100,7 +113,8 @@ export async function GET(request: Request) {
         quotes.push({
           id: hist.entry.id,
           value: latest.close,
-          pctChange: Math.round(((latest.close / base.close - 1) * 100) * 100) / 100,
+          pctChange:
+            Math.round((latest.close / base.close - 1) * 100 * 100) / 100,
           unit: hist.entry.currency,
           provider: hist.source,
           timestamp: latest.timestampUTC,
@@ -115,7 +129,9 @@ export async function GET(request: Request) {
       return Response.json(
         {
           quotes,
-          status: quotes.length ? null : "Cached IndianAPI historical coverage is unavailable for this sector and period.",
+          status: quotes.length
+            ? null
+            : "Cached IndianAPI historical coverage is unavailable for this sector and period.",
         },
         { headers },
       );
@@ -123,16 +139,27 @@ export async function GET(request: Request) {
 
     const constituentIds = [
       ...new Set([
-        ...NSE_SECTOR_INDICES.flatMap((sector) => sector.constituents.map((stock) => stock.id)),
+        ...NSE_SECTOR_INDICES.flatMap((sector) =>
+          sector.constituents.map((stock) => stock.id),
+        ),
         ...STARTER_SCAN_UNIVERSE,
       ]),
     ];
     // Read strictly from cached IndianAPI D1 rows so opening Sector Heatmap never burns 50+ API credits.
-    const quoteMap = await getMarketQuotes(constituentIds, { cacheOnly: true, concurrency: 6 });
+    const quoteMap = await getMarketQuotes(constituentIds, {
+      cacheOnly: true,
+      concurrency: 6,
+    });
     const quotes = constituentIds.flatMap((id) => {
       const q = quoteMap.get(id);
       if (!q) return [];
-      const quality = q.stale ? "STALE" : q.isLive ? "LIVE" : q.marketState === "CLOSED" ? "CLOSED" : "DAILY_CLOSE";
+      const quality = q.stale
+        ? "STALE"
+        : q.isLive
+          ? "LIVE"
+          : q.marketState === "CLOSED"
+            ? "CLOSED"
+            : "DAILY_CLOSE";
       const qualityLabel =
         quality === "LIVE"
           ? "Live"
@@ -160,18 +187,30 @@ export async function GET(request: Request) {
         },
       ];
     });
+    const cachedStarterGroups = buildStarterSectorGroups(
+      new Set(quotes.map((q) => q.id)),
+    );
     return Response.json(
       {
         quotes,
-        groups: starterGroups,
+        groups:
+          cachedStarterGroups.length > 0 ? cachedStarterGroups : starterGroups,
         industryQuotes: quotes,
-        status: quotes.length > 0 ? null : "No cached IndianAPI Nifty 50 quotes available yet. Automated daily refresh is pending.",
+        status:
+          quotes.length > 0
+            ? null
+            : "No cached IndianAPI Nifty 50 quotes available yet. Automated daily refresh is pending.",
       },
       { headers },
     );
   } catch (error) {
     return Response.json(
-      { error: error instanceof HttpError ? error.message : "Sector quotes unavailable." },
+      {
+        error:
+          error instanceof HttpError
+            ? error.message
+            : "Sector quotes unavailable.",
+      },
       { status: error instanceof HttpError ? error.status : 503, headers },
     );
   }

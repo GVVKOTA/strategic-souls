@@ -32,7 +32,7 @@ export const V3_LEGAL: Record<string, LegalDoc> = {
       },
       {
         title: "No active billing or commercial guarantees",
-        body: "Strategic Souls X 3.0 currently operates under bounded server-side fair-use allowances (20 Classic scans per IST day; 1 Advanced scan per rolling 60 minutes; failed runs do not deduct quota). No paid subscriptions, checkout, advertising, or marketplace sales are active.",
+        body: "Strategic Souls X 3.0 currently operates under bounded server-side fair-use allowances (20 Classic scans per IST day; 20 Advanced scans per IST day; failed runs do not deduct quota). No paid subscriptions, checkout, advertising, or marketplace sales are active.",
       },
     ],
   },

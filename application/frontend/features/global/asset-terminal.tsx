@@ -108,7 +108,8 @@ function formatDisplayPrice(
   id: string,
   asset: AssetResearch | null,
 ): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
+  if (value === null || value === undefined || !Number.isFinite(value))
+    return "—";
   if (id.startsWith("ECB:")) {
     return value.toLocaleString("en-IN", {
       minimumFractionDigits: 4,
@@ -124,7 +125,8 @@ function formatDisplayPrice(
   });
   if (isIndexInstrument(id, asset)) return formatted;
   const currency = (asset?.currency || "").toUpperCase();
-  if (currency === "USD" || /^(COMEX|NYMEX):/i.test(id) || id === "GLOBAL:CL") return `$${formatted}`;
+  if (currency === "USD" || /^(COMEX|NYMEX):/i.test(id) || id === "GLOBAL:CL")
+    return `$${formatted}`;
   if (currency === "INR" || /^(NSE|BSE|MCX):/i.test(id)) return `₹${formatted}`;
   return formatted;
 }
@@ -183,8 +185,13 @@ function formatStatusSummary(
     if (ownerQuote.isLive && ownerQuote.quality === "VERIFIED_REAL_LIVE") {
       return timePart ? `Stale · ${timePart}` : "Stale";
     }
-    if (ownerQuote.quality === "MARKET_CLOSED_LAST" || ownerQuote.marketState === "HOLIDAY" || ownerQuote.marketState === "CLOSED") {
-      const prefix = ownerQuote.marketState === "HOLIDAY" ? "Holiday" : "Closed";
+    if (
+      ownerQuote.quality === "MARKET_CLOSED_LAST" ||
+      ownerQuote.marketState === "HOLIDAY" ||
+      ownerQuote.marketState === "CLOSED"
+    ) {
+      const prefix =
+        ownerQuote.marketState === "HOLIDAY" ? "Holiday" : "Closed";
       return timePart ? `${prefix} · ${timePart}` : prefix;
     }
     if (ownerQuote.quality === "VERIFIED_REAL_DELAYED") {
@@ -198,7 +205,12 @@ function formatStatusSummary(
     }
   }
   if (!asset) return "Checking market data…";
-  if ((asset.id.startsWith("ECB:") || asset.id.startsWith("UST:") || asset.id.startsWith("TREASURY:")) && latestDate) {
+  if (
+    (asset.id.startsWith("ECB:") ||
+      asset.id.startsWith("UST:") ||
+      asset.id.startsWith("TREASURY:")) &&
+    latestDate
+  ) {
     return `Daily reference · ${formatShortDate(latestDate, false)}`;
   }
   if (asset.state === "PUBLISHED_INTRADAY" && latestDate) {
@@ -225,9 +237,11 @@ function venueSubtitle(
     ? "COMEX"
     : idUpper.startsWith("NYMEX:") || idUpper === "GLOBAL:CL"
       ? "NYMEX"
-      : asset?.instrument?.market ?? id.split(":")[0] ?? "MARKET";
+      : (asset?.instrument?.market ?? id.split(":")[0] ?? "MARKET");
   const type =
-    idUpper.startsWith("COMEX:") || idUpper.startsWith("NYMEX:") || idUpper === "GLOBAL:CL"
+    idUpper.startsWith("COMEX:") ||
+    idUpper.startsWith("NYMEX:") ||
+    idUpper === "GLOBAL:CL"
       ? "Futures"
       : asset?.instrument?.type
         ? asset.instrument.type === "EQUITY"
@@ -294,7 +308,9 @@ export default function AssetTerminal({
     requestedInterval: Interval;
     data: AssetResearch;
   } | null>(null);
-  const [ownerQuote, setOwnerQuote] = useState<NormalizedMarketQuote | null>(null);
+  const [ownerQuote, setOwnerQuote] = useState<NormalizedMarketQuote | null>(
+    null,
+  );
   const [layout, setLayout] = useState<ChartLayout>(emptyLayout);
   const [interval, setInterval] = useState<Interval>("1d");
   const [range, setRange] = useState<RangePreset>("3M");
@@ -302,7 +318,9 @@ export default function AssetTerminal({
   const [infoOpen, setInfoOpen] = useState(false);
   const [indicatorsOpen, setIndicatorsOpen] = useState(false);
   const [chartFullscreen, setChartFullscreen] = useState(false);
-  const [chartEngine, setChartEngine] = useState<"tradingview" | "indianapi">("tradingview");
+  const [chartEngine, setChartEngine] = useState<"tradingview" | "indianapi">(
+    "tradingview",
+  );
   const tvSymbol = useMemo(() => resolveTradingViewSymbol(id), [id]);
   const tvChartConfig = useMemo(
     () => (tvSymbol ? advancedChartConfig(tvSymbol) : null),
@@ -397,16 +415,29 @@ export default function AssetTerminal({
     )
       .then((v) => {
         if (!alive || activeIdRef.current !== reqId) return;
-        setAssetEntry({ requestedId: reqId, requestedInterval: interval, data: v.asset });
+        setAssetEntry({
+          requestedId: reqId,
+          requestedInterval: interval,
+          data: v.asset,
+        });
         if (loadedId.current !== reqId) {
           loadedId.current = reqId;
           setLayout(v.layout);
           const savedIv = v.layout.payload.interval;
-          if (savedIv && savedIv !== interval && !userChangedIntervalRef.current) {
+          if (
+            savedIv &&
+            savedIv !== interval &&
+            !userChangedIntervalRef.current
+          ) {
             const isSavedIntraday =
-              savedIv === "30m" || savedIv === "1h" || savedIv === "3h" || savedIv === "6h";
+              savedIv === "30m" ||
+              savedIv === "1h" ||
+              savedIv === "3h" ||
+              savedIv === "6h";
             const allowSavedIntraday =
-              !reqId.startsWith("ECB:") && !reqId.startsWith("UST:") && !reqId.startsWith("TREASURY:");
+              !reqId.startsWith("ECB:") &&
+              !reqId.startsWith("UST:") &&
+              !reqId.startsWith("TREASURY:");
             if (!isSavedIntraday || allowSavedIntraday) {
               setInterval(savedIv);
             }
@@ -435,7 +466,13 @@ export default function AssetTerminal({
   }, [authenticated, id, interval, reload]);
   // Read cached quote snapshot for market instruments without burning IndianAPI credits on modal open
   useEffect(() => {
-    if (!authenticated || !id || id.startsWith("ECB:") || id.startsWith("UST:") || id.startsWith("TREASURY:")) {
+    if (
+      !authenticated ||
+      !id ||
+      id.startsWith("ECB:") ||
+      id.startsWith("UST:") ||
+      id.startsWith("TREASURY:")
+    ) {
       queueMicrotask(() => setOwnerQuote(null));
       return;
     }
@@ -505,10 +542,10 @@ export default function AssetTerminal({
           : id.startsWith("ECB:")
             ? "EU"
             : "ALL";
-    return getEconomicCalendarEvents({ range: "upcoming", country }).events.slice(
-      0,
-      5,
-    );
+    return getEconomicCalendarEvents({
+      range: "upcoming",
+      country,
+    }).events.slice(0, 5);
   }, [id]);
   function change(next: Partial<ChartLayout["payload"]>) {
     requestKey.current = null;
@@ -583,7 +620,12 @@ export default function AssetTerminal({
   const rows = useMemo(() => {
     const base = asset?.references ?? [];
     const ltp = ownerQuote?.ltp;
-    if (!base.length || typeof ltp !== "number" || !Number.isFinite(ltp) || ltp <= 0) {
+    if (
+      !base.length ||
+      typeof ltp !== "number" ||
+      !Number.isFinite(ltp) ||
+      ltp <= 0
+    ) {
       return base;
     }
     const last = base[base.length - 1];
@@ -607,10 +649,14 @@ export default function AssetTerminal({
     }
     const cutoff = latestMs - days * 86_400_000;
     const filtered = rows.filter((r) => {
-      const ms = Date.parse(r.date.includes("T") ? r.date : `${r.date}T00:00:00Z`);
+      const ms = Date.parse(
+        r.date.includes("T") ? r.date : `${r.date}T00:00:00Z`,
+      );
       return Number.isFinite(ms) && ms >= cutoff;
     });
-    return filtered.length >= 2 ? filtered : rows.slice(-Math.min(rows.length, 5));
+    return filtered.length >= 2
+      ? filtered
+      : rows.slice(-Math.min(rows.length, 5));
   }, [rows, range, isIntraday]);
   const end = Math.max(1, rangedRows.length - offset);
   const start = Math.max(0, end - Math.min(windowSize, rangedRows.length));
@@ -625,7 +671,8 @@ export default function AssetTerminal({
   const derivedAllowed = canShowDerived(asset);
   const data = useMemo(() => assetAnalytics(asset), [asset]);
   const techSnapshot = useMemo(() => {
-    const sourceBars = asset?.candles && asset.candles.length > 0 ? asset.candles : rows;
+    const sourceBars =
+      asset?.candles && asset.candles.length > 0 ? asset.candles : rows;
     return computeAssetTechnicalSnapshot(sourceBars);
   }, [asset, rows]);
   const comparison = useMemo(
@@ -635,13 +682,19 @@ export default function AssetTerminal({
         : [],
     [rows, peer, interval, derivedAllowed],
   );
-  const effectiveChartMode =
-    asset?.capabilities.candles ? layout.payload.mode : "line";
+  const effectiveChartMode = asset?.capabilities.candles
+    ? layout.payload.mode
+    : "line";
   const candleMap = useMemo(() => {
     const list = asset?.candles ?? [];
     const map = new Map(list.map((c) => [c.date, c]));
     const ltp = ownerQuote?.ltp;
-    if (list.length > 0 && typeof ltp === "number" && Number.isFinite(ltp) && ltp > 0) {
+    if (
+      list.length > 0 &&
+      typeof ltp === "number" &&
+      Number.isFinite(ltp) &&
+      ltp > 0
+    ) {
       const last = list[list.length - 1];
       map.set(last.date, {
         ...last,
@@ -655,7 +708,11 @@ export default function AssetTerminal({
   // Compute genuine selected-range return & semantic chart color
   const rangeMetrics = useMemo(() => {
     if (shown.length < 2) {
-      return { abs: null as number | null, pct: null as number | null, dir: "flat" as const };
+      return {
+        abs: null as number | null,
+        pct: null as number | null,
+        dir: "flat" as const,
+      };
     }
     const first = shown[0].close;
     const last = shown[shown.length - 1].close;
@@ -664,7 +721,12 @@ export default function AssetTerminal({
     }
     const abs = last - first;
     const pct = (abs / first) * 100;
-    const dir = abs > 1e-9 ? ("pos" as const) : abs < -1e-9 ? ("neg" as const) : ("flat" as const);
+    const dir =
+      abs > 1e-9
+        ? ("pos" as const)
+        : abs < -1e-9
+          ? ("neg" as const)
+          : ("flat" as const);
     return { abs, pct, dir };
   }, [shown]);
   const seriesStrokeColor =
@@ -675,7 +737,9 @@ export default function AssetTerminal({
         : "#929CA7";
   const latestRow = rows.at(-1) ?? null;
   const priorRow = rows.length >= 2 ? rows[rows.length - 2] : null;
-  const latestCandle = latestRow ? candleMap.get(latestRow.date) ?? null : null;
+  const latestCandle = latestRow
+    ? (candleMap.get(latestRow.date) ?? null)
+    : null;
   const heroPrice = ownerQuote?.ltp ?? latestRow?.close ?? null;
   const sessionChangeAbs =
     ownerQuote?.change !== undefined && ownerQuote?.change !== null
@@ -711,8 +775,12 @@ export default function AssetTerminal({
     values.push(...v);
     if (k === "BB20") {
       values.push(
-        ...data.BBUP.slice(globalStart, globalEnd).filter((n): n is number => n !== null),
-        ...data.BBLOW.slice(globalStart, globalEnd).filter((n): n is number => n !== null),
+        ...data.BBUP.slice(globalStart, globalEnd).filter(
+          (n): n is number => n !== null,
+        ),
+        ...data.BBLOW.slice(globalStart, globalEnd).filter(
+          (n): n is number => n !== null,
+        ),
       );
     }
   }
@@ -742,13 +810,19 @@ export default function AssetTerminal({
       .join(" ");
   const areaPath = useMemo(() => {
     if (shown.length < 2) return "";
-    const pts = shown.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(2)},${y(p.close).toFixed(2)}`).join(" ");
+    const pts = shown
+      .map(
+        (p, i) =>
+          `${i === 0 ? "M" : "L"}${x(i).toFixed(2)},${y(p.close).toFixed(2)}`,
+      )
+      .join(" ");
     return `${pts} L${x(shown.length - 1).toFixed(2)},${plotBottom} L${x(0).toFixed(2)},${plotBottom} Z`;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, chartWidth, chartHeight, min, max]);
   const xTicks = useMemo(() => {
     if (shown.length === 0) return [];
-    if (shown.length === 1) return [{ idx: 0, label: formatShortDate(shown[0].date, isIntraday) }];
+    if (shown.length === 1)
+      return [{ idx: 0, label: formatShortDate(shown[0].date, isIntraday) }];
     const count = chartWidth < 400 ? 3 : 5;
     const indices = Array.from({ length: count }, (_, i) =>
       Math.round((i / (count - 1)) * (shown.length - 1)),
@@ -810,9 +884,7 @@ export default function AssetTerminal({
     });
   }
   const displayTitle =
-    headerAsset?.name ??
-    X2_INSTRUMENTS.find((x) => x.id === id)?.name ??
-    id;
+    headerAsset?.name ?? X2_INSTRUMENTS.find((x) => x.id === id)?.name ?? id;
   return (
     <section ref={surface} className="ss-v31-asset-page" aria-busy={loading}>
       {/* Compact Sticky Top Navigation Bar (Back + Consolidated Info + Close ×) */}
@@ -830,7 +902,10 @@ export default function AssetTerminal({
         ) : (
           <span />
         )}
-        <div className="ss-v31-asset-topbar-right" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+        <div
+          className="ss-v31-asset-topbar-right"
+          style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+        >
           <button
             type="button"
             className={"ss-v31-icon-btn" + (infoOpen ? " is-teal-active" : "")}
@@ -860,7 +935,10 @@ export default function AssetTerminal({
           <div className="ss-v31-info-grid">
             <div>
               <span>Source</span>
-              <strong>{asset?.attribution?.label || sanitizeProviderLabel(asset?.provider)}</strong>
+              <strong>
+                {asset?.attribution?.label ||
+                  sanitizeProviderLabel(asset?.provider)}
+              </strong>
             </div>
             <div>
               <span>Instrument ID</span>
@@ -899,52 +977,84 @@ export default function AssetTerminal({
       )}
       {/* Hero: White Asset Title + Quiet Venue + Tabular Price + Signed Move */}
       <div className="ss-v31-asset-hero">
-        <div className="ss-v31-asset-sub">{venueSubtitle(id, asset, ownerQuote)}</div>
+        <div className="ss-v31-asset-sub">
+          {venueSubtitle(id, asset, ownerQuote)}
+        </div>
         <h1 className="ss-v31-asset-title">{displayTitle}</h1>
         <div className="ss-v31-asset-price-row">
           {heroPrice !== null ? (
             <strong className="ss-v31-asset-price">
               {formatDisplayPrice(heroPrice, id, asset)}
             </strong>
+          ) : loading && !headerAsset && !tvSymbol ? (
+            <span
+              className="ve-skel"
+              style={{
+                display: "inline-block",
+                width: 140,
+                height: 28,
+                borderRadius: 6,
+              }}
+              aria-label="Loading asset price"
+            />
           ) : tvSymbol ? (
             <span className="x1-caption" style={{ fontSize: "0.86rem" }}>
-              Live interactive chart via TradingView ({tvSymbol})
+              Interactive chart via TradingView ({tvSymbol})
             </span>
           ) : (
             <strong className="ss-v31-asset-price">—</strong>
           )}
-          {sessionChangePct !== null && (() => {
-            const cleanPct = normalizeZero(sessionChangePct, 0.005);
-            const cleanAbs = sessionChangeAbs !== null ? normalizeZero(sessionChangeAbs, 0.0005) : null;
-            return (
-              <span className={`ss-v31-hero-delta is-${cleanPct === 0 ? "flat" : sessionDir}`}>
-                {cleanAbs !== null
-                  ? `${cleanAbs > 0 ? "+" : ""}${num(cleanAbs, id.startsWith("ECB:") ? 4 : 2)} `
-                  : ""}
-                ({cleanPct > 0 ? "+" : ""}
-                {cleanPct.toFixed(2)}%)
-                <small> Session</small>
-              </span>
-            );
-          })()}
+          {sessionChangePct !== null &&
+            (() => {
+              const cleanPct = normalizeZero(sessionChangePct, 0.005);
+              const cleanAbs =
+                sessionChangeAbs !== null
+                  ? normalizeZero(sessionChangeAbs, 0.0005)
+                  : null;
+              return (
+                <span
+                  className={`ss-v31-hero-delta is-${cleanPct === 0 ? "flat" : sessionDir}`}
+                >
+                  {cleanAbs !== null
+                    ? `${cleanAbs > 0 ? "+" : ""}${num(cleanAbs, id.startsWith("ECB:") ? 4 : 2)} `
+                    : ""}
+                  ({cleanPct > 0 ? "+" : ""}
+                  {cleanPct.toFixed(2)}%)
+                  <small> Session</small>
+                </span>
+              );
+            })()}
         </div>
         <div className="ss-v31-asset-meta-line">
           <span>
             {heroPrice !== null
-              ? formatStatusSummary(asset, ownerQuote, latestRow?.date ?? null, clockMs)
+              ? formatStatusSummary(
+                  asset,
+                  ownerQuote,
+                  latestRow?.date ?? null,
+                  clockMs,
+                )
               : tvSymbol
-                ? "Official TradingView real-time display"
-                : formatStatusSummary(asset, ownerQuote, latestRow?.date ?? null, clockMs)}
+                ? "Official TradingView interactive chart"
+                : formatStatusSummary(
+                    asset,
+                    ownerQuote,
+                    latestRow?.date ?? null,
+                    clockMs,
+                  )}
           </span>
-          {rangeMetrics.pct !== null && (() => {
-            const cleanRangePct = normalizeZero(rangeMetrics.pct, 0.005);
-            return (
-              <span className={`ss-v31-range-chip is-${cleanRangePct === 0 ? "flat" : rangeMetrics.dir}`}>
-                {range}: {cleanRangePct > 0 ? "+" : ""}
-                {cleanRangePct.toFixed(2)}%
-              </span>
-            );
-          })()}
+          {rangeMetrics.pct !== null &&
+            (() => {
+              const cleanRangePct = normalizeZero(rangeMetrics.pct, 0.005);
+              return (
+                <span
+                  className={`ss-v31-range-chip is-${cleanRangePct === 0 ? "flat" : rangeMetrics.dir}`}
+                >
+                  {range}: {cleanRangePct > 0 ? "+" : ""}
+                  {cleanRangePct.toFixed(2)}%
+                </span>
+              );
+            })()}
         </div>
       </div>
       {error && !tvSymbol && (
@@ -984,7 +1094,9 @@ export default function AssetTerminal({
           <>
             <div className="ss-v31-chart-head">
               <div className="ss-v31-readout" aria-live="polite">
-                <span className="ve-tv-chart-pill">TradingView · {tvSymbol}</span>
+                <span className="ve-tv-chart-pill">
+                  TradingView · {tvSymbol}
+                </span>
                 {shown.length > 0 && (
                   <button
                     type="button"
@@ -999,7 +1111,11 @@ export default function AssetTerminal({
               <div className="ss-v31-chart-mini-tools">
                 <button
                   type="button"
-                  aria-label={chartFullscreen ? "Exit fullscreen chart" : "Fullscreen chart"}
+                  aria-label={
+                    chartFullscreen
+                      ? "Exit fullscreen chart"
+                      : "Fullscreen chart"
+                  }
                   onClick={() => setChartFullscreen((v) => !v)}
                 >
                   {chartFullscreen ? (
@@ -1023,529 +1139,601 @@ export default function AssetTerminal({
             </div>
           </>
         ) : (
-        <>
-        {tvSymbol && (
-          <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 6 }}>
-            <button
-              type="button"
-              className="x1-text-button"
-              style={{ fontSize: "0.8rem" }}
-              onClick={() => setChartEngine("tradingview")}
-            >
-              Back to TradingView Interactive Chart
-            </button>
-          </div>
-        )}
-        {loading && !asset ? (
-          <div className="ss-v31-chart-empty" role="status" style={{ display: "flex", flexDirection: "column", gap: 10, padding: "18px 16px" }}>
-            <div className="ve-skel" style={{ height: 18, width: "42%" }} />
-            <div className="ve-skel" style={{ height: 196, width: "100%", borderRadius: 10 }} />
-            <span className="x1-caption">Loading {range} observations…</span>
-          </div>
-        ) : shown.length > 0 ? (
           <>
-            {/* Compact live crosshair readout + zoom/fullscreen buttons */}
-            <div className="ss-v31-chart-head">
-              <div className="ss-v31-readout" aria-live="polite">
-                {point ? (
-                  <>
-                    <span>{formatShortDate(point.date, isIntraday)}</span>
-                    <strong>{formatDisplayPrice(point.close, id, asset)}</strong>
-                    {currentCandle && (
-                      <span className="ss-v31-ohlc-inline">
-                        O {num(currentCandle.open)} · H {num(currentCandle.high)} · L{" "}
-                        {num(currentCandle.low)}
-                      </span>
+            {tvSymbol && (
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "flex-end",
+                  marginBottom: 6,
+                }}
+              >
+                <button
+                  type="button"
+                  className="x1-text-button"
+                  style={{ fontSize: "0.8rem" }}
+                  onClick={() => setChartEngine("tradingview")}
+                >
+                  Back to TradingView Interactive Chart
+                </button>
+              </div>
+            )}
+            {loading && !asset ? (
+              <div
+                className="ss-v31-chart-empty"
+                role="status"
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 10,
+                  padding: "18px 16px",
+                }}
+              >
+                <div className="ve-skel" style={{ height: 18, width: "42%" }} />
+                <div
+                  className="ve-skel"
+                  style={{ height: 196, width: "100%", borderRadius: 10 }}
+                />
+                <span className="x1-caption">
+                  Loading {range} observations…
+                </span>
+              </div>
+            ) : shown.length > 0 ? (
+              <>
+                {/* Compact live crosshair readout + zoom/fullscreen buttons */}
+                <div className="ss-v31-chart-head">
+                  <div className="ss-v31-readout" aria-live="polite">
+                    {point ? (
+                      <>
+                        <span>{formatShortDate(point.date, isIntraday)}</span>
+                        <strong>
+                          {formatDisplayPrice(point.close, id, asset)}
+                        </strong>
+                        {currentCandle && (
+                          <span className="ss-v31-ohlc-inline">
+                            O {num(currentCandle.open)} · H{" "}
+                            {num(currentCandle.high)} · L{" "}
+                            {num(currentCandle.low)}
+                          </span>
+                        )}
+                      </>
+                    ) : null}
+                  </div>
+                  <div className="ss-v31-chart-mini-tools">
+                    <button
+                      type="button"
+                      aria-label="Zoom in"
+                      disabled={windowSize <= 14}
+                      onClick={() => setWindowSize((n) => Math.max(14, n - 20))}
+                    >
+                      <ZoomIn size={15} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Zoom out"
+                      disabled={windowSize >= rangedRows.length}
+                      onClick={() =>
+                        setWindowSize((n) =>
+                          Math.min(rangedRows.length, n + 20),
+                        )
+                      }
+                    >
+                      <ZoomOut size={15} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Pan earlier"
+                      disabled={start === 0}
+                      onClick={() =>
+                        setOffset((n) =>
+                          Math.min(Math.max(0, rangedRows.length - 14), n + 15),
+                        )
+                      }
+                    >
+                      <ArrowLeft size={15} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Pan later"
+                      disabled={offset === 0}
+                      onClick={() => setOffset((n) => Math.max(0, n - 15))}
+                    >
+                      <ArrowRight size={15} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={
+                        chartFullscreen
+                          ? "Exit fullscreen chart"
+                          : "Fullscreen chart"
+                      }
+                      onClick={() => setChartFullscreen((v) => !v)}
+                    >
+                      {chartFullscreen ? (
+                        <Minimize2 size={15} aria-hidden="true" />
+                      ) : (
+                        <Maximize2 size={15} aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+                <svg
+                  viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+                  className="x2-price-chart ss-v31-price-svg ss-v3-colored-svg"
+                  style={{ touchAction: "pan-y" }}
+                  role="img"
+                  aria-label={`${displayTitle} ${layout.payload.mode} price chart for ${range}`}
+                  onPointerMove={(e) => {
+                    if (shown.length < 2) return;
+                    const box = e.currentTarget.getBoundingClientRect();
+                    const ratio =
+                      (((e.clientX - box.left) / Math.max(1, box.width)) *
+                        chartWidth -
+                        plotLeft) /
+                      plotWidth;
+                    setHover(
+                      Math.max(
+                        0,
+                        Math.min(
+                          shown.length - 1,
+                          Math.round(ratio * (shown.length - 1)),
+                        ),
+                      ),
+                    );
+                  }}
+                  onPointerLeave={() => setHover(null)}
+                >
+                  <defs>
+                    <clipPath id={clipId}>
+                      <rect
+                        x={plotLeft}
+                        y={plotTop - 4}
+                        width={plotWidth}
+                        height={plotHeight + 8}
+                      />
+                    </clipPath>
+                    <linearGradient
+                      id={`${clipId}-area`}
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="1"
+                    >
+                      <stop
+                        offset="0%"
+                        stopColor={seriesStrokeColor}
+                        stopOpacity="0.24"
+                      />
+                      <stop
+                        offset="100%"
+                        stopColor={seriesStrokeColor}
+                        stopOpacity="0"
+                      />
+                    </linearGradient>
+                  </defs>
+                  {[0, 1, 2, 3].map((i) => {
+                    const gy = plotTop + (plotHeight * i) / 3;
+                    const val = max - ((max - min) * i) / 3;
+                    return (
+                      <g key={i}>
+                        <line
+                          x1={plotLeft}
+                          x2={plotRight}
+                          y1={gy}
+                          y2={gy}
+                          stroke="rgba(146,156,167,0.14)"
+                          strokeWidth="1"
+                        />
+                        <text
+                          x={plotLeft - 6}
+                          y={gy + 4}
+                          textAnchor="end"
+                          fill="#929CA7"
+                          fontSize="10.5"
+                        >
+                          {formatAxisTick(val, id)}
+                        </text>
+                      </g>
+                    );
+                  })}
+                  <g clipPath={`url(#${clipId})`}>
+                    {layout.payload.mode === "line" ||
+                    !asset?.capabilities.candles ? (
+                      <>
+                        {areaPath && (
+                          <path d={areaPath} fill={`url(#${clipId}-area)`} />
+                        )}
+                        {shown.length >= 2 ? (
+                          <path
+                            d={linePath(shown.map((p) => p.close))}
+                            fill="none"
+                            stroke={seriesStrokeColor}
+                            strokeWidth="2.1"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        ) : (
+                          <circle
+                            cx={x(0)}
+                            cy={y(shown[0].close)}
+                            r="4.5"
+                            fill={seriesStrokeColor}
+                          />
+                        )}
+                      </>
+                    ) : (
+                      shown.map((p, i) => {
+                        const c = candleMap.get(p.date);
+                        if (!c) return null;
+                        const up = c.close >= c.open;
+                        const color = up ? "#42CF91" : "#EF666A";
+                        const bodyW = Math.max(
+                          2.5,
+                          (plotWidth * 0.56) / shown.length,
+                        );
+                        return (
+                          <g key={p.date}>
+                            <line
+                              x1={x(i)}
+                              x2={x(i)}
+                              y1={y(c.high)}
+                              y2={y(c.low)}
+                              stroke={color}
+                              strokeWidth="1.2"
+                            />
+                            {layout.payload.mode === "candles" ? (
+                              <rect
+                                x={x(i) - bodyW / 2}
+                                y={Math.min(y(c.open), y(c.close))}
+                                width={bodyW}
+                                height={Math.max(
+                                  1.5,
+                                  Math.abs(y(c.open) - y(c.close)),
+                                )}
+                                fill={color}
+                                rx="1"
+                              />
+                            ) : (
+                              <>
+                                <line
+                                  x1={x(i) - 4}
+                                  x2={x(i)}
+                                  y1={y(c.open)}
+                                  y2={y(c.open)}
+                                  stroke={color}
+                                  strokeWidth="1.5"
+                                />
+                                <line
+                                  x1={x(i)}
+                                  x2={x(i) + 4}
+                                  y1={y(c.close)}
+                                  y2={y(c.close)}
+                                  stroke={color}
+                                  strokeWidth="1.5"
+                                />
+                              </>
+                            )}
+                          </g>
+                        );
+                      })
                     )}
-                  </>
-                ) : null}
-              </div>
-              <div className="ss-v31-chart-mini-tools">
-                <button
-                  type="button"
-                  aria-label="Zoom in"
-                  disabled={windowSize <= 14}
-                  onClick={() => setWindowSize((n) => Math.max(14, n - 20))}
-                >
-                  <ZoomIn size={15} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Zoom out"
-                  disabled={windowSize >= rangedRows.length}
-                  onClick={() =>
-                    setWindowSize((n) => Math.min(rangedRows.length, n + 20))
-                  }
-                >
-                  <ZoomOut size={15} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Pan earlier"
-                  disabled={start === 0}
-                  onClick={() =>
-                    setOffset((n) =>
-                      Math.min(Math.max(0, rangedRows.length - 14), n + 15),
-                    )
-                  }
-                >
-                  <ArrowLeft size={15} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Pan later"
-                  disabled={offset === 0}
-                  onClick={() => setOffset((n) => Math.max(0, n - 15))}
-                >
-                  <ArrowRight size={15} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={chartFullscreen ? "Exit fullscreen chart" : "Fullscreen chart"}
-                  onClick={() => setChartFullscreen((v) => !v)}
-                >
-                  {chartFullscreen ? (
-                    <Minimize2 size={15} aria-hidden="true" />
-                  ) : (
-                    <Maximize2 size={15} aria-hidden="true" />
-                  )}
-                </button>
-              </div>
-            </div>
-            <svg
-              viewBox={`0 0 ${chartWidth} ${chartHeight}`}
-              className="x2-price-chart ss-v31-price-svg ss-v3-colored-svg"
-              style={{ touchAction: "pan-y" }}
-              role="img"
-              aria-label={`${displayTitle} ${layout.payload.mode} price chart for ${range}`}
-              onPointerMove={(e) => {
-                if (shown.length < 2) return;
-                const box = e.currentTarget.getBoundingClientRect();
-                const ratio =
-                  (((e.clientX - box.left) / Math.max(1, box.width)) * chartWidth -
-                    plotLeft) /
-                  plotWidth;
-                setHover(
-                  Math.max(
-                    0,
-                    Math.min(shown.length - 1, Math.round(ratio * (shown.length - 1))),
-                  ),
-                );
-              }}
-              onPointerLeave={() => setHover(null)}
-            >
-              <defs>
-                <clipPath id={clipId}>
-                  <rect
-                    x={plotLeft}
-                    y={plotTop - 4}
-                    width={plotWidth}
-                    height={plotHeight + 8}
-                  />
-                </clipPath>
-                <linearGradient
-                  id={`${clipId}-area`}
-                  x1="0"
-                  y1="0"
-                  x2="0"
-                  y2="1"
-                >
-                  <stop
-                    offset="0%"
-                    stopColor={seriesStrokeColor}
-                    stopOpacity="0.24"
-                  />
-                  <stop
-                    offset="100%"
-                    stopColor={seriesStrokeColor}
-                    stopOpacity="0"
-                  />
-                </linearGradient>
-              </defs>
-              {[0, 1, 2, 3].map((i) => {
-                const gy = plotTop + (plotHeight * i) / 3;
-                const val = max - ((max - min) * i) / 3;
-                return (
-                  <g key={i}>
-                    <line
-                      x1={plotLeft}
-                      x2={plotRight}
-                      y1={gy}
-                      y2={gy}
-                      stroke="rgba(146,156,167,0.14)"
-                      strokeWidth="1"
-                    />
+                    {priceOverlays.map((k, i) => (
+                      <path
+                        key={k}
+                        d={linePath(
+                          data[k as keyof typeof data].slice(
+                            globalStart,
+                            globalEnd,
+                          ),
+                        )}
+                        fill="none"
+                        stroke={i % 2 === 0 ? "#4FA3A1" : "#78BFFF"}
+                        strokeWidth="1.4"
+                        strokeDasharray={i % 2 ? "3 3" : "6 3"}
+                      />
+                    ))}
+                    {derivedAllowed &&
+                      layout.payload.indicators.includes("BB20") &&
+                      (["BBUP", "BBLOW"] as const).map((k) => (
+                        <path
+                          key={k}
+                          d={linePath(data[k].slice(globalStart, globalEnd))}
+                          fill="none"
+                          stroke="rgba(120,191,255,0.55)"
+                          strokeWidth="1.1"
+                          strokeDasharray="3 4"
+                        />
+                      ))}
+                    {derivedAllowed &&
+                      layout.payload.drawings.map((d) => {
+                        const a = shown.findIndex((p) => p.date === d.date1);
+                        const b = shown.findIndex((p) => p.date === d.date2);
+                        if (a < 0) return null;
+                        if (d.type === "level") {
+                          return (
+                            <line
+                              key={d.id}
+                              x1={plotLeft}
+                              x2={plotRight}
+                              y1={y(d.value1)}
+                              y2={y(d.value1)}
+                              stroke="#79BFBD"
+                              strokeWidth="1.3"
+                              strokeDasharray="4 4"
+                            />
+                          );
+                        }
+                        if (b < 0 || d.value2 === undefined) return null;
+                        if (d.type === "fibonacci") {
+                          return (
+                            <g key={d.id}>
+                              {[0, 0.236, 0.382, 0.5, 0.618, 1].map((r) => (
+                                <line
+                                  key={r}
+                                  x1={Math.min(x(a), x(b))}
+                                  x2={plotRight}
+                                  y1={y(d.value1 + (d.value2! - d.value1) * r)}
+                                  y2={y(d.value1 + (d.value2! - d.value1) * r)}
+                                  stroke="#4FA3A1"
+                                  strokeOpacity="0.65"
+                                  strokeWidth="1"
+                                />
+                              ))}
+                            </g>
+                          );
+                        }
+                        const endpoint =
+                          d.type === "ray" && a !== b ? plotRight : x(b);
+                        const lastY =
+                          d.type === "ray" && a !== b
+                            ? y(d.value1) +
+                              ((y(d.value2) - y(d.value1)) *
+                                (plotRight - x(a))) /
+                                (x(b) - x(a))
+                            : y(d.value2);
+                        return (
+                          <line
+                            key={d.id}
+                            x1={x(a)}
+                            y1={y(d.value1)}
+                            x2={endpoint}
+                            y2={lastY}
+                            stroke="#79BFBD"
+                            strokeWidth="1.4"
+                          />
+                        );
+                      })}
+                    {point && hover !== null && (
+                      <>
+                        <line
+                          x1={x(hover)}
+                          x2={x(hover)}
+                          y1={plotTop}
+                          y2={plotBottom}
+                          stroke="rgba(197,205,213,0.38)"
+                          strokeDasharray="3 3"
+                        />
+                        <circle
+                          cx={x(hover)}
+                          cy={y(point.close)}
+                          r="4"
+                          fill={seriesStrokeColor}
+                          stroke="#090B0D"
+                          strokeWidth="1.5"
+                        />
+                      </>
+                    )}
+                  </g>
+                  {xTicks.map((t, idx) => (
                     <text
-                      x={plotLeft - 6}
-                      y={gy + 4}
-                      textAnchor="end"
+                      key={`${t.idx}-${t.label}`}
+                      x={x(t.idx)}
+                      y={chartHeight - 10}
+                      textAnchor={
+                        idx === 0
+                          ? "start"
+                          : idx === xTicks.length - 1
+                            ? "end"
+                            : "middle"
+                      }
                       fill="#929CA7"
                       fontSize="10.5"
                     >
-                      {formatAxisTick(val, id)}
+                      {t.label}
                     </text>
-                  </g>
+                  ))}
+                </svg>
+              </>
+            ) : (
+              <div className="ss-v31-chart-empty">
+                <p style={{ margin: 0 }}>
+                  Historical chart observations are not connected for this
+                  instrument yet. No synthetic prices are plotted.
+                </p>
+              </div>
+            )}
+            {/* Horizontal Range Selector (1D · 1W · 1M · 3M · 1Y · ALL) */}
+            <div
+              className="ss-v31-range-bar"
+              role="group"
+              aria-label="Chart range"
+            >
+              {RANGE_PRESETS.map((preset) => {
+                const disabled = preset === "1D" && !supportsIntraday;
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    disabled={disabled}
+                    aria-pressed={range === preset}
+                    title={
+                      disabled ? "Daily (1D) on current plan" : `Show ${preset}`
+                    }
+                    className={
+                      "ss-v31-range-btn" +
+                      (range === preset ? " is-active" : "")
+                    }
+                    onClick={() => selectRangePreset(preset)}
+                  >
+                    {preset}
+                  </button>
                 );
               })}
-              <g clipPath={`url(#${clipId})`}>
-                {layout.payload.mode === "line" || !asset?.capabilities.candles ? (
-                  <>
-                    {areaPath && (
-                      <path d={areaPath} fill={`url(#${clipId}-area)`} />
-                    )}
-                    {shown.length >= 2 ? (
-                      <path
-                        d={linePath(shown.map((p) => p.close))}
-                        fill="none"
-                        stroke={seriesStrokeColor}
-                        strokeWidth="2.1"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    ) : (
-                      <circle
-                        cx={x(0)}
-                        cy={y(shown[0].close)}
-                        r="4.5"
-                        fill={seriesStrokeColor}
-                      />
-                    )}
-                  </>
-                ) : (
-                  shown.map((p, i) => {
-                    const c = candleMap.get(p.date);
-                    if (!c) return null;
-                    const up = c.close >= c.open;
-                    const color = up ? "#42CF91" : "#EF666A";
-                    const bodyW = Math.max(2.5, (plotWidth * 0.56) / shown.length);
+            </div>
+            {/* Compact Chart Options Row (View, Interval, Indicators toggle) */}
+            <div className="ss-v31-chart-opts">
+              <div
+                className="ss-v31-mini-seg"
+                role="group"
+                aria-label="Chart style"
+              >
+                <button
+                  type="button"
+                  aria-pressed={effectiveChartMode === "line"}
+                  className={effectiveChartMode === "line" ? "is-active" : ""}
+                  onClick={() => change({ mode: "line" })}
+                >
+                  {asset?.capabilities.candles ? "Line" : "Daily Close"}
+                </button>
+                <button
+                  type="button"
+                  disabled={!asset?.capabilities.candles}
+                  aria-pressed={effectiveChartMode === "candles"}
+                  className={
+                    effectiveChartMode === "candles" ? "is-active" : ""
+                  }
+                  title={
+                    asset?.capabilities.candles
+                      ? "Candlestick chart"
+                      : "Requires OHLC data"
+                  }
+                  onClick={() => change({ mode: "candles" })}
+                >
+                  Candles
+                </button>
+              </div>
+              <label className="ss-v31-compact-select">
+                <span className="x2-sr-only">Bar interval</span>
+                <select
+                  id="ss-v31-asset-interval"
+                  name="assetInterval"
+                  value={interval}
+                  onChange={(e) => {
+                    requestKey.current = null;
+                    setInterval(e.target.value as Interval);
+                    setOffset(0);
+                  }}
+                >
+                  <option value="30m" disabled={!supportsIntraday}>
+                    30m
+                  </option>
+                  <option value="1h" disabled={!supportsIntraday}>
+                    1 Hour
+                  </option>
+                  <option value="3h" disabled={!supportsIntraday}>
+                    3 Hours
+                  </option>
+                  <option value="6h" disabled={!supportsIntraday}>
+                    6 Hours
+                  </option>
+                  <option value="1d">Daily</option>
+                  <option value="1wk" disabled={!derivedAllowed}>
+                    Weekly
+                  </option>
+                  <option value="1mo" disabled={!derivedAllowed}>
+                    Monthly
+                  </option>
+                </select>
+              </label>
+              <button
+                type="button"
+                className={
+                  "ss-v31-tool-btn" + (indicatorsOpen ? " is-teal-active" : "")
+                }
+                aria-expanded={indicatorsOpen}
+                disabled={!derivedAllowed}
+                onClick={() => setIndicatorsOpen((v) => !v)}
+              >
+                <SlidersHorizontal size={14} aria-hidden="true" />
+                <span>
+                  Indicators
+                  {layout.payload.indicators.length > 0
+                    ? ` (${layout.payload.indicators.length})`
+                    : ""}
+                </span>
+              </button>
+            </div>
+            {indicatorsOpen && derivedAllowed && (
+              <div className="ss-v31-indicator-drawer">
+                <div
+                  className="x51-chip-row"
+                  role="group"
+                  aria-label="Technical indicators"
+                >
+                  {[
+                    "SMA20",
+                    "EMA20",
+                    "BB20",
+                    "RSI14",
+                    "MACD",
+                    "ATR14",
+                    "DRAWDOWN",
+                  ].map((k) => {
+                    const active = layout.payload.indicators.includes(k);
+                    const disabled =
+                      k === "ATR14" && !asset?.capabilities.candles;
                     return (
-                      <g key={p.date}>
-                        <line
-                          x1={x(i)}
-                          x2={x(i)}
-                          y1={y(c.high)}
-                          y2={y(c.low)}
-                          stroke={color}
-                          strokeWidth="1.2"
-                        />
-                        {layout.payload.mode === "candles" ? (
-                          <rect
-                            x={x(i) - bodyW / 2}
-                            y={Math.min(y(c.open), y(c.close))}
-                            width={bodyW}
-                            height={Math.max(1.5, Math.abs(y(c.open) - y(c.close)))}
-                            fill={color}
-                            rx="1"
-                          />
-                        ) : (
-                          <>
-                            <line
-                              x1={x(i) - 4}
-                              x2={x(i)}
-                              y1={y(c.open)}
-                              y2={y(c.open)}
-                              stroke={color}
-                              strokeWidth="1.5"
-                            />
-                            <line
-                              x1={x(i)}
-                              x2={x(i) + 4}
-                              y1={y(c.close)}
-                              y2={y(c.close)}
-                              stroke={color}
-                              strokeWidth="1.5"
-                            />
-                          </>
-                        )}
-                      </g>
-                    );
-                  })
-                )}
-                {priceOverlays.map((k, i) => (
-                  <path
-                    key={k}
-                    d={linePath(
-                      data[k as keyof typeof data].slice(globalStart, globalEnd),
-                    )}
-                    fill="none"
-                    stroke={i % 2 === 0 ? "#4FA3A1" : "#78BFFF"}
-                    strokeWidth="1.4"
-                    strokeDasharray={i % 2 ? "3 3" : "6 3"}
-                  />
-                ))}
-                {derivedAllowed &&
-                  layout.payload.indicators.includes("BB20") &&
-                  (["BBUP", "BBLOW"] as const).map((k) => (
-                    <path
-                      key={k}
-                      d={linePath(data[k].slice(globalStart, globalEnd))}
-                      fill="none"
-                      stroke="rgba(120,191,255,0.55)"
-                      strokeWidth="1.1"
-                      strokeDasharray="3 4"
-                    />
-                  ))}
-                {derivedAllowed &&
-                  layout.payload.drawings.map((d) => {
-                    const a = shown.findIndex((p) => p.date === d.date1);
-                    const b = shown.findIndex((p) => p.date === d.date2);
-                    if (a < 0) return null;
-                    if (d.type === "level") {
-                      return (
-                        <line
-                          key={d.id}
-                          x1={plotLeft}
-                          x2={plotRight}
-                          y1={y(d.value1)}
-                          y2={y(d.value1)}
-                          stroke="#79BFBD"
-                          strokeWidth="1.3"
-                          strokeDasharray="4 4"
-                        />
-                      );
-                    }
-                    if (b < 0 || d.value2 === undefined) return null;
-                    if (d.type === "fibonacci") {
-                      return (
-                        <g key={d.id}>
-                          {[0, 0.236, 0.382, 0.5, 0.618, 1].map((r) => (
-                            <line
-                              key={r}
-                              x1={Math.min(x(a), x(b))}
-                              x2={plotRight}
-                              y1={y(d.value1 + (d.value2! - d.value1) * r)}
-                              y2={y(d.value1 + (d.value2! - d.value1) * r)}
-                              stroke="#4FA3A1"
-                              strokeOpacity="0.65"
-                              strokeWidth="1"
-                            />
-                          ))}
-                        </g>
-                      );
-                    }
-                    const endpoint = d.type === "ray" && a !== b ? plotRight : x(b);
-                    const lastY =
-                      d.type === "ray" && a !== b
-                        ? y(d.value1) +
-                          ((y(d.value2) - y(d.value1)) * (plotRight - x(a))) /
-                            (x(b) - x(a))
-                        : y(d.value2);
-                    return (
-                      <line
-                        key={d.id}
-                        x1={x(a)}
-                        y1={y(d.value1)}
-                        x2={endpoint}
-                        y2={lastY}
-                        stroke="#79BFBD"
-                        strokeWidth="1.4"
-                      />
+                      <button
+                        key={k}
+                        type="button"
+                        disabled={disabled}
+                        aria-pressed={active}
+                        className={"x51-chip" + (active ? " is-teal-chip" : "")}
+                        onClick={() =>
+                          change({
+                            indicators: active
+                              ? layout.payload.indicators.filter((x) => x !== k)
+                              : [...layout.payload.indicators, k],
+                          })
+                        }
+                      >
+                        {k}
+                      </button>
                     );
                   })}
-                {point && hover !== null && (
-                  <>
-                    <line
-                      x1={x(hover)}
-                      x2={x(hover)}
-                      y1={plotTop}
-                      y2={plotBottom}
-                      stroke="rgba(197,205,213,0.38)"
-                      strokeDasharray="3 3"
-                    />
-                    <circle
-                      cx={x(hover)}
-                      cy={y(point.close)}
-                      r="4"
-                      fill={seriesStrokeColor}
-                      stroke="#090B0D"
-                      strokeWidth="1.5"
-                    />
-                  </>
-                )}
-              </g>
-              {xTicks.map((t, idx) => (
-                <text
-                  key={`${t.idx}-${t.label}`}
-                  x={x(t.idx)}
-                  y={chartHeight - 10}
-                  textAnchor={
-                    idx === 0
-                      ? "start"
-                      : idx === xTicks.length - 1
-                        ? "end"
-                        : "middle"
-                  }
-                  fill="#929CA7"
-                  fontSize="10.5"
-                >
-                  {t.label}
-                </text>
-              ))}
-            </svg>
+                </div>
+              </div>
+            )}
           </>
-        ) : (
-          <div className="ss-v31-chart-empty">
-            <p style={{ margin: 0 }}>
-              Historical chart observations are not connected for this instrument
-              yet. No synthetic prices are plotted.
-            </p>
-          </div>
-        )}
-        {/* Horizontal Range Selector (1D · 1W · 1M · 3M · 1Y · ALL) */}
-        <div className="ss-v31-range-bar" role="group" aria-label="Chart range">
-          {RANGE_PRESETS.map((preset) => {
-            const disabled = preset === "1D" && !supportsIntraday;
-            return (
-              <button
-                key={preset}
-                type="button"
-                disabled={disabled}
-                aria-pressed={range === preset}
-                title={
-                  disabled
-                    ? "Daily (1D) on current plan"
-                    : `Show ${preset}`
-                }
-                className={
-                  "ss-v31-range-btn" + (range === preset ? " is-active" : "")
-                }
-                onClick={() => selectRangePreset(preset)}
-              >
-                {preset}
-              </button>
-            );
-          })}
-        </div>
-        {/* Compact Chart Options Row (View, Interval, Indicators toggle) */}
-        <div className="ss-v31-chart-opts">
-          <div className="ss-v31-mini-seg" role="group" aria-label="Chart style">
-            <button
-              type="button"
-              aria-pressed={effectiveChartMode === "line"}
-              className={effectiveChartMode === "line" ? "is-active" : ""}
-              onClick={() => change({ mode: "line" })}
-            >
-              {asset?.capabilities.candles ? "Line" : "Daily Close"}
-            </button>
-            <button
-              type="button"
-              disabled={!asset?.capabilities.candles}
-              aria-pressed={effectiveChartMode === "candles"}
-              className={effectiveChartMode === "candles" ? "is-active" : ""}
-              title={
-                asset?.capabilities.candles
-                  ? "Candlestick chart"
-                  : "Requires OHLC data"
-              }
-              onClick={() => change({ mode: "candles" })}
-            >
-              Candles
-            </button>
-          </div>
-          <label className="ss-v31-compact-select">
-            <span className="x2-sr-only">Bar interval</span>
-            <select
-              id="ss-v31-asset-interval"
-              name="assetInterval"
-              value={interval}
-              onChange={(e) => {
-                requestKey.current = null;
-                setInterval(e.target.value as Interval);
-                setOffset(0);
-              }}
-            >
-              <option value="30m" disabled={!supportsIntraday}>
-                30m
-              </option>
-              <option value="1h" disabled={!supportsIntraday}>
-                1 Hour
-              </option>
-              <option value="3h" disabled={!supportsIntraday}>
-                3 Hours
-              </option>
-              <option value="6h" disabled={!supportsIntraday}>
-                6 Hours
-              </option>
-              <option value="1d">Daily</option>
-              <option value="1wk" disabled={!derivedAllowed}>
-                Weekly
-              </option>
-              <option value="1mo" disabled={!derivedAllowed}>
-                Monthly
-              </option>
-            </select>
-          </label>
-          <button
-            type="button"
-            className={
-              "ss-v31-tool-btn" + (indicatorsOpen ? " is-teal-active" : "")
-            }
-            aria-expanded={indicatorsOpen}
-            disabled={!derivedAllowed}
-            onClick={() => setIndicatorsOpen((v) => !v)}
-          >
-            <SlidersHorizontal size={14} aria-hidden="true" />
-            <span>
-              Indicators
-              {layout.payload.indicators.length > 0
-                ? ` (${layout.payload.indicators.length})`
-                : ""}
-            </span>
-          </button>
-        </div>
-        {indicatorsOpen && derivedAllowed && (
-          <div className="ss-v31-indicator-drawer">
-            <div className="x51-chip-row" role="group" aria-label="Technical indicators">
-              {["SMA20", "EMA20", "BB20", "RSI14", "MACD", "ATR14", "DRAWDOWN"].map(
-                (k) => {
-                  const active = layout.payload.indicators.includes(k);
-                  const disabled = k === "ATR14" && !asset?.capabilities.candles;
-                  return (
-                    <button
-                      key={k}
-                      type="button"
-                      disabled={disabled}
-                      aria-pressed={active}
-                      className={
-                        "x51-chip" + (active ? " is-teal-chip" : "")
-                      }
-                      onClick={() =>
-                        change({
-                          indicators: active
-                            ? layout.payload.indicators.filter((x) => x !== k)
-                            : [...layout.payload.indicators, k],
-                        })
-                      }
-                    >
-                      {k}
-                    </button>
-                  );
-                },
-              )}
-            </div>
-          </div>
-        )}
-        </>
         )}
       </div>
       {/* Technical Snapshot 4-Pill Strip (Trend, Momentum RSI14, Volume vs 20D Avg, 20D Close Range) */}
       {derivedAllowed && rows.length >= 2 ? (
-        <section className="ve-tech-snapshot-strip" aria-label="Technical Snapshot">
+        <section
+          className="ve-tech-snapshot-strip"
+          aria-label="Technical Snapshot"
+        >
           <div className="ve-tech-pill">
             <span className="ve-tech-pill-k">Trend</span>
             <strong className={`ve-tech-pill-v is-${techSnapshot.trend.tone}`}>
               {techSnapshot.trend.label}
             </strong>
-            <small className="ve-tech-pill-sub">{techSnapshot.trend.detail}</small>
+            <small className="ve-tech-pill-sub">
+              {techSnapshot.trend.detail}
+            </small>
           </div>
           <div className="ve-tech-pill">
             <span className="ve-tech-pill-k">Momentum</span>
-            <strong className={`ve-tech-pill-v is-${techSnapshot.momentum.tone}`}>
+            <strong
+              className={`ve-tech-pill-v is-${techSnapshot.momentum.tone}`}
+            >
               {techSnapshot.momentum.rsi14 !== null
                 ? `RSI ${techSnapshot.momentum.rsi14.toFixed(1)}`
                 : "RSI —"}
             </strong>
-            <small className="ve-tech-pill-sub">{techSnapshot.momentum.label}</small>
+            <small className="ve-tech-pill-sub">
+              {techSnapshot.momentum.label}
+            </small>
           </div>
           <div className="ve-tech-pill">
             <span className="ve-tech-pill-k">Volume</span>
@@ -1553,11 +1741,15 @@ export default function AssetTerminal({
               {techSnapshot.volume.label}
             </strong>
             <small className="ve-tech-pill-sub">
-              {techSnapshot.volume.ratio !== null ? "vs 20D avg" : "Volume unavailable"}
+              {techSnapshot.volume.ratio !== null
+                ? "vs 20D avg"
+                : "Volume unavailable"}
             </small>
           </div>
           <div className="ve-tech-pill">
-            <span className="ve-tech-pill-k">{techSnapshot.range20d.title}</span>
+            <span className="ve-tech-pill-k">
+              {techSnapshot.range20d.title}
+            </span>
             <strong className="ve-tech-pill-v is-neutral">
               {(() => {
                 if (
@@ -1566,15 +1758,24 @@ export default function AssetTerminal({
                 ) {
                   return "Warm-up";
                 }
-                const sup = normalizeZero(techSnapshot.range20d.supportPct, 0.05);
-                const res = normalizeZero(techSnapshot.range20d.resistancePct, 0.05);
-                const lowLabel = sup === 0 ? "Low 0.0%" : `Low -${sup.toFixed(1)}%`;
-                const highLabel = res === 0 ? "High 0.0%" : `High +${res.toFixed(1)}%`;
+                const sup = normalizeZero(
+                  techSnapshot.range20d.supportPct,
+                  0.05,
+                );
+                const res = normalizeZero(
+                  techSnapshot.range20d.resistancePct,
+                  0.05,
+                );
+                const lowLabel =
+                  sup === 0 ? "Low 0.0%" : `Low -${sup.toFixed(1)}%`;
+                const highLabel =
+                  res === 0 ? "High 0.0%" : `High +${res.toFixed(1)}%`;
                 return `${lowLabel} · ${highLabel}`;
               })()}
             </strong>
             <small className="ve-tech-pill-sub">
-              {techSnapshot.range20d.low20 !== null && techSnapshot.range20d.high20 !== null
+              {techSnapshot.range20d.low20 !== null &&
+              techSnapshot.range20d.high20 !== null
                 ? `${formatDisplayPrice(techSnapshot.range20d.low20, id, asset)} – ${formatDisplayPrice(techSnapshot.range20d.high20, id, asset)}`
                 : techSnapshot.range20d.hasOhlc
                   ? "Support / Resistance"
@@ -1582,29 +1783,55 @@ export default function AssetTerminal({
             </small>
           </div>
         </section>
-      ) : !loading ? (
-        <section className="ve-tech-snapshot-strip" aria-label="Technical Snapshot">
-          <div className="ve-tech-pill">
-            <span className="ve-tech-pill-k">Trend</span>
-            <strong className="ve-tech-pill-v is-neutral">—</strong>
-            <small className="ve-tech-pill-sub">Not cached yet</small>
-          </div>
-          <div className="ve-tech-pill">
-            <span className="ve-tech-pill-k">Momentum</span>
-            <strong className="ve-tech-pill-v is-neutral">RSI —</strong>
-            <small className="ve-tech-pill-sub">Cached IndianAPI</small>
-          </div>
-          <div className="ve-tech-pill">
-            <span className="ve-tech-pill-k">Volume</span>
-            <strong className="ve-tech-pill-v is-neutral">Vol: N/A</strong>
-            <small className="ve-tech-pill-sub">20D average</small>
-          </div>
-          <div className="ve-tech-pill">
-            <span className="ve-tech-pill-k">20D Close Range</span>
-            <strong className="ve-tech-pill-v is-neutral">—</strong>
-            <small className="ve-tech-pill-sub">20-session close range</small>
-          </div>
+      ) : loading && !asset && id.startsWith("NSE:") ? (
+        <section
+          className="ve-tech-snapshot-strip"
+          aria-busy="true"
+          aria-label="Loading technical snapshot"
+        >
+          {[0, 1, 2, 3].map((k) => (
+            <div key={k} className="ve-tech-pill">
+              <span
+                className="ve-skel"
+                style={{
+                  display: "block",
+                  width: "45%",
+                  height: 10,
+                  borderRadius: 4,
+                }}
+              />
+              <span
+                className="ve-skel"
+                style={{
+                  display: "block",
+                  width: "75%",
+                  height: 18,
+                  borderRadius: 5,
+                  marginTop: 4,
+                }}
+              />
+              <span
+                className="ve-skel"
+                style={{
+                  display: "block",
+                  width: "60%",
+                  height: 10,
+                  borderRadius: 4,
+                  marginTop: 4,
+                }}
+              />
+            </div>
+          ))}
         </section>
+      ) : !loading ? (
+        <p
+          className="ve-tech-snapshot-note x1-caption"
+          role="note"
+          style={{ margin: "10px 0 4px" }}
+        >
+          Technical snapshot metrics are shown for IndianAPI-cached NSE
+          equities.
+        </p>
       ) : null}
       {/* Primary Action Strip: Blue Scan Asset + Teal Watchlist + Price alerts + Save Layout */}
       <div className="ss-v31-asset-cta-row">
@@ -1675,7 +1902,10 @@ export default function AssetTerminal({
             ["RSI14", "MACD", "ATR14", "DRAWDOWN"].includes(k),
         )
         .map((k) => {
-          const vals = data[k as keyof typeof data].slice(globalStart, globalEnd);
+          const vals = data[k as keyof typeof data].slice(
+            globalStart,
+            globalEnd,
+          );
           const finite = vals.filter((v): v is number => v !== null);
           const lo = finite.length ? Math.min(...finite) : 0;
           const hi = finite.length ? Math.max(...finite) : 1;
@@ -1724,9 +1954,7 @@ export default function AssetTerminal({
             type="button"
             role="tab"
             aria-selected={tab === t}
-            className={
-              "ss-v31-underline-tab" + (tab === t ? " is-active" : "")
-            }
+            className={"ss-v31-underline-tab" + (tab === t ? " is-active" : "")}
             onClick={() => setTab(t)}
           >
             {t}
@@ -1737,7 +1965,10 @@ export default function AssetTerminal({
       <div className="ss-v31-asset-tab-body">
         {tab === "Overview" && (
           <div className="ss-v31-overview-stack">
-            <div className="ss-v31-stats-grid" aria-label="Key market statistics">
+            <div
+              className="ss-v31-stats-grid"
+              aria-label="Key market statistics"
+            >
               {(() => {
                 const sessionCandles = isIntraday
                   ? rangedRows
@@ -1753,12 +1984,12 @@ export default function AssetTerminal({
                   ownerQuote?.high ??
                   (sessionCandles.length > 0
                     ? Math.max(...sessionCandles.map((c) => c.high ?? c.close))
-                    : latestCandle?.high ?? null);
+                    : (latestCandle?.high ?? null));
                 const sessionLow =
                   ownerQuote?.low ??
                   (sessionCandles.length > 0
                     ? Math.min(...sessionCandles.map((c) => c.low ?? c.close))
-                    : latestCandle?.low ?? null);
+                    : (latestCandle?.low ?? null));
                 return (
                   <>
                     <div className="ss-v31-stat-box">
@@ -1794,11 +2025,14 @@ export default function AssetTerminal({
               })()}
               {(() => {
                 const isIdx = isIndexInstrument(id, asset);
-                const rawVol = ownerQuote?.volume ?? latestCandle?.volume ?? null;
-                const lastPosCandle = [...shown]
-                  .reverse()
-                  .map((r) => candleMap.get(r.date)?.volume ?? null)
-                  .find((v): v is number => typeof v === "number" && v > 0) ?? null;
+                const rawVol =
+                  ownerQuote?.volume ?? latestCandle?.volume ?? null;
+                const lastPosCandle =
+                  [...shown]
+                    .reverse()
+                    .map((r) => candleMap.get(r.date)?.volume ?? null)
+                    .find((v): v is number => typeof v === "number" && v > 0) ??
+                  null;
                 const displayVol =
                   typeof rawVol === "number" && rawVol > 0
                     ? { label: "Volume", value: rawVol }
@@ -1834,7 +2068,9 @@ export default function AssetTerminal({
             {asset?.capabilities.volume && shown.length > 0 && (
               <div className="x2-indicator-panel">
                 <strong>
-                  Volume ({asset.instrument?.type === "FUTURE" ? "contracts" : "shares"})
+                  Volume (
+                  {asset.instrument?.type === "FUTURE" ? "contracts" : "shares"}
+                  )
                 </strong>
                 <svg
                   viewBox={`0 0 ${chartWidth} 76`}
@@ -1858,7 +2094,11 @@ export default function AssetTerminal({
                         y={68 - (volume / maxVolume) * 58}
                         width={Math.max(1.5, (plotWidth / shown.length) * 0.58)}
                         height={(volume / maxVolume) * 58}
-                        fill={up ? "rgba(66,207,145,0.45)" : "rgba(239,102,106,0.45)"}
+                        fill={
+                          up
+                            ? "rgba(66,207,145,0.45)"
+                            : "rgba(239,102,106,0.45)"
+                        }
                       />
                     );
                   })}
@@ -1919,7 +2159,10 @@ export default function AssetTerminal({
                             type="date"
                             value={drawing.date2}
                             onChange={(e) =>
-                              setDrawing((v) => ({ ...v, date2: e.target.value }))
+                              setDrawing((v) => ({
+                                ...v,
+                                date2: e.target.value,
+                              }))
                             }
                           />
                         </label>
@@ -1930,7 +2173,10 @@ export default function AssetTerminal({
                             step="any"
                             value={drawing.value2}
                             onChange={(e) =>
-                              setDrawing((v) => ({ ...v, value2: e.target.value }))
+                              setDrawing((v) => ({
+                                ...v,
+                                value2: e.target.value,
+                              }))
                             }
                           />
                         </label>
@@ -1975,19 +2221,24 @@ export default function AssetTerminal({
                       </tr>
                     </thead>
                     <tbody>
-                      {shown.slice(-40).reverse().map((p) => {
-                        const c = candleMap.get(p.date);
-                        return (
-                          <tr key={p.date}>
-                            <td>{formatShortDate(p.date, isIntraday)}</td>
-                            <td>{num(p.close, id.startsWith("ECB:") ? 4 : 2)}</td>
-                            <td>{num(c?.open)}</td>
-                            <td>{num(c?.high)}</td>
-                            <td>{num(c?.low)}</td>
-                            <td>{num(c?.volume, 0)}</td>
-                          </tr>
-                        );
-                      })}
+                      {shown
+                        .slice(-40)
+                        .reverse()
+                        .map((p) => {
+                          const c = candleMap.get(p.date);
+                          return (
+                            <tr key={p.date}>
+                              <td>{formatShortDate(p.date, isIntraday)}</td>
+                              <td>
+                                {num(p.close, id.startsWith("ECB:") ? 4 : 2)}
+                              </td>
+                              <td>{num(c?.open)}</td>
+                              <td>{num(c?.high)}</td>
+                              <td>{num(c?.low)}</td>
+                              <td>{num(c?.volume, 0)}</td>
+                            </tr>
+                          );
+                        })}
                     </tbody>
                   </table>
                 </div>
@@ -2022,18 +2273,34 @@ export default function AssetTerminal({
                       .map(([k, v]) => (
                         <tr key={k}>
                           <td>{k}</td>
-                          <td>{num(v.at(-1), id.startsWith("ECB:") ? 4 : 2)}</td>
                           <td>
-                            {k === "DRAWDOWN" ? "%" : k === "RSI14" ? "pts (0–100)" : asset?.unit}
+                            {num(v.at(-1), id.startsWith("ECB:") ? 4 : 2)}
+                          </td>
+                          <td>
+                            {k === "DRAWDOWN"
+                              ? "%"
+                              : k === "RSI14"
+                                ? "pts (0–100)"
+                                : asset?.unit}
                           </td>
                         </tr>
                       ))}
                   </tbody>
                 </table>
               </div>
-              <details className="ss-v31-adv-disclosure" style={{ marginTop: 12 }}>
+              <details
+                className="ss-v31-adv-disclosure"
+                style={{ marginTop: 12 }}
+              >
                 <summary>Peer / Benchmark Comparison</summary>
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    gap: 8,
+                    flexWrap: "wrap",
+                    marginTop: 10,
+                  }}
+                >
                   <label>
                     Benchmark
                     <select
@@ -2171,7 +2438,9 @@ export default function AssetTerminal({
                   ))}
                 </ul>
               ) : (
-                <p className="x1-caption">No upcoming scheduled macro releases matched.</p>
+                <p className="x1-caption">
+                  No upcoming scheduled macro releases matched.
+                </p>
               )}
             </div>
           </div>
@@ -2214,7 +2483,9 @@ export default function AssetTerminal({
                   </tbody>
                 </table>
               </div>
-            ) : authenticated && asset?.instrument?.type === "EQUITY" && id.startsWith("NSE:") ? (
+            ) : authenticated &&
+              asset?.instrument?.type === "EQUITY" &&
+              id.startsWith("NSE:") ? (
               <CompanyReportPeriods key={id} instrument={id} />
             ) : (
               <p className="x1-caption">
@@ -2231,7 +2502,13 @@ export default function AssetTerminal({
         {tab === "Ecosystem" && (
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <div>
-              <h3 style={{ margin: "0 0 4px", fontSize: "1rem", color: "#F4F6F8" }}>
+              <h3
+                style={{
+                  margin: "0 0 4px",
+                  fontSize: "1rem",
+                  color: "#F4F6F8",
+                }}
+              >
                 {ecosystem.companyName} · {ecosystem.sectorName}
               </h3>
               {ecosystem.groupAffiliation && (
@@ -2239,15 +2516,25 @@ export default function AssetTerminal({
                   Structure: <strong>{ecosystem.groupAffiliation}</strong>
                 </p>
               )}
-              <p className="x1-caption" style={{ margin: 0 }}>{ecosystem.overview}</p>
+              <p className="x1-caption" style={{ margin: 0 }}>
+                {ecosystem.overview}
+              </p>
             </div>
             {ecosystem.edges.length > 0 ? (
               <div className="x52-news-grid">
                 {ecosystem.edges.map((edge, idx) => (
-                  <div key={`${edge.targetName}-${idx}`} className="x52-news-card">
+                  <div
+                    key={`${edge.targetName}-${idx}`}
+                    className="x52-news-card"
+                  >
                     <div>
-                      <div className="x52-news-meta" style={{ marginBottom: 4 }}>
-                        <span className="x51-pill">{edge.relation.replaceAll("_", " ")}</span>
+                      <div
+                        className="x52-news-meta"
+                        style={{ marginBottom: 4 }}
+                      >
+                        <span className="x51-pill">
+                          {edge.relation.replaceAll("_", " ")}
+                        </span>
                         <span
                           className={
                             edge.confidenceClass === "DOCUMENTED"
@@ -2265,7 +2552,10 @@ export default function AssetTerminal({
                         {edge.summary}
                       </p>
                     </div>
-                    <div className="x52-news-meta" style={{ flexWrap: "wrap", gap: 6 }}>
+                    <div
+                      className="x52-news-meta"
+                      style={{ flexWrap: "wrap", gap: 6 }}
+                    >
                       <a
                         href={edge.sourceUrl}
                         target="_blank"
@@ -2297,15 +2587,17 @@ export default function AssetTerminal({
         {tab === "Ideas" && (
           <div>
             <p className="x1-caption" style={{ marginTop: 0 }}>
-              Published Community Souls referencing <strong>{displayTitle}</strong>.
-              Independent research notes only.
+              Published Community Souls referencing{" "}
+              <strong>{displayTitle}</strong>. Independent research notes only.
             </p>
             {ideasLoading ? (
               <p role="status" className="x1-caption">
                 Loading Community Ideas…
               </p>
             ) : ideas.length > 0 ? (
-              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <div
+                style={{ display: "flex", flexDirection: "column", gap: 10 }}
+              >
                 {ideas.map((post) => (
                   <article key={post.id} className="x51-soul-card">
                     <div className="x51-soul-card-head">
@@ -2338,11 +2630,7 @@ export default function AssetTerminal({
                 <span className="x1-caption">
                   {e.date} · {e.type}
                 </span>{" "}
-                <a
-                  href={e.sourceUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
+                <a href={e.sourceUrl} target="_blank" rel="noopener noreferrer">
                   {e.title}
                 </a>
               </article>
@@ -2361,7 +2649,8 @@ export default function AssetTerminal({
                   rel="noopener noreferrer"
                   className="ss-v31-source-anchor"
                 >
-                  Open official {sanitizeProviderLabel(asset.provider)} reference
+                  Open official {sanitizeProviderLabel(asset.provider)}{" "}
+                  reference
                 </a>
               )}
             </div>

@@ -19,7 +19,11 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { compileFormula, formulaRequiresOhlc, requiredScanBars } from "../../../backend/engines/scan";
+import {
+  compileFormula,
+  formulaRequiresOhlc,
+  requiredScanBars,
+} from "../../../backend/engines/scan";
 import { computeSignalAnalysis } from "../../../backend/engines/signal-score";
 import { NIFTY_50_BY_ID } from "../../../src/lib/nifty50-universe";
 import {
@@ -46,6 +50,7 @@ import {
   type RuleTree,
   type ScanUniversePreset,
 } from "../../../backend/services/research/research";
+import { formatIstTime } from "../../../backend/services/research/scan-quota";
 import type { MarketSnapshot } from "../../../backend/services/market-data/market-data";
 import { TradingViewWidget } from "../../components/tradingview-widget";
 import {
@@ -150,8 +155,14 @@ const DEFAULT_OUTCOME: OutcomeDefinition = {
 const DEFAULT_ADVANCED_TREE: RuleTree = {
   kind: "ALL",
   children: [
-    { kind: "condition", rule: { id: "r1", field: "close", op: ">", value: 0 } },
-    { kind: "condition", rule: { id: "r2", field: "rsi14", op: "<", value: 70 } },
+    {
+      kind: "condition",
+      rule: { id: "r1", field: "close", op: ">", value: 0 },
+    },
+    {
+      kind: "condition",
+      rule: { id: "r2", field: "rsi14", op: "<", value: 70 },
+    },
   ],
 };
 const DEFAULT_ADVANCED_FORMULA = compileTree(DEFAULT_ADVANCED_TREE).formula;
@@ -199,15 +210,24 @@ export default function Strategy({
   onPanelChange,
 }: Props) {
   const [scanTier, setScanTier] = useState<ScanTierMode>("CLASSIC");
-  const [advancedEntry, setAdvancedEntry] = useState<AdvancedEntryMode>("BUILD");
+  const [advancedEntry, setAdvancedEntry] =
+    useState<AdvancedEntryMode>("BUILD");
   // Classic preset + editable formula state (presets themselves stay immutable!)
   const initialClassic = CLASSIC_50_PRESETS[0];
-  const [classicPresetId, setClassicPresetId] = useState<string>(initialClassic.id);
-  const [classicFormula, setClassicFormula] = useState<string>(initialClassic.formula);
+  const [classicPresetId, setClassicPresetId] = useState<string>(
+    initialClassic.id,
+  );
+  const [classicFormula, setClassicFormula] = useState<string>(
+    initialClassic.formula,
+  );
   const [formulaPickerOpen, setFormulaPickerOpen] = useState(false);
   const [formulaQuery, setFormulaQuery] = useState("");
-  const [formulaCategory, setFormulaCategory] = useState<"ALL" | ClassicPresetCategory>("ALL");
-  const [expandedFormulaId, setExpandedFormulaId] = useState<string | null>(null);
+  const [formulaCategory, setFormulaCategory] = useState<
+    "ALL" | ClassicPresetCategory
+  >("ALL");
+  const [expandedFormulaId, setExpandedFormulaId] = useState<string | null>(
+    null,
+  );
   const [activeInfoOpen, setActiveInfoOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
@@ -220,11 +240,27 @@ export default function Strategy({
   const nameManualRef = useRef(false);
   // Advanced rule tree + formula (single source of truth)
   const [tree, setTree] = useState<RuleTree>(DEFAULT_ADVANCED_TREE);
-  const [advancedFormula, setAdvancedFormula] = useState<string>(DEFAULT_ADVANCED_FORMULA);
+  const [advancedFormula, setAdvancedFormula] = useState<string>(
+    DEFAULT_ADVANCED_FORMULA,
+  );
   const [dslTreeSynced, setDslTreeSynced] = useState<boolean>(true);
+  const [blockSwitchWarning, setBlockSwitchWarning] = useState<string>("");
+  const [drawTemplateLabel, setDrawTemplateLabel] = useState<string>("");
+  const [drawInitialRecipe, setDrawInitialRecipe] = useState<
+    | {
+        points: { x: number; y: number }[];
+        windowBars: number;
+        minPatternFit: number;
+      }
+    | undefined
+  >(undefined);
+  const [drawRecipeNonce, setDrawRecipeNonce] = useState<number>(0);
   const [discoverQuery, setDiscoverQuery] = useState("");
-  const [discoverBlueprint, setDiscoverBlueprint] = useState<DiscoverBlueprint | null>(null);
+  const [discoverBlueprint, setDiscoverBlueprint] =
+    useState<DiscoverBlueprint | null>(null);
   const [discoverLoading, setDiscoverLoading] = useState(false);
+  const userInteractedRef = useRef(false);
+  const initialScanSyncedRef = useRef(false);
   const [publishDraft, setPublishDraft] = useState<{
     scan: ScanRun;
     title: string;
@@ -238,27 +274,73 @@ export default function Strategy({
     initialUniversePreset === "MY_WATCHLIST" ? "MY_WATCHLIST" : "MARKET",
   );
   const [featuredScans, setFeaturedScans] = useState<
-    { id: string; label: string; presetId: string; formula: string; matched: number; eligible: number }[]
+    {
+      id: string;
+      label: string;
+      presetId: string;
+      formula: string;
+      matched: number;
+      eligible: number;
+    }[]
   >([
-    { id: "ema20-breakout", label: "EMA 20 Breakout", presetId: "classic-01-close-cross-above-ema20", formula: "crossesAbove(close, ema(close, 20))", matched: -1, eligible: 50 },
-    { id: "rsi-oversold-30", label: "RSI Oversold < 30", presetId: "classic-25-rsi14-below-30", formula: "rsi(close, 14) < 30", matched: -1, eligible: 50 },
-    { id: "volume-surge-15x", label: "Volume Surge 1.5x", presetId: "classic-11-volume-surge-1-5x", formula: "volume >= lag(sma(volume, 20), 1) * 1.5", matched: -1, eligible: 50 },
-    { id: "macd-bullish-cross", label: "MACD Bullish Cross", presetId: "classic-07-macd-bullish-crossover", formula: "crossesAbove(macd(close, 12, 26), macdsignal(close, 12, 26, 9))", matched: -1, eligible: 50 },
+    {
+      id: "ema20-breakout",
+      label: "EMA 20 Breakout",
+      presetId: "classic-01-close-cross-above-ema20",
+      formula: "crossesAbove(close, ema(close, 20))",
+      matched: -1,
+      eligible: 50,
+    },
+    {
+      id: "rsi-oversold-30",
+      label: "RSI Oversold < 30",
+      presetId: "classic-25-rsi14-below-30",
+      formula: "rsi(close, 14) < 30",
+      matched: -1,
+      eligible: 50,
+    },
+    {
+      id: "volume-surge-15x",
+      label: "Volume Surge 1.5x",
+      presetId: "classic-11-volume-surge-1-5x",
+      formula: "volume >= lag(sma(volume, 20), 1) * 1.5",
+      matched: -1,
+      eligible: 50,
+    },
+    {
+      id: "macd-bullish-cross",
+      label: "MACD Bullish Cross",
+      presetId: "classic-07-macd-bullish-crossover",
+      formula:
+        "crossesAbove(macd(close, 12, 26), macdsignal(close, 12, 26, 9))",
+      matched: -1,
+      eligible: 50,
+    },
   ]);
-  const [guestPreviewScan, setGuestPreviewScan] = useState<ScanRun | null>(null);
-  const [classicCustomLabel, setClassicCustomLabel] = useState<string | null>(null);
-  const [universeReadiness, setUniverseReadiness] = useState<UniverseReadinessView | null>(null);
+  const [guestPreviewScan, setGuestPreviewScan] = useState<ScanRun | null>(
+    null,
+  );
+  const [classicCustomLabel, setClassicCustomLabel] = useState<string | null>(
+    null,
+  );
+  const [universeReadiness, setUniverseReadiness] =
+    useState<UniverseReadinessView | null>(null);
   const [activeJob, setActiveJob] = useState<MarketScanProgress | null>(null);
   const [scanErrorRetryable, setScanErrorRetryable] = useState(false);
   const [soulMemoryEnabled, setSoulMemoryEnabled] = useState(true);
   const [soulMemoryRefreshNonce, setSoulMemoryRefreshNonce] = useState(0);
   const niftyReady =
-    universeReadiness?.status === "READY" || universeReadiness?.status === "PARTIAL";
+    universeReadiness?.status === "READY" ||
+    universeReadiness?.status === "PARTIAL";
   const exchangeAvailable =
-    niftyReady || (universeReadiness === null && (workspace?.marketScanAvailable ?? true));
+    niftyReady ||
+    (universeReadiness === null && (workspace?.marketScanAvailable ?? true));
   const scanSource = chosenScope;
-  const exchangeScopeUnavailable = !exchangeAvailable && scanSource === "MARKET";
-  const [watchlistId, setWatchlistId] = useState<string>(initialWatchlistId ?? "");
+  const exchangeScopeUnavailable =
+    !exchangeAvailable && scanSource === "MARKET";
+  const [watchlistId, setWatchlistId] = useState<string>(
+    initialWatchlistId ?? "",
+  );
   const [interval, setInterval] = useState<UserTimeframe>("1d");
   const draftHydratedRef = useRef(false);
   // Hydrate saved draft once on initial mount (never re-overwrites active state on workspace reloads or traps user in stale Advanced draft)
@@ -280,9 +362,10 @@ export default function Strategy({
             ? findClassicPresetById(parsed.classicPresetId)
             : null;
         const restoredFormula =
-          typeof parsed.classicFormula === "string" && parsed.classicFormula.trim()
+          typeof parsed.classicFormula === "string" &&
+          parsed.classicFormula.trim()
             ? parsed.classicFormula.trim()
-            : matchedPreset?.formula ?? initialClassic.formula;
+            : (matchedPreset?.formula ?? initialClassic.formula);
         if (matchedPreset) setClassicPresetId(matchedPreset.id);
         setClassicFormula(restoredFormula);
         setAdvancedFormula(restoredFormula);
@@ -300,17 +383,33 @@ export default function Strategy({
     } catch {
       /* Ignore storage failures */
     }
-  }, [initialFormula, initialInstrument, initialUniversePreset, initialClassic.formula]);
+  }, [
+    initialFormula,
+    initialInstrument,
+    initialUniversePreset,
+    initialClassic.formula,
+  ]);
   // Fetch live Nifty 50 match counts for One-Tap Daily Featured Scans
   useEffect(() => {
     const ctrl = new AbortController();
     void api<{
       featured?: {
-        items?: { id: string; label: string; presetId: string; formula: string; matched: number; eligible: number }[];
+        items?: {
+          id: string;
+          label: string;
+          presetId: string;
+          formula: string;
+          matched: number;
+          eligible: number;
+        }[];
       };
     }>("/api/strategy/scan?featured=1", undefined, { signal: ctrl.signal })
       .then((res) => {
-        if (!ctrl.signal.aborted && Array.isArray(res.featured?.items) && res.featured.items.length > 0) {
+        if (
+          !ctrl.signal.aborted &&
+          Array.isArray(res.featured?.items) &&
+          res.featured.items.length > 0
+        ) {
           setFeaturedScans(res.featured.items);
         }
       })
@@ -335,14 +434,24 @@ export default function Strategy({
     } catch {
       /* Ignore storage quota errors */
     }
-  }, [scanTier, classicPresetId, classicFormula, advancedFormula, chosenScope, interval, name]);
+  }, [
+    scanTier,
+    classicPresetId,
+    classicFormula,
+    advancedFormula,
+    chosenScope,
+    interval,
+    name,
+  ]);
   // Explicit scan execution lifecycle & cancellation
   const [scanPhase, setScanPhase] = useState<ScanPhase>("IDLE");
   const [busy, setBusy] = useState(false);
   const [cancelPending, setCancelPending] = useState(false);
   const [scanError, setScanError] = useState("");
   const [nameError, setNameError] = useState("");
-  const [selectedScanId, setSelectedScanId] = useState<string | null>(initialRunId || null);
+  const [selectedScanId, setSelectedScanId] = useState<string | null>(
+    initialRunId || null,
+  );
   const [justCompletedId, setJustCompletedId] = useState<string | null>(null);
   const [runningContext, setRunningContext] = useState<{
     name: string;
@@ -353,7 +462,9 @@ export default function Strategy({
   const [resultSort, setResultSort] = useState<ScanSortKey>("score_desc");
   const [showAllMatches, setShowAllMatches] = useState(false);
   const [openScoreId, setOpenScoreId] = useState<string | null>(null);
-  const [universeTableOpen, setUniverseTableOpen] = useState<boolean | null>(null);
+  const [universeTableOpen, setUniverseTableOpen] = useState<boolean | null>(
+    null,
+  );
   const [addingWatchId, setAddingWatchId] = useState<string | null>(null);
   // GRAVEYARD filters & actions
   const [graveyardFilter, setGraveyardFilter] = useState<
@@ -395,7 +506,10 @@ export default function Strategy({
     void fetchUniverseReadiness().then((status) => {
       if (alive && status) setUniverseReadiness(status);
     });
-    if (!authenticated) return () => { alive = false; };
+    if (!authenticated)
+      return () => {
+        alive = false;
+      };
     const ctrl = new AbortController();
     void fetchActiveMarketScans()
       .then(async (jobs) => {
@@ -409,13 +523,21 @@ export default function Strategy({
         setActiveJob(running);
         setRunningContext({
           name: running.name || "Market Scan",
-          sourceLabel: running.universePreset ? sourceBadgeLabel(running.universePreset) : "Saved scope",
-          timeframeLabel: running.interval ? TIMEFRAME_LABEL[running.interval] ?? running.interval : "",
+          sourceLabel: running.universePreset
+            ? sourceBadgeLabel(running.universePreset)
+            : "Saved scope",
+          timeframeLabel: running.interval
+            ? (TIMEFRAME_LABEL[running.interval] ?? running.interval)
+            : "",
         });
         try {
-          const completed = await waitForMarketScan(running, ctrl.signal, (st) => {
-            if (alive && seq === runSeqRef.current) setActiveJob(st);
-          });
+          const completed = await waitForMarketScan(
+            running,
+            ctrl.signal,
+            (st) => {
+              if (alive && seq === runSeqRef.current) setActiveJob(st);
+            },
+          );
           if (!alive || seq !== runSeqRef.current) return;
           await reload();
           if (!alive || seq !== runSeqRef.current) return;
@@ -423,12 +545,25 @@ export default function Strategy({
           setJustCompletedId(completed.id);
           const phase = resultPhase(completed);
           setScanPhase(phase);
-          notify(phase === "PARTIAL" ? "Partial results saved to GRAVEYARD." : "Resumed scan completed and archived to GRAVEYARD.");
+          notify(
+            phase === "PARTIAL"
+              ? "Partial results saved to GRAVEYARD."
+              : "Resumed scan completed and archived to GRAVEYARD.",
+          );
         } catch (err) {
-          if (!alive || ctrl.signal.aborted || seq !== runSeqRef.current) return;
-          setScanPhase(err instanceof MarketScanStoppedError && err.state === "CANCELLED" ? "CANCELED" : "FAILED");
+          if (!alive || ctrl.signal.aborted || seq !== runSeqRef.current)
+            return;
+          setScanPhase(
+            err instanceof MarketScanStoppedError && err.state === "CANCELLED"
+              ? "CANCELED"
+              : "FAILED",
+          );
           setScanErrorRetryable(false);
-          setScanError(err instanceof Error ? err.message : "Resumed scan did not complete.");
+          setScanError(
+            err instanceof Error
+              ? err.message
+              : "Resumed scan did not complete.",
+          );
         } finally {
           if (alive && seq === runSeqRef.current) {
             scanAbortRef.current = null;
@@ -525,8 +660,7 @@ export default function Strategy({
     [workspace?.records],
   );
   const activeWatchlist = useMemo(
-    () =>
-      watchlists.find((w) => w.id === watchlistId) ?? watchlists[0] ?? null,
+    () => watchlists.find((w) => w.id === watchlistId) ?? watchlists[0] ?? null,
     [watchlists, watchlistId],
   );
   const watchlistItems = activeWatchlist?.payload.items ?? [];
@@ -543,9 +677,11 @@ export default function Strategy({
   }, [formulaQuery, formulaCategory, pinnedSet]);
   const isClassicCustomized =
     classicFormula.trim() !== activePreset.formula.trim();
-  const displayClassicTitle = isClassicCustomized
-    ? classicCustomLabel || `Custom · ${classicFormula.trim().slice(0, 48)}`
-    : activePreset.label;
+  const displayClassicTitle =
+    classicCustomLabel ||
+    (isClassicCustomized
+      ? `Custom · ${classicFormula.trim().slice(0, 48)}`
+      : activePreset.label);
   const editableClassicParams = useMemo(
     () => extractFormulaParameters(classicFormula),
     [classicFormula],
@@ -568,8 +704,9 @@ export default function Strategy({
     () => formulaRequiresOhlc(effectiveFormula),
     [effectiveFormula],
   );
-  const dailyOnlyScope =
-    !(universeReadiness?.eligibleTimeframes?.some((t) => t !== "1d") ?? false);
+  const dailyOnlyScope = !(
+    universeReadiness?.eligibleTimeframes?.some((t) => t !== "1d") ?? false
+  );
   useEffect(() => {
     if (dailyOnlyScope && interval !== "1d") {
       queueMicrotask(() => setInterval("1d"));
@@ -578,22 +715,34 @@ export default function Strategy({
   // Select latest scan cleanly, prioritizing explicit completed scan
   const graveyard = useGraveyardHistory(authenticated ? workspace : null);
   const scans = graveyard.scans;
-  const linked = linkedScan?.workspace === workspace && linkedScan.id === selectedScanId ? linkedScan : null;
+  const linked =
+    linkedScan?.workspace === workspace && linkedScan.id === selectedScanId
+      ? linkedScan
+      : null;
   const activeScan = useMemo(
-    () => (authenticated ? selectScan(scans, selectedScanId, linked?.scan ?? null) : guestPreviewScan),
+    () =>
+      authenticated
+        ? selectScan(scans, selectedScanId, linked?.scan ?? null)
+        : guestPreviewScan,
     [authenticated, scans, selectedScanId, linked, guestPreviewScan],
   );
   useEffect(() => {
     if (!authenticated || !selectedScanId || activeScan || linked) return;
     const controller = new AbortController();
-    void api<ScanRun>("/api/x1/workspace?scanId=" + encodeURIComponent(selectedScanId), undefined, { signal: controller.signal })
+    void api<ScanRun>(
+      "/api/x1/workspace?scanId=" + encodeURIComponent(selectedScanId),
+      undefined,
+      { signal: controller.signal },
+    )
       .then((scan) => {
         if (controller.signal.aborted) return;
-        if (scan.id !== selectedScanId) throw new Error("Unexpected saved scan.");
+        if (scan.id !== selectedScanId)
+          throw new Error("Unexpected saved scan.");
         setLinkedScan({ workspace, id: selectedScanId, scan });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setLinkedScan({ workspace, id: selectedScanId, scan: null });
+        if (!controller.signal.aborted)
+          setLinkedScan({ workspace, id: selectedScanId, scan: null });
       });
     return () => controller.abort();
   }, [activeScan, authenticated, linked, selectedScanId, workspace]);
@@ -602,7 +751,9 @@ export default function Strategy({
     if (!justCompletedId) return;
     const el = resultsRef.current;
     if (el) {
-      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const reduced = window.matchMedia(
+        "(prefers-reduced-motion: reduce)",
+      ).matches;
       el.scrollIntoView({
         behavior: reduced ? "auto" : "smooth",
         block: "start",
@@ -626,8 +777,13 @@ export default function Strategy({
   function scrollStrategyTop() {
     const el = workspaceTopRef.current;
     if (!el) return;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    el.scrollIntoView({
+      behavior: reduced ? "auto" : "smooth",
+      block: "start",
+    });
   }
   function syncRuleTree(formula: string) {
     const parsed = treeFromFormula(formula);
@@ -637,22 +793,129 @@ export default function Strategy({
     } else {
       setDslTreeSynced(false);
     }
+    setBlockSwitchWarning("");
   }
+  function syncLeftPanelFromScan(scan: ScanRun) {
+    const formula = scan.payload.rule?.formula?.trim() ?? "";
+    const researchMeta = scan.payload.research;
+    const presetRaw = researchMeta?.universePreset;
+    const nextScope: "MARKET" | "MY_WATCHLIST" =
+      presetRaw === "MY_WATCHLIST" ? "MY_WATCHLIST" : "MARKET";
+    setScanSource(nextScope);
+    if (nextScope === "MY_WATCHLIST" && researchMeta?.watchlistId) {
+      setWatchlistId(researchMeta.watchlistId);
+    }
+    const rawTf = (researchMeta?.interval ??
+      scan.payload.interval ??
+      "1d") as X3Timeframe;
+    setInterval(dailyOnlyScope ? "1d" : rawTf);
+    setScanError("");
+    setNameError("");
+    setBlockSwitchWarning("");
+    if (scan.mode === "SIMPLE") {
+      setScanTier("CLASSIC");
+      const matched =
+        (scan.payload.rule?.presetId
+          ? findClassicPresetById(scan.payload.rule.presetId)
+          : undefined) ??
+        (formula ? findClassicPresetByFormula(formula) : undefined);
+      const effectiveClassicFormula =
+        formula || matched?.formula || initialClassic.formula;
+      if (matched) {
+        setClassicPresetId(matched.id);
+        setClassicCustomLabel(
+          scan.name && scan.name.trim() !== matched.label
+            ? scan.name.trim()
+            : null,
+        );
+      } else {
+        setClassicCustomLabel(scan.name?.trim() || null);
+      }
+      setClassicFormula(effectiveClassicFormula);
+      setAdvancedFormula(effectiveClassicFormula);
+      syncRuleTree(effectiveClassicFormula);
+      nameManualRef.current = false;
+      setName(scan.name || "");
+      return;
+    }
+    setScanTier("ADVANCED");
+    const isDrawScan =
+      scan.payload.origin === "DRAW" ||
+      Boolean(scan.payload.patternRecipe) ||
+      /^drawPattern\(/i.test(formula);
+    if (isDrawScan) {
+      setAdvancedEntry("DRAW");
+      if (scan.payload.patternRecipe) {
+        setDrawInitialRecipe(scan.payload.patternRecipe);
+        setDrawRecipeNonce((n) => n + 1);
+      }
+      setDrawTemplateLabel(scan.name || "");
+      nameManualRef.current = false;
+      setName(scan.name || "");
+      return;
+    }
+    setAdvancedEntry("BUILD");
+    const targetAdvFormula =
+      formula || researchMeta?.formula || DEFAULT_ADVANCED_FORMULA;
+    setAdvancedFormula(targetAdvFormula);
+    syncRuleTree(targetAdvFormula);
+    nameManualRef.current = false;
+    setName(scan.name || deriveSoulNameFromFormula(targetAdvFormula));
+  }
+  useEffect(() => {
+    if (
+      !authenticated ||
+      initialScanSyncedRef.current ||
+      userInteractedRef.current ||
+      initialFormula ||
+      initialInstrument ||
+      initialUniversePreset ||
+      !activeScan
+    ) {
+      return;
+    }
+    initialScanSyncedRef.current = true;
+    queueMicrotask(() => {
+      syncLeftPanelFromScan(activeScan);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    authenticated,
+    activeScan,
+    initialFormula,
+    initialInstrument,
+    initialUniversePreset,
+  ]);
   function selectMode(nextTier: ScanTierMode) {
+    userInteractedRef.current = true;
+    // prettier-ignore
     const switchingFromClassic = scanTier === "CLASSIC" && nextTier === "ADVANCED";
-    const switchingFromAdvanced = scanTier === "ADVANCED" && nextTier === "CLASSIC";
+    const switchingFromAdvanced =
+      scanTier === "ADVANCED" && nextTier === "CLASSIC";
     setScanTier(nextTier);
     setScanError("");
     setNameError("");
+    setBlockSwitchWarning("");
     if (nextTier === "ADVANCED") {
-      const targetFormula = switchingFromClassic && classicFormula.trim()
-        ? classicFormula.trim()
-        : advancedFormula;
+      const targetFormula =
+        switchingFromClassic && classicFormula.trim()
+          ? classicFormula.trim()
+          : advancedFormula;
       if (switchingFromClassic && targetFormula) {
         setAdvancedFormula(targetFormula);
       }
       syncRuleTree(targetFormula);
-      if (switchingFromClassic) {
+      if (advancedEntry === "DRAW") {
+        if (!nameManualRef.current) {
+          setName(drawTemplateLabel ? `${drawTemplateLabel} Pattern` : "");
+        }
+      } else if (advancedEntry === "DISCOVER") {
+        if (!nameManualRef.current) {
+          setName(
+            discoverQuery.trim() ? discoverQuery.trim().slice(0, 64) : "",
+          );
+        }
+      } else if (switchingFromClassic) {
         nameManualRef.current = false;
         setName(deriveSoulNameFromFormula(targetFormula, displayClassicTitle));
       } else if (!nameManualRef.current) {
@@ -677,17 +940,29 @@ export default function Strategy({
     scrollStrategyTop();
   }
   function selectAdvancedEntry(nextEntry: AdvancedEntryMode) {
+    userInteractedRef.current = true;
     setAdvancedEntry(nextEntry);
     setScanError("");
+    setNameError("");
+    setBlockSwitchWarning("");
     if (nextEntry === "BUILD") {
       syncRuleTree(advancedFormula);
       if (!nameManualRef.current) {
         setName(deriveSoulNameFromFormula(advancedFormula));
       }
+    } else if (nextEntry === "DISCOVER") {
+      if (!nameManualRef.current) {
+        setName(discoverQuery.trim() ? discoverQuery.trim().slice(0, 64) : "");
+      }
+    } else if (nextEntry === "DRAW") {
+      if (!nameManualRef.current) {
+        setName(drawTemplateLabel ? `${drawTemplateLabel} Pattern` : "");
+      }
     }
     scrollStrategyTop();
   }
   function applyClassicPreset(preset: ClassicPreset) {
+    userInteractedRef.current = true;
     setClassicPresetId(preset.id);
     setClassicCustomLabel(null);
     setClassicFormula(preset.formula);
@@ -733,10 +1008,11 @@ export default function Strategy({
         requestId: crypto.randomUUID(),
         definition: {
           name: cleanName,
-          description: `Saved private rule copy based on ${activePreset.label}: ${classicFormula}`.slice(
-            0,
-            1900,
-          ),
+          description:
+            `Saved private rule copy based on ${activePreset.label}: ${classicFormula}`.slice(
+              0,
+              1900,
+            ),
           formula: classicFormula,
           mode: "SIMPLE",
           universe: scanUniverseForPreset(scanSource),
@@ -800,10 +1076,13 @@ export default function Strategy({
     if (!discoverQuery.trim() || discoverLoading) return;
     setDiscoverLoading(true);
     try {
-      const res = await api<{ blueprint: DiscoverBlueprint }>("/api/x1/workspace", {
-        action: "parse-discover",
-        query: discoverQuery.trim(),
-      });
+      const res = await api<{ blueprint: DiscoverBlueprint }>(
+        "/api/x1/workspace",
+        {
+          action: "parse-discover",
+          query: discoverQuery.trim(),
+        },
+      );
       setDiscoverBlueprint(res.blueprint);
       if (res.blueprint.formula) {
         setAdvancedFormula(res.blueprint.formula);
@@ -838,7 +1117,9 @@ export default function Strategy({
     if (!jobId) {
       invalidatePendingRun();
       setScanErrorRetryable(true);
-      setScanError("Stopped waiting in this tab. Retry the same request to confirm whether the scan finished.");
+      setScanError(
+        "Stopped waiting in this tab. Retry the same request to confirm whether the scan finished.",
+      );
       return;
     }
     const seq = runSeqRef.current;
@@ -851,7 +1132,11 @@ export default function Strategy({
       setScanErrorRetryable(false);
       setScanError("Scan cancelled. Your scan quota was not charged.");
     } catch {
-      if (seq === runSeqRef.current) notify("Cancellation could not be confirmed. Checking the scan status.", true);
+      if (seq === runSeqRef.current)
+        notify(
+          "Cancellation could not be confirmed. Checking the scan status.",
+          true,
+        );
     } finally {
       setCancelPending(false);
     }
@@ -894,7 +1179,8 @@ export default function Strategy({
       const previewRun: ScanRun = {
         id: res.id || `preview-${seq}`,
         mode: "SIMPLE",
-        name: overrideTitle || deriveSoulNameFromFormula(f, displayClassicTitle),
+        name:
+          overrideTitle || deriveSoulNameFromFormula(f, displayClassicTitle),
         digest: "preview",
         created_at: res.results?.asOf || "",
         payload: {
@@ -910,18 +1196,27 @@ export default function Strategy({
       setOpenScoreId(null);
       setUniverseTableOpen(null);
       setScanPhase(resultPhase(res));
-      resultsRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      resultsRef.current?.scrollIntoView({
+        block: "nearest",
+        behavior: "smooth",
+      });
     } catch (err) {
       if (seq !== runSeqRef.current || ctrl.signal.aborted) return;
       setScanPhase("FAILED");
-      setScanError(err instanceof Error ? err.message : "Preview scan unavailable.");
+      setScanError(
+        err instanceof Error ? err.message : "Preview scan unavailable.",
+      );
       setScanErrorRetryable(true);
     } finally {
       lock.current = false;
       if (seq === runSeqRef.current) setBusy(false);
     }
   }
-  async function executeScan(overrideClassic?: { formula: string; label: string; presetId?: string }) {
+  async function executeScan(overrideClassic?: {
+    formula: string;
+    label: string;
+    presetId?: string;
+  }) {
     if (sessionPending) return;
     const targetTier: ScanTierMode = overrideClassic ? "CLASSIC" : scanTier;
     const targetFormula = overrideClassic
@@ -929,12 +1224,18 @@ export default function Strategy({
       : targetTier === "CLASSIC"
         ? classicFormula
         : advancedFormula;
-    const targetSource: ScanUniversePreset = overrideClassic ? "MARKET" : scanSource;
+    const targetSource: ScanUniversePreset = overrideClassic
+      ? "MARKET"
+      : scanSource;
     const targetInterval: X3Timeframe = overrideClassic ? "1d" : interval;
     // Allow guests zero-friction Classic preset previews on Nifty 50; prompt sign-in for Advanced or Watchlist.
     if (!authenticated) {
       if (targetTier === "CLASSIC" && targetSource === "MARKET") {
-        await runGuestPreview(targetFormula, overrideClassic?.label ?? displayClassicTitle, targetInterval);
+        await runGuestPreview(
+          targetFormula,
+          overrideClassic?.label ?? displayClassicTitle,
+          targetInterval,
+        );
         return;
       }
       onRequireAuth?.();
@@ -944,7 +1245,8 @@ export default function Strategy({
     if (exchangeScopeUnavailable && targetSource === "MARKET") {
       setScanPhase("BLOCKED");
       setScanErrorRetryable(
-        universeReadiness?.status === "WARMING" || universeReadiness?.status === "RATE_LIMITED",
+        universeReadiness?.status === "WARMING" ||
+          universeReadiness?.status === "RATE_LIMITED",
       );
       setScanError(
         universeReadiness?.reason ??
@@ -954,10 +1256,18 @@ export default function Strategy({
     }
     const cleanName =
       targetTier === "CLASSIC"
-        ? (overrideClassic?.label ?? deriveSoulNameFromFormula(targetFormula, displayClassicTitle)).trim()
-        : ((overrideClassic?.label ?? name).trim() || deriveSoulNameFromFormula(targetFormula));
+        ? (
+            overrideClassic?.label ??
+            deriveSoulNameFromFormula(targetFormula, displayClassicTitle)
+          ).trim()
+        : (overrideClassic?.label ?? name).trim() ||
+          deriveSoulNameFromFormula(targetFormula);
     if ([...cleanName].length < 3) {
-      requireScanName(cleanName ? "Enter a Soul name of at least 3 characters." : "Enter a Soul name.");
+      requireScanName(
+        cleanName
+          ? "Enter a Soul name of at least 3 characters."
+          : "Enter a Soul name.",
+      );
       return;
     }
     setNameError("");
@@ -976,7 +1286,10 @@ export default function Strategy({
     const autoDescription =
       targetTier === "CLASSIC"
         ? `${overrideClassic?.label ?? displayClassicTitle}: ${targetFormula}`
-        : `Advanced rule evaluation for ${cleanName}: ${targetFormula}`.slice(0, 1900);
+        : `Advanced rule evaluation for ${cleanName}: ${targetFormula}`.slice(
+            0,
+            1900,
+          );
     const requestDef: ResearchDefinition = {
       name: cleanName,
       description:
@@ -993,7 +1306,8 @@ export default function Strategy({
       interval: targetInterval,
       partialPolicy: "ALLOW_UNKNOWN",
       outcome: DEFAULT_OUTCOME,
-      instrumentIds: scopedInstrument && !overrideClassic ? [scopedInstrument] : [],
+      instrumentIds:
+        scopedInstrument && !overrideClassic ? [scopedInstrument] : [],
     };
     try {
       validateResearch(requestDef as unknown as Record<string, unknown>);
@@ -1008,7 +1322,10 @@ export default function Strategy({
     setScanError("");
     setRunningContext({
       name: requestDef.name,
-      sourceLabel: !overrideClassic && scopedInstrument ? scopedInstrument : sourceBadgeLabel(targetSource),
+      sourceLabel:
+        !overrideClassic && scopedInstrument
+          ? scopedInstrument
+          : sourceBadgeLabel(targetSource),
       timeframeLabel: TIMEFRAME_LABEL[targetInterval] ?? targetInterval,
     });
     const seq = ++runSeqRef.current;
@@ -1051,12 +1368,25 @@ export default function Strategy({
       setUniverseTableOpen(null);
       const phase = resultPhase(res);
       setScanPhase(phase);
-      notify(phase === "PARTIAL" ? "Partial results saved to GRAVEYARD." : "Scan completed and archived to GRAVEYARD.");
+      notify(
+        phase === "PARTIAL"
+          ? "Partial results saved to GRAVEYARD."
+          : "Scan completed and archived to GRAVEYARD.",
+      );
     } catch (err) {
       if (seq !== runSeqRef.current) return;
-      const typed = err as Error & { errorCode?: string; retryable?: boolean; status?: number };
-      if (err instanceof MarketScanStoppedError ||
-        (typeof typed.status === "number" && typed.status >= 400 && typed.status < 500 && !typed.retryable)) {
+      const typed = err as Error & {
+        errorCode?: string;
+        retryable?: boolean;
+        status?: number;
+      };
+      if (
+        err instanceof MarketScanStoppedError ||
+        (typeof typed.status === "number" &&
+          typed.status >= 400 &&
+          typed.status < 500 &&
+          !typed.retryable)
+      ) {
         scanRequestRef.current = null;
       }
       if (err instanceof MarketScanStoppedError && err.state === "CANCELLED") {
@@ -1075,7 +1405,9 @@ export default function Strategy({
         typed?.errorCode === "INTRADAY_NOT_SUPPORTED" ||
         typed?.errorCode === "OHLC_UNSUPPORTED_FOR_SOURCE" ||
         typed?.errorCode === "DATA_EXPIRED" ||
-        /allowance|not yet active|unavailable|requires|does not publish|not yet imported|expired/i.test(msg);
+        /allowance|not yet active|unavailable|requires|does not publish|not yet imported|expired/i.test(
+          msg,
+        );
       setScanPhase(persistent ? "BLOCKED" : "FAILED");
       setScanErrorRetryable(
         typeof typed?.retryable === "boolean" ? typed.retryable : !persistent,
@@ -1126,11 +1458,17 @@ export default function Strategy({
         });
       }
       await reload();
-      triggerGoFeedback("Added to Watchlist", `wl-${instrumentId}-${crypto.randomUUID()}`, true);
+      triggerGoFeedback(
+        "Added to Watchlist",
+        `wl-${instrumentId}-${crypto.randomUUID()}`,
+        true,
+      );
       notify(`Added ${instrumentId} to Watchlist.`);
     } catch (err) {
       notify(
-        err instanceof Error ? err.message : "Could not add instrument to Watchlist.",
+        err instanceof Error
+          ? err.message
+          : "Could not add instrument to Watchlist.",
         true,
       );
     } finally {
@@ -1172,12 +1510,12 @@ export default function Strategy({
         res.replayed ? "Soul already published" : "Soul published",
         `publish-${scan.id}-${crypto.randomUUID()}`,
       );
+      onOpenCommunityWeb?.();
       notify(
         res.replayed
           ? "Soul was already published to Community."
           : "Soul published to Community.",
       );
-      onOpenCommunityWeb?.();
     } catch (err) {
       notify(
         err instanceof Error
@@ -1212,16 +1550,36 @@ export default function Strategy({
       ? `${quota.classic.remaining} of ${quota.classic.limit} scans left today`
       : "20 scans/day allowance";
   const advancedAllowance = !authenticated
-    ? "1 Advanced scan per rolling 60 minutes · Sign in to run"
+    ? "20 Advanced scans/day (00:00 IST reset) · Sign in to run"
     : quota
-      ? `${quota.advanced.remaining} of ${quota.advanced.limit} Advanced scans available this hour`
-      : "1 Advanced scan per rolling 60 minutes";
+      ? `${quota.advanced.remaining} of ${quota.advanced.limit} Advanced scans left today`
+      : "20 Advanced scans/day allowance";
+  const classicQuotaExhausted =
+    authenticated && Boolean(quota && quota.classic.remaining <= 0);
+  const advancedQuotaExhausted =
+    authenticated && Boolean(quota && quota.advanced.remaining <= 0);
+  const activeQuotaExhausted =
+    scanTier === "CLASSIC" ? classicQuotaExhausted : advancedQuotaExhausted;
+  const activeQuotaResetIst = formatIstTime(
+    scanTier === "CLASSIC"
+      ? quota?.classic.resetsAtUTC
+      : (quota?.advanced.resetsAtUTC ?? quota?.advanced.nextEligibleAtUTC),
+  );
+  const activeQuotaLimitMessage = activeQuotaExhausted
+    ? `${scanTier === "CLASSIC" ? "Classic" : "Advanced"} daily scan limit reached (${scanTier === "CLASSIC" ? (quota?.classic.limit ?? 20) : (quota?.advanced.limit ?? 20)}/${scanTier === "CLASSIC" ? (quota?.classic.limit ?? 20) : (quota?.advanced.limit ?? 20)}). Resets at ${activeQuotaResetIst}.`
+    : "";
+  const advancedQuotaLimitMessage = advancedQuotaExhausted
+    ? `Advanced daily scan limit reached (${quota?.advanced.limit ?? 20}/${quota?.advanced.limit ?? 20}). Resets at ${formatIstTime(quota?.advanced.resetsAtUTC ?? quota?.advanced.nextEligibleAtUTC)}.`
+    : "";
   const watchlistEmptyBlocked =
-    authenticated && scanSource === "MY_WATCHLIST" && watchlistItems.length === 0;
+    authenticated &&
+    scanSource === "MY_WATCHLIST" &&
+    watchlistItems.length === 0;
   const isDrawMode = scanTier === "ADVANCED" && advancedEntry === "DRAW";
   const activeScanStale = useMemo(() => {
     if (!activeScan || busy) return false;
-    const scanModeTier: ScanTierMode = activeScan.mode === "SIMPLE" ? "CLASSIC" : "ADVANCED";
+    const scanModeTier: ScanTierMode =
+      activeScan.mode === "SIMPLE" ? "CLASSIC" : "ADVANCED";
     const researchMeta = (
       activeScan.payload as {
         research?: { universePreset?: string; interval?: string };
@@ -1230,7 +1588,8 @@ export default function Strategy({
     const scanPresetRaw = researchMeta?.universePreset;
     const scanSourceNorm: "MARKET" | "MY_WATCHLIST" =
       scanPresetRaw === "MY_WATCHLIST" ? "MY_WATCHLIST" : "MARKET";
-    const scanTf = researchMeta?.interval ?? activeScan.payload.interval ?? "1d";
+    const scanTf =
+      researchMeta?.interval ?? activeScan.payload.interval ?? "1d";
     return (
       scanModeTier !== scanTier ||
       scanSourceNorm !== scanSource ||
@@ -1268,9 +1627,12 @@ export default function Strategy({
           : "20/day"
         : quota
           ? `${quota.advanced.remaining}/${quota.advanced.limit} left`
-          : "1/hr";
+          : "20/day";
   return (
-    <div ref={workspaceTopRef} className="x53-focused-stack ss-strategy-workspace">
+    <div
+      ref={workspaceTopRef}
+      className="x53-focused-stack ss-strategy-workspace"
+    >
       {/* Top Strategy Section Switcher: Soul Scan vs Formula Lab */}
       <div
         className="x52-full-tabs-2"
@@ -1300,1341 +1662,1859 @@ export default function Strategy({
       </div>
       {section === "lab" ? (
         <Suspense
-          fallback={<WorkspaceSkeleton label="Opening Formula Lab…" kind="lab" />}
+          fallback={
+            <WorkspaceSkeleton label="Opening Formula Lab…" kind="lab" />
+          }
         >
           <FormulaLab notify={notify} />
         </Suspense>
       ) : (
         <>
-        <div className="ve-featured-scans-row" role="region" aria-label="One-tap daily Nifty 50 scans">
-          {featuredScans.map((chip) => (
-            <button
-              key={chip.id}
-              type="button"
-              className="ve-featured-chip"
-              disabled={busy}
-              title={
-                chip.matched >= 0
-                  ? `${chip.label} — ${chip.matched} of ${chip.eligible} Nifty 50 stocks matched`
-                  : chip.label
-              }
-              onClick={() => {
-                setScanTier("CLASSIC");
-                setScanSource("MARKET");
-                setInterval("1d");
-                const matchedPreset = findClassicPresetByFormula(chip.formula) ?? findClassicPresetById(chip.presetId);
-                if (matchedPreset) setClassicPresetId(matchedPreset.id);
-                setClassicCustomLabel(chip.label);
-                setClassicFormula(chip.formula);
-                setAdvancedFormula(chip.formula);
-                syncRuleTree(chip.formula);
-                nameManualRef.current = false;
-                setName(chip.label);
-                setScanError("");
-                void executeScan({ formula: chip.formula, label: chip.label, presetId: chip.presetId });
-              }}
-            >
-              <span className="ve-featured-chip-label">{chip.label}</span>
-              <span className="ve-featured-count">
-                {chip.matched >= 0 ? (
-                  `${chip.matched}`
-                ) : (
-                  <span
-                    className="ve-skel"
-                    style={{ display: "inline-block", width: 24, height: 14, borderRadius: 999, verticalAlign: "middle" }}
-                    aria-label="Loading count"
-                  />
-                )}
-              </span>
-            </button>
-          ))}
-        </div>
-        <div className="ve-strategy-workstation">
-          <section
-            className={"ss-v3-strategy-card" + (scanTier === "CLASSIC" ? " is-classic-streamlined" : "")}
-            aria-labelledby="ss-v3-strategy-heading"
+          <div
+            className="ve-featured-scans-row"
+            role="region"
+            aria-label="One-tap daily Nifty 50 scans"
           >
-            <div className="ss-v3-strategy-head">
-              <div className="ss-v3-pw-title-row">
-                <span className="ss-v3-icon-badge" aria-hidden="true">
-                  <IconStrategy size={18} />
-                </span>
-                <div className="ve-strategy-head-left">
-                  <h2 id="ss-v3-strategy-heading" className="ss-v31-heading-white">
-                    Soul Scan
-                  </h2>
-                  {compactQuotaPill ? (
-                    <span className="ve-quota-pill" aria-live="polite" title={scanTier === "CLASSIC" ? classicAllowance : advancedAllowance}>
-                      {compactQuotaPill}
-                    </span>
+            {featuredScans.map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                className="ve-featured-chip"
+                disabled={busy}
+                title={
+                  chip.matched >= 0
+                    ? `${chip.label} — ${chip.matched} of ${chip.eligible} Nifty 50 stocks matched`
+                    : chip.label
+                }
+                onClick={() => {
+                  setScanTier("CLASSIC");
+                  setScanSource("MARKET");
+                  setInterval("1d");
+                  const matchedPreset =
+                    findClassicPresetByFormula(chip.formula) ??
+                    findClassicPresetById(chip.presetId);
+                  if (matchedPreset) setClassicPresetId(matchedPreset.id);
+                  setClassicCustomLabel(chip.label);
+                  setClassicFormula(chip.formula);
+                  setAdvancedFormula(chip.formula);
+                  syncRuleTree(chip.formula);
+                  nameManualRef.current = false;
+                  setName(chip.label);
+                  setScanError("");
+                  void executeScan({
+                    formula: chip.formula,
+                    label: chip.label,
+                    presetId: chip.presetId,
+                  });
+                }}
+              >
+                <span className="ve-featured-chip-label">{chip.label}</span>
+                <span className="ve-featured-count">
+                  {chip.matched >= 0 ? (
+                    `${chip.matched}`
                   ) : (
                     <span
                       className="ve-skel"
-                      style={{ display: "inline-block", width: 64, height: 20, borderRadius: 999 }}
-                      aria-label="Loading daily scan allowance"
+                      style={{
+                        display: "inline-block",
+                        width: 24,
+                        height: 14,
+                        borderRadius: 999,
+                        verticalAlign: "middle",
+                      }}
+                      aria-label="Loading count"
                     />
                   )}
-                </div>
-              </div>
-              <button
-                type="button"
-                className="x54-quota-info-btn ve-secondary-action"
-                aria-label="Soul Scan Guide and Limits"
-                onClick={() => setGuideOpen(true)}
-              >
-                <Info size={14} aria-hidden="true" />
-                <span>Guide</span>
+                </span>
               </button>
-            </div>
-            <div
-              className="ss-v3-seg-row ss-x3-source-grid-2"
-              role="group"
-              aria-label="Scan mode"
-              style={{ marginBottom: 0 }}
+            ))}
+          </div>
+          <div className="ve-strategy-workstation">
+            <section
+              className={
+                "ss-v3-strategy-card" +
+                (scanTier === "CLASSIC" ? " is-classic-streamlined" : "")
+              }
+              aria-labelledby="ss-v3-strategy-heading"
             >
-              <button
-                type="button"
-                aria-pressed={scanTier === "CLASSIC"}
-                title="Classic: 50 ready-to-run technical setups with quick parameter editing."
-                className={
-                  "ss-v3-seg-btn" + (scanTier === "CLASSIC" ? " is-active" : "")
-                }
-                onClick={() => selectMode("CLASSIC")}
-              >
-                Classic
-              </button>
-              <button
-                type="button"
-                aria-pressed={scanTier === "ADVANCED"}
-                title="Advanced: combine multi-condition rules, natural-language Discover, or Draw price shapes."
-                className={
-                  "ss-v3-seg-btn" + (scanTier === "ADVANCED" ? " is-active" : "")
-                }
-                onClick={() => selectMode("ADVANCED")}
-              >
-                Advanced
-              </button>
-            </div>
-            {scopeAndTimeframeControls}
-            {scanTier === "CLASSIC" ? (
-              <div className="ve-classic-rule-card">
-                <div className="ve-classic-rule-top">
-                  <span className="ve-classic-rule-title">
-                    {displayClassicTitle}
+              <div className="ss-v3-strategy-head">
+                <div className="ss-v3-pw-title-row">
+                  <span className="ss-v3-icon-badge" aria-hidden="true">
+                    <IconStrategy size={18} />
                   </span>
-                  <div className="ss-v31-classic-icon-col">
-                    <button
-                      type="button"
-                      className={
-                        "ss-v3-pin-btn" +
-                        (pinnedSet.has(activePreset.id) ? " is-pinned" : "")
-                      }
-                      aria-label={
-                        pinnedSet.has(activePreset.id)
-                          ? `Unpin ${activePreset.label}`
-                          : `Pin ${activePreset.label}`
-                      }
-                      aria-pressed={pinnedSet.has(activePreset.id)}
-                      disabled={pinningId === activePreset.id}
-                      onClick={() => void togglePin(activePreset.id)}
+                  <div className="ve-strategy-head-left">
+                    <h2
+                      id="ss-v3-strategy-heading"
+                      className="ss-v31-heading-white"
                     >
-                      <IconPin size={16} active={pinnedSet.has(activePreset.id)} />
-                    </button>
-                    <button
-                      type="button"
-                      className="ss-v3-pin-btn"
-                      aria-label="Inspect rule details"
-                      aria-expanded={activeInfoOpen}
-                      onClick={() => setActiveInfoOpen((v) => !v)}
-                    >
-                      <Info size={16} aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-                <div className="ve-classic-rule-controls">
-                  {editableClassicParams.length > 0 && (
-                    <div
-                      className="ve-classic-inline-params"
-                      aria-label="Rule parameters"
-                    >
-                      {editableClassicParams.slice(0, 2).map((param) => (
-                        <label
-                          key={param.id}
-                          className="ve-classic-param-chip"
-                          htmlFor={`ss-v31-${param.id}`}
-                        >
-                          <span>{param.label.replace(/\bperiod\b/i, "Period")}:</span>
-                          <input
-                            id={`ss-v31-${param.id}`}
-                            name={param.id}
-                            type="number"
-                            step="any"
-                            min={/period|lookback|window|bars/i.test(param.label) ? 1 : 0}
-                            max={/period|lookback|window|bars/i.test(param.label) ? 400 : 1000000}
-                            value={paramDrafts[param.id] ?? param.value}
-                            onChange={(e) => {
-                              const nextVal = e.target.value;
-                              if (nextVal === "" || /^\d*\.?\d*$/.test(nextVal)) {
-                                setParamDrafts((prev) => ({ ...prev, [param.id]: nextVal }));
-                                if (/^\d+(?:\.\d+)?$/.test(nextVal)) {
-                                  const updatedFormula = replaceFormulaToken(classicFormula, param, nextVal);
-                                  setClassicFormula(updatedFormula);
-                                  setAdvancedFormula(updatedFormula);
-                                  syncRuleTree(updatedFormula);
-                                  setClassicCustomLabel(null);
-                                  setScanError("");
-                                }
-                              }
-                            }}
-                            onBlur={() => {
-                              setParamDrafts((prev) => {
-                                if (!(param.id in prev)) return prev;
-                                const copy = { ...prev };
-                                delete copy[param.id];
-                                return copy;
-                              });
-                            }}
-                          />
-                        </label>
-                      ))}
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    className="ss-v31-browse-cta ve-secondary-action"
-                    onClick={() => setFormulaPickerOpen(true)}
-                  >
-                    <Layers size={15} aria-hidden="true" />
-                    <span>Browse 50 Rules</span>
-                  </button>
-                </div>
-                {isClassicCustomized && (
-                  <div className="ss-v31-formula-edit-actions">
-                    <button
-                      type="button"
-                      className="ss-v31-tool-btn ve-secondary-action"
-                      onClick={() => {
-                        setClassicFormula(activePreset.formula);
-                        setAdvancedFormula(activePreset.formula);
-                        syncRuleTree(activePreset.formula);
-                        setClassicCustomLabel(null);
-                        setScanError("");
-                      }}
-                    >
-                      <RotateCcw size={13} aria-hidden="true" />
-                      <span>Reset</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="ss-v31-tool-btn ve-secondary-action"
-                      disabled={savingDraft || !formulaCompile.ok}
-                      onClick={() => void saveClassicCopy()}
-                    >
-                      <BookmarkPlus size={13} aria-hidden="true" />
-                      <span>{savingDraft ? "Saving…" : "Save copy"}</span>
-                    </button>
-                  </div>
-                )}
-                {activeInfoOpen && (
-                  <div className="x56-formula-drawer" role="note">
-                    <p className="x56-formula-meaning" style={{ margin: 0 }}>
-                      {activePreset.shortDescription}
-                    </p>
-                  </div>
-                )}
-                {activeFormulaNeedsOhlc && (
-                  <div className="ve-amber-notice" role="status" style={{ marginTop: 8 }}>
-                    Requires OHLC data — IndianAPI daily history provides Close + Volume only. Select a Close/Volume rule for live scans on the current plan.
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="x54-advanced-pane">
-                <div
-                  className="x52-full-tabs-3"
-                  role="group"
-                  aria-label="Advanced creation style"
-                  style={{ marginBottom: 4 }}
-                >
-                  <button
-                    type="button"
-                    aria-pressed={advancedEntry === "BUILD"}
-                    className={
-                      "x52-full-tab" +
-                      (advancedEntry === "BUILD" ? " is-active" : "")
-                    }
-                    onClick={() => selectAdvancedEntry("BUILD")}
-                  >
-                    <SlidersHorizontal size={15} aria-hidden="true" />
-                    <span>Rule Builder</span>
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={advancedEntry === "DISCOVER"}
-                    className={
-                      "x52-full-tab" +
-                      (advancedEntry === "DISCOVER" ? " is-active" : "")
-                    }
-                    onClick={() => selectAdvancedEntry("DISCOVER")}
-                  >
-                    <Compass size={15} aria-hidden="true" />
-                    <span>Discover</span>
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={advancedEntry === "DRAW"}
-                    className={
-                      "x52-full-tab" +
-                      (advancedEntry === "DRAW" ? " is-active" : "")
-                    }
-                    onClick={() => selectAdvancedEntry("DRAW")}
-                  >
-                    <PenTool size={15} aria-hidden="true" />
-                    <span>Draw</span>
-                  </button>
-                </div>
-                {advancedEntry === "DISCOVER" && (
-                  <div className="x54-field-group">
-                    <label className="x54-field-label" htmlFor="ss-v3-discover">
-                      <span>Describe your setup</span>
-                    </label>
-                    <div style={{ display: "flex", gap: 8, alignItems: "stretch" }}>
-                      <input
-                        id="ss-v3-discover"
-                        name="discoverQuery"
-                        type="text"
-                        className="x54-name-input"
-                        style={{ minWidth: 0, flex: "1 1 auto" }}
-                        value={discoverQuery}
-                        onChange={(e) => setDiscoverQuery(e.target.value)}
-                        placeholder="e.g. RSI below 35 and price above 200 SMA"
+                      Soul Scan
+                    </h2>
+                    {compactQuotaPill ? (
+                      <span
+                        className="ve-quota-pill"
+                        aria-live="polite"
+                        title={
+                          scanTier === "CLASSIC"
+                            ? classicAllowance
+                            : advancedAllowance
+                        }
+                      >
+                        {compactQuotaPill}
+                      </span>
+                    ) : (
+                      <span
+                        className="ve-skel"
+                        style={{
+                          display: "inline-block",
+                          width: 64,
+                          height: 20,
+                          borderRadius: 999,
+                        }}
+                        aria-label="Loading daily scan allowance"
                       />
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="x54-quota-info-btn ve-secondary-action"
+                  aria-label="Soul Scan Guide and Limits"
+                  onClick={() => setGuideOpen(true)}
+                >
+                  <Info size={14} aria-hidden="true" />
+                  <span>Guide</span>
+                </button>
+              </div>
+              <div
+                className="ss-v3-seg-row ss-x3-source-grid-2"
+                role="group"
+                aria-label="Scan mode"
+                style={{ marginBottom: 0 }}
+              >
+                <button
+                  type="button"
+                  aria-pressed={scanTier === "CLASSIC"}
+                  title="Classic: 50 ready-to-run technical setups with quick parameter editing."
+                  className={
+                    "ss-v3-seg-btn" +
+                    (scanTier === "CLASSIC" ? " is-active" : "")
+                  }
+                  onClick={() => selectMode("CLASSIC")}
+                >
+                  Classic
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={scanTier === "ADVANCED"}
+                  title="Advanced: combine multi-condition rules, natural-language Discover, or Draw price shapes."
+                  className={
+                    "ss-v3-seg-btn" +
+                    (scanTier === "ADVANCED" ? " is-active" : "")
+                  }
+                  onClick={() => selectMode("ADVANCED")}
+                >
+                  Advanced
+                </button>
+              </div>
+              {scopeAndTimeframeControls}
+              {scanTier === "CLASSIC" ? (
+                <div className="ve-classic-rule-card">
+                  <div className="ve-classic-rule-top">
+                    <span className="ve-classic-rule-title">
+                      {displayClassicTitle}
+                    </span>
+                    <div className="ss-v31-classic-icon-col">
                       <button
                         type="button"
-                        className="x1-secondary x54-discover-build-btn"
-                        style={{ whiteSpace: "nowrap", flexShrink: 0 }}
-                        disabled={discoverLoading || !discoverQuery.trim()}
-                        onClick={() => void handleDiscoverParse()}
+                        className={
+                          "ss-v3-pin-btn" +
+                          (pinnedSet.has(activePreset.id) ? " is-pinned" : "")
+                        }
+                        aria-label={
+                          pinnedSet.has(activePreset.id)
+                            ? `Unpin ${activePreset.label}`
+                            : `Pin ${activePreset.label}`
+                        }
+                        aria-pressed={pinnedSet.has(activePreset.id)}
+                        disabled={pinningId === activePreset.id}
+                        onClick={() => void togglePin(activePreset.id)}
                       >
-                        <Sparkles size={15} aria-hidden="true" />
-                        <span>{discoverLoading ? "Parsing…" : "Build"}</span>
+                        <IconPin
+                          size={16}
+                          active={pinnedSet.has(activePreset.id)}
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        className="ss-v3-pin-btn"
+                        aria-label="Inspect rule details"
+                        aria-expanded={activeInfoOpen}
+                        onClick={() => setActiveInfoOpen((v) => !v)}
+                      >
+                        <Info size={16} aria-hidden="true" />
                       </button>
                     </div>
-                    <div className="x51-chip-row">
-                      {DISCOVER_EXAMPLES.slice(0, 3).map((ex) => (
-                        <button
-                          key={ex.title}
-                          type="button"
-                          className="x51-chip"
-                          onClick={() => setDiscoverQuery(ex.query)}
-                        >
-                          {ex.title}
-                        </button>
-                      ))}
-                    </div>
-                    {discoverBlueprint && (
-                      <div className="x56-formula-drawer" style={{ display: "grid", gap: 8 }}>
-                        {discoverBlueprint.formula ? (
-                          <>
-                            <strong>Generated formula</strong>
-                            <code className="x56-formula-drawer-code">
-                              {discoverBlueprint.formula}
-                            </code>
-                            {discoverBlueprint.clauses.length > 0 && (
-                              <ul className="x1-caption" style={{ margin: 0, paddingLeft: 18 }}>
-                                {discoverBlueprint.clauses.map((c, idx) => (
-                                  <li key={idx}>{c.explanation}</li>
-                                ))}
-                              </ul>
-                            )}
-                          </>
-                        ) : (
-                          <strong>Could not translate query into a scan rule</strong>
-                        )}
-                        {discoverBlueprint.unsupportedPhrases.length > 0 && (
-                          <div className="ve-amber-notice" role="alert">
-                            <strong>Unmapped terms:</strong>{" "}
-                            {discoverBlueprint.unsupportedPhrases.join("; ")}.{" "}
-                            {discoverBlueprint.formula
-                              ? "These phrases were not included in the generated formula — edit the rule expression directly or rephrase using supported indicators (RSI, SMA/EMA, MACD, ADX, Bollinger squeeze, breakout, volume)."
-                              : "Rephrase using supported indicators (RSI, SMA/EMA, MACD, ADX, Bollinger squeeze, breakout, high volume)."}
-                          </div>
-                        )}
-                      </div>
-                    )}
                   </div>
-                )}
-                {isDrawMode ? (
-                  <>
-                    <Suspense
-                      fallback={
-                        <WorkspaceSkeleton label="Opening Pattern Scan…" kind="draw" />
-                      }
-                    >
-                      <PatternDrawCanvas
-                        authenticated={authenticated}
-                        onRequireAuth={onRequireAuth}
-                        onRequireName={requireScanName}
-                        scanName={name}
-                        universe={scanUniverseForPreset(scanSource)}
-                        universePreset={scanSource}
-                        watchlistId={
-                          scanSource === "MY_WATCHLIST" ? activeWatchlist?.id : undefined
-                        }
-                        interval={interval}
-                        instrumentIds={scopedInstrument ? [scopedInstrument] : undefined}
-                        savedPatterns={workspace?.savedPatterns ?? []}
-                        onPatternSaved={reload}
-                        busy={busy || sessionPending || (authenticated && exchangeScopeUnavailable) || watchlistEmptyBlocked}
-                        onScanComplete={async (res) => {
-                          await reload();
-                          setSelectedScanId(res.id);
-                          setJustCompletedId(res.id);
-                          setSoulMemoryRefreshNonce((n) => n + 1);
-                          setScanPhase(resultPhase(res, res.drawReport?.matches?.length));
-                        }}
-                        onOpenAsset={openAsset}
-                        notify={notify}
-                      />
-                    </Suspense>
-                  </>
-                ) : advancedEntry === "BUILD" ? (
-                  <>
-                    <div className="x1-actions">
-                      <button type="button" className="x1-secondary" onClick={() => setFormulaPickerOpen(true)}>
-                        Browse formulas
-                      </button>
-                      <button type="button" className="x1-secondary" onClick={() => {
-                        setTree(DEFAULT_ADVANCED_TREE);
-                        setAdvancedFormula(DEFAULT_ADVANCED_FORMULA);
-                        setDslTreeSynced(true);
-                        if (!nameManualRef.current) {
-                          setName(deriveSoulNameFromFormula(DEFAULT_ADVANCED_FORMULA));
-                        }
-                        setScanError("");
-                      }}>Reset rules</button>
-                    </div>
-                    {dslTreeSynced ? (
-                      <RuleEditor
-                        tree={tree}
-                        onChange={(nextTree) => {
-                          setTree(nextTree);
-                          setDslTreeSynced(true);
-                          setScanError("");
-                          try {
-                            const compiled = compileTree(nextTree).formula;
-                            setAdvancedFormula(compiled);
-                            if (!nameManualRef.current) {
-                              setName(deriveSoulNameFromFormula(compiled));
-                            }
-                          } catch {
-                            setAdvancedFormula("");
-                          }
-                        }}
-                      />
-                    ) : (
-                      <div className="ve-synced-rule-box" role="region" aria-label="Synced expression rule">
-                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-                          <strong style={{ fontSize: "0.86rem", color: "#F0EFEA" }}>
-                            Synced rule expression
-                          </strong>
-                          <button
-                            type="button"
-                            className="x1-secondary"
-                            style={{ minHeight: 34, padding: "4px 10px", fontSize: "0.78rem" }}
-                            onClick={() => {
-                              setTree(DEFAULT_ADVANCED_TREE);
-                              setAdvancedFormula(DEFAULT_ADVANCED_FORMULA);
-                              setDslTreeSynced(true);
-                              if (!nameManualRef.current) {
-                                setName(deriveSoulNameFromFormula(DEFAULT_ADVANCED_FORMULA));
-                              }
-                              setScanError("");
-                            }}
+                  <div className="ve-classic-rule-controls">
+                    {editableClassicParams.length > 0 && (
+                      <div
+                        className="ve-classic-inline-params"
+                        aria-label="Rule parameters"
+                      >
+                        {editableClassicParams.slice(0, 2).map((param) => (
+                          <label
+                            key={param.id}
+                            className="ve-classic-param-chip"
+                            htmlFor={`ss-v31-${param.id}`}
                           >
-                            Switch to visual blocks
-                          </button>
-                        </div>
-                        <code className="ve-synced-rule-code">{advancedFormula}</code>
-                        <span className="x1-caption" style={{ fontSize: "0.78rem" }}>
-                          Synchronized 1:1 with the Rule expression editor below. Edit crossover or multi-indicator formulas directly in DSL.
-                        </span>
+                            <span>
+                              {param.label.replace(/\bperiod\b/i, "Period")}:
+                            </span>
+                            <input
+                              id={`ss-v31-${param.id}`}
+                              name={param.id}
+                              type="number"
+                              step="any"
+                              min={
+                                /period|lookback|window|bars/i.test(param.label)
+                                  ? 1
+                                  : 0
+                              }
+                              max={
+                                /period|lookback|window|bars/i.test(param.label)
+                                  ? 400
+                                  : 1000000
+                              }
+                              value={paramDrafts[param.id] ?? param.value}
+                              onChange={(e) => {
+                                const nextVal = e.target.value;
+                                if (
+                                  nextVal === "" ||
+                                  /^\d*\.?\d*$/.test(nextVal)
+                                ) {
+                                  setParamDrafts((prev) => ({
+                                    ...prev,
+                                    [param.id]: nextVal,
+                                  }));
+                                  if (/^\d+(?:\.\d+)?$/.test(nextVal)) {
+                                    const updatedFormula = replaceFormulaToken(
+                                      classicFormula,
+                                      param,
+                                      nextVal,
+                                    );
+                                    setClassicFormula(updatedFormula);
+                                    setAdvancedFormula(updatedFormula);
+                                    syncRuleTree(updatedFormula);
+                                    setClassicCustomLabel(null);
+                                    setScanError("");
+                                  }
+                                }
+                              }}
+                              onBlur={() => {
+                                setParamDrafts((prev) => {
+                                  if (!(param.id in prev)) return prev;
+                                  const copy = { ...prev };
+                                  delete copy[param.id];
+                                  return copy;
+                                });
+                              }}
+                            />
+                          </label>
+                        ))}
                       </div>
                     )}
+                    <button
+                      type="button"
+                      className="ss-v31-browse-cta ve-secondary-action"
+                      onClick={() => setFormulaPickerOpen(true)}
+                    >
+                      <Layers size={15} aria-hidden="true" />
+                      <span>Browse 50 Rules</span>
+                    </button>
+                  </div>
+                  {isClassicCustomized && (
+                    <div className="ss-v31-formula-edit-actions">
+                      <button
+                        type="button"
+                        className="ss-v31-tool-btn ve-secondary-action"
+                        onClick={() => {
+                          setClassicFormula(activePreset.formula);
+                          setAdvancedFormula(activePreset.formula);
+                          syncRuleTree(activePreset.formula);
+                          setClassicCustomLabel(null);
+                          setScanError("");
+                        }}
+                      >
+                        <RotateCcw size={13} aria-hidden="true" />
+                        <span>Reset</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="ss-v31-tool-btn ve-secondary-action"
+                        disabled={savingDraft || !formulaCompile.ok}
+                        onClick={() => void saveClassicCopy()}
+                      >
+                        <BookmarkPlus size={13} aria-hidden="true" />
+                        <span>{savingDraft ? "Saving…" : "Save copy"}</span>
+                      </button>
+                    </div>
+                  )}
+                  {activeInfoOpen && (
+                    <div className="x56-formula-drawer" role="note">
+                      <p className="x56-formula-meaning" style={{ margin: 0 }}>
+                        {activePreset.shortDescription}
+                      </p>
+                    </div>
+                  )}
+                  {activeFormulaNeedsOhlc && (
+                    <div
+                      className="ve-amber-notice"
+                      role="status"
+                      style={{ marginTop: 8 }}
+                    >
+                      Requires OHLC data — IndianAPI daily history provides
+                      Close + Volume only. Select a Close/Volume rule for live
+                      scans on the current plan.
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="x54-advanced-pane">
+                  <div
+                    className="x52-full-tabs-3"
+                    role="group"
+                    aria-label="Advanced creation style"
+                    style={{ marginBottom: 4 }}
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={advancedEntry === "BUILD"}
+                      className={
+                        "x52-full-tab" +
+                        (advancedEntry === "BUILD" ? " is-active" : "")
+                      }
+                      onClick={() => selectAdvancedEntry("BUILD")}
+                    >
+                      <SlidersHorizontal size={15} aria-hidden="true" />
+                      <span>Rule Builder</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={advancedEntry === "DISCOVER"}
+                      className={
+                        "x52-full-tab" +
+                        (advancedEntry === "DISCOVER" ? " is-active" : "")
+                      }
+                      onClick={() => selectAdvancedEntry("DISCOVER")}
+                    >
+                      <Compass size={15} aria-hidden="true" />
+                      <span>Discover</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={advancedEntry === "DRAW"}
+                      className={
+                        "x52-full-tab" +
+                        (advancedEntry === "DRAW" ? " is-active" : "")
+                      }
+                      onClick={() => selectAdvancedEntry("DRAW")}
+                    >
+                      <PenTool size={15} aria-hidden="true" />
+                      <span>Draw</span>
+                    </button>
+                  </div>
+                  {advancedEntry === "DISCOVER" && (
                     <div className="x54-field-group">
                       <label
                         className="x54-field-label"
-                        htmlFor="ss-v3-adv-formula"
+                        htmlFor="ss-v3-discover"
                       >
-                        <span>Rule expression</span>
-                        <span
-                          className={
-                            "x51-pill " +
-                            (formulaCompile.ok ? "x51-pill-green" : "x51-pill-amber")
-                          }
-                          style={{ fontSize: "0.75rem" }}
-                        >
-                          {formulaCompile.ok
-                            ? `Valid · ${formulaCompile.minBars} bars min`
-                            : "Check syntax"}
-                        </span>
+                        <span>Describe your setup</span>
                       </label>
-                      <textarea
-                        id="ss-v3-adv-formula"
-                        name="advancedFormula"
-                        rows={2}
-                        aria-invalid={!formulaCompile.ok}
-                        placeholder="e.g. close > ema(close, 20) and rsi(close, 14) < 65"
-                        className="x54-name-input ss-v31-mono-input"
-                        value={advancedFormula}
-                        onChange={(e) => {
-                          const nextFormula = e.target.value;
-                          setAdvancedFormula(nextFormula);
-                          setScanError("");
-                          if (!nameManualRef.current) {
-                            setName(deriveSoulNameFromFormula(nextFormula));
-                          }
-                          const parsedTree = treeFromFormula(nextFormula);
-                          if (parsedTree) {
-                            setTree(parsedTree);
-                            setDslTreeSynced(true);
-                          } else {
-                            setDslTreeSynced(false);
-                          }
-                        }}
-                      />
-                      <span className="x1-caption" style={{ fontSize: "0.78rem" }}>
-                        Syntax: <code>close</code>, <code>ema(close, 20)</code>, <code>sma(close, 50)</code>, <code>rsi(close, 14)</code>, <code>macd(close, 12, 26)</code>, <code>crossesAbove(a, b)</code>, <code>volume</code>, <code>lag(x, 1)</code>
-                      </span>
-                      {!formulaCompile.ok && (
-                        <p className="x54-inline-error" role="alert">
-                          {formulaCompile.error}
-                        </p>
-                      )}
-                      {formulaCompile.ok && activeFormulaNeedsOhlc && (
-                        <div className="ve-amber-notice" role="status" style={{ marginTop: 6 }}>
-                          Requires OHLC data — IndianAPI daily history supplies Close + Volume only, so OHLC indicators (ATR, ADX, Stochastic, Supertrend, MFI) evaluate as unavailable on exchange feeds.
-                        </div>
-                      )}
-                    </div>
-                  </>
-                ) : null}
-              </div>
-            )}
-            {scanTier === "ADVANCED" && (
-              <div className="x54-field-group">
-                <label className="x54-field-label" htmlFor="ss-v3-soul-name">
-                  <span>Soul Name</span>
-                </label>
-                <input
-                  id="ss-v3-soul-name"
-                  ref={nameRef}
-                  name="soulName"
-                  type="text"
-                  className="x54-name-input"
-                  value={name}
-                  maxLength={100}
-                  aria-invalid={nameError ? true : undefined}
-                  aria-describedby={nameError ? "ss-v3-soul-name-error" : undefined}
-                  onChange={(e) => {
-                    const nextVal = e.target.value;
-                    nameManualRef.current = nextVal.trim().length > 0;
-                    setName(nextVal);
-                    setNameError("");
-                  }}
-                  placeholder="Name your Soul scan"
-                />
-                {nameError && <p id="ss-v3-soul-name-error" className="x54-inline-error" role="alert">{nameError}</p>}
-              </div>
-            )}
-            {scanError && (
-              <div className="x1-callout" role="alert" style={{ margin: 0 }}>
-                <div style={{ marginBottom: scanErrorRetryable ? 8 : 0 }}>
-                  <strong>
-                    {scanPhase === "BLOCKED"
-                      ? "Scan unavailable · 0 quota charged"
-                      : scanPhase === "CANCELED"
-                        ? "Scan wait canceled"
-                        : "Scan could not complete"}
-                  </strong>
-                  <div style={{ marginTop: 4 }}>{scanError}</div>
-                </div>
-                {scanErrorRetryable && (
-                  <button
-                    type="button"
-                    className="x1-secondary"
-                    disabled={sessionPending || busy || (authenticated && exchangeScopeUnavailable)}
-                    onClick={() => void executeScan()}
-                  >
-                    <RefreshCw size={14} aria-hidden="true" />
-                    <span>Retry scan</span>
-                  </button>
-                )}
-              </div>
-            )}
-            {(!isDrawMode || busy) && (
-              <div className="ss-v31-run-row" data-scan-phase={scanPhase}>
-                <button
-                  type="button"
-                  className={"ss-v3-run-cta ve-primary-cta" + (busy ? " is-running" : "")}
-                  disabled={
-                    sessionPending ||
-                    busy ||
-                    (authenticated && exchangeScopeUnavailable) ||
-                    watchlistEmptyBlocked
-                  }
-                  title={
-                    watchlistEmptyBlocked
-                      ? "Add at least one instrument to your Watchlist or switch Source to Nifty 50"
-                      : undefined
-                  }
-                  aria-busy={sessionPending || busy}
-                  onClick={() => void executeScan()}
-                >
-                  {busy && <RefreshCw size={15} aria-hidden="true" className="ss-x3-spin-icon" />}
-                  <span>
-                    {sessionPending
-                      ? "Checking session…"
-                      : !authenticated
-                        ? scanTier === "CLASSIC" && scanSource === "MARKET"
-                          ? "Run Scan on Nifty 50"
-                          : "Sign in to run this scan"
-                        : busy
-                          ? "Scanning Nifty 50 bars…"
-                          : scanSource === "MY_WATCHLIST"
-                            ? "Run Scan on Watchlist"
-                            : "Run Scan on Nifty 50"}
-                  </span>
-                  {!sessionPending && !busy && <ArrowRight size={17} aria-hidden="true" />}
-                </button>
-                {busy && (
-                  <button
-                    type="button"
-                    className="x1-secondary ss-v31-cancel-btn"
-                    disabled={cancelPending}
-                    onClick={() => void handleCancelScan()}
-                  >
-                    <X size={15} aria-hidden="true" />
-                    <span>{cancelPending ? "Cancelling…" : "Cancel"}</span>
-                  </button>
-                )}
-              </div>
-            )}
-          </section>
-          <div className="ve-strategy-results-col">
-          <section
-            ref={resultsRef}
-            className="ss-v3-results-card"
-            aria-labelledby="ss-v3-results-heading"
-          >
-            <div>
-              <h2
-                id="ss-v3-results-heading"
-                tabIndex={-1}
-                className="ss-v3-results-title ss-v31-heading-white"
-              >
-                Scan Results
-              </h2>
-              {busy && runningContext ? (() => {
-                const selectedCount = activeJob?.coverage?.selected ?? 0;
-                const checkedCount = selectedCount > 0
-                  ? Math.max(0, selectedCount - (activeJob?.coverage?.deferred ?? 0))
-                  : 0;
-                const realPct = selectedCount > 0 ? Math.round((checkedCount / selectedCount) * 100) : null;
-                return (
-                  <div className="ss-scan-running ve-scan-progress-surface" data-scan-phase={scanPhase}>
-                    <div className="ve-scan-progress-head" role="status" aria-live="polite">
-                      <span>
-                        Evaluating {runningContext.name} · {runningContext.sourceLabel} ·{" "}
-                        {runningContext.timeframeLabel}
-                      </span>
-                      <strong>
-                        {realPct !== null ? `${checkedCount}/${selectedCount} (${realPct}%)` : "Evaluating bars…"}
-                      </strong>
-                    </div>
-                    <div
-                      className="ve-scan-track"
-                      role="progressbar"
-                      aria-label="Checked instruments"
-                      aria-valuemin={0}
-                      aria-valuemax={selectedCount > 0 ? selectedCount : undefined}
-                      aria-valuenow={selectedCount > 0 ? checkedCount : undefined}
-                    >
                       <div
-                        className={"ve-scan-fill" + (realPct === null ? " is-indeterminate" : "")}
-                        style={realPct !== null ? { width: `${Math.max(4, Math.min(100, realPct))}%` } : undefined}
-                      />
-                    </div>
-                  </div>
-                );
-              })() : activeScan ? (
-                <div className="ss-v3-results-context">
-                  <strong>{activeScan.name}</strong>
-                  <p>{activeScan.mode === "SIMPLE" ? "Classic" : "Advanced"} ·{" "}
-                  {sourceBadgeLabel(
-                    (activeScan.payload as { research?: { universePreset?: string } })
-                      .research?.universePreset,
-                    (activeScan.payload as { source?: string }).source,
-                  )}{" "}
-                  ·{" "}
-                  {TIMEFRAME_LABEL[
-                    (activeScan.payload as { research?: { interval?: string } })
-                      .research?.interval ??
-                      activeScan.payload.interval ??
-                      "1d"
-                  ] ?? "Daily"}{" "}
-                  · {moment(activeScan.payload.results?.asOf ?? activeScan.created_at)}</p>
-                </div>
-              ) : (
-                <p className="ss-v3-results-context">
-                  {authenticated && selectedScanId ? "Saved scan" : "Run a scan to see matching stocks here."}
-                </p>
-              )}
-            </div>
-            {busy ? (
-              <WorkspaceSkeleton
-                label="Fetching authorized bars and evaluating rule…"
-                kind="panel"
-              />
-            ) : activeScan ? (
-              (() => {
-                const res = activeScan.payload.results;
-                const allRows = res?.results ?? [];
-                const matchedRaw = allRows.filter((r) => r.status === "PASS");
-                const evaluatedRows = allRows.filter(
-                  (r) => r.status === "PASS" || r.status === "FAIL",
-                );
-                const soulMemoryPayload = (
-                  activeScan.payload as {
-                    soulMemory?: {
-                      status?: string;
-                      rankings?: {
-                        instrumentId: string;
-                        researchRankingIndex?: number;
-                        score?: number;
-                      }[];
-                    };
-                  }
-                ).soulMemory;
-                const soulScoreById = new Map<string, number>();
-                for (const rk of soulMemoryPayload?.rankings ?? []) {
-                  const score =
-                    typeof rk.researchRankingIndex === "number"
-                      ? rk.researchRankingIndex
-                      : rk.score;
-                  if (typeof score === "number" && Number.isFinite(score)) {
-                    soulScoreById.set(rk.instrumentId, score);
-                  }
-                }
-                const scanFormula = activeScan.payload.rule?.formula ?? "";
-                const analysisById = new Map<string, ReturnType<typeof computeSignalAnalysis>>();
-                for (const row of matchedRaw) {
-                  analysisById.set(
-                    row.instrumentId,
-                    computeSignalAnalysis(row.metrics, scanFormula),
-                  );
-                }
-                const enrichedMatched = matchedRaw.map((row) => ({
-                  ...row,
-                  signalScore: analysisById.get(row.instrumentId)?.score ?? 50,
-                }));
-                const sortedMatched = sortScanRows(enrichedMatched, resultSort);
-                const sortedEvaluated = sortScanRows(evaluatedRows, resultSort);
-                const outcomesWithheld = res?.matches === null || allRows.some(row => row.status === "WITHHELD");
-                const nonMatchCount = outcomesWithheld ? evaluatedRows.length - matchedRaw.length : res?.failed;
-                const unknownCount = res?.unknown ?? 0;
-                const totalMatchesCount = outcomesWithheld
-                  ? sortedMatched.length
-                  : Math.max(sortedMatched.length, res?.matches ?? 0);
-                const evaluatedTotalCount = Math.max(
-                  evaluatedRows.length,
-                  res?.eligible ?? 0,
-                );
-                const displayedMatched =
-                  showAllMatches || sortedMatched.length <= 8
-                    ? sortedMatched
-                    : sortedMatched.slice(0, 8);
-                const accounting = (
-                  activeScan.payload as {
-                    preflight?: {
-                      accounting?: {
-                        discovered?: number;
-                        deferred?: number;
-                        excluded?: number;
-                        coveragePct?: number;
-                      };
-                    };
-                  }
-                ).preflight?.accounting;
-                const deferredCount = accounting?.deferred ?? 0;
-                const excludedCount = Math.max(
-                  0,
-                  (accounting?.excluded ?? 0) - deferredCount,
-                );
-                const isSingleBarCross = /\bcrosses(?:above|below)\s*\(/i.test(
-                  scanFormula,
-                );
-                const serverBreadth = activeScan.payload.breadth;
-                // Deterministic market breadth from real evaluated bars (prefer server summary for compacted Nifty 50 scans)
-                let upCount = serverBreadth?.up ?? 0;
-                let downCount = serverBreadth?.down ?? 0;
-                let flatCount = serverBreadth?.flat ?? 0;
-                let aboveEmaCount = serverBreadth?.aboveEma20 ?? 0;
-                let emaTotal = serverBreadth?.emaTotal ?? 0;
-                let rsiSum = 0;
-                let rsiCount = 0;
-                if (!serverBreadth) {
-                  for (const row of evaluatedRows) {
-                    const m = row.metrics;
-                    if (!m) continue;
-                    if (m.changeDirection === 1) upCount++;
-                    else if (m.changeDirection === -1) downCount++;
-                    else if (m.changeDirection === 0) flatCount++;
-                    else if (typeof m.changePct === "number") {
-                      if (m.changePct > 0) upCount++;
-                      else if (m.changePct < 0) downCount++;
-                      else flatCount++;
-                    }
-                    if (m.aboveEma20 === 1 || m.aboveEma20 === 0) {
-                      emaTotal++;
-                      if (m.aboveEma20 === 1) aboveEmaCount++;
-                    } else if (typeof m.close === "number" && typeof m.ema20 === "number") {
-                      emaTotal++;
-                      if (m.close > m.ema20) aboveEmaCount++;
-                    } else if (typeof m.distEma20Pct === "number") {
-                      emaTotal++;
-                      if (m.distEma20Pct > 0) aboveEmaCount++;
-                    }
-                    if (typeof m.rsi14 === "number") {
-                      rsiSum += m.rsi14;
-                      rsiCount++;
-                    }
-                  }
-                }
-                const avgRsi = serverBreadth
-                  ? serverBreadth.avgRsi
-                  : rsiCount > 0
-                    ? rsiSum / rsiCount
-                    : null;
-                const watchlistSet = new Set(watchlistItems);
-                const showSnapshotTable =
-                  universeTableOpen ?? (sortedMatched.length === 0 && sortedEvaluated.length > 0);
-                return (
-                  <>
-                    {activeScanStale && (
-                      <div className="ve-amber-notice" role="status" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-                        <span>Showing previous scan — click Run Scan to update for your current Source, Mode, or Timeframe.</span>
+                        style={{
+                          display: "flex",
+                          gap: 8,
+                          alignItems: "stretch",
+                        }}
+                      >
+                        <input
+                          id="ss-v3-discover"
+                          name="discoverQuery"
+                          type="text"
+                          className="x54-name-input"
+                          style={{ minWidth: 0, flex: "1 1 auto" }}
+                          value={discoverQuery}
+                          onChange={(e) => setDiscoverQuery(e.target.value)}
+                          placeholder="e.g. RSI below 35 and price above 200 SMA"
+                        />
                         <button
                           type="button"
-                          className="ss-v31-tool-btn ve-secondary-action"
-                          disabled={busy || sessionPending || watchlistEmptyBlocked || (authenticated && exchangeScopeUnavailable)}
-                          onClick={() => void executeScan()}
+                          className="x1-secondary x54-discover-build-btn"
+                          style={{ whiteSpace: "nowrap", flexShrink: 0 }}
+                          disabled={discoverLoading || !discoverQuery.trim()}
+                          onClick={() => void handleDiscoverParse()}
                         >
-                          <RefreshCw size={13} aria-hidden="true" />
-                          <span>Run Scan</span>
+                          <Sparkles size={15} aria-hidden="true" />
+                          <span>{discoverLoading ? "Parsing…" : "Build"}</span>
                         </button>
                       </div>
-                    )}
-                    <div className="ss-v32-results-headline">
-                      <div className="ve-picks-head-copy">
-                        <div className="ss-v3-results-count">
-                          {outcomesWithheld
-                            ? "Match totals withheld"
-                            : res?.eligible === 0
-                              ? "No eligible instruments"
-                              : sortedMatched.length > 8
-                                ? showAllMatches
-                                  ? `All ${sortedMatched.length} Matches`
-                                  : "Top 8 Picks"
-                                : sortedMatched.length > 0
-                                  ? `Top ${sortedMatched.length} Pick${sortedMatched.length === 1 ? "" : "s"}`
-                                  : "0 matches found"}
-                        </div>
-                        {!outcomesWithheld && sortedMatched.length > 0 && (
-                          <p className="ve-picks-sub">
-                            {sortedMatched.length > 8 && !showAllMatches
-                              ? `Best 8 of ${totalMatchesCount} matches · Scanned ${evaluatedTotalCount} NSE stocks`
-                              : `Showing ${displayedMatched.length} of ${totalMatchesCount} match${totalMatchesCount === 1 ? "" : "es"} · Scanned ${evaluatedTotalCount} NSE stocks`}
-                          </p>
-                        )}
-                      </div>
-                      {allRows.some(row => row.status !== "WITHHELD") && (
-                        <div className="ss-v32-results-controls">
-                          <label className="ss-v32-sort-wrap" htmlFor="ss-v32-result-sort">
-                            <span className="x2-sr-only">Sort scan results</span>
-                            <select
-                              id="ss-v32-result-sort"
-                              className="ss-v32-sort-select"
-                              value={resultSort}
-                              onChange={(e) => setResultSort(e.target.value as ScanSortKey)}
-                            >
-                              <option value="score_desc">Sort: Signal Strength Score</option>
-                              <option value="move_desc">Sort: Best Move %</option>
-                              <option value="move_asc">Sort: Weakest Move %</option>
-                              <option value="vol_desc">Sort: Volume Surge</option>
-                              <option value="rsi_asc">Sort: RSI Low → High</option>
-                              <option value="rsi_desc">Sort: RSI High → Low</option>
-                              <option value="range_desc">Sort: Near 20-Bar High</option>
-                              <option value="range_asc">Sort: Near 20-Bar Low</option>
-                              <option value="symbol_asc">Sort: Symbol A–Z</option>
-                            </select>
-                          </label>
+                      <div className="x51-chip-row">
+                        {DISCOVER_EXAMPLES.slice(0, 3).map((ex) => (
                           <button
+                            key={ex.title}
                             type="button"
-                            className="ss-v31-tool-btn ve-secondary-action"
-                            onClick={() => {
-                              exportScanResultsCsv(activeScan);
-                              notify("Downloaded CSV with verified scan metrics.");
-                            }}
+                            className="x51-chip"
+                            onClick={() => setDiscoverQuery(ex.query)}
                           >
-                            <Download size={14} aria-hidden="true" />
-                            <span>Export CSV</span>
+                            {ex.title}
                           </button>
-                          {authenticated && activeScan.digest !== "preview" && (
-                            <button
-                              type="button"
-                              className="ss-v31-tool-btn ve-primary-emerald"
-                              disabled={publishingId === activeScan.id}
-                              onClick={() =>
-                                setPublishDraft({
-                                  scan: activeScan,
-                                  title: activeScan.name,
-                                  audience: "PUBLIC",
-                                })
-                              }
-                            >
-                              <Share2 size={14} aria-hidden="true" />
-                              <span>
-                                {publishingId === activeScan.id
-                                  ? "Publishing…"
-                                  : "Publish to Community"}
-                              </span>
-                            </button>
+                        ))}
+                      </div>
+                      {discoverBlueprint && (
+                        <div
+                          className="x56-formula-drawer"
+                          style={{ display: "grid", gap: 8 }}
+                        >
+                          {discoverBlueprint.formula ? (
+                            <>
+                              <strong>Generated formula</strong>
+                              <code className="x56-formula-drawer-code">
+                                {discoverBlueprint.formula}
+                              </code>
+                              {discoverBlueprint.clauses.length > 0 && (
+                                <ul
+                                  className="x1-caption"
+                                  style={{ margin: 0, paddingLeft: 18 }}
+                                >
+                                  {discoverBlueprint.clauses.map((c, idx) => (
+                                    <li key={idx}>{c.explanation}</li>
+                                  ))}
+                                </ul>
+                              )}
+                            </>
+                          ) : (
+                            <strong>
+                              Could not translate query into a scan rule
+                            </strong>
+                          )}
+                          {discoverBlueprint.unsupportedPhrases.length > 0 && (
+                            <div className="ve-amber-notice" role="alert">
+                              <strong>Unmapped terms:</strong>{" "}
+                              {discoverBlueprint.unsupportedPhrases.join("; ")}.{" "}
+                              {discoverBlueprint.formula
+                                ? "These phrases were not included in the generated formula — edit the rule expression directly or rephrase using supported indicators (RSI, SMA/EMA, MACD, ADX, Bollinger squeeze, breakout, volume)."
+                                : "Rephrase using supported indicators (RSI, SMA/EMA, MACD, ADX, Bollinger squeeze, breakout, high volume)."}
+                            </div>
                           )}
                         </div>
                       )}
                     </div>
-                    {activeScan.redaction?.applied && (
-                      <p className="x1-caption" role="note" style={{ margin: "4px 0 8px" }}>
-                        {activeScan.redaction.reason ||
-                          "Raw exchange prices are withheld by data licence; showing permitted derived scan outcomes only."}
-                      </p>
-                    )}
-                    {/* Truthful Disjoint Breakdown (never labels non-matches as "Failed"!) */}
-                    <div className="ss-v31-breakdown-row" aria-label="Scan coverage breakdown">
-                      {(!outcomesWithheld || sortedMatched.length > 0) && (
-                        <span className="ss-v31-stat-chip is-pos">
-                          {outcomesWithheld ? "Visible matches" : "Matched"}: {totalMatchesCount}
-                        </span>
-                      )}
-                      {typeof nonMatchCount === "number" && (!outcomesWithheld || nonMatchCount > 0) && (
-                        <span className="ss-v31-stat-chip">
-                          {outcomesWithheld ? "Visible non-matches:" : "Did not match:"} {nonMatchCount}
-                        </span>
-                      )}
-                      {unknownCount > 0 && (
-                        <span className="ss-v31-stat-chip">
-                          Insufficient data: {unknownCount}
-                        </span>
-                      )}
-                      {deferredCount > 0 && (
-                        <span className="ss-v31-stat-chip">
-                          Deferred: {deferredCount}
-                        </span>
-                      )}
-                      {excludedCount > 0 && (
-                        <span className="ss-v31-stat-chip">
-                          Unavailable: {excludedCount}
-                        </span>
-                      )}
-                      {typeof accounting?.coveragePct === "number" &&
-                        accounting.discovered &&
-                        accounting.discovered > 0 && (
-                          <span className="ss-v31-stat-chip">
-                            Coverage: {accounting.coveragePct.toFixed(0)}% (
-                            {res?.eligible ?? 0}/{accounting.discovered})
-                          </span>
-                        )}
-                    </div>
-                    {/* Market Breadth Strip derived strictly from real evaluated bars */}
-                    {(upCount + downCount + flatCount > 0 || emaTotal > 0 || avgRsi !== null) && (
-                      <div className="ss-v32-breadth-bar" aria-label="Scanned universe breadth">
-                        <span className="ss-v32-breadth-label">
-                          <Activity size={14} aria-hidden="true" />
-                          <span>Universe Breadth</span>
-                        </span>
-                        {upCount + downCount + flatCount > 0 && (
-                          <span className="ss-v32-breadth-item">
-                            <strong className="ss-v31-delta is-pos">{upCount} Up</strong>
-                            <span className="x1-caption"> · </span>
-                            <strong className="ss-v31-delta is-neg">{downCount} Down</strong>
-                            <span className="x1-caption"> · </span>
-                            <strong>{flatCount} Flat</strong>
-                          </span>
-                        )}
-                        {emaTotal > 0 && (
-                          <span className="ss-v32-breadth-item">
-                            <strong>{aboveEmaCount}/{emaTotal}</strong> above EMA(20)
-                          </span>
-                        )}
-                        {avgRsi !== null && (
-                          <span className="ss-v32-breadth-item">
-                            Avg RSI(14): <strong>{avgRsi.toFixed(1)}</strong>
-                          </span>
-                        )}
-                      </div>
-                    )}
-                    {displayedMatched.length > 0 ? (
-                      <>
-                        <div className="ss-v3-match-list ve-picks-list" role="list">
-                          {displayedMatched.map((item, matchIdx) => {
-                            const [venue, sym] = item.instrumentId.includes(":")
-                              ? item.instrumentId.split(":", 2)
-                              : ["NSE", item.instrumentId];
-                            const meta = NIFTY_50_BY_ID.get(item.instrumentId);
-                            const m = item.metrics;
-                            const analysis =
-                              analysisById.get(item.instrumentId) ??
-                              computeSignalAnalysis(m, scanFormula);
-                            const inWatchlist = watchlistSet.has(item.instrumentId);
-                            const scoreExpanded = openScoreId === item.instrumentId;
-                            const moveTone =
-                              typeof m?.changePct === "number"
-                                ? m.changePct > 0
-                                  ? "is-pos"
-                                  : m.changePct < 0
-                                    ? "is-neg"
-                                    : "is-flat"
-                                : "is-flat";
-                            const hasRange =
-                              typeof m?.low20 === "number" &&
-                              typeof m?.high20 === "number" &&
-                              typeof m?.rangePosPct === "number";
-                            const scoreTone =
-                              analysis.score >= 75
-                                ? "is-strong"
-                                : analysis.score >= 55
-                                  ? "is-mid"
-                                  : "is-cautious";
-                            const breakdownTooltip = analysis.breakdown.volumeRenormalized
-                              ? `Signal Strength ${analysis.score}/100 (re-normalized without Volume) · Trigger ${analysis.breakdown.triggerStrength}/30 · Vol: N/A · Trend ${analysis.breakdown.trendAlignment}/25 · Overhead Room ${analysis.breakdown.overheadRoom}/20`
-                              : `Signal Strength ${analysis.score}/100 · Trigger ${analysis.breakdown.triggerStrength}/30 · Volume ${analysis.breakdown.volumeConfirmation}/25 · Trend ${analysis.breakdown.trendAlignment}/25 · Overhead Room ${analysis.breakdown.overheadRoom}/20`;
-                            return (
-                              <article
-                                key={item.instrumentId}
-                                role="listitem"
-                                className="ss-v3-match-item ve-pick-card ss-x3-stagger-item"
-                                style={{ "--stagger-i": Math.min(matchIdx, 10) } as React.CSSProperties}
-                              >
-                                {/* Row 1: Identity & Move */}
-                                <div className="ve-pick-row1">
-                                  <div className="ve-pick-identity">
-                                    <span className="ve-rank-pill">#{matchIdx + 1}</span>
-                                    <div className="ve-pick-name-wrap">
-                                      <div className="ve-pick-sym-line">
-                                        <button
-                                          type="button"
-                                          className="x1-text-button ss-v32-sym-btn"
-                                          onClick={() => openAsset(item.instrumentId)}
-                                        >
-                                          <strong>{sym}</strong>
-                                        </button>
-                                        {meta?.sector ? (
-                                          <span className="ve-sector-tag">{meta.sector}</span>
-                                        ) : (
-                                          <span className="ve-sector-tag">{venue}</span>
-                                        )}
-                                        {typeof item.patternFit === "number" && (
-                                          <span className="ss-v31-teal-pill">
-                                            Fit {item.patternFit.toFixed(0)}%
-                                          </span>
-                                        )}
-                                      </div>
-                                      {meta?.name && (
-                                        <span className="ve-pick-company">{meta.name}</span>
-                                      )}
-                                    </div>
-                                  </div>
-                                  {typeof m?.close === "number" && (
-                                    <div className="ss-v32-price-col">
-                                      <span className="ss-v32-price-val">
-                                        {formatScanPrice(item.instrumentId, m.close)}
-                                      </span>
-                                      {typeof m.changePct === "number" && (
-                                        <span className={`ss-v31-delta ${moveTone}`}>
-                                          {formatSignedPct(m.changePct)}
-                                        </span>
-                                      )}
-                                    </div>
-                                  )}
-                                </div>
-                                {/* Row 2: Strength & Plain-English Trigger */}
-                                <div className="ve-pick-row2">
-                                  <p className="ve-pick-summary">{analysis.summaryLine}</p>
-                                  <button
-                                    type="button"
-                                    className={`ve-score-pill ${scoreTone}`}
-                                    aria-expanded={scoreExpanded}
-                                    title={breakdownTooltip}
-                                    onClick={() =>
-                                      setOpenScoreId((prev) =>
-                                        prev === item.instrumentId ? null : item.instrumentId,
-                                      )
-                                    }
-                                  >
-                                    <span>Score {analysis.score}</span>
-                                  </button>
-                                </div>
-                                {scoreExpanded && (
-                                  <div className="ve-score-breakdown" role="region" aria-label="Signal strength score breakdown">
-                                    <span>
-                                      Trigger <strong>{analysis.breakdown.triggerStrength}/30</strong>
-                                    </span>
-                                    <span>
-                                      Volume{" "}
-                                      <strong>
-                                        {analysis.breakdown.volumeRenormalized
-                                          ? "N/A (re-normalized)"
-                                          : `${analysis.breakdown.volumeConfirmation}/25`}
-                                      </strong>
-                                    </span>
-                                    <span>
-                                      Trend <strong>{analysis.breakdown.trendAlignment}/25</strong>
-                                    </span>
-                                    <span>
-                                      Room <strong>{analysis.breakdown.overheadRoom}/20</strong>
-                                    </span>
-                                    {soulMemoryEnabled && soulScoreById.has(item.instrumentId) && (
-                                      <span>
-                                        Memory <strong>{Math.round(soulScoreById.get(item.instrumentId)!)}</strong>
-                                      </span>
-                                    )}
-                                  </div>
-                                )}
-                                {/* Row 3: Key Levels & Difficulty/Risk Check Bar */}
-                                {(hasRange || analysis.cautions.length > 0 || analysis.cleanTrendVolume) && (
-                                  <div className="ve-pick-row3">
-                                    {hasRange && m && (
-                                      <div className="ve-range-check">
-                                        <div className="ve-range-labels">
-                                          <span>
-                                            {!analysis.hasOhlc ? "20D Close Low" : "20D Support"}{" "}
-                                            <strong>{formatScanPrice(item.instrumentId, m.low20)}</strong>
-                                          </span>
-                                          <span>
-                                            Now <strong>{formatScanPrice(item.instrumentId, m.close)}</strong>
-                                          </span>
-                                          <span>
-                                            {!analysis.hasOhlc ? "20D Close High" : "20D Resistance"}{" "}
-                                            <strong>{formatScanPrice(item.instrumentId, m.high20)}</strong>
-                                          </span>
-                                        </div>
-                                        <div className="ve-range-track" aria-hidden="true">
-                                          <span
-                                            className="ve-range-fill"
-                                            style={{ width: `${Math.min(100, Math.max(4, m.rangePosPct!))}%` }}
-                                          />
-                                          <span
-                                            className="ve-range-dot"
-                                            style={{ left: `${Math.min(98, Math.max(2, m.rangePosPct!))}%` }}
-                                          />
-                                        </div>
-                                      </div>
-                                    )}
-                                    {(analysis.cautions.length > 0 || analysis.cleanTrendVolume) && (
-                                      <div className="ve-risk-tags">
-                                        {analysis.cautions.map((tag) => (
-                                          <span key={tag} className="ve-caution-tag">
-                                            {tag}
-                                          </span>
-                                        ))}
-                                        {analysis.cleanTrendVolume && (
-                                          <span className="ve-clean-tag">
-                                            Clean Trend &amp; Volume
-                                          </span>
-                                        )}
-                                      </div>
-                                    )}
-                                  </div>
-                                )}
-                                {/* Row 4: Actions */}
-                                <div className="ss-v32-match-actions ve-pick-row4">
-                                  <button
-                                    type="button"
-                                    className="ss-v31-tool-btn ve-secondary-action"
-                                    onClick={() => openAsset(item.instrumentId)}
-                                  >
-                                    <LineChart size={14} aria-hidden="true" />
-                                    <span>Chart</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className={
-                                      "ss-v31-tool-btn ve-secondary-action" +
-                                      (inWatchlist ? " is-teal-active" : "")
-                                    }
-                                    disabled={addingWatchId === item.instrumentId || inWatchlist}
-                                    onClick={() => void quickAddToWatchlist(item.instrumentId)}
-                                  >
-                                    {inWatchlist ? (
-                                      <>
-                                        <Check size={14} aria-hidden="true" />
-                                        <span>In Watchlist</span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Plus size={14} aria-hidden="true" />
-                                        <span>
-                                          {addingWatchId === item.instrumentId
-                                            ? "Adding…"
-                                            : "Watchlist"}
-                                        </span>
-                                      </>
-                                    )}
-                                  </button>
-                                  {item.reasons && item.reasons.length > 1 && (
-                                    <details className="ss-v32-proof-details">
-                                      <summary>Rule proof</summary>
-                                      <ul>
-                                        {item.reasons.slice(0, 8).map((reason, idx) => (
-                                          <li key={idx}>{reason}</li>
-                                        ))}
-                                      </ul>
-                                    </details>
-                                  )}
-                                </div>
-                              </article>
+                  )}
+                  {isDrawMode ? (
+                    <>
+                      <Suspense
+                        fallback={
+                          <WorkspaceSkeleton
+                            label="Opening Pattern Scan…"
+                            kind="draw"
+                          />
+                        }
+                      >
+                        <PatternDrawCanvas
+                          key={drawRecipeNonce}
+                          initialRecipe={drawInitialRecipe}
+                          authenticated={authenticated}
+                          onRequireAuth={onRequireAuth}
+                          onRequireName={requireScanName}
+                          scanName={name}
+                          universe={scanUniverseForPreset(scanSource)}
+                          universePreset={scanSource}
+                          watchlistId={
+                            scanSource === "MY_WATCHLIST"
+                              ? activeWatchlist?.id
+                              : undefined
+                          }
+                          interval={interval}
+                          instrumentIds={
+                            scopedInstrument ? [scopedInstrument] : undefined
+                          }
+                          savedPatterns={workspace?.savedPatterns ?? []}
+                          onPatternSaved={reload}
+                          quotaExhausted={advancedQuotaExhausted}
+                          quotaLimitMessage={advancedQuotaLimitMessage}
+                          onTemplateSelected={(label) => {
+                            setDrawTemplateLabel(label);
+                            if (!nameManualRef.current) {
+                              setName(`${label} Pattern`);
+                            }
+                          }}
+                          busy={
+                            busy ||
+                            sessionPending ||
+                            (authenticated && exchangeScopeUnavailable) ||
+                            watchlistEmptyBlocked
+                          }
+                          onScanComplete={async (res) => {
+                            await reload();
+                            setSelectedScanId(res.id);
+                            setJustCompletedId(res.id);
+                            setSoulMemoryRefreshNonce((n) => n + 1);
+                            setScanPhase(
+                              resultPhase(res, res.drawReport?.matches?.length),
                             );
-                          })}
-                        </div>
-                        {sortedMatched.length > 8 && (
-                          <button
-                            type="button"
-                            className="ve-secondary-action ve-show-all-btn"
-                            onClick={() => setShowAllMatches((v) => !v)}
+                          }}
+                          onOpenAsset={openAsset}
+                          notify={notify}
+                        />
+                      </Suspense>
+                    </>
+                  ) : advancedEntry === "BUILD" ? (
+                    <>
+                      <div className="x1-actions">
+                        <button
+                          type="button"
+                          className="x1-secondary"
+                          onClick={() => setFormulaPickerOpen(true)}
+                        >
+                          Browse formulas
+                        </button>
+                        <button
+                          type="button"
+                          className="x1-secondary"
+                          onClick={() => {
+                            setTree(DEFAULT_ADVANCED_TREE);
+                            setAdvancedFormula(DEFAULT_ADVANCED_FORMULA);
+                            setDslTreeSynced(true);
+                            if (!nameManualRef.current) {
+                              setName(
+                                deriveSoulNameFromFormula(
+                                  DEFAULT_ADVANCED_FORMULA,
+                                ),
+                              );
+                            }
+                            setScanError("");
+                          }}
+                        >
+                          Reset rules
+                        </button>
+                      </div>
+                      {dslTreeSynced ? (
+                        <RuleEditor
+                          tree={tree}
+                          onChange={(nextTree) => {
+                            setTree(nextTree);
+                            setDslTreeSynced(true);
+                            setScanError("");
+                            try {
+                              const compiled = compileTree(nextTree).formula;
+                              setAdvancedFormula(compiled);
+                              if (!nameManualRef.current) {
+                                setName(deriveSoulNameFromFormula(compiled));
+                              }
+                            } catch {
+                              setAdvancedFormula("");
+                            }
+                          }}
+                        />
+                      ) : (
+                        <div
+                          className="ve-synced-rule-box"
+                          role="region"
+                          aria-label="Synced expression rule"
+                        >
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              gap: 8,
+                              flexWrap: "wrap",
+                            }}
                           >
-                            {showAllMatches
-                              ? "Show Top 8 Picks only"
-                              : `Show all ${sortedMatched.length} matches`}
-                          </button>
-                        )}
-                      </>
-                    ) : !outcomesWithheld && (res?.eligible ?? 0) > 0 ? (
-                      <div className="ss-v32-zero-match-box">
-                        <p className="x1-caption" style={{ margin: 0 }}>
-                          Checked {res?.eligible ?? 0} eligible instrument
-                          {(res?.eligible ?? 0) === 1 ? "" : "s"} on completed bars
-                          — none satisfied this exact rule as of{" "}
-                          {moment(res?.asOf ?? activeScan.created_at)}.
-                          {isSingleBarCross
-                            ? " Crossover rules only fire on the exact bar of crossing."
-                            : ""}
-                        </p>
-                        {isSingleBarCross && (
-                          <div className="ss-v32-pivot-row">
-                            <button
-                              type="button"
-                              className="ss-v31-tool-btn"
-                              onClick={() => {
-                                setScanTier("CLASSIC");
-                                setClassicCustomLabel("Close above EMA(20)");
-                                setClassicFormula("close > ema(close, 20)");
-                                setAdvancedFormula("close > ema(close, 20)");
-                                syncRuleTree("close > ema(close, 20)");
-                                setScanError("");
-                              }}
+                            <strong
+                              style={{ fontSize: "0.86rem", color: "#F0EFEA" }}
                             >
-                              Load trend filter: close &gt; ema(close, 20)
-                            </button>
+                              Synced rule expression
+                            </strong>
                             <button
                               type="button"
-                              className="ss-v31-tool-btn"
+                              className="x1-secondary"
+                              style={{
+                                minHeight: 34,
+                                padding: "4px 10px",
+                                fontSize: "0.78rem",
+                              }}
                               onClick={() => {
-                                setScanTier("CLASSIC");
-                                const matched = findClassicPresetByFormula("rsi(close, 14) < 50");
-                                if (matched) {
-                                  setClassicPresetId(matched.id);
-                                  setClassicCustomLabel(null);
+                                const parsed = treeFromFormula(advancedFormula);
+                                if (parsed) {
+                                  setTree(parsed);
+                                  setDslTreeSynced(true);
+                                  setBlockSwitchWarning("");
+                                  setScanError("");
                                 } else {
-                                  setClassicCustomLabel("RSI(14) below 50");
+                                  setBlockSwitchWarning(
+                                    "This DSL rule uses advanced expressions (such as arithmetic, lag, or custom periods) that cannot be converted into visual blocks. Your active formula is preserved below — edit it directly or click Reset rules to start fresh.",
+                                  );
                                 }
-                                setClassicFormula("rsi(close, 14) < 50");
-                                setAdvancedFormula("rsi(close, 14) < 50");
-                                syncRuleTree("rsi(close, 14) < 50");
-                                setScanError("");
                               }}
                             >
-                              Load pullback: rsi(close, 14) &lt; 50
+                              Switch to visual blocks
                             </button>
+                          </div>
+                          <code className="ve-synced-rule-code">
+                            {advancedFormula}
+                          </code>
+                          {blockSwitchWarning ? (
+                            <div
+                              className="ve-amber-notice"
+                              role="status"
+                              style={{ marginTop: 2 }}
+                            >
+                              {blockSwitchWarning}
+                            </div>
+                          ) : (
+                            <span
+                              className="x1-caption"
+                              style={{ fontSize: "0.78rem" }}
+                            >
+                              Synchronized 1:1 with the Rule expression editor
+                              below. Edit crossover or multi-indicator formulas
+                              directly in DSL.
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      <div className="x54-field-group">
+                        <label
+                          className="x54-field-label"
+                          htmlFor="ss-v3-adv-formula"
+                        >
+                          <span>Rule expression</span>
+                          <span
+                            className={
+                              "x51-pill " +
+                              (formulaCompile.ok
+                                ? "x51-pill-green"
+                                : "x51-pill-amber")
+                            }
+                            style={{ fontSize: "0.75rem" }}
+                          >
+                            {formulaCompile.ok
+                              ? `Valid · ${formulaCompile.minBars} bars min`
+                              : "Check syntax"}
+                          </span>
+                        </label>
+                        <textarea
+                          id="ss-v3-adv-formula"
+                          name="advancedFormula"
+                          rows={2}
+                          aria-invalid={!formulaCompile.ok}
+                          placeholder="e.g. close > ema(close, 20) and rsi(close, 14) < 65"
+                          className="x54-name-input ss-v31-mono-input"
+                          value={advancedFormula}
+                          onChange={(e) => {
+                            const nextFormula = e.target.value;
+                            userInteractedRef.current = true;
+                            setAdvancedFormula(nextFormula);
+                            setScanError("");
+                            setBlockSwitchWarning("");
+                            if (!nameManualRef.current) {
+                              setName(deriveSoulNameFromFormula(nextFormula));
+                            }
+                            const parsedTree = treeFromFormula(nextFormula);
+                            if (parsedTree) {
+                              setTree(parsedTree);
+                              setDslTreeSynced(true);
+                            } else {
+                              setDslTreeSynced(false);
+                            }
+                          }}
+                        />
+                        <span
+                          className="x1-caption"
+                          style={{ fontSize: "0.78rem" }}
+                        >
+                          Syntax: <code>close</code>,{" "}
+                          <code>ema(close, 20)</code>,{" "}
+                          <code>sma(close, 50)</code>,{" "}
+                          <code>rsi(close, 14)</code>,{" "}
+                          <code>macd(close, 12, 26)</code>,{" "}
+                          <code>crossesAbove(a, b)</code>, <code>volume</code>,{" "}
+                          <code>lag(x, 1)</code>
+                        </span>
+                        {!formulaCompile.ok && (
+                          <p className="x54-inline-error" role="alert">
+                            {formulaCompile.error}
+                          </p>
+                        )}
+                        {formulaCompile.ok && activeFormulaNeedsOhlc && (
+                          <div
+                            className="ve-amber-notice"
+                            role="status"
+                            style={{ marginTop: 6 }}
+                          >
+                            Requires OHLC data — IndianAPI daily history
+                            supplies Close + Volume only, so OHLC indicators
+                            (ATR, ADX, Stochastic, Supertrend, MFI) evaluate as
+                            unavailable on exchange feeds.
                           </div>
                         )}
                       </div>
-                    ) : null}
-                    {sortedEvaluated.length > 0 && (
-                      <EvaluatedSnapshot title="Evaluated Market Snapshot"
-                        itemCount={`${sortedEvaluated.length} ${sortedEvaluated.length === 1 ? "instrument" : "instruments"}`}
-                        rows={sortedEvaluated} expanded={showSnapshotTable}
-                        onToggle={() => setUniverseTableOpen(!showSnapshotTable)} openAsset={openAsset} />
+                    </>
+                  ) : null}
+                </div>
+              )}
+              {scanTier === "ADVANCED" && (
+                <div className="x54-field-group">
+                  <label className="x54-field-label" htmlFor="ss-v3-soul-name">
+                    <span>Soul Name</span>
+                  </label>
+                  <input
+                    id="ss-v3-soul-name"
+                    ref={nameRef}
+                    name="soulName"
+                    type="text"
+                    className="x54-name-input"
+                    value={name}
+                    maxLength={100}
+                    aria-invalid={nameError ? true : undefined}
+                    aria-describedby={
+                      nameError ? "ss-v3-soul-name-error" : undefined
+                    }
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      nameManualRef.current = nextVal.trim().length > 0;
+                      setName(nextVal);
+                      setNameError("");
+                    }}
+                    placeholder="Name your Soul scan"
+                  />
+                  {nameError && (
+                    <p
+                      id="ss-v3-soul-name-error"
+                      className="x54-inline-error"
+                      role="alert"
+                    >
+                      {nameError}
+                    </p>
+                  )}
+                </div>
+              )}
+              {!isDrawMode &&
+                activeQuotaExhausted &&
+                activeQuotaLimitMessage && (
+                  <div
+                    className="ve-amber-notice"
+                    role="status"
+                    style={{ margin: 0 }}
+                  >
+                    {activeQuotaLimitMessage}
+                  </div>
+                )}
+              {scanError && (
+                <div className="x1-callout" role="alert" style={{ margin: 0 }}>
+                  <div style={{ marginBottom: scanErrorRetryable ? 8 : 0 }}>
+                    <strong>
+                      {scanPhase === "BLOCKED"
+                        ? "Scan unavailable · 0 quota charged"
+                        : scanPhase === "CANCELED"
+                          ? "Scan wait canceled"
+                          : "Scan could not complete"}
+                    </strong>
+                    <div style={{ marginTop: 4 }}>{scanError}</div>
+                  </div>
+                  {scanErrorRetryable && (
+                    <button
+                      type="button"
+                      className="x1-secondary"
+                      disabled={
+                        sessionPending ||
+                        busy ||
+                        (authenticated && exchangeScopeUnavailable)
+                      }
+                      onClick={() => void executeScan()}
+                    >
+                      <RefreshCw size={14} aria-hidden="true" />
+                      <span>Retry scan</span>
+                    </button>
+                  )}
+                </div>
+              )}
+              {(!isDrawMode || busy) && (
+                <div className="ss-v31-run-row" data-scan-phase={scanPhase}>
+                  <button
+                    type="button"
+                    className={
+                      "ss-v3-run-cta ve-primary-cta" +
+                      (busy ? " is-running" : "")
+                    }
+                    disabled={
+                      sessionPending ||
+                      busy ||
+                      activeQuotaExhausted ||
+                      (authenticated && exchangeScopeUnavailable) ||
+                      watchlistEmptyBlocked
+                    }
+                    title={
+                      activeQuotaExhausted
+                        ? activeQuotaLimitMessage
+                        : watchlistEmptyBlocked
+                          ? "Add at least one instrument to your Watchlist or switch Source to Nifty 50"
+                          : undefined
+                    }
+                    aria-busy={sessionPending || busy}
+                    onClick={() => void executeScan()}
+                  >
+                    {busy && (
+                      <RefreshCw
+                        size={15}
+                        aria-hidden="true"
+                        className="ss-x3-spin-icon"
+                      />
                     )}
-                  </>
-                );
-              })()
-            ) : authenticated && selectedScanId && !linked ? (
-              <WorkspaceSkeleton label="Loading the selected scan…" kind="panel" />
-            ) : authenticated && selectedScanId ? (
-              <Empty title="Selected scan unavailable">
-                <button type="button" className="x1-secondary" onClick={() => setLinkedScan(null)}>Try again</button>
-              </Empty>
-            ) : (
-              <Empty title={exchangeScopeUnavailable ? "Nifty 50 data unavailable" : "Ready for your first scan"}>
-                {!authenticated
-                  ? `Scan all 50 Nifty 50 stocks with any Classic preset right now (${TIMEFRAME_LABEL[interval] ?? interval}), or sign in to save scans and run Advanced rules.`
-                  : exchangeScopeUnavailable
-                    ? "Check Source for the current Nifty 50 readiness and available scope."
-                    : `${scanTier === "CLASSIC" ? "Classic" : isDrawMode ? "Pattern Scan" : "Advanced"} mode on ${scanSource === "MY_WATCHLIST" ? "Watchlist" : "Nifty 50"} (${TIMEFRAME_LABEL[interval] ?? interval}) — run a scan to see your Top 8 Picks.`}
-              </Empty>
-            )}
-          </section>
-          <details className="ve-soul-memory-footer">
-            <summary>Soul Memory · Same-day scan evidence &amp; ranking order</summary>
-            <div className="ve-soul-memory-footer-body">
-              <SoulMemoryStrip
-                authenticated={authenticated}
-                enabled={soulMemoryEnabled}
-                onToggle={setSoulMemoryEnabled}
-                refreshNonce={soulMemoryRefreshNonce}
-              />
+                    <span>
+                      {sessionPending
+                        ? "Checking session…"
+                        : !authenticated
+                          ? scanTier === "CLASSIC" && scanSource === "MARKET"
+                            ? "Run Scan on Nifty 50"
+                            : "Sign in to run this scan"
+                          : busy
+                            ? "Scanning Nifty 50 bars…"
+                            : scanSource === "MY_WATCHLIST"
+                              ? "Run Scan on Watchlist"
+                              : "Run Scan on Nifty 50"}
+                    </span>
+                    {!sessionPending && !busy && (
+                      <ArrowRight size={17} aria-hidden="true" />
+                    )}
+                  </button>
+                  {busy && (
+                    <button
+                      type="button"
+                      className="x1-secondary ss-v31-cancel-btn"
+                      disabled={cancelPending}
+                      onClick={() => void handleCancelScan()}
+                    >
+                      <X size={15} aria-hidden="true" />
+                      <span>{cancelPending ? "Cancelling…" : "Cancel"}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </section>
+            <div className="ve-strategy-results-col">
+              <section
+                ref={resultsRef}
+                className="ss-v3-results-card"
+                aria-labelledby="ss-v3-results-heading"
+              >
+                <div>
+                  <h2
+                    id="ss-v3-results-heading"
+                    tabIndex={-1}
+                    className="ss-v3-results-title ss-v31-heading-white"
+                  >
+                    Scan Results
+                  </h2>
+                  {busy && runningContext ? (
+                    (() => {
+                      const selectedCount = activeJob?.coverage?.selected ?? 0;
+                      const checkedCount =
+                        selectedCount > 0
+                          ? Math.max(
+                              0,
+                              selectedCount -
+                                (activeJob?.coverage?.deferred ?? 0),
+                            )
+                          : 0;
+                      const realPct =
+                        selectedCount > 0
+                          ? Math.round((checkedCount / selectedCount) * 100)
+                          : null;
+                      return (
+                        <div
+                          className="ss-scan-running ve-scan-progress-surface"
+                          data-scan-phase={scanPhase}
+                        >
+                          <div
+                            className="ve-scan-progress-head"
+                            role="status"
+                            aria-live="polite"
+                          >
+                            <span>
+                              Evaluating {runningContext.name} ·{" "}
+                              {runningContext.sourceLabel} ·{" "}
+                              {runningContext.timeframeLabel}
+                            </span>
+                            <strong>
+                              {realPct !== null
+                                ? `${checkedCount}/${selectedCount} (${realPct}%)`
+                                : "Evaluating bars…"}
+                            </strong>
+                          </div>
+                          <div
+                            className="ve-scan-track"
+                            role="progressbar"
+                            aria-label="Checked instruments"
+                            aria-valuemin={0}
+                            aria-valuemax={
+                              selectedCount > 0 ? selectedCount : undefined
+                            }
+                            aria-valuenow={
+                              selectedCount > 0 ? checkedCount : undefined
+                            }
+                          >
+                            <div
+                              className={
+                                "ve-scan-fill" +
+                                (realPct === null ? " is-indeterminate" : "")
+                              }
+                              style={
+                                realPct !== null
+                                  ? {
+                                      width: `${Math.max(4, Math.min(100, realPct))}%`,
+                                    }
+                                  : undefined
+                              }
+                            />
+                          </div>
+                        </div>
+                      );
+                    })()
+                  ) : activeScan ? (
+                    <div className="ss-v3-results-context">
+                      <strong>{activeScan.name}</strong>
+                      <p>
+                        {activeScan.mode === "SIMPLE" ? "Classic" : "Advanced"}{" "}
+                        ·{" "}
+                        {sourceBadgeLabel(
+                          (
+                            activeScan.payload as {
+                              research?: { universePreset?: string };
+                            }
+                          ).research?.universePreset,
+                          (activeScan.payload as { source?: string }).source,
+                        )}{" "}
+                        ·{" "}
+                        {TIMEFRAME_LABEL[
+                          (
+                            activeScan.payload as {
+                              research?: { interval?: string };
+                            }
+                          ).research?.interval ??
+                            activeScan.payload.interval ??
+                            "1d"
+                        ] ?? "Daily"}{" "}
+                        ·{" "}
+                        {moment(
+                          activeScan.payload.results?.asOf ??
+                            activeScan.created_at,
+                        )}
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="ss-v3-results-context">
+                      {authenticated && selectedScanId
+                        ? "Saved scan"
+                        : "Run a scan to see matching stocks here."}
+                    </p>
+                  )}
+                </div>
+                {busy ? (
+                  <WorkspaceSkeleton
+                    label="Fetching authorized bars and evaluating rule…"
+                    kind="panel"
+                  />
+                ) : activeScan ? (
+                  (() => {
+                    const res = activeScan.payload.results;
+                    const allRows = res?.results ?? [];
+                    const matchedRaw = allRows.filter(
+                      (r) => r.status === "PASS",
+                    );
+                    const evaluatedRows = allRows.filter(
+                      (r) => r.status === "PASS" || r.status === "FAIL",
+                    );
+                    const soulMemoryPayload = (
+                      activeScan.payload as {
+                        soulMemory?: {
+                          status?: string;
+                          rankings?: {
+                            instrumentId: string;
+                            researchRankingIndex?: number;
+                            score?: number;
+                          }[];
+                        };
+                      }
+                    ).soulMemory;
+                    const soulScoreById = new Map<string, number>();
+                    for (const rk of soulMemoryPayload?.rankings ?? []) {
+                      const score =
+                        typeof rk.researchRankingIndex === "number"
+                          ? rk.researchRankingIndex
+                          : rk.score;
+                      if (typeof score === "number" && Number.isFinite(score)) {
+                        soulScoreById.set(rk.instrumentId, score);
+                      }
+                    }
+                    const scanFormula = activeScan.payload.rule?.formula ?? "";
+                    const analysisById = new Map<
+                      string,
+                      ReturnType<typeof computeSignalAnalysis>
+                    >();
+                    for (const row of matchedRaw) {
+                      analysisById.set(
+                        row.instrumentId,
+                        computeSignalAnalysis(row.metrics, scanFormula),
+                      );
+                    }
+                    const enrichedMatched = matchedRaw.map((row) => ({
+                      ...row,
+                      signalScore:
+                        analysisById.get(row.instrumentId)?.score ?? 50,
+                    }));
+                    const sortedMatched = sortScanRows(
+                      enrichedMatched,
+                      resultSort,
+                    );
+                    const sortedEvaluated = sortScanRows(
+                      evaluatedRows,
+                      resultSort,
+                    );
+                    const outcomesWithheld =
+                      res?.matches === null ||
+                      allRows.some((row) => row.status === "WITHHELD");
+                    const nonMatchCount = outcomesWithheld
+                      ? evaluatedRows.length - matchedRaw.length
+                      : res?.failed;
+                    const unknownCount = res?.unknown ?? 0;
+                    const totalMatchesCount = outcomesWithheld
+                      ? sortedMatched.length
+                      : Math.max(sortedMatched.length, res?.matches ?? 0);
+                    const evaluatedTotalCount = Math.max(
+                      evaluatedRows.length,
+                      res?.eligible ?? 0,
+                    );
+                    const displayedMatched =
+                      showAllMatches || sortedMatched.length <= 8
+                        ? sortedMatched
+                        : sortedMatched.slice(0, 8);
+                    const accounting = (
+                      activeScan.payload as {
+                        preflight?: {
+                          accounting?: {
+                            discovered?: number;
+                            deferred?: number;
+                            excluded?: number;
+                            coveragePct?: number;
+                          };
+                        };
+                      }
+                    ).preflight?.accounting;
+                    const deferredCount = accounting?.deferred ?? 0;
+                    const excludedCount = Math.max(
+                      0,
+                      (accounting?.excluded ?? 0) - deferredCount,
+                    );
+                    const isSingleBarCross =
+                      /\bcrosses(?:above|below)\s*\(/i.test(scanFormula);
+                    const serverBreadth = activeScan.payload.breadth;
+                    // Deterministic market breadth from real evaluated bars (prefer server summary for compacted Nifty 50 scans)
+                    let upCount = serverBreadth?.up ?? 0;
+                    let downCount = serverBreadth?.down ?? 0;
+                    let flatCount = serverBreadth?.flat ?? 0;
+                    let aboveEmaCount = serverBreadth?.aboveEma20 ?? 0;
+                    let emaTotal = serverBreadth?.emaTotal ?? 0;
+                    let rsiSum = 0;
+                    let rsiCount = 0;
+                    if (!serverBreadth) {
+                      for (const row of evaluatedRows) {
+                        const m = row.metrics;
+                        if (!m) continue;
+                        if (m.changeDirection === 1) upCount++;
+                        else if (m.changeDirection === -1) downCount++;
+                        else if (m.changeDirection === 0) flatCount++;
+                        else if (typeof m.changePct === "number") {
+                          if (m.changePct > 0) upCount++;
+                          else if (m.changePct < 0) downCount++;
+                          else flatCount++;
+                        }
+                        if (m.aboveEma20 === 1 || m.aboveEma20 === 0) {
+                          emaTotal++;
+                          if (m.aboveEma20 === 1) aboveEmaCount++;
+                        } else if (
+                          typeof m.close === "number" &&
+                          typeof m.ema20 === "number"
+                        ) {
+                          emaTotal++;
+                          if (m.close > m.ema20) aboveEmaCount++;
+                        } else if (typeof m.distEma20Pct === "number") {
+                          emaTotal++;
+                          if (m.distEma20Pct > 0) aboveEmaCount++;
+                        }
+                        if (typeof m.rsi14 === "number") {
+                          rsiSum += m.rsi14;
+                          rsiCount++;
+                        }
+                      }
+                    }
+                    const avgRsi = serverBreadth
+                      ? serverBreadth.avgRsi
+                      : rsiCount > 0
+                        ? rsiSum / rsiCount
+                        : null;
+                    const watchlistSet = new Set(watchlistItems);
+                    const showSnapshotTable =
+                      universeTableOpen ??
+                      (sortedMatched.length === 0 &&
+                        sortedEvaluated.length > 0);
+                    return (
+                      <>
+                        {activeScanStale && (
+                          <div
+                            className="ve-amber-notice"
+                            role="status"
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              gap: 10,
+                              flexWrap: "wrap",
+                            }}
+                          >
+                            <span>
+                              Showing previous scan — click Run Scan to update
+                              for your current Source, Mode, or Timeframe.
+                            </span>
+                            <button
+                              type="button"
+                              className="ss-v31-tool-btn ve-secondary-action"
+                              disabled={
+                                busy ||
+                                sessionPending ||
+                                watchlistEmptyBlocked ||
+                                (authenticated && exchangeScopeUnavailable)
+                              }
+                              onClick={() => void executeScan()}
+                            >
+                              <RefreshCw size={13} aria-hidden="true" />
+                              <span>Run Scan</span>
+                            </button>
+                          </div>
+                        )}
+                        <div className="ss-v32-results-headline">
+                          <div className="ve-picks-head-copy">
+                            <div className="ss-v3-results-count">
+                              {outcomesWithheld
+                                ? "Match totals withheld"
+                                : res?.eligible === 0
+                                  ? "No eligible instruments"
+                                  : sortedMatched.length > 8
+                                    ? showAllMatches
+                                      ? `All ${sortedMatched.length} Matches`
+                                      : "Top 8 Picks"
+                                    : sortedMatched.length > 0
+                                      ? `Top ${sortedMatched.length} Pick${sortedMatched.length === 1 ? "" : "s"}`
+                                      : "0 matches found"}
+                            </div>
+                            {!outcomesWithheld && sortedMatched.length > 0 && (
+                              <p className="ve-picks-sub">
+                                {sortedMatched.length > 8 && !showAllMatches
+                                  ? `Best 8 of ${totalMatchesCount} matches · Scanned ${evaluatedTotalCount} NSE stocks`
+                                  : `Showing ${displayedMatched.length} of ${totalMatchesCount} match${totalMatchesCount === 1 ? "" : "es"} · Scanned ${evaluatedTotalCount} NSE stocks`}
+                              </p>
+                            )}
+                          </div>
+                          {allRows.some((row) => row.status !== "WITHHELD") && (
+                            <div className="ss-v32-results-controls">
+                              <label
+                                className="ss-v32-sort-wrap"
+                                htmlFor="ss-v32-result-sort"
+                              >
+                                <span className="x2-sr-only">
+                                  Sort scan results
+                                </span>
+                                <select
+                                  id="ss-v32-result-sort"
+                                  className="ss-v32-sort-select"
+                                  value={resultSort}
+                                  onChange={(e) =>
+                                    setResultSort(e.target.value as ScanSortKey)
+                                  }
+                                >
+                                  <option value="score_desc">
+                                    Sort: Signal Strength Score
+                                  </option>
+                                  <option value="move_desc">
+                                    Sort: Best Move %
+                                  </option>
+                                  <option value="move_asc">
+                                    Sort: Weakest Move %
+                                  </option>
+                                  <option value="vol_desc">
+                                    Sort: Volume Surge
+                                  </option>
+                                  <option value="rsi_asc">
+                                    Sort: RSI Low → High
+                                  </option>
+                                  <option value="rsi_desc">
+                                    Sort: RSI High → Low
+                                  </option>
+                                  <option value="range_desc">
+                                    Sort: Near 20-Bar High
+                                  </option>
+                                  <option value="range_asc">
+                                    Sort: Near 20-Bar Low
+                                  </option>
+                                  <option value="symbol_asc">
+                                    Sort: Symbol A–Z
+                                  </option>
+                                </select>
+                              </label>
+                              <button
+                                type="button"
+                                className="ss-v31-tool-btn ve-secondary-action"
+                                onClick={() => {
+                                  exportScanResultsCsv(activeScan);
+                                  notify(
+                                    "Downloaded CSV with verified scan metrics.",
+                                  );
+                                }}
+                              >
+                                <Download size={14} aria-hidden="true" />
+                                <span>Export CSV</span>
+                              </button>
+                              {authenticated &&
+                                activeScan.digest !== "preview" && (
+                                  <button
+                                    type="button"
+                                    className="ss-v31-tool-btn ve-primary-emerald"
+                                    disabled={publishingId === activeScan.id}
+                                    onClick={() =>
+                                      setPublishDraft({
+                                        scan: activeScan,
+                                        title: activeScan.name,
+                                        audience: "PUBLIC",
+                                      })
+                                    }
+                                  >
+                                    <Share2 size={14} aria-hidden="true" />
+                                    <span>
+                                      {publishingId === activeScan.id
+                                        ? "Publishing…"
+                                        : "Publish to Community"}
+                                    </span>
+                                  </button>
+                                )}
+                            </div>
+                          )}
+                        </div>
+                        {activeScan.redaction?.applied && (
+                          <p
+                            className="x1-caption"
+                            role="note"
+                            style={{ margin: "4px 0 8px" }}
+                          >
+                            {activeScan.redaction.reason ||
+                              "Raw exchange prices are withheld by data licence; showing permitted derived scan outcomes only."}
+                          </p>
+                        )}
+                        {/* Truthful Disjoint Breakdown (never labels non-matches as "Failed"!) */}
+                        <div
+                          className="ss-v31-breakdown-row"
+                          aria-label="Scan coverage breakdown"
+                        >
+                          {(!outcomesWithheld || sortedMatched.length > 0) && (
+                            <span className="ss-v31-stat-chip is-pos">
+                              {outcomesWithheld ? "Visible matches" : "Matched"}
+                              : {totalMatchesCount}
+                            </span>
+                          )}
+                          {typeof nonMatchCount === "number" &&
+                            (!outcomesWithheld || nonMatchCount > 0) && (
+                              <span className="ss-v31-stat-chip">
+                                {outcomesWithheld
+                                  ? "Visible non-matches:"
+                                  : "Did not match:"}{" "}
+                                {nonMatchCount}
+                              </span>
+                            )}
+                          {unknownCount > 0 && (
+                            <span className="ss-v31-stat-chip">
+                              Insufficient data: {unknownCount}
+                            </span>
+                          )}
+                          {deferredCount > 0 && (
+                            <span className="ss-v31-stat-chip">
+                              Deferred: {deferredCount}
+                            </span>
+                          )}
+                          {excludedCount > 0 && (
+                            <span className="ss-v31-stat-chip">
+                              Unavailable: {excludedCount}
+                            </span>
+                          )}
+                          {typeof accounting?.coveragePct === "number" &&
+                            accounting.discovered &&
+                            accounting.discovered > 0 && (
+                              <span className="ss-v31-stat-chip">
+                                Coverage: {accounting.coveragePct.toFixed(0)}% (
+                                {res?.eligible ?? 0}/{accounting.discovered})
+                              </span>
+                            )}
+                        </div>
+                        {/* Market Breadth Strip derived strictly from real evaluated bars */}
+                        {(upCount + downCount + flatCount > 0 ||
+                          emaTotal > 0 ||
+                          avgRsi !== null) && (
+                          <div
+                            className="ss-v32-breadth-bar"
+                            aria-label="Scanned universe breadth"
+                          >
+                            <span className="ss-v32-breadth-label">
+                              <Activity size={14} aria-hidden="true" />
+                              <span>Universe Breadth</span>
+                            </span>
+                            {upCount + downCount + flatCount > 0 && (
+                              <span className="ss-v32-breadth-item">
+                                <strong className="ss-v31-delta is-pos">
+                                  {upCount} Up
+                                </strong>
+                                <span className="x1-caption"> · </span>
+                                <strong className="ss-v31-delta is-neg">
+                                  {downCount} Down
+                                </strong>
+                                <span className="x1-caption"> · </span>
+                                <strong>{flatCount} Flat</strong>
+                              </span>
+                            )}
+                            {emaTotal > 0 && (
+                              <span className="ss-v32-breadth-item">
+                                <strong>
+                                  {aboveEmaCount}/{emaTotal}
+                                </strong>{" "}
+                                above EMA(20)
+                              </span>
+                            )}
+                            {avgRsi !== null && (
+                              <span className="ss-v32-breadth-item">
+                                Avg RSI(14):{" "}
+                                <strong>{avgRsi.toFixed(1)}</strong>
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        {displayedMatched.length > 0 ? (
+                          <>
+                            <div
+                              className="ss-v3-match-list ve-picks-list"
+                              role="list"
+                            >
+                              {displayedMatched.map((item, matchIdx) => {
+                                const [venue, sym] = item.instrumentId.includes(
+                                  ":",
+                                )
+                                  ? item.instrumentId.split(":", 2)
+                                  : ["NSE", item.instrumentId];
+                                const meta = NIFTY_50_BY_ID.get(
+                                  item.instrumentId,
+                                );
+                                const m = item.metrics;
+                                const analysis =
+                                  analysisById.get(item.instrumentId) ??
+                                  computeSignalAnalysis(m, scanFormula);
+                                const inWatchlist = watchlistSet.has(
+                                  item.instrumentId,
+                                );
+                                const scoreExpanded =
+                                  openScoreId === item.instrumentId;
+                                const moveTone =
+                                  typeof m?.changePct === "number"
+                                    ? m.changePct > 0
+                                      ? "is-pos"
+                                      : m.changePct < 0
+                                        ? "is-neg"
+                                        : "is-flat"
+                                    : "is-flat";
+                                const hasRange =
+                                  typeof m?.low20 === "number" &&
+                                  typeof m?.high20 === "number" &&
+                                  typeof m?.rangePosPct === "number";
+                                const scoreTone =
+                                  analysis.score >= 75
+                                    ? "is-strong"
+                                    : analysis.score >= 55
+                                      ? "is-mid"
+                                      : "is-cautious";
+                                const breakdownTooltip = analysis.breakdown
+                                  .volumeRenormalized
+                                  ? `Signal Strength ${analysis.score}/100 (re-normalized without Volume) · Trigger ${analysis.breakdown.triggerStrength}/30 · Vol: N/A · Trend ${analysis.breakdown.trendAlignment}/25 · Overhead Room ${analysis.breakdown.overheadRoom}/20`
+                                  : `Signal Strength ${analysis.score}/100 · Trigger ${analysis.breakdown.triggerStrength}/30 · Volume ${analysis.breakdown.volumeConfirmation}/25 · Trend ${analysis.breakdown.trendAlignment}/25 · Overhead Room ${analysis.breakdown.overheadRoom}/20`;
+                                return (
+                                  <article
+                                    key={item.instrumentId}
+                                    role="listitem"
+                                    className="ss-v3-match-item ve-pick-card ss-x3-stagger-item"
+                                    style={
+                                      {
+                                        "--stagger-i": Math.min(matchIdx, 10),
+                                      } as React.CSSProperties
+                                    }
+                                  >
+                                    {/* Row 1: Identity & Move */}
+                                    <div className="ve-pick-row1">
+                                      <div className="ve-pick-identity">
+                                        <span className="ve-rank-pill">
+                                          #{matchIdx + 1}
+                                        </span>
+                                        <div className="ve-pick-name-wrap">
+                                          <div className="ve-pick-sym-line">
+                                            <button
+                                              type="button"
+                                              className="x1-text-button ss-v32-sym-btn"
+                                              onClick={() =>
+                                                openAsset(item.instrumentId)
+                                              }
+                                            >
+                                              <strong>{sym}</strong>
+                                            </button>
+                                            {meta?.sector ? (
+                                              <span className="ve-sector-tag">
+                                                {meta.sector}
+                                              </span>
+                                            ) : (
+                                              <span className="ve-sector-tag">
+                                                {venue}
+                                              </span>
+                                            )}
+                                            {typeof item.patternFit ===
+                                              "number" && (
+                                              <span className="ss-v31-teal-pill">
+                                                Fit {item.patternFit.toFixed(0)}
+                                                %
+                                              </span>
+                                            )}
+                                          </div>
+                                          {meta?.name && (
+                                            <span className="ve-pick-company">
+                                              {meta.name}
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+                                      {typeof m?.close === "number" && (
+                                        <div className="ss-v32-price-col">
+                                          <span className="ss-v32-price-val">
+                                            {formatScanPrice(
+                                              item.instrumentId,
+                                              m.close,
+                                            )}
+                                          </span>
+                                          {typeof m.changePct === "number" && (
+                                            <span
+                                              className={`ss-v31-delta ${moveTone}`}
+                                            >
+                                              {formatSignedPct(m.changePct)}
+                                            </span>
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
+                                    {/* Row 2: Strength & Plain-English Trigger */}
+                                    <div className="ve-pick-row2">
+                                      <p className="ve-pick-summary">
+                                        {analysis.summaryLine}
+                                      </p>
+                                      <button
+                                        type="button"
+                                        className={`ve-score-pill ${scoreTone}`}
+                                        aria-expanded={scoreExpanded}
+                                        title={breakdownTooltip}
+                                        onClick={() =>
+                                          setOpenScoreId((prev) =>
+                                            prev === item.instrumentId
+                                              ? null
+                                              : item.instrumentId,
+                                          )
+                                        }
+                                      >
+                                        <span>Score {analysis.score}</span>
+                                      </button>
+                                    </div>
+                                    {scoreExpanded && (
+                                      <div
+                                        className="ve-score-breakdown"
+                                        role="region"
+                                        aria-label="Signal strength score breakdown"
+                                      >
+                                        <span>
+                                          Trigger{" "}
+                                          <strong>
+                                            {analysis.breakdown.triggerStrength}
+                                            /30
+                                          </strong>
+                                        </span>
+                                        <span>
+                                          Volume{" "}
+                                          <strong>
+                                            {analysis.breakdown
+                                              .volumeRenormalized
+                                              ? "N/A (re-normalized)"
+                                              : `${analysis.breakdown.volumeConfirmation}/25`}
+                                          </strong>
+                                        </span>
+                                        <span>
+                                          Trend{" "}
+                                          <strong>
+                                            {analysis.breakdown.trendAlignment}
+                                            /25
+                                          </strong>
+                                        </span>
+                                        <span>
+                                          Room{" "}
+                                          <strong>
+                                            {analysis.breakdown.overheadRoom}/20
+                                          </strong>
+                                        </span>
+                                        {soulMemoryEnabled &&
+                                          soulScoreById.has(
+                                            item.instrumentId,
+                                          ) && (
+                                            <span>
+                                              Memory{" "}
+                                              <strong>
+                                                {Math.round(
+                                                  soulScoreById.get(
+                                                    item.instrumentId,
+                                                  )!,
+                                                )}
+                                              </strong>
+                                            </span>
+                                          )}
+                                      </div>
+                                    )}
+                                    {/* Row 3: Key Levels & Difficulty/Risk Check Bar */}
+                                    {(hasRange ||
+                                      analysis.cautions.length > 0 ||
+                                      analysis.cleanTrendVolume) && (
+                                      <div className="ve-pick-row3">
+                                        {hasRange && m && (
+                                          <div className="ve-range-check">
+                                            <div className="ve-range-labels">
+                                              <span>
+                                                {!analysis.hasOhlc
+                                                  ? "20D Close Low"
+                                                  : "20D Support"}{" "}
+                                                <strong>
+                                                  {formatScanPrice(
+                                                    item.instrumentId,
+                                                    m.low20,
+                                                  )}
+                                                </strong>
+                                              </span>
+                                              <span>
+                                                Now{" "}
+                                                <strong>
+                                                  {formatScanPrice(
+                                                    item.instrumentId,
+                                                    m.close,
+                                                  )}
+                                                </strong>
+                                              </span>
+                                              <span>
+                                                {!analysis.hasOhlc
+                                                  ? "20D Close High"
+                                                  : "20D Resistance"}{" "}
+                                                <strong>
+                                                  {formatScanPrice(
+                                                    item.instrumentId,
+                                                    m.high20,
+                                                  )}
+                                                </strong>
+                                              </span>
+                                            </div>
+                                            <div
+                                              className="ve-range-track"
+                                              aria-hidden="true"
+                                            >
+                                              <span
+                                                className="ve-range-fill"
+                                                style={{
+                                                  width: `${Math.min(100, Math.max(4, m.rangePosPct!))}%`,
+                                                }}
+                                              />
+                                              <span
+                                                className="ve-range-dot"
+                                                style={{
+                                                  left: `${Math.min(98, Math.max(2, m.rangePosPct!))}%`,
+                                                }}
+                                              />
+                                            </div>
+                                          </div>
+                                        )}
+                                        {(analysis.cautions.length > 0 ||
+                                          analysis.cleanTrendVolume) && (
+                                          <div className="ve-risk-tags">
+                                            {analysis.cautions.map((tag) => (
+                                              <span
+                                                key={tag}
+                                                className="ve-caution-tag"
+                                              >
+                                                {tag}
+                                              </span>
+                                            ))}
+                                            {analysis.cleanTrendVolume && (
+                                              <span className="ve-clean-tag">
+                                                Clean Trend &amp; Volume
+                                              </span>
+                                            )}
+                                          </div>
+                                        )}
+                                      </div>
+                                    )}
+                                    {/* Row 4: Actions */}
+                                    <div className="ss-v32-match-actions ve-pick-row4">
+                                      <button
+                                        type="button"
+                                        className="ss-v31-tool-btn ve-secondary-action"
+                                        onClick={() =>
+                                          openAsset(item.instrumentId)
+                                        }
+                                      >
+                                        <LineChart
+                                          size={14}
+                                          aria-hidden="true"
+                                        />
+                                        <span>Chart</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className={
+                                          "ss-v31-tool-btn ve-secondary-action" +
+                                          (inWatchlist ? " is-teal-active" : "")
+                                        }
+                                        disabled={
+                                          addingWatchId === item.instrumentId ||
+                                          inWatchlist
+                                        }
+                                        onClick={() =>
+                                          void quickAddToWatchlist(
+                                            item.instrumentId,
+                                          )
+                                        }
+                                      >
+                                        {inWatchlist ? (
+                                          <>
+                                            <Check
+                                              size={14}
+                                              aria-hidden="true"
+                                            />
+                                            <span>In Watchlist</span>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <Plus
+                                              size={14}
+                                              aria-hidden="true"
+                                            />
+                                            <span>
+                                              {addingWatchId ===
+                                              item.instrumentId
+                                                ? "Adding…"
+                                                : "Watchlist"}
+                                            </span>
+                                          </>
+                                        )}
+                                      </button>
+                                      {item.reasons &&
+                                        item.reasons.length > 1 && (
+                                          <details className="ss-v32-proof-details">
+                                            <summary>Rule proof</summary>
+                                            <ul>
+                                              {item.reasons
+                                                .slice(0, 8)
+                                                .map((reason, idx) => (
+                                                  <li key={idx}>{reason}</li>
+                                                ))}
+                                            </ul>
+                                          </details>
+                                        )}
+                                    </div>
+                                  </article>
+                                );
+                              })}
+                            </div>
+                            {sortedMatched.length > 8 && (
+                              <button
+                                type="button"
+                                className="ve-secondary-action ve-show-all-btn"
+                                onClick={() => setShowAllMatches((v) => !v)}
+                              >
+                                {showAllMatches
+                                  ? "Show Top 8 Picks only"
+                                  : `Show all ${sortedMatched.length} matches`}
+                              </button>
+                            )}
+                          </>
+                        ) : !outcomesWithheld && (res?.eligible ?? 0) > 0 ? (
+                          <div className="ss-v32-zero-match-box">
+                            <p className="x1-caption" style={{ margin: 0 }}>
+                              Checked {res?.eligible ?? 0} eligible instrument
+                              {(res?.eligible ?? 0) === 1 ? "" : "s"} on
+                              completed bars — none satisfied this exact rule as
+                              of {moment(res?.asOf ?? activeScan.created_at)}.
+                              {isSingleBarCross
+                                ? " Crossover rules only fire on the exact bar of crossing."
+                                : ""}
+                            </p>
+                            {isSingleBarCross && (
+                              <div className="ss-v32-pivot-row">
+                                <button
+                                  type="button"
+                                  className="ss-v31-tool-btn"
+                                  onClick={() => {
+                                    setScanTier("CLASSIC");
+                                    setClassicCustomLabel(
+                                      "Close above EMA(20)",
+                                    );
+                                    setClassicFormula("close > ema(close, 20)");
+                                    setAdvancedFormula(
+                                      "close > ema(close, 20)",
+                                    );
+                                    syncRuleTree("close > ema(close, 20)");
+                                    setScanError("");
+                                  }}
+                                >
+                                  Load trend filter: close &gt; ema(close, 20)
+                                </button>
+                                <button
+                                  type="button"
+                                  className="ss-v31-tool-btn"
+                                  onClick={() => {
+                                    setScanTier("CLASSIC");
+                                    const matched = findClassicPresetByFormula(
+                                      "rsi(close, 14) < 50",
+                                    );
+                                    if (matched) {
+                                      setClassicPresetId(matched.id);
+                                      setClassicCustomLabel(null);
+                                    } else {
+                                      setClassicCustomLabel("RSI(14) below 50");
+                                    }
+                                    setClassicFormula("rsi(close, 14) < 50");
+                                    setAdvancedFormula("rsi(close, 14) < 50");
+                                    syncRuleTree("rsi(close, 14) < 50");
+                                    setScanError("");
+                                  }}
+                                >
+                                  Load pullback: rsi(close, 14) &lt; 50
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        ) : null}
+                        {sortedEvaluated.length > 0 && (
+                          <EvaluatedSnapshot
+                            title="Evaluated Market Snapshot"
+                            itemCount={`${sortedEvaluated.length} ${sortedEvaluated.length === 1 ? "instrument" : "instruments"}`}
+                            rows={sortedEvaluated}
+                            expanded={showSnapshotTable}
+                            onToggle={() =>
+                              setUniverseTableOpen(!showSnapshotTable)
+                            }
+                            openAsset={openAsset}
+                          />
+                        )}
+                      </>
+                    );
+                  })()
+                ) : authenticated && selectedScanId && !linked ? (
+                  <WorkspaceSkeleton
+                    label="Loading the selected scan…"
+                    kind="panel"
+                  />
+                ) : authenticated && selectedScanId ? (
+                  <Empty title="Selected scan unavailable">
+                    <button
+                      type="button"
+                      className="x1-secondary"
+                      onClick={() => setLinkedScan(null)}
+                    >
+                      Try again
+                    </button>
+                  </Empty>
+                ) : (
+                  <Empty
+                    title={
+                      exchangeScopeUnavailable
+                        ? "Nifty 50 data unavailable"
+                        : "Ready for your first scan"
+                    }
+                  >
+                    {!authenticated
+                      ? `Scan all 50 Nifty 50 stocks with any Classic preset right now (${TIMEFRAME_LABEL[interval] ?? interval}), or sign in to save scans and run Advanced rules.`
+                      : exchangeScopeUnavailable
+                        ? "Check Source for the current Nifty 50 readiness and available scope."
+                        : `${scanTier === "CLASSIC" ? "Classic" : isDrawMode ? "Pattern Scan" : "Advanced"} mode on ${scanSource === "MY_WATCHLIST" ? "Watchlist" : "Nifty 50"} (${TIMEFRAME_LABEL[interval] ?? interval}) — run a scan to see your Top 8 Picks.`}
+                  </Empty>
+                )}
+              </section>
+              <details className="ve-soul-memory-footer">
+                <summary>
+                  Soul Memory · Same-day scan evidence &amp; ranking order
+                </summary>
+                <div className="ve-soul-memory-footer-body">
+                  <SoulMemoryStrip
+                    authenticated={authenticated}
+                    enabled={soulMemoryEnabled}
+                    onToggle={setSoulMemoryEnabled}
+                    refreshNonce={soulMemoryRefreshNonce}
+                  />
+                </div>
+              </details>
             </div>
-          </details>
+            <GraveyardPanel
+              totalSavedCount={scans.length}
+              graveyardFilter={graveyardFilter}
+              setGraveyardFilter={setGraveyardFilter}
+              graveyardQuery={graveyardQuery}
+              setGraveyardQuery={setGraveyardQuery}
+              graveyardScans={graveyardScans}
+              expanded={graveyard.expanded}
+              hasMore={graveyard.hasMore}
+              loadingOlder={graveyard.loading}
+              olderFailed={graveyard.failed}
+              onToggleExpanded={() =>
+                graveyard.setExpanded(!graveyard.expanded)
+              }
+              onRetryOlder={graveyard.retry}
+              activeScanId={activeScan?.id ?? null}
+              publishingId={publishingId}
+              timeframeLabel={TIMEFRAME_LABEL}
+              onSelectScan={(scanId) => {
+                userInteractedRef.current = true;
+                setSelectedScanId(scanId);
+                const selected = scans.find((s) => s.id === scanId);
+                if (selected) {
+                  syncLeftPanelFromScan(selected);
+                }
+                setUniverseTableOpen(null);
+                setShowAllMatches(false);
+                setOpenScoreId(null);
+                resultsRef.current
+                  ?.querySelector<HTMLElement>("h2")
+                  ?.focus({ preventScroll: true });
+                resultsRef.current?.scrollIntoView({
+                  block: "start",
+                  behavior: "instant",
+                });
+              }}
+              onPublishScan={(s) => void publishScanToCommunity(s)}
+              onOpenReview={setReview}
+            />
           </div>
-          <GraveyardPanel
-            totalSavedCount={scans.length}
-            graveyardFilter={graveyardFilter}
-            setGraveyardFilter={setGraveyardFilter}
-            graveyardQuery={graveyardQuery}
-            setGraveyardQuery={setGraveyardQuery}
-            graveyardScans={graveyardScans}
-            expanded={graveyard.expanded}
-            hasMore={graveyard.hasMore}
-            loadingOlder={graveyard.loading}
-            olderFailed={graveyard.failed}
-            onToggleExpanded={() => graveyard.setExpanded(!graveyard.expanded)}
-            onRetryOlder={graveyard.retry}
-            activeScanId={activeScan?.id ?? null}
-            publishingId={publishingId}
-            timeframeLabel={TIMEFRAME_LABEL}
-            onSelectScan={(scanId) => {
-              setSelectedScanId(scanId);
-              setUniverseTableOpen(null);
-              setShowAllMatches(false);
-              setOpenScoreId(null);
-              resultsRef.current?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
-              resultsRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
-            }}
-            onPublishScan={(s) => void publishScanToCommunity(s)}
-            onOpenReview={setReview}
-          />
-        </div>
         </>
       )}
       {/* 50-Formula Picker Modal with Pinned Section First */}
@@ -2655,11 +3535,20 @@ export default function Strategy({
       />
       {/* Consolidated Guide & Limits Modal */}
       {guideOpen && (
-        <Modal title="Soul Scan Guide & Limits" onClose={() => setGuideOpen(false)}>
+        <Modal
+          title="Soul Scan Guide & Limits"
+          onClose={() => setGuideOpen(false)}
+        >
           <div className="x54-quota-popover" style={{ marginBottom: 14 }}>
             <strong>Daily scan allowance</strong>
             <div style={{ marginTop: 4 }}>
-              {quota ? <>{classicAllowance} (resets 00:00 IST) · {advancedAllowance}.</> : classicAllowance}
+              {quota ? (
+                <>
+                  {classicAllowance} (resets 00:00 IST) · {advancedAllowance}.
+                </>
+              ) : (
+                classicAllowance
+              )}
             </div>
             <div className="x1-caption" style={{ marginTop: 4 }}>
               Failed, invalid, or unentitled scans release their reservation and
@@ -2668,7 +3557,8 @@ export default function Strategy({
             </div>
           </div>
           <p className="x1-caption" style={{ marginTop: 0 }}>
-            All scans evaluate strictly on completed closed bars across Nifty 50 or your Watchlist.
+            All scans evaluate strictly on completed closed bars across Nifty 50
+            or your Watchlist.
           </p>
           <div style={{ marginBottom: 14 }}>
             <SoulMemoryStrip
@@ -2719,16 +3609,25 @@ export default function Strategy({
                 }
               />
             </label>
-            <div className="x56-formula-drawer" style={{ display: "grid", gap: 6 }}>
+            <div
+              className="x56-formula-drawer"
+              style={{ display: "grid", gap: 6 }}
+            >
               <div className="x1-caption">
                 <strong>Universe:</strong>{" "}
                 {sourceBadgeLabel(
-                  (publishDraft.scan.payload as { research?: { universePreset?: string } }).research?.universePreset,
+                  (
+                    publishDraft.scan.payload as {
+                      research?: { universePreset?: string };
+                    }
+                  ).research?.universePreset,
                   (publishDraft.scan.payload as { source?: string }).source,
                 )}{" "}
                 · <strong>Matches:</strong>{" "}
                 {publishDraft.scan.payload.results?.matches ??
-                  (publishDraft.scan.payload.results?.results ?? []).filter((r) => r.status === "PASS").length}
+                  (publishDraft.scan.payload.results?.results ?? []).filter(
+                    (r) => r.status === "PASS",
+                  ).length}
               </div>
               {publishDraft.scan.payload.rule?.formula && (
                 <code className="x56-formula-drawer-code">
@@ -2743,7 +3642,10 @@ export default function Strategy({
                 onChange={(e) =>
                   setPublishDraft((prev) =>
                     prev
-                      ? { ...prev, audience: e.target.value as "PUBLIC" | "FOLLOWERS" }
+                      ? {
+                          ...prev,
+                          audience: e.target.value as "PUBLIC" | "FOLLOWERS",
+                        }
                       : null,
                   )
                 }
@@ -2756,10 +3658,17 @@ export default function Strategy({
               <button
                 type="submit"
                 className="x1-primary"
-                disabled={publishingId === publishDraft.scan.id || publishDraft.title.trim().length < 3}
+                disabled={
+                  publishingId === publishDraft.scan.id ||
+                  publishDraft.title.trim().length < 3
+                }
               >
                 <Share2 size={15} aria-hidden="true" />
-                <span>{publishingId === publishDraft.scan.id ? "Publishing…" : "Publish Soul"}</span>
+                <span>
+                  {publishingId === publishDraft.scan.id
+                    ? "Publishing…"
+                    : "Publish Soul"}
+                </span>
               </button>
               <button
                 type="button"
@@ -2831,11 +3740,7 @@ export default function Strategy({
               Notes
               <textarea name="note" required maxLength={1000} />
             </label>
-            <button
-              type="submit"
-              className="x1-primary"
-              disabled={reviewBusy}
-            >
+            <button type="submit" className="x1-primary" disabled={reviewBusy}>
               {reviewBusy ? "Saving…" : "Save review"}
               <Check size={15} />
             </button>

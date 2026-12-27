@@ -5,6 +5,7 @@ import { AVATAR_CATALOG } from "../../../backend/services/profile/avatars";
 import { BANNER_PRESETS } from "../../../backend/services/profile/banners";
 import { APP_RELEASE } from "../../../backend/services/release-meta";
 import {
+  ADVANCED_DAILY_LIMIT,
   ADVANCED_ROLLING_LIMIT,
   CLASSIC_DAILY_LIMIT,
 } from "../../../backend/services/research/scan-quota";
@@ -14,11 +15,19 @@ export async function GET() {
   const indianApi = resolveIndianApiConfig();
   const readiness = await sharedUniverseReadiness().catch(() => null);
   const publicRedistribution = isPublicExchangeRedistributionEnabled();
-  const buildCommit = typeof process === "undefined" ? null : process.env.STRATEGIC_SOULS_BUILD_SHA ?? null;
+  const buildCommit =
+    typeof process === "undefined"
+      ? null
+      : (process.env.STRATEGIC_SOULS_BUILD_SHA ?? null);
   const workerVersionId = env.CF_VERSION_METADATA?.id ?? null;
-  const intradayIntervalsSupported = (readiness?.eligibleIntervals ?? []).filter(
+  const intradayIntervalsSupported = (
+    readiness?.eligibleIntervals ?? []
+  ).filter(
     (interval): interval is "30m" | "1h" | "3h" | "6h" =>
-      interval === "30m" || interval === "1h" || interval === "3h" || interval === "6h",
+      interval === "30m" ||
+      interval === "1h" ||
+      interval === "3h" ||
+      interval === "6h",
   );
   return Response.json(
     {
@@ -38,6 +47,7 @@ export async function GET() {
       exchangeVenues: 24,
       classicPresets: 50,
       classicDailyLimit: CLASSIC_DAILY_LIMIT,
+      advancedDailyLimit: ADVANCED_DAILY_LIMIT,
       advancedRollingLimit: ADVANCED_ROLLING_LIMIT,
       activeTimeframes: ["1d"],
       avatarPresets: AVATAR_CATALOG.length,
@@ -51,7 +61,8 @@ export async function GET() {
         publicOfficialReferences: true,
         indianApiConfigured: indianApi.configured,
         sharedCommercialMarketData:
-          publicRedistribution && (readiness?.status === "READY" || readiness?.status === "PARTIAL"),
+          publicRedistribution &&
+          (readiness?.status === "READY" || readiness?.status === "PARTIAL"),
         intradayIntervalsSupported,
         ohlcSupported: false,
         tradingExecutionEnabled: false,

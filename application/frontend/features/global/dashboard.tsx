@@ -48,7 +48,10 @@ import {
   type WorkspaceState,
   type Notice,
 } from "../../components/workspace/shared";
-import { IconPortfolio, IconWatchlist } from "../../components/workspace/ss-icons";
+import {
+  IconPortfolio,
+  IconWatchlist,
+} from "../../components/workspace/ss-icons";
 import { triggerGoFeedback } from "../../components/workspace/go-feedback";
 import { useAssetCatalog } from "../../components/workspace/asset-picker";
 import type {
@@ -134,8 +137,19 @@ type Props = {
   selectedAlert?: string;
   selectedEvent?: string;
 };
-type ResearchQuote = { id: string; name: string; assetClass: string; currency: string; providerId: string;
-  value: number; pctChange: number | null; changePct?: number | null; latestDate: string; quality: string; attribution: { label: string } };
+type ResearchQuote = {
+  id: string;
+  name: string;
+  assetClass: string;
+  currency: string;
+  providerId: string;
+  value: number;
+  pctChange: number | null;
+  changePct?: number | null;
+  latestDate: string;
+  quality: string;
+  attribution: { label: string };
+};
 export function assetName(id: string, data: MarketSnapshot | null) {
   return (
     [...(data?.quotes || []), ...(data?.yields || [])].find((q) => q.id === id)
@@ -208,12 +222,26 @@ export function AssetDialog({
         aria-label={`${assetName(id, data)} research`}
         tabIndex={-1}
       >
-        {showAlertControl && alertPanel && <div className="x1-actions x1-asset-actions">
-          <button type="button" className="x1-secondary" aria-expanded={alertPanel} onClick={() => setAlertPanel(false)}>
-            <Bell size={16} aria-hidden="true" /> Back to chart
-          </button>
-          <button type="button" className="x1-icon-button" aria-label="Close asset research" onClick={onClose}><X size={16} /></button>
-        </div>}
+        {showAlertControl && alertPanel && (
+          <div className="x1-actions x1-asset-actions">
+            <button
+              type="button"
+              className="x1-secondary"
+              aria-expanded={alertPanel}
+              onClick={() => setAlertPanel(false)}
+            >
+              <Bell size={16} aria-hidden="true" /> Back to chart
+            </button>
+            <button
+              type="button"
+              className="x1-icon-button"
+              aria-label="Close asset research"
+              onClick={onClose}
+            >
+              <X size={16} />
+            </button>
+          </div>
+        )}
         <Suspense
           fallback={
             <WorkspaceSkeleton
@@ -222,20 +250,30 @@ export function AssetDialog({
             />
           }
         >
-          {showAlertControl && alertPanel ? <PriceAlerts standalone instrument={id} openAsset={() => setAlertPanel(false)} /> : <AssetTerminal
-            id={id}
-            authenticated={authenticated}
-            inWatchlist={inWatchlist}
-            watchlistBusy={watchlistBusy}
-            onToggleWatchlist={onToggleWatchlist}
-            onOpenAlerts={showAlertControl ? () => setAlertPanel(true) : undefined}
-            eventContext={eventContext}
-            onSelectAsset={onSelectAsset}
-            onRequireAuth={onRequireAuth}
-            onClose={onClose}
-            onAnalyze={analyze}
-            notify={notify}
-          />}
+          {showAlertControl && alertPanel ? (
+            <PriceAlerts
+              standalone
+              instrument={id}
+              openAsset={() => setAlertPanel(false)}
+            />
+          ) : (
+            <AssetTerminal
+              id={id}
+              authenticated={authenticated}
+              inWatchlist={inWatchlist}
+              watchlistBusy={watchlistBusy}
+              onToggleWatchlist={onToggleWatchlist}
+              onOpenAlerts={
+                showAlertControl ? () => setAlertPanel(true) : undefined
+              }
+              eventContext={eventContext}
+              onSelectAsset={onSelectAsset}
+              onRequireAuth={onRequireAuth}
+              onClose={onClose}
+              onAnalyze={analyze}
+              notify={notify}
+            />
+          )}
         </Suspense>
       </div>
     </div>
@@ -327,7 +365,10 @@ export default function Global({
       );
       notify("Portfolio banner saved.");
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not save backdrop.", true);
+      notify(
+        err instanceof Error ? err.message : "Could not save backdrop.",
+        true,
+      );
     } finally {
       setBusy(false);
     }
@@ -368,8 +409,12 @@ export default function Global({
     [portfolioId, setPortfolioId] = useState("");
   const portfolio =
     portfolios.find((p) => p.id === portfolioId) || portfolios[0];
-  const [editingTransaction, setEditingTransaction] = useState<WorkspaceState["transactions"][number] | null>(null);
-  const [removeTransaction, setRemoveTransaction] = useState<WorkspaceState["transactions"][number] | null>(null);
+  const [editingTransaction, setEditingTransaction] = useState<
+    WorkspaceState["transactions"][number] | null
+  >(null);
+  const [removeTransaction, setRemoveTransaction] = useState<
+    WorkspaceState["transactions"][number] | null
+  >(null);
   const [txSymbol, setTxSymbol] = useState("");
   const totalWatchlistItems = lists.reduce(
     (sum, l) => sum + (l.payload.items?.length ?? 0),
@@ -377,11 +422,26 @@ export default function Global({
   );
   const [scopedQuotes, setScopedQuotes] = useState<ResearchQuote[]>([]);
   const [scopedQuotesLoading, setScopedQuotesLoading] = useState(false);
+  const [scopedQuotesLoadedKey, setScopedQuotesLoadedKey] = useState("");
   const [scopedQuoteError, setScopedQuoteError] = useState("");
-  const quoteKey = [...new Set([
-    ...(["DASHBOARD", "WATCHLISTS"].includes(globalView) ? activeList?.payload.items ?? [] : []),
-    ...(["DASHBOARD", "PORTFOLIO"].includes(globalView) ? portfolio?.summary.holdings.map((holding) => holding.symbol) ?? [] : []),
-  ])].filter((id) => /^[A-Z0-9]+:[A-Z0-9._&^-]{1,60}$/.test(id)).sort().join(",");
+  const quoteKey = [
+    ...new Set([
+      ...(["DASHBOARD", "WATCHLISTS"].includes(globalView)
+        ? (activeList?.payload.items ?? [])
+        : []),
+      ...(["DASHBOARD", "PORTFOLIO"].includes(globalView)
+        ? (portfolio?.summary.holdings.map((holding) => holding.symbol) ?? [])
+        : []),
+    ]),
+  ]
+    .filter((id) => /^[A-Z0-9]+:[A-Z0-9._&^-]{1,60}$/.test(id))
+    .sort()
+    .join(",");
+  const quotesHydrating = Boolean(
+    authenticated &&
+    quoteKey &&
+    (scopedQuotesLoading || refreshing || scopedQuotesLoadedKey !== quoteKey),
+  );
   const marketAsOf = data?.asOf;
   useEffect(() => {
     if (!authenticated || !quoteKey || refreshing) return;
@@ -390,10 +450,21 @@ export default function Global({
       if (!controller.signal.aborted) setScopedQuotesLoading(true);
     });
     const ids = quoteKey.split(",");
-    const fetchChunk = (start: number) => api<{ quotes: ResearchQuote[] }>(
-      "/api/market/quote?" + new URLSearchParams({ scope: "shared", ids: ids.slice(start, start + 50).join(",") }),
-      undefined, { signal: controller.signal });
-    void Promise.all(Array.from({ length: Math.ceil(ids.length / 50) }, (_, index) => fetchChunk(index * 50)))
+    const fetchChunk = (start: number) =>
+      api<{ quotes: ResearchQuote[] }>(
+        "/api/market/quote?" +
+          new URLSearchParams({
+            scope: "shared",
+            ids: ids.slice(start, start + 50).join(","),
+          }),
+        undefined,
+        { signal: controller.signal },
+      );
+    void Promise.all(
+      Array.from({ length: Math.ceil(ids.length / 50) }, (_, index) =>
+        fetchChunk(index * 50),
+      ),
+    )
       .then((responses) => {
         if (!controller.signal.aborted) {
           const fresh = responses.flatMap((response) => response.quotes ?? []);
@@ -401,8 +472,17 @@ export default function Global({
           setScopedQuoteError("");
         }
       })
-      .catch((err: Error) => { if (!controller.signal.aborted) { setScopedQuoteError(err.message); } })
-      .finally(() => { if (!controller.signal.aborted) setScopedQuotesLoading(false); });
+      .catch((err: Error) => {
+        if (!controller.signal.aborted) {
+          setScopedQuoteError(err.message);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setScopedQuotesLoading(false);
+          setScopedQuotesLoadedKey(quoteKey);
+        }
+      });
     return () => controller.abort();
   }, [authenticated, quoteKey, refreshing, marketAsOf]);
   const quotes = new Map<string, ResearchQuote>();
@@ -410,28 +490,60 @@ export default function Global({
     quotes.set(quote.id, quote);
     quotes.set(quote.id.toUpperCase(), quote);
   }
-  const openHoldings = (portfolio?.summary.holdings ?? []).filter((holding) => holding.quantity > 0);
-  const marks = new Map(openHoldings.flatMap((holding) => {
-    const symU = holding.symbol.trim().toUpperCase();
-    const q = quotes.get(holding.symbol) ?? quotes.get(symU) ?? (symU === "NSE:TATAMOTORS" ? quotes.get("NSE:TMPV") : undefined);
-    const validQuality =
-      q?.quality === "VERIFIED_REAL_LIVE" ||
-      q?.quality === "VERIFIED_REAL_DELAYED" ||
-      q?.quality === "MARKET_CLOSED_LAST" ||
-      q?.quality === "PUBLISHED_EOD";
-    const price = q && typeof q.value === "number" && Number.isFinite(q.value) && q.value > 0 ? q.value : null;
-    const sameCurrency = !q?.currency || q.currency === (portfolio?.payload.currency || "INR");
-    return q && price !== null && validQuality && sameCurrency
-      ? [[holding.symbol, { quote: q, value: holding.quantity * price, basis: holding.basis }] as const] : [];
-  }));
-  const markDate = [...marks.values()].map(({ quote }) => quote.latestDate).filter(Boolean).sort().at(-1);
-  const todayIstDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+  const openHoldings = (portfolio?.summary.holdings ?? []).filter(
+    (holding) => holding.quantity > 0,
+  );
+  const marks = new Map(
+    openHoldings.flatMap((holding) => {
+      const symU = holding.symbol.trim().toUpperCase();
+      const q =
+        quotes.get(holding.symbol) ??
+        quotes.get(symU) ??
+        (symU === "NSE:TATAMOTORS" ? quotes.get("NSE:TMPV") : undefined);
+      const validQuality =
+        q?.quality === "VERIFIED_REAL_LIVE" ||
+        q?.quality === "VERIFIED_REAL_DELAYED" ||
+        q?.quality === "MARKET_CLOSED_LAST" ||
+        q?.quality === "PUBLISHED_EOD";
+      const price =
+        q &&
+        typeof q.value === "number" &&
+        Number.isFinite(q.value) &&
+        q.value > 0
+          ? q.value
+          : null;
+      const sameCurrency =
+        !q?.currency || q.currency === (portfolio?.payload.currency || "INR");
+      return q && price !== null && validQuality && sameCurrency
+        ? [
+            [
+              holding.symbol,
+              {
+                quote: q,
+                value: holding.quantity * price,
+                basis: holding.basis,
+              },
+            ] as const,
+          ]
+        : [];
+    }),
+  );
+  const markDate = [...marks.values()]
+    .map(({ quote }) => quote.latestDate)
+    .filter(Boolean)
+    .sort()
+    .at(-1);
+  const todayIstDay = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+  }).format(new Date());
   const matchedTodayIds = new Set<string>();
   for (const scan of workspace?.scans ?? []) {
     const scanAt = scan.created_at ?? scan.payload?.results?.asOf ?? "";
     const scanMs = Date.parse(scanAt);
     const scanIst = Number.isFinite(scanMs)
-      ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(scanMs))
+      ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(
+          new Date(scanMs),
+        )
       : "";
     if (scanIst !== todayIstDay) continue;
     for (const row of scan.payload?.results?.results ?? []) {
@@ -440,28 +552,70 @@ export default function Global({
       }
     }
   }
-  const markedValue = [...marks.values()].reduce((sum, mark) => sum + mark.value, 0);
-  const markedBasis = [...marks.values()].reduce((sum, mark) => sum + mark.basis, 0);
-  const terminalValue = marks.size && marks.size === openHoldings.length && portfolio!.summary.cash >= 0
-    ? markedValue + portfolio!.summary.cash : null;
-  const ledger = workspace?.transactions.filter((entry) => entry.portfolio_id === portfolio?.id) ?? [];
-  const externalFlows = ledger.flatMap(({ payload }) => payload.kind === "DEPOSIT" || payload.kind === "WITHDRAWAL"
-    ? [{ date: payload.date, amount: payload.kind === "DEPOSIT" ? -payload.price : payload.price }] : []);
+  const markedValue = [...marks.values()].reduce(
+    (sum, mark) => sum + mark.value,
+    0,
+  );
+  const markedBasis = [...marks.values()].reduce(
+    (sum, mark) => sum + mark.basis,
+    0,
+  );
+  const terminalValue =
+    marks.size &&
+    marks.size === openHoldings.length &&
+    portfolio!.summary.cash >= 0
+      ? markedValue + portfolio!.summary.cash
+      : null;
+  const ledger =
+    workspace?.transactions.filter(
+      (entry) => entry.portfolio_id === portfolio?.id,
+    ) ?? [];
+  const externalFlows = ledger.flatMap(({ payload }) =>
+    payload.kind === "DEPOSIT" || payload.kind === "WITHDRAWAL"
+      ? [
+          {
+            date: payload.date,
+            amount: payload.kind === "DEPOSIT" ? -payload.price : payload.price,
+          },
+        ]
+      : [],
+  );
   const funded = -externalFlows.reduce((sum, flow) => sum + flow.amount, 0);
-  const eligiblePerformance = globalView === "PORTFOLIO" && terminalValue !== null && markDate &&
+  const eligiblePerformance =
+    globalView === "PORTFOLIO" &&
+    terminalValue !== null &&
+    markDate &&
     ledger.every(({ payload }) => payload.date <= markDate);
   let annualized: number | null = null;
-  if (eligiblePerformance && externalFlows.length && funded > 0 && terminalValue > 0) {
-    try { annualized = xirr([...externalFlows, { date: markDate!, amount: terminalValue }]).rate * 100; }
-    catch { /* XIRR is unavailable for unsupported or ambiguous cash-flow roots. */ }
+  if (
+    eligiblePerformance &&
+    externalFlows.length &&
+    funded > 0 &&
+    terminalValue > 0
+  ) {
+    try {
+      annualized =
+        xirr([...externalFlows, { date: markDate!, amount: terminalValue }])
+          .rate * 100;
+    } catch {
+      /* XIRR is unavailable for unsupported or ambiguous cash-flow roots. */
+    }
   }
-  const { instruments: catalog } = useAssetCatalog(!!authenticated &&
-    (globalView === "WATCHLISTS" || globalView === "PORTFOLIO" || !!edit));
+  const { instruments: catalog } = useAssetCatalog(
+    !!authenticated &&
+      (globalView === "WATCHLISTS" || globalView === "PORTFOLIO" || !!edit),
+  );
   const registry = useMemo(
     () => [
       ...(authenticated ? catalog : []).map((i) => ({
-        id: i.id, name: i.name, label: i.label ?? i.id, kind: i.assetClass ?? "",
-        assetClass: i.assetClass ?? "", market: i.market, sector: i.sector, aliases: i.aliases,
+        id: i.id,
+        name: i.name,
+        label: i.label ?? i.id,
+        kind: i.assetClass ?? "",
+        assetClass: i.assetClass ?? "",
+        market: i.market,
+        sector: i.sector,
+        aliases: i.aliases,
       })),
       ...[...(data?.quotes || []), ...(data?.yields || [])].map((q) => ({
         id: q.id,
@@ -502,7 +656,9 @@ export default function Global({
     return `${d}/${m}/${y}`;
   };
   const todayIstIso = () =>
-    new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(
+      new Date(),
+    );
   const txSymbolMatches = useMemo(() => {
     const q = txSymbol.trim();
     return catalog.length > 0
@@ -511,7 +667,10 @@ export default function Global({
   }, [txSymbol, catalog]);
   const [welcomeDismissed, setWelcomeDismissed] = useState<boolean>(() => {
     try {
-      return typeof window !== "undefined" && window.localStorage.getItem("ss-v3-welcome-dismissed") === "1";
+      return (
+        typeof window !== "undefined" &&
+        window.localStorage.getItem("ss-v3-welcome-dismissed") === "1"
+      );
     } catch {
       return false;
     }
@@ -529,7 +688,11 @@ export default function Global({
       setTxDefaultKind(defaultTxKind);
       setEditingTransaction(null);
       setTxSymbol("");
-      setTxQuantity(defaultTxKind === "DEPOSIT" || defaultTxKind === "WITHDRAWAL" ? "0" : "");
+      setTxQuantity(
+        defaultTxKind === "DEPOSIT" || defaultTxKind === "WITHDRAWAL"
+          ? "0"
+          : "",
+      );
       setTxPrice("");
       setTxFees("0");
       setTxDate(todayIstIso());
@@ -588,8 +751,12 @@ export default function Global({
       items,
     });
   const focusedHeaderTitle: Record<Exclude<GlobalView, "DASHBOARD">, string> = {
-    INTELLIGENCE: intelligenceSubView === "CALENDAR" ? "Economic Calendar" :
-      intelligenceSubView === "MARKET_VOX" ? "Market Vox" : "Market Intelligence",
+    INTELLIGENCE:
+      intelligenceSubView === "CALENDAR"
+        ? "Economic Calendar"
+        : intelligenceSubView === "MARKET_VOX"
+          ? "Market Vox"
+          : "Market Intelligence",
     HEATMAP: "Sector Heatmap",
     GLOBE_FOCUS: "Strategic Globe",
     PORTFOLIO: "My Portfolio",
@@ -612,7 +779,9 @@ export default function Global({
               <ArrowLeft size={15} aria-hidden="true" />
               <span>Back to Dashboard</span>
             </button>
-            <h1 className="x53-focused-title">{focusedHeaderTitle[globalView]}</h1>
+            <h1 className="x53-focused-title">
+              {focusedHeaderTitle[globalView]}
+            </h1>
           </div>
           <div className="x1-actions" style={{ gap: 6 }}>
             <button
@@ -659,88 +828,99 @@ export default function Global({
             }
             notify={notify}
           />
-          <section className="x53-pw-section" aria-labelledby="x53-portfolio-heading">
-          {/* Optional first-use checklist within the personal workspace block */}
-          {authenticated &&
-            !welcomeDismissed &&
-            ((workspace?.scans.length ?? 0) === 0 ||
-              totalWatchlistItems === 0 ||
-              !portfolio) && (
-              <details
-                className="ss-v3-welcome-card"
-                aria-label="Getting started checklist"
-              >
-                <summary className="x11-welcome-summary">Start with Strategic Souls</summary>
-                <div className="ss-v3-welcome-head">
-                  <div>
-                    <p className="x1-caption" style={{ margin: 0 }}>
-                      Three quick steps to set up your private research workspace.
-                    </p>
+          <section
+            className="x53-pw-section"
+            aria-labelledby="x53-portfolio-heading"
+          >
+            {/* Optional first-use checklist within the personal workspace block */}
+            {authenticated &&
+              !welcomeDismissed &&
+              ((workspace?.scans.length ?? 0) === 0 ||
+                totalWatchlistItems === 0 ||
+                !portfolio) && (
+                <details
+                  className="ss-v3-welcome-card"
+                  aria-label="Getting started checklist"
+                >
+                  <summary className="x11-welcome-summary">
+                    Start with Strategic Souls
+                  </summary>
+                  <div className="ss-v3-welcome-head">
+                    <div>
+                      <p className="x1-caption" style={{ margin: 0 }}>
+                        Three quick steps to set up your private research
+                        workspace.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="x1-icon-button"
+                      aria-label="Dismiss getting started checklist"
+                      onClick={() => {
+                        setWelcomeDismissed(true);
+                        try {
+                          window.localStorage.setItem(
+                            "ss-v3-welcome-dismissed",
+                            "1",
+                          );
+                        } catch {
+                          /* Ignore storage failure */
+                        }
+                      }}
+                    >
+                      <X size={16} aria-hidden="true" />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    className="x1-icon-button"
-                    aria-label="Dismiss getting started checklist"
-                    onClick={() => {
-                      setWelcomeDismissed(true);
-                      try {
-                        window.localStorage.setItem("ss-v3-welcome-dismissed", "1");
-                      } catch {
-                        /* Ignore storage failure */
+                  <div className="ss-v3-welcome-steps">
+                    <button
+                      type="button"
+                      className={
+                        "ss-v3-welcome-step" +
+                        (totalWatchlistItems > 0 ? " is-done" : "")
                       }
-                    }}
-                  >
-                    <X size={16} aria-hidden="true" />
-                  </button>
-                </div>
-                <div className="ss-v3-welcome-steps">
-                  <button
-                    type="button"
-                    className={
-                      "ss-v3-welcome-step" +
-                      (totalWatchlistItems > 0 ? " is-done" : "")
-                    }
-                    onClick={() => onGlobalViewChange("WATCHLISTS")}
-                  >
-                    <small>{totalWatchlistItems > 0 ? "Done" : "Step 1"}</small>
-                    <strong>Build a Watchlist</strong>
-                    <span className="x1-caption">
-                      Track NIFTY, SENSEX, Gold, or equities you study.
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className={
-                      "ss-v3-welcome-step" +
-                      ((workspace?.scans.length ?? 0) > 0 ? " is-done" : "")
-                    }
-                    onClick={() => onNavigate?.("Strategy")}
-                  >
-                    <small>
-                      {(workspace?.scans.length ?? 0) > 0 ? "Done" : "Step 2"}
-                    </small>
-                    <strong>Run Your First Soul Scan</strong>
-                    <span className="x1-caption">
-                      Classic mode is ready in one tap on Strategy.
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className={
-                      "ss-v3-welcome-step" + (portfolio ? " is-done" : "")
-                    }
-                    onClick={() => onGlobalViewChange("PORTFOLIO")}
-                  >
-                    <small>{portfolio ? "Done" : "Step 3"}</small>
-                    <strong>Set Up My Portfolio</strong>
-                    <span className="x1-caption">
-                      Private manual ledger with cost-basis allocation.
-                    </span>
-                  </button>
-                </div>
-              </details>
-            )}
-          {/* BLOCK B: Highlighted My Portfolio + Watchlist Compact Overview */}
+                      onClick={() => onGlobalViewChange("WATCHLISTS")}
+                    >
+                      <small>
+                        {totalWatchlistItems > 0 ? "Done" : "Step 1"}
+                      </small>
+                      <strong>Build a Watchlist</strong>
+                      <span className="x1-caption">
+                        Track NIFTY, SENSEX, Gold, or equities you study.
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className={
+                        "ss-v3-welcome-step" +
+                        ((workspace?.scans.length ?? 0) > 0 ? " is-done" : "")
+                      }
+                      onClick={() => onNavigate?.("Strategy")}
+                    >
+                      <small>
+                        {(workspace?.scans.length ?? 0) > 0 ? "Done" : "Step 2"}
+                      </small>
+                      <strong>Run Your First Soul Scan</strong>
+                      <span className="x1-caption">
+                        Classic mode is ready in one tap on Strategy.
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className={
+                        "ss-v3-welcome-step" + (portfolio ? " is-done" : "")
+                      }
+                      onClick={() => onGlobalViewChange("PORTFOLIO")}
+                    >
+                      <small>{portfolio ? "Done" : "Step 3"}</small>
+                      <strong>Set Up My Portfolio</strong>
+                      <span className="x1-caption">
+                        Private manual ledger with cost-basis allocation.
+                      </span>
+                    </button>
+                  </div>
+                </details>
+              )}
+            {/* BLOCK B: Highlighted My Portfolio + Watchlist Compact Overview */}
             <div className="x53-pw-grid">
               <article className="x53-pw-card ss-v3-pw-card-featured">
                 <div className="x53-pw-card-head">
@@ -758,7 +938,11 @@ export default function Global({
                   <button
                     type="button"
                     className="x51-accent-btn"
-                    style={{ minHeight: 40, padding: "0 13px", fontSize: "0.84rem" }}
+                    style={{
+                      minHeight: 40,
+                      padding: "0 13px",
+                      fontSize: "0.84rem",
+                    }}
                     onClick={() =>
                       authenticated
                         ? onGlobalViewChange("PORTFOLIO")
@@ -840,7 +1024,11 @@ export default function Global({
                   <button
                     type="button"
                     className="x1-secondary"
-                    style={{ minHeight: 40, padding: "0 13px", fontSize: "0.84rem" }}
+                    style={{
+                      minHeight: 40,
+                      padding: "0 13px",
+                      fontSize: "0.84rem",
+                    }}
                     onClick={() =>
                       authenticated
                         ? onGlobalViewChange("WATCHLISTS")
@@ -868,47 +1056,104 @@ export default function Global({
                       </div>
                     </div>
                     {(activeList?.payload.items?.length ?? 0) > 0 && (
-                      <div className="ve-watchlist-quick-list" aria-label="Tracked watchlist live prices">
-                        {(activeList?.payload.items ?? []).slice(0, 5).map((symId) => {
-                          const q = quotes.get(symId) ?? quotes.get(symId.toUpperCase());
-                          const matchedToday = matchedTodayIds.has(symId.toUpperCase());
-                          const label = symId.includes(":") ? symId.split(":")[1] : symId;
-                          const rawPct = q?.changePct ?? q?.pctChange;
-                          const pct = typeof rawPct === "number" && Number.isFinite(rawPct) ? rawPct : null;
-                          return (
-                            <button
-                              key={symId}
-                              type="button"
-                              className="ve-watchlist-quick-row"
-                              onClick={() => openAsset(symId)}
-                            >
-                              <span style={{ display: "inline-flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-                                <strong style={{ fontSize: "0.86rem", whiteSpace: "nowrap" }}>{label}</strong>
-                                {matchedToday && <span className="ve-match-badge">Matched today</span>}
-                              </span>
-                              <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontFamily: '"IBM Plex Mono", monospace', fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", fontSize: "0.84rem" }}>
-                                {q && typeof q.value === "number" ? (
-                                  <>
-                                    <span>{q.currency === "USD" ? `$${number(q.value, 2)}` : `₹${number(q.value, 2)}`}</span>
-                                    {pct !== null && (
-                                      <span className={pct >= 0 ? "is-pos" : "is-neg"}>
-                                        {pct >= 0 ? "+" : ""}{pct.toFixed(2)}%
+                      <div
+                        className="ve-watchlist-quick-list"
+                        aria-label="Tracked watchlist live prices"
+                      >
+                        {(activeList?.payload.items ?? [])
+                          .slice(0, 5)
+                          .map((symId) => {
+                            const q =
+                              quotes.get(symId) ??
+                              quotes.get(symId.toUpperCase());
+                            const matchedToday = matchedTodayIds.has(
+                              symId.toUpperCase(),
+                            );
+                            const label = symId.includes(":")
+                              ? symId.split(":")[1]
+                              : symId;
+                            const rawPct = q?.changePct ?? q?.pctChange;
+                            const pct =
+                              typeof rawPct === "number" &&
+                              Number.isFinite(rawPct)
+                                ? rawPct
+                                : null;
+                            return (
+                              <button
+                                key={symId}
+                                type="button"
+                                className="ve-watchlist-quick-row"
+                                onClick={() => openAsset(symId)}
+                              >
+                                <span
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: 8,
+                                    minWidth: 0,
+                                  }}
+                                >
+                                  <strong
+                                    style={{
+                                      fontSize: "0.86rem",
+                                      whiteSpace: "nowrap",
+                                    }}
+                                  >
+                                    {label}
+                                  </strong>
+                                  {matchedToday && (
+                                    <span className="ve-match-badge">
+                                      Matched today
+                                    </span>
+                                  )}
+                                </span>
+                                <span
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: 8,
+                                    fontFamily: '"IBM Plex Mono", monospace',
+                                    fontVariantNumeric: "tabular-nums",
+                                    whiteSpace: "nowrap",
+                                    fontSize: "0.84rem",
+                                  }}
+                                >
+                                  {q && typeof q.value === "number" ? (
+                                    <>
+                                      <span>
+                                        {q.currency === "USD"
+                                          ? `$${number(q.value, 2)}`
+                                          : `₹${number(q.value, 2)}`}
                                       </span>
-                                    )}
-                                  </>
-                                ) : scopedQuotesLoading ? (
-                                  <span
-                                    className="ve-skel"
-                                    style={{ display: "inline-block", width: 72, height: 14, borderRadius: 4 }}
-                                    aria-label="Loading quote"
-                                  />
-                                ) : (
-                                  <span style={{ color: "#9BA3AE" }}>—</span>
-                                )}
-                              </span>
-                            </button>
-                          );
-                        })}
+                                      {pct !== null && (
+                                        <span
+                                          className={
+                                            pct >= 0 ? "is-pos" : "is-neg"
+                                          }
+                                        >
+                                          {pct >= 0 ? "+" : ""}
+                                          {pct.toFixed(2)}%
+                                        </span>
+                                      )}
+                                    </>
+                                  ) : quotesHydrating ? (
+                                    <span
+                                      className="ve-skel"
+                                      style={{
+                                        display: "inline-block",
+                                        width: 72,
+                                        height: 14,
+                                        borderRadius: 4,
+                                      }}
+                                      aria-label="Loading quote"
+                                    />
+                                  ) : (
+                                    <span style={{ color: "#9BA3AE" }}>—</span>
+                                  )}
+                                </span>
+                              </button>
+                            );
+                          })}
                       </div>
                     )}
                   </>
@@ -935,7 +1180,9 @@ export default function Global({
             authenticated={authenticated}
             onRequireAuth={onRequireAuth}
             onWatchRegionsChange={(next) =>
-              setIntel((prev) => (prev ? { ...prev, watchRegions: next } : prev))
+              setIntel((prev) =>
+                prev ? { ...prev, watchRegions: next } : prev,
+              )
             }
             onOpenAsset={openAsset}
             earthQuality={earthQuality}
@@ -946,7 +1193,9 @@ export default function Global({
             authenticated={authenticated}
             onRequireAuth={onRequireAuth}
             onOpenEventChart={openEventChart}
-            onViewCalendar={() => onGlobalViewChange("INTELLIGENCE", "CALENDAR")}
+            onViewCalendar={() =>
+              onGlobalViewChange("INTELLIGENCE", "CALENDAR")
+            }
             notify={notify}
           />
         </div>
@@ -973,7 +1222,8 @@ export default function Global({
                 role="tab"
                 aria-selected={intelligenceSubView === id}
                 className={
-                  "x53-subtab" + (intelligenceSubView === id ? " is-active" : "")
+                  "x53-subtab" +
+                  (intelligenceSubView === id ? " is-active" : "")
                 }
                 onClick={() => onIntelligenceSubViewChange(id)}
               >
@@ -1012,16 +1262,36 @@ export default function Global({
       {/* FOCUSED VIEW 3: Heatmap (NSE Sector Explorer & Asset Comparison) */}
       {(globalView === "HEATMAP" || globalView === "COMPARE") && (
         <div className="x53-focused-stack">
-          <SectorExplorer key={(authenticated ? "member" : "guest") + globalView} data={data} onOpenAsset={openAsset}
-            initialCompare={globalView === "COMPARE"} onCloseInitialCompare={() => onGlobalViewChange("DASHBOARD")} />
+          <SectorExplorer
+            key={(authenticated ? "member" : "guest") + globalView}
+            data={data}
+            onOpenAsset={openAsset}
+            initialCompare={globalView === "COMPARE"}
+            onCloseInitialCompare={() => onGlobalViewChange("DASHBOARD")}
+          />
         </div>
       )}
-      {globalView === "MOVERS" && <Suspense fallback={<p role="status">Loading market breadth…</p>}>
-        <NiftyMarketTable movers openAsset={openAsset} onScan={(id) => analyze(undefined, id)} />
-      </Suspense>}
-      {globalView === "PRICE_ALERTS" && (authenticated ?
-        <Suspense fallback={<p role="status">Loading price alerts…</p>}><PriceAlerts openAsset={openAsset} selected={selectedAlert} /></Suspense> :
-        <Empty title="Sign in to manage price alerts"><button className="x1-primary" onClick={onRequireAuth}>Sign in</button></Empty>)}
+      {globalView === "MOVERS" && (
+        <Suspense fallback={<p role="status">Loading market breadth…</p>}>
+          <NiftyMarketTable
+            movers
+            openAsset={openAsset}
+            onScan={(id) => analyze(undefined, id)}
+          />
+        </Suspense>
+      )}
+      {globalView === "PRICE_ALERTS" &&
+        (authenticated ? (
+          <Suspense fallback={<p role="status">Loading price alerts…</p>}>
+            <PriceAlerts openAsset={openAsset} selected={selectedAlert} />
+          </Suspense>
+        ) : (
+          <Empty title="Sign in to manage price alerts">
+            <button className="x1-primary" onClick={onRequireAuth}>
+              Sign in
+            </button>
+          </Empty>
+        ))}
       {/* FOCUSED VIEW 4: Strategic Globe (Immersive Focus on Same ONE 3D Earth) */}
       {globalView === "GLOBE_FOCUS" && (
         <div className="x53-focused-stack">
@@ -1037,7 +1307,9 @@ export default function Global({
             authenticated={authenticated}
             onRequireAuth={onRequireAuth}
             onWatchRegionsChange={(next) =>
-              setIntel((prev) => (prev ? { ...prev, watchRegions: next } : prev))
+              setIntel((prev) =>
+                prev ? { ...prev, watchRegions: next } : prev,
+              )
             }
             onOpenAsset={openAsset}
             earthQuality={earthQuality}
@@ -1082,8 +1354,19 @@ export default function Global({
                       : "instruments"}
                   </p>
                   <div className="x1-actions">
-                    <button type="button" className="x1-secondary" disabled={!activeList.payload.items?.length}
-                      onClick={() => analyze(undefined, undefined, "MY_WATCHLIST", activeList.id)}>
+                    <button
+                      type="button"
+                      className="x1-secondary"
+                      disabled={!activeList.payload.items?.length}
+                      onClick={() =>
+                        analyze(
+                          undefined,
+                          undefined,
+                          "MY_WATCHLIST",
+                          activeList.id,
+                        )
+                      }
+                    >
                       Scan this watchlist
                     </button>
                     <button
@@ -1108,7 +1391,11 @@ export default function Global({
                     </button>
                   </div>
                 </div>
-                {scopedQuoteError && <p role="status" className="x1-caption">{scopedQuoteError}</p>}
+                {scopedQuoteError && (
+                  <p role="status" className="x1-caption">
+                    {scopedQuoteError}
+                  </p>
+                )}
                 {activeList.payload.items?.length ? (
                   activeList.payload.items.map((id, i, items) => (
                     <div className="x1-list-item" key={id}>
@@ -1116,24 +1403,52 @@ export default function Global({
                         className="x1-asset-button"
                         onClick={() => openAsset(id)}
                       >
-                        <strong>{quotes.get(id)?.name ?? catalog.find((candidate) => candidate.id === id)?.name ?? assetName(id, data)}</strong>
+                        <strong>
+                          {quotes.get(id)?.name ??
+                            catalog.find((candidate) => candidate.id === id)
+                              ?.name ??
+                            assetName(id, data)}
+                        </strong>
                         <span>
                           {id} ·{" "}
                           {quotes.has(id) ? (
                             <>
-                              {number(quotes.get(id)?.value)} {quotes.get(id)?.currency} ·{" "}
+                              {number(quotes.get(id)?.value)}{" "}
+                              {quotes.get(id)?.currency} ·{" "}
                               <span style={{ whiteSpace: "nowrap" }}>
-                                {formatIstSlash(quotes.get(id)?.latestDate ?? "")}
+                                {formatIstSlash(
+                                  quotes.get(id)?.latestDate ?? "",
+                                )}
                               </span>
                             </>
+                          ) : quotesHydrating ? (
+                            <span
+                              className="ve-skel"
+                              style={{
+                                display: "inline-block",
+                                width: 112,
+                                height: 13,
+                                borderRadius: 4,
+                                verticalAlign: "middle",
+                              }}
+                              aria-label="Loading quote"
+                            />
                           ) : (
                             "Quote unavailable"
                           )}
                         </span>
                       </button>
                       <div className="x1-actions">
-                        {id.startsWith("NSE:") && <button className="x1-icon-button" type="button" aria-label={"Price alerts for " + id}
-                          onClick={() => openAsset(id, "alerts")}><Bell size={16} /></button>}
+                        {id.startsWith("NSE:") && (
+                          <button
+                            className="x1-icon-button"
+                            type="button"
+                            aria-label={"Price alerts for " + id}
+                            onClick={() => openAsset(id, "alerts")}
+                          >
+                            <Bell size={16} />
+                          </button>
+                        )}
                         <button
                           className="x1-icon-button"
                           disabled={busy || i === 0}
@@ -1183,16 +1498,16 @@ export default function Global({
               </Empty>
             )}
             {(() => {
-              const archivedWatchlists = (workspace?.archivedRecords ?? []).filter(
-                (r) => r.kind === "watchlist",
-              );
+              const archivedWatchlists = (
+                workspace?.archivedRecords ?? []
+              ).filter((r) => r.kind === "watchlist");
               if (!archivedWatchlists.length) return null;
               return (
-              <details className="x1-small-details">
-                <summary>
-                  Archived lists ({archivedWatchlists.length})
-                </summary>
-                {archivedWatchlists.map((r) => (
+                <details className="x1-small-details">
+                  <summary>
+                    Archived lists ({archivedWatchlists.length})
+                  </summary>
+                  {archivedWatchlists.map((r) => (
                     <div className="x1-panel-head" key={r.id}>
                       <span>{r.name}</span>
                       <button
@@ -1211,7 +1526,7 @@ export default function Global({
                       </button>
                     </div>
                   ))}
-              </details>
+                </details>
               );
             })()}
           </Panel>
@@ -1255,7 +1570,8 @@ export default function Global({
               ))}
             </div>
             <p className="x1-caption">
-              Live and cached market quotes refresh automatically for tracked NSE, BSE, and global symbols.
+              Live and cached market quotes refresh automatically for tracked
+              NSE, BSE, and global symbols.
             </p>
           </Panel>
         </div>
@@ -1263,7 +1579,9 @@ export default function Global({
       {globalView === "PORTFOLIO" && (
         <>
           {(() => {
-            const activePreset = resolvePortfolioBackdropPreset(backdropDraft.presetId);
+            const activePreset = resolvePortfolioBackdropPreset(
+              backdropDraft.presetId,
+            );
             return (
               <div className="x51-portfolio-hero">
                 <div
@@ -1296,17 +1614,32 @@ export default function Global({
                     }}
                   >
                     <div>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                        <h2 style={{ margin: 0, color: "var(--x1-title-blue)" }}>
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 8,
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <h2
+                          style={{ margin: 0, color: "var(--x1-title-blue)" }}
+                        >
                           My Portfolio
                         </h2>
-                        <span className="x51-pill x51-pill-green">Private Manual Ledger</span>
+                        <span className="x51-pill x51-pill-green">
+                          Private Manual Ledger
+                        </span>
                       </div>
                       <p className="x1-caption" style={{ margin: "4px 0 0" }}>
-                        Private to your account · Cost basis &amp; cash flows only
+                        Private to your account · Cost basis &amp; cash flows
+                        only
                       </p>
                     </div>
-                    <div className="x1-actions" style={{ gap: 8, flexWrap: "wrap" }}>
+                    <div
+                      className="x1-actions"
+                      style={{ gap: 8, flexWrap: "wrap" }}
+                    >
                       <button
                         type="button"
                         className="x1-secondary"
@@ -1346,9 +1679,12 @@ export default function Global({
               title="Change Portfolio Banner"
               onClose={() => setBackdropEditorOpen(false)}
             >
-              <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              <div
+                style={{ display: "flex", flexDirection: "column", gap: 14 }}
+              >
                 <p className="x1-caption" style={{ margin: 0 }}>
-                  Curated Portfolio backdrops — saved independently from your public Profile banner.
+                  Curated Portfolio backdrops — saved independently from your
+                  public Profile banner.
                 </p>
                 {/* Live Preview Strip */}
                 {(() => {
@@ -1413,8 +1749,12 @@ export default function Global({
                     </button>
                   ))}
                 </div>
-                <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                  <span className="x1-caption">Upload custom portfolio image</span>
+                <label
+                  style={{ display: "flex", flexDirection: "column", gap: 4 }}
+                >
+                  <span className="x1-caption">
+                    Upload custom portfolio image
+                  </span>
                   <input
                     type="file"
                     accept="image/png,image/jpeg,image/webp"
@@ -1429,7 +1769,13 @@ export default function Global({
                   </p>
                 )}
                 <details className="x54-compact-details">
-                  <summary style={{ cursor: "pointer", fontSize: "0.84rem", color: "var(--x1-title-blue)" }}>
+                  <summary
+                    style={{
+                      cursor: "pointer",
+                      fontSize: "0.84rem",
+                      color: "var(--x1-title-blue)",
+                    }}
+                  >
                     Fine-tune framing &amp; contrast
                   </summary>
                   <div className="x1-form-grid" style={{ marginTop: 10 }}>
@@ -1440,7 +1786,8 @@ export default function Global({
                         onChange={(e) =>
                           setBackdropDraft((d) => ({
                             ...d,
-                            position: e.target.value as "top" | "center" | "bottom",
+                            position: e.target.value as
+                              "top" | "center" | "bottom",
                           }))
                         }
                       >
@@ -1450,7 +1797,8 @@ export default function Global({
                       </select>
                     </label>
                     <label>
-                      Contrast scrim ({Math.round(backdropDraft.overlay * 100)}%)
+                      Contrast scrim ({Math.round(backdropDraft.overlay * 100)}
+                      %)
                       <input
                         type="range"
                         min={0.45}
@@ -1483,7 +1831,10 @@ export default function Global({
                     </label>
                   </div>
                 </details>
-                <div className="x1-actions" style={{ justifyContent: "flex-end", gap: 8 }}>
+                <div
+                  className="x1-actions"
+                  style={{ justifyContent: "flex-end", gap: 8 }}
+                >
                   <button
                     type="button"
                     className="x1-secondary"
@@ -1518,7 +1869,11 @@ export default function Global({
                 </div>
                 <div className="x1-data-card">
                   <span>Recorded cash</span>
-                  <strong className={portfolio.summary.cash < 0 ? "ve-wrap-value" : undefined}>
+                  <strong
+                    className={
+                      portfolio.summary.cash < 0 ? "ve-wrap-value" : undefined
+                    }
+                  >
                     {portfolio.summary.cash < 0
                       ? "Funding not recorded"
                       : formatCurrency(
@@ -1565,7 +1920,11 @@ export default function Global({
                   <button
                     type="button"
                     className="x51-accent-btn"
-                    style={{ minHeight: 38, padding: "0 12px", fontSize: "0.82rem" }}
+                    style={{
+                      minHeight: 38,
+                      padding: "0 12px",
+                      fontSize: "0.82rem",
+                    }}
                     onClick={() => openEditor("transaction", "DEPOSIT")}
                   >
                     <Plus size={14} aria-hidden="true" />
@@ -1585,36 +1944,98 @@ export default function Global({
               />
               <Panel title="Live & completed-session valuation">
                 {scopedQuoteError && <p role="status">{scopedQuoteError}</p>}
-                <p className="x1-caption">{marks.size} of {openHoldings.length} holdings marked
+                <p className="x1-caption">
+                  {marks.size} of {openHoldings.length} holdings marked
                   {markDate
                     ? ` · ${markDate}${(() => {
-                        const labels = [...new Set([...marks.values()].map(({ quote }) => quote.attribution?.label ?? (quote as { provider?: string }).provider ?? "IndianAPI").filter(Boolean))];
+                        const labels = [
+                          ...new Set(
+                            [...marks.values()]
+                              .map(
+                                ({ quote }) =>
+                                  quote.attribution?.label ??
+                                  (quote as { provider?: string }).provider ??
+                                  "IndianAPI",
+                              )
+                              .filter(Boolean),
+                          ),
+                        ];
                         return labels.length ? ` · ${labels.join(", ")}` : "";
                       })()}`
-                    : ""}</p>
+                    : ""}
+                </p>
                 {marks.size > 0 && (
                   <dl className="x1-data-grid">
                     <div className="x1-data-card">
-                      <dt>{marks.size < openHoldings.length ? "Marked subtotal" : "Market value"}</dt>
-                      <dd>{formatCurrency(markedValue, portfolio.payload.currency)}</dd>
+                      <dt>
+                        {marks.size < openHoldings.length
+                          ? "Marked subtotal"
+                          : "Market value"}
+                      </dt>
+                      <dd>
+                        {formatCurrency(
+                          markedValue,
+                          portfolio.payload.currency,
+                        )}
+                      </dd>
                     </div>
                     <div className="x1-data-card">
                       <dt>Unrealized P/L</dt>
-                      <dd className={markedValue - markedBasis > 0 ? "is-pos" : markedValue - markedBasis < 0 ? "is-neg" : undefined}>
-                        {markedValue - markedBasis >= 0 ? "+" : ""}{formatCurrency(markedValue - markedBasis, portfolio.payload.currency)}
+                      <dd
+                        className={
+                          markedValue - markedBasis > 0
+                            ? "is-pos"
+                            : markedValue - markedBasis < 0
+                              ? "is-neg"
+                              : undefined
+                        }
+                      >
+                        {markedValue - markedBasis >= 0 ? "+" : ""}
+                        {formatCurrency(
+                          markedValue - markedBasis,
+                          portfolio.payload.currency,
+                        )}
                       </dd>
                     </div>
                     <div className="x1-data-card">
                       <dt>Net return on cost</dt>
-                      <dd className={markedValue - markedBasis > 0 ? "is-pos" : markedValue - markedBasis < 0 ? "is-neg" : undefined}>
-                        {markedBasis > 0 ? `${markedValue - markedBasis >= 0 ? "+" : ""}${number(((markedValue - markedBasis) / markedBasis) * 100)}%` : "—"}
+                      <dd
+                        className={
+                          markedValue - markedBasis > 0
+                            ? "is-pos"
+                            : markedValue - markedBasis < 0
+                              ? "is-neg"
+                              : undefined
+                        }
+                      >
+                        {markedBasis > 0
+                          ? `${markedValue - markedBasis >= 0 ? "+" : ""}${number(((markedValue - markedBasis) / markedBasis) * 100)}%`
+                          : "—"}
                       </dd>
                     </div>
                   </dl>
                 )}
-                <p className="x1-caption">Moving average cost includes trade fees. Returns use same-currency cash flows and latest live or closing marks.</p>
+                <p className="x1-caption">
+                  Moving average cost includes trade fees. Returns use
+                  same-currency cash flows and latest live or closing marks.
+                </p>
                 <dl className="x1-data-grid">
-                  <div className="x1-data-card"><dt>Value including cash</dt><dd>{terminalValue === null ? (marks.size > 0 ? formatCurrency(markedValue, portfolio.payload.currency) : "—") : formatCurrency(terminalValue, portfolio.payload.currency)}</dd></div>
+                  <div className="x1-data-card">
+                    <dt>Value including cash</dt>
+                    <dd>
+                      {terminalValue === null
+                        ? marks.size > 0
+                          ? formatCurrency(
+                              markedValue,
+                              portfolio.payload.currency,
+                            )
+                          : "—"
+                        : formatCurrency(
+                            terminalValue,
+                            portfolio.payload.currency,
+                          )}
+                    </dd>
+                  </div>
                   <div className="x1-data-card">
                     <dt>Net gain on contributions</dt>
                     {(() => {
@@ -1625,16 +2046,40 @@ export default function Global({
                             ? ((markedValue - markedBasis) / markedBasis) * 100
                             : null;
                       return (
-                        <dd className={gainPct !== null ? (gainPct > 0 ? "is-pos" : gainPct < 0 ? "is-neg" : undefined) : undefined}>
-                          {gainPct !== null ? `${gainPct >= 0 ? "+" : ""}${number(gainPct)}%` : "—"}
+                        <dd
+                          className={
+                            gainPct !== null
+                              ? gainPct > 0
+                                ? "is-pos"
+                                : gainPct < 0
+                                  ? "is-neg"
+                                  : undefined
+                              : undefined
+                          }
+                        >
+                          {gainPct !== null
+                            ? `${gainPct >= 0 ? "+" : ""}${number(gainPct)}%`
+                            : "—"}
                         </dd>
                       );
                     })()}
                   </div>
                   <div className="x1-data-card">
                     <dt>Annualized return</dt>
-                    <dd className={annualized !== null ? (annualized > 0 ? "is-pos" : annualized < 0 ? "is-neg" : undefined) : undefined}>
-                      {annualized === null ? "—" : `${annualized >= 0 ? "+" : ""}${number(annualized)}%`}
+                    <dd
+                      className={
+                        annualized !== null
+                          ? annualized > 0
+                            ? "is-pos"
+                            : annualized < 0
+                              ? "is-neg"
+                              : undefined
+                          : undefined
+                      }
+                    >
+                      {annualized === null
+                        ? "—"
+                        : `${annualized >= 0 ? "+" : ""}${number(annualized)}%`}
                     </dd>
                   </div>
                 </dl>
@@ -1662,32 +2107,49 @@ export default function Global({
                         title={`Inspect ${h.symbol} in Asset Detail`}
                       >
                         <div>
-                          <strong>{catalog.find((candidate) => candidate.id === h.symbol)?.name ?? h.symbol}</strong>
+                          <strong>
+                            {catalog.find(
+                              (candidate) => candidate.id === h.symbol,
+                            )?.name ?? h.symbol}
+                          </strong>
                           <div className="x1-caption">
                             Tap for Chart &amp; Analysis
                           </div>
                         </div>
                         <span>Qty {formatQuantity(h.quantity, 4)}</span>
                         <span>
-                          Avg {formatCurrency(h.averageCost, portfolio.payload.currency)}
+                          Avg{" "}
+                          {formatCurrency(
+                            h.averageCost,
+                            portfolio.payload.currency,
+                          )}
                         </span>
                         <div>
                           <strong>
-                            {formatCurrency(h.basis, portfolio.payload.currency)}
+                            {formatCurrency(
+                              h.basis,
+                              portfolio.payload.currency,
+                            )}
                           </strong>
-                          <div className="x1-caption">Cost basis{marks.has(h.symbol) && " · Close " + number(marks.get(h.symbol)?.quote.value)}</div>
+                          <div className="x1-caption">
+                            Cost basis
+                            {marks.has(h.symbol) &&
+                              " · Close " +
+                                number(marks.get(h.symbol)?.quote.value)}
+                          </div>
                         </div>
                       </button>
                     ))}
                   </div>
                 ) : (
                   <Empty title="Begin with your first transaction">
-                    Record a cash deposit, holding purchase, or dividend. This is
-                    your private manual ledger.
+                    Record a cash deposit, holding purchase, or dividend. This
+                    is your private manual ledger.
                   </Empty>
                 )}
                 <p className="x1-caption">
-                  No automatic currency conversion. Manual cost-basis records only — not a tax statement.
+                  No automatic currency conversion. Manual cost-basis records
+                  only — not a tax statement.
                 </p>
               </Panel>
               <Panel title="Transaction history">
@@ -1709,29 +2171,57 @@ export default function Global({
                         .filter((t) => t.portfolio_id === portfolio.id)
                         .map((t) => (
                           <tr key={t.id}>
-                            <td style={{ whiteSpace: "nowrap" }}>{formatIstSlash(t.payload.date)}</td>
+                            <td style={{ whiteSpace: "nowrap" }}>
+                              {formatIstSlash(t.payload.date)}
+                            </td>
                             <td>{t.payload.kind}</td>
                             <td>{t.payload.symbol || "Cash"}</td>
                             <td>{formatQuantity(t.payload.quantity, 4)}</td>
-                            <td>{formatCurrency(t.payload.price, portfolio.payload.currency)}</td>
-                            <td>{formatCurrency(t.payload.fees, portfolio.payload.currency)}</td>
-                            <td><div className="x1-actions">
-                              <button className="x1-icon-button" type="button" disabled={busy} aria-label="Edit transaction"
-                                onClick={() => {
-                                  setEditingTransaction(t);
-                                  setTxSymbol(t.payload.symbol);
-                                  setTxDefaultKind(t.payload.kind);
-                                  setTxQuantity(String(t.payload.quantity));
-                                  setTxPrice(String(t.payload.price));
-                                  setTxFees(String(t.payload.fees));
-                                  setTxDate(t.payload.date);
-                                  setTxErrors({});
-                                  setTxPickerOpen(false);
-                                  setEdit("transaction");
-                                }}><Edit3 size={16} /></button>
-                              <button className="x1-icon-button" type="button" disabled={busy} aria-label="Delete transaction"
-                                onClick={() => setRemoveTransaction(t)}><Trash2 size={16} /></button>
-                            </div></td>
+                            <td>
+                              {formatCurrency(
+                                t.payload.price,
+                                portfolio.payload.currency,
+                              )}
+                            </td>
+                            <td>
+                              {formatCurrency(
+                                t.payload.fees,
+                                portfolio.payload.currency,
+                              )}
+                            </td>
+                            <td>
+                              <div className="x1-actions">
+                                <button
+                                  className="x1-icon-button"
+                                  type="button"
+                                  disabled={busy}
+                                  aria-label="Edit transaction"
+                                  onClick={() => {
+                                    setEditingTransaction(t);
+                                    setTxSymbol(t.payload.symbol);
+                                    setTxDefaultKind(t.payload.kind);
+                                    setTxQuantity(String(t.payload.quantity));
+                                    setTxPrice(String(t.payload.price));
+                                    setTxFees(String(t.payload.fees));
+                                    setTxDate(t.payload.date);
+                                    setTxErrors({});
+                                    setTxPickerOpen(false);
+                                    setEdit("transaction");
+                                  }}
+                                >
+                                  <Edit3 size={16} />
+                                </button>
+                                <button
+                                  className="x1-icon-button"
+                                  type="button"
+                                  disabled={busy}
+                                  aria-label="Delete transaction"
+                                  onClick={() => setRemoveTransaction(t)}
+                                >
+                                  <Trash2 size={16} />
+                                </button>
+                              </div>
+                            </td>
                           </tr>
                         ))}
                     </tbody>
@@ -1748,7 +2238,9 @@ export default function Global({
                     className="x1-primary x1-motion-button"
                     onClick={() => openEditor("portfolio")}
                   >
-                    {authenticated ? "Create portfolio" : "Sign in to create portfolio"}
+                    {authenticated
+                      ? "Create portfolio"
+                      : "Sign in to create portfolio"}
                     <ArrowRight size={16} />
                   </button>
                 }
@@ -1761,27 +2253,64 @@ export default function Global({
         </>
       )}
       {globalView === "MARKET_EXPLORER" && (
-        <><Suspense fallback={<p role="status">Loading the instrument universe…</p>}>
-          <NiftyMarketTable openAsset={openAsset} onScan={(id) => analyze(undefined, id)} />
-        </Suspense><MarketExplorer
-          data={data}
-          authenticated={authenticated}
-          onRequireAuth={onRequireAuth}
-          openAsset={openAsset}
-          analyze={analyze}
-          notify={notify}
-        /></>
+        <>
+          <Suspense
+            fallback={<p role="status">Loading the instrument universe…</p>}
+          >
+            <NiftyMarketTable
+              openAsset={openAsset}
+              onScan={(id) => analyze(undefined, id)}
+            />
+          </Suspense>
+          <MarketExplorer
+            data={data}
+            authenticated={authenticated}
+            onRequireAuth={onRequireAuth}
+            openAsset={openAsset}
+            analyze={analyze}
+            notify={notify}
+          />
+        </>
       )}
-      {removeTransaction && portfolio && <Modal title="Delete transaction?" onClose={() => { if (!busy) setRemoveTransaction(null); }}>
-        <p>The transaction will be removed from the portfolio calculations. Its audit history is retained.</p>
-        <div className="x1-actions">
-          <button type="button" className="x1-secondary" disabled={busy} onClick={() => setRemoveTransaction(null)}>Cancel</button>
-          <button type="button" className="x1-primary" disabled={busy} onClick={() => void mutate({
-            action: "delete-transaction", transactionId: removeTransaction.id, portfolioId: portfolio.id,
-            version: portfolio.version, requestId: crypto.randomUUID(),
-          })}>Delete transaction</button>
-        </div>
-      </Modal>}
+      {removeTransaction && portfolio && (
+        <Modal
+          title="Delete transaction?"
+          onClose={() => {
+            if (!busy) setRemoveTransaction(null);
+          }}
+        >
+          <p>
+            The transaction will be removed from the portfolio calculations. Its
+            audit history is retained.
+          </p>
+          <div className="x1-actions">
+            <button
+              type="button"
+              className="x1-secondary"
+              disabled={busy}
+              onClick={() => setRemoveTransaction(null)}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="x1-primary"
+              disabled={busy}
+              onClick={() =>
+                void mutate({
+                  action: "delete-transaction",
+                  transactionId: removeTransaction.id,
+                  portfolioId: portfolio.id,
+                  version: portfolio.version,
+                  requestId: crypto.randomUUID(),
+                })
+              }
+            >
+              Delete transaction
+            </button>
+          </div>
+        </Modal>
+      )}
       {edit && (
         <Modal
           title={
@@ -1847,11 +2376,17 @@ export default function Global({
                 if (
                   !isCashFlow &&
                   txDefaultKind !== "DIVIDEND" &&
-                  (!txQuantity.trim() || !Number.isFinite(qtyNum) || qtyNum <= 0)
+                  (!txQuantity.trim() ||
+                    !Number.isFinite(qtyNum) ||
+                    qtyNum <= 0)
                 ) {
                   errs.quantity = "Enter a valid quantity";
                 }
-                if (!txPrice.trim() || !Number.isFinite(priceNum) || priceNum <= 0) {
+                if (
+                  !txPrice.trim() ||
+                  !Number.isFinite(priceNum) ||
+                  priceNum <= 0
+                ) {
                   errs.price = "Enter a valid amount";
                 }
                 if (!isCashFlow && (!Number.isFinite(feesNum) || feesNum < 0)) {
@@ -1866,7 +2401,9 @@ export default function Global({
                 }
                 setTxErrors({});
                 mutate({
-                  action: editingTransaction ? "correct-transaction" : "transaction",
+                  action: editingTransaction
+                    ? "correct-transaction"
+                    : "transaction",
                   transactionId: editingTransaction?.id,
                   portfolioId: portfolio.id,
                   version: portfolio.version,
@@ -1916,221 +2453,251 @@ export default function Global({
                   </label>
                 )}
               </>
-            ) : (() => {
-              const isCashFlow =
-                txDefaultKind === "DEPOSIT" || txDefaultKind === "WITHDRAWAL";
-              const currencySymbol =
-                portfolio?.payload.currency === "USD"
-                  ? "$"
-                  : portfolio?.payload.currency === "EUR"
-                    ? "€"
-                    : "₹";
-              return (
-                <>
-                  <p className="x1-callout">
-                    {portfolio?.name} · {portfolio?.payload.currency}.
-                    Verify the transaction against your records before saving.
-                  </p>
-                  <label>
-                    Transaction type
-                    <select
-                      name="kind"
-                      value={txDefaultKind}
-                      onChange={(event) => {
-                        const nextKind = event.target.value;
-                        setTxDefaultKind(nextKind);
-                        setTxErrors({});
-                        if (nextKind === "DEPOSIT" || nextKind === "WITHDRAWAL") {
-                          setTxSymbol("");
-                          setTxQuantity("0");
-                          setTxFees("0");
-                          setTxPickerOpen(false);
-                        }
-                      }}
-                    >
-                      {["BUY", "SELL", "DIVIDEND", "DEPOSIT", "WITHDRAWAL"].map(
-                        (k) => (
-                          <option key={k} value={k}>{k}</option>
-                        ),
-                      )}
-                    </select>
-                  </label>
-                  {!isCashFlow && (
-                    <div className="ve-tx-autocomplete" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                      <label htmlFor="ss-tx-symbol-input">
-                        Instrument / symbol
-                        <input
-                          id="ss-tx-symbol-input"
-                          name="symbol"
-                          maxLength={50}
-                          autoComplete="off"
-                          value={txSymbol}
-                          aria-invalid={txErrors.symbol ? "true" : undefined}
-                          onFocus={() => setTxPickerOpen(true)}
-                          onChange={(event) => {
-                            setTxSymbol(event.target.value);
-                            setTxPickerOpen(true);
-                            setTxErrors((prev) => {
-                              if (!prev.symbol) return prev;
-                              const next = { ...prev };
-                              delete next.symbol;
-                              return next;
-                            });
-                          }}
-                          placeholder="Search NSE/BSE stock, e.g. SBIN, RELIANCE"
-                        />
-                      </label>
-                      {txErrors.symbol && (
-                        <span className="ve-field-error" role="alert">
-                          {txErrors.symbol}
-                        </span>
-                      )}
-                      {txPickerOpen && txSymbolMatches.length > 0 && (
-                        <div className="ve-tx-autocomplete-menu ve-dark-scroll" role="listbox" aria-label="Matching symbols">
-                          {txSymbolMatches.map((entry) => (
-                            <button
-                              key={entry.id}
-                              type="button"
-                              role="option"
-                              aria-selected={txSymbol === entry.id}
-                              className="ve-tx-autocomplete-item"
-                              onClick={() => {
-                                setTxSymbol(entry.id);
-                                setTxPickerOpen(false);
-                                setTxErrors((prev) => {
-                                  if (!prev.symbol) return prev;
-                                  const next = { ...prev };
-                                  delete next.symbol;
-                                  return next;
-                                });
-                              }}
-                            >
-                              <strong>{entry.name}</strong>
-                              <small>{entry.id} · {entry.market}</small>
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                  <div className="x1-form-grid">
-                    {!isCashFlow && (
-                      <label>
-                        Quantity
-                        <input
-                          name="quantity"
-                          type="number"
-                          step="any"
-                          min="0"
-                          value={txQuantity}
-                          aria-invalid={txErrors.quantity ? "true" : undefined}
-                          onChange={(e) => {
-                            setTxQuantity(e.target.value);
-                            setTxErrors((prev) => {
-                              if (!prev.quantity) return prev;
-                              const next = { ...prev };
-                              delete next.quantity;
-                              return next;
-                            });
-                          }}
-                          placeholder="e.g. 10"
-                        />
-                        {txErrors.quantity && (
-                          <span className="ve-field-error" role="alert">
-                            {txErrors.quantity}
-                          </span>
-                        )}
-                      </label>
-                    )}
-                    <label>
-                      {isCashFlow
-                        ? `Cash amount (${currencySymbol})`
-                        : `Unit price (${currencySymbol})`}
-                      <input
-                        name="price"
-                        type="number"
-                        step="any"
-                        min="0"
-                        value={txPrice}
-                        aria-invalid={txErrors.price ? "true" : undefined}
-                        onChange={(e) => {
-                          setTxPrice(e.target.value);
-                          setTxErrors((prev) => {
-                            if (!prev.price) return prev;
-                            const next = { ...prev };
-                            delete next.price;
-                            return next;
-                          });
-                        }}
-                        placeholder={isCashFlow ? "e.g. 50000" : "e.g. 1420.50"}
-                      />
-                      {txErrors.price && (
-                        <span className="ve-field-error" role="alert">
-                          {txErrors.price}
-                        </span>
-                      )}
-                    </label>
-                    {!isCashFlow && (
-                      <label>
-                        Fees ({currencySymbol})
-                        <input
-                          name="fees"
-                          type="number"
-                          step="any"
-                          min="0"
-                          value={txFees}
-                          aria-invalid={txErrors.fees ? "true" : undefined}
-                          onChange={(e) => {
-                            setTxFees(e.target.value);
-                            setTxErrors((prev) => {
-                              if (!prev.fees) return prev;
-                              const next = { ...prev };
-                              delete next.fees;
-                              return next;
-                            });
-                          }}
-                        />
-                        {txErrors.fees && (
-                          <span className="ve-field-error" role="alert">
-                            {txErrors.fees}
-                          </span>
-                        )}
-                      </label>
-                    )}
-                    <label>
-                      Transaction date ({formatIstSlash(txDate || todayIstIso())} IST)
-                      <input
-                        name="date"
-                        type="date"
-                        min="1900-01-01"
-                        value={txDate}
-                        aria-invalid={txErrors.date ? "true" : undefined}
-                        onChange={(e) => {
-                          setTxDate(e.target.value);
-                          setTxErrors((prev) => {
-                            if (!prev.date) return prev;
-                            const next = { ...prev };
-                            delete next.date;
-                            return next;
-                          });
-                        }}
-                        max={todayIstIso()}
-                      />
-                      {txErrors.date && (
-                        <span className="ve-field-error" role="alert">
-                          {txErrors.date}
-                        </span>
-                      )}
-                    </label>
-                  </div>
-                  {!isCashFlow && (
-                    <p className="x1-caption">
-                      For a dividend, enter zero quantity and put the payout amount in the price field.
+            ) : (
+              (() => {
+                const isCashFlow =
+                  txDefaultKind === "DEPOSIT" || txDefaultKind === "WITHDRAWAL";
+                const currencySymbol =
+                  portfolio?.payload.currency === "USD"
+                    ? "$"
+                    : portfolio?.payload.currency === "EUR"
+                      ? "€"
+                      : "₹";
+                return (
+                  <>
+                    <p className="x1-callout">
+                      {portfolio?.name} · {portfolio?.payload.currency}. Verify
+                      the transaction against your records before saving.
                     </p>
-                  )}
-                </>
-              );
-            })()}
+                    <label>
+                      Transaction type
+                      <select
+                        name="kind"
+                        value={txDefaultKind}
+                        onChange={(event) => {
+                          const nextKind = event.target.value;
+                          setTxDefaultKind(nextKind);
+                          setTxErrors({});
+                          if (
+                            nextKind === "DEPOSIT" ||
+                            nextKind === "WITHDRAWAL"
+                          ) {
+                            setTxSymbol("");
+                            setTxQuantity("0");
+                            setTxFees("0");
+                            setTxPickerOpen(false);
+                          }
+                        }}
+                      >
+                        {[
+                          "BUY",
+                          "SELL",
+                          "DIVIDEND",
+                          "DEPOSIT",
+                          "WITHDRAWAL",
+                        ].map((k) => (
+                          <option key={k} value={k}>
+                            {k}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {!isCashFlow && (
+                      <div
+                        className="ve-tx-autocomplete"
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 6,
+                        }}
+                      >
+                        <label htmlFor="ss-tx-symbol-input">
+                          Instrument / symbol
+                          <input
+                            id="ss-tx-symbol-input"
+                            name="symbol"
+                            maxLength={50}
+                            autoComplete="off"
+                            value={txSymbol}
+                            aria-invalid={txErrors.symbol ? "true" : undefined}
+                            onFocus={() => setTxPickerOpen(true)}
+                            onChange={(event) => {
+                              setTxSymbol(event.target.value);
+                              setTxPickerOpen(true);
+                              setTxErrors((prev) => {
+                                if (!prev.symbol) return prev;
+                                const next = { ...prev };
+                                delete next.symbol;
+                                return next;
+                              });
+                            }}
+                            placeholder="Search NSE/BSE stock, e.g. SBIN, RELIANCE"
+                          />
+                        </label>
+                        {txErrors.symbol && (
+                          <span className="ve-field-error" role="alert">
+                            {txErrors.symbol}
+                          </span>
+                        )}
+                        {txPickerOpen && txSymbolMatches.length > 0 && (
+                          <div
+                            className="ve-tx-autocomplete-menu ve-dark-scroll"
+                            role="listbox"
+                            aria-label="Matching symbols"
+                          >
+                            {txSymbolMatches.map((entry) => (
+                              <button
+                                key={entry.id}
+                                type="button"
+                                role="option"
+                                aria-selected={txSymbol === entry.id}
+                                className="ve-tx-autocomplete-item"
+                                onClick={() => {
+                                  setTxSymbol(entry.id);
+                                  setTxPickerOpen(false);
+                                  setTxErrors((prev) => {
+                                    if (!prev.symbol) return prev;
+                                    const next = { ...prev };
+                                    delete next.symbol;
+                                    return next;
+                                  });
+                                }}
+                              >
+                                <strong>{entry.name}</strong>
+                                <small>
+                                  {entry.id} · {entry.market}
+                                </small>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    <div className="x1-form-grid">
+                      {!isCashFlow && (
+                        <label>
+                          Quantity
+                          <input
+                            name="quantity"
+                            type="number"
+                            step="any"
+                            min="0"
+                            value={txQuantity}
+                            aria-invalid={
+                              txErrors.quantity ? "true" : undefined
+                            }
+                            onChange={(e) => {
+                              setTxQuantity(e.target.value);
+                              setTxErrors((prev) => {
+                                if (!prev.quantity) return prev;
+                                const next = { ...prev };
+                                delete next.quantity;
+                                return next;
+                              });
+                            }}
+                            placeholder="e.g. 10"
+                          />
+                          {txErrors.quantity && (
+                            <span className="ve-field-error" role="alert">
+                              {txErrors.quantity}
+                            </span>
+                          )}
+                        </label>
+                      )}
+                      <label>
+                        {isCashFlow
+                          ? `Cash amount (${currencySymbol})`
+                          : `Unit price (${currencySymbol})`}
+                        <input
+                          name="price"
+                          type="number"
+                          step="any"
+                          min="0"
+                          value={txPrice}
+                          aria-invalid={txErrors.price ? "true" : undefined}
+                          onChange={(e) => {
+                            setTxPrice(e.target.value);
+                            setTxErrors((prev) => {
+                              if (!prev.price) return prev;
+                              const next = { ...prev };
+                              delete next.price;
+                              return next;
+                            });
+                          }}
+                          placeholder={
+                            isCashFlow ? "e.g. 50000" : "e.g. 1420.50"
+                          }
+                        />
+                        {txErrors.price && (
+                          <span className="ve-field-error" role="alert">
+                            {txErrors.price}
+                          </span>
+                        )}
+                      </label>
+                      {!isCashFlow && (
+                        <label>
+                          Fees ({currencySymbol})
+                          <input
+                            name="fees"
+                            type="number"
+                            step="any"
+                            min="0"
+                            value={txFees}
+                            aria-invalid={txErrors.fees ? "true" : undefined}
+                            onChange={(e) => {
+                              setTxFees(e.target.value);
+                              setTxErrors((prev) => {
+                                if (!prev.fees) return prev;
+                                const next = { ...prev };
+                                delete next.fees;
+                                return next;
+                              });
+                            }}
+                          />
+                          {txErrors.fees && (
+                            <span className="ve-field-error" role="alert">
+                              {txErrors.fees}
+                            </span>
+                          )}
+                        </label>
+                      )}
+                      <label>
+                        Transaction date (
+                        {formatIstSlash(txDate || todayIstIso())} IST)
+                        <input
+                          name="date"
+                          type="date"
+                          min="1900-01-01"
+                          value={txDate}
+                          aria-invalid={txErrors.date ? "true" : undefined}
+                          onChange={(e) => {
+                            setTxDate(e.target.value);
+                            setTxErrors((prev) => {
+                              if (!prev.date) return prev;
+                              const next = { ...prev };
+                              delete next.date;
+                              return next;
+                            });
+                          }}
+                          max={todayIstIso()}
+                        />
+                        {txErrors.date && (
+                          <span className="ve-field-error" role="alert">
+                            {txErrors.date}
+                          </span>
+                        )}
+                      </label>
+                    </div>
+                    {!isCashFlow && (
+                      <p className="x1-caption">
+                        For a dividend, enter zero quantity and put the payout
+                        amount in the price field.
+                      </p>
+                    )}
+                  </>
+                );
+              })()
+            )}
             <button className="x1-primary x1-motion-button" disabled={busy}>
               {busy ? "Saving…" : "Save privately"}
               <ArrowRight size={16} />
@@ -2150,8 +2717,7 @@ const gaps: Record<string, { reason: string; source: string }> = {
   Sectors: {
     reason:
       "Use the Sector Heatmap in the Global drawer for live NSE sectoral index averages and constituent moves.",
-    source:
-      "https://www.nseindia.com/products-services/indices-sectoral",
+    source: "https://www.nseindia.com/products-services/indices-sectoral",
   },
   Capital: {
     reason:
@@ -2254,7 +2820,10 @@ function MarketExplorer({
           </>
         ) : (
           <Empty title="Data coverage note">
-            <p>{gaps[tab]?.reason ?? "Official reference data is shown where available."}</p>
+            <p>
+              {gaps[tab]?.reason ??
+                "Official reference data is shown where available."}
+            </p>
             {gaps[tab]?.source && (
               <SourceLink href={gaps[tab].source}>
                 Official source and methodology
