@@ -981,50 +981,48 @@ export default function AssetTerminal({
           {venueSubtitle(id, asset, ownerQuote)}
         </div>
         <h1 className="ss-v31-asset-title">{displayTitle}</h1>
-        <div className="ss-v31-asset-price-row">
-          {heroPrice !== null ? (
-            <strong className="ss-v31-asset-price">
-              {formatDisplayPrice(heroPrice, id, asset)}
-            </strong>
-          ) : loading && !headerAsset && !tvSymbol ? (
-            <span
-              className="ve-skel"
-              style={{
-                display: "inline-block",
-                width: 140,
-                height: 28,
-                borderRadius: 6,
-              }}
-              aria-label="Loading asset price"
-            />
-          ) : tvSymbol ? (
-            <span className="x1-caption" style={{ fontSize: "0.86rem" }}>
-              Interactive chart via TradingView ({tvSymbol})
-            </span>
-          ) : (
-            <strong className="ss-v31-asset-price">—</strong>
-          )}
-          {sessionChangePct !== null &&
-            (() => {
-              const cleanPct = normalizeZero(sessionChangePct, 0.005);
-              const cleanAbs =
-                sessionChangeAbs !== null
-                  ? normalizeZero(sessionChangeAbs, 0.0005)
-                  : null;
-              return (
-                <span
-                  className={`ss-v31-hero-delta is-${cleanPct === 0 ? "flat" : sessionDir}`}
-                >
-                  {cleanAbs !== null
-                    ? `${cleanAbs > 0 ? "+" : ""}${num(cleanAbs, id.startsWith("ECB:") ? 4 : 2)} `
-                    : ""}
-                  ({cleanPct > 0 ? "+" : ""}
-                  {cleanPct.toFixed(2)}%)
-                  <small> Session</small>
-                </span>
-              );
-            })()}
-        </div>
+        {(heroPrice !== null || !tvSymbol) && (
+          <div className="ss-v31-asset-price-row">
+            {heroPrice !== null ? (
+              <strong className="ss-v31-asset-price">
+                {formatDisplayPrice(heroPrice, id, asset)}
+              </strong>
+            ) : loading && !headerAsset ? (
+              <span
+                className="ve-skel"
+                style={{
+                  display: "inline-block",
+                  width: 140,
+                  height: 28,
+                  borderRadius: 6,
+                }}
+                aria-label="Loading asset price"
+              />
+            ) : (
+              <strong className="ss-v31-asset-price">—</strong>
+            )}
+            {sessionChangePct !== null &&
+              (() => {
+                const cleanPct = normalizeZero(sessionChangePct, 0.005);
+                const cleanAbs =
+                  sessionChangeAbs !== null
+                    ? normalizeZero(sessionChangeAbs, 0.0005)
+                    : null;
+                return (
+                  <span
+                    className={`ss-v31-hero-delta is-${cleanPct === 0 ? "flat" : sessionDir}`}
+                  >
+                    {cleanAbs !== null
+                      ? `${cleanAbs > 0 ? "+" : ""}${num(cleanAbs, id.startsWith("ECB:") ? 4 : 2)} `
+                      : ""}
+                    ({cleanPct > 0 ? "+" : ""}
+                    {cleanPct.toFixed(2)}%)
+                    <small> Session</small>
+                  </span>
+                );
+              })()}
+          </div>
+        )}
         <div className="ss-v31-asset-meta-line">
           <span>
             {heroPrice !== null
@@ -1035,7 +1033,7 @@ export default function AssetTerminal({
                   clockMs,
                 )
               : tvSymbol
-                ? "Official TradingView interactive chart"
+                ? `Official TradingView interactive chart · ${tvSymbol}`
                 : formatStatusSummary(
                     asset,
                     ownerQuote,

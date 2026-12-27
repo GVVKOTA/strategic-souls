@@ -55,6 +55,19 @@ function buildStarterSectorGroups(
     }));
 }
 
+const RECENT_CLOSED_SESSION_MAX_AGE_MS = 10 * 86_400_000;
+
+function isRecentCompletedSession(
+  isoDateOrTs: string | null | undefined,
+  nowMs = Date.now(),
+): boolean {
+  if (!isoDateOrTs) return false;
+  const ms = Date.parse(
+    isoDateOrTs.includes("T") ? isoDateOrTs : `${isoDateOrTs}T10:00:00.000Z`,
+  );
+  return Number.isFinite(ms) && nowMs - ms <= RECENT_CLOSED_SESSION_MAX_AGE_MS;
+}
+
 export async function GET(request: Request) {
   const headers = {
     "Cache-Control": "public, max-age=60, s-maxage=300",
@@ -110,6 +123,7 @@ export async function GET(request: Request) {
           period === "YTD" ? bar.date < start : bar.date <= start,
         );
         if (!base || base.close <= 0 || latest.close <= 0) continue;
+        const recentSession = isRecentCompletedSession(latest.date);
         quotes.push({
           id: hist.entry.id,
           value: latest.close,
@@ -118,8 +132,8 @@ export async function GET(request: Request) {
           unit: hist.entry.currency,
           provider: hist.source,
           timestamp: latest.timestampUTC,
-          quality: hist.stale ? "STALE" : "DAILY_CLOSE",
-          qualityLabel: hist.stale ? "Stale" : "Daily close",
+          quality: hist.stale && !recentSession ? "STALE" : "DAILY_CLOSE",
+          qualityLabel: hist.stale && !recentSession ? "Stale" : "Daily close",
           latestDate: latest.date,
           referenceDate: base.date,
           volume: latest.volume,
@@ -150,16 +164,21 @@ export async function GET(request: Request) {
       cacheOnly: true,
       concurrency: 6,
     });
+    const nowMs = Date.now();
     const quotes = constituentIds.flatMap((id) => {
       const q = quoteMap.get(id);
       if (!q) return [];
-      const quality = q.stale
-        ? "STALE"
-        : q.isLive
-          ? "LIVE"
-          : q.marketState === "CLOSED"
-            ? "CLOSED"
-            : "DAILY_CLOSE";
+      const marketClosed =
+        q.marketState === "CLOSED" || q.marketState === "HOLIDAY";
+      const recentCompleted = isRecentCompletedSession(q.marketTimeUTC, nowMs);
+      const quality =
+        q.stale && !(recentCompleted && (marketClosed || !q.isLive))
+          ? "STALE"
+          : q.isLive
+            ? "LIVE"
+            : marketClosed
+              ? "CLOSED"
+              : "DAILY_CLOSE";
       const qualityLabel =
         quality === "LIVE"
           ? "Live"

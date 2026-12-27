@@ -353,7 +353,7 @@ export default function MarketOverviewGrid({
             scriptUrl={EMBED_WIDGET_SCRIPT.tickerTape}
             config={pulseConfig}
             title="Market Pulse Ticker Tape"
-            height={46}
+            height={48}
             compact
             nonInteractive
             reloadKey={reloadKey}

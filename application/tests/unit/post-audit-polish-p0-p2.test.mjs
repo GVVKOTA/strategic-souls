@@ -68,6 +68,11 @@ async function load(relPath) {
 const researchMod = await load("backend/services/research/research.ts");
 const presetsMod = await load("backend/services/research/classic-presets.ts");
 const quotaMod = await load("backend/services/research/scan-quota.ts");
+const sectorsMod = await load(
+  "backend/services/market-data/sectors-and-ecosystem.ts",
+);
+const nifty50Mod = await load("src/lib/nifty50-universe.ts");
+const tvMod = await load("backend/integrations/tradingview.ts");
 
 test("Section 1: TradingView nonInteractive lock, full-card overlay button, and Asset Chart Modal honesty", () => {
   const embedSrc = readFileSync(
@@ -97,10 +102,15 @@ test("Section 1: TradingView nonInteractive lock, full-card overlay button, and 
     resolve(appRoot, "frontend/features/global/asset-terminal.tsx"),
     "utf8",
   );
-  assert.match(assetSrc, /Official TradingView interactive chart/);
+  assert.match(
+    assetSrc,
+    /Official TradingView interactive chart · \$\{tvSymbol\}/,
+  );
   assert.doesNotMatch(assetSrc, /Official TradingView real-time display/);
+  assert.doesNotMatch(assetSrc, /Interactive chart via TradingView/);
   assert.doesNotMatch(assetSrc, /Not cached yet/);
   assert.match(assetSrc, /ve-tech-snapshot-note/);
+  assert.equal(tvMod.tickerTapeConfig().displayMode, "regular");
 
   const veCss = readFileSync(
     resolve(appRoot, "frontend/styles/visual-excellence.css"),
@@ -233,9 +243,32 @@ test("Section 3 & 4: Layout polish, Watchlist/Calendar skeletons, Sector Heatmap
   assert.match(veCss, /\.x53-pw-grid\s*\{[^}]*align-items:\s*start;/s);
   assert.match(
     veCss,
-    /\.ve-tv-ticker-wrap\s*\{[^}]*min-width:\s*0;[^}]*overflow:\s*hidden;[^}]*padding-inline:\s*10px;/s,
+    /\.ve-tv-ticker-wrap\s*\{[^}]*min-width:\s*0;[^}]*overflow:\s*hidden;[^}]*padding-inline:\s*12px;/s,
   );
   assert.match(veCss, /\.ve-range-labels\s*\{[^}]*flex-wrap:\s*nowrap;/s);
+  assert.match(
+    veCss,
+    /@media \(max-width:\s*520px\)\s*\{[\s\S]*\.x1-app \.ve-range-labels\s*\{[\s\S]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\);/,
+  );
+  // Every constituent of NSE_SECTOR_INDICES must belong to canonical Nifty 50 (no uncached DLF/WIPRO/DIVISLAB)
+  const nifty50Set = new Set(nifty50Mod.NIFTY_50_IDS);
+  for (const sector of sectorsMod.NSE_SECTOR_INDICES) {
+    assert.ok(
+      sector.constituents.length >= 3,
+      `${sector.name} needs >= 3 Nifty 50 constituents`,
+    );
+    for (const c of sector.constituents) {
+      assert.ok(
+        nifty50Set.has(c.id),
+        `Sector ${sector.name} constituent ${c.id} must be in canonical NIFTY_50_IDS`,
+      );
+    }
+  }
+  const sectorQuotesSrc = readFileSync(
+    resolve(appRoot, "app/api/market/sector-quotes/route.ts"),
+    "utf8",
+  );
+  assert.match(sectorQuotesSrc, /isRecentCompletedSession/);
   assert.match(
     veCss,
     /\.x52-mini-hm\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/s,
