@@ -12,8 +12,9 @@ export type AuthenticatedUser = {
   displayName: string;
   email: string;
   fullName: string | null;
-  authProvider: "email";
+  authProvider: "email" | "google";
 };
+export const GOOGLE_OAUTH_SENTINEL = "__GOOGLE_OAUTH_ONLY__";
 export const SESSION_COOKIE_NAME = "__ss_session";
 export const SESSION_TTL_SECONDS = 14 * 24 * 60 * 60;
 const PBKDF2_ITERATIONS = 100_000;
@@ -25,6 +26,7 @@ type AuthUserRow = {
   display_name: string;
   password_hash: string | null;
   password_salt: string | null;
+  auth_provider: string | null;
 };
 function bytesToHex(bytes: Uint8Array): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
@@ -376,10 +378,20 @@ export async function authenticateEmailUser(input: {
   const db = database();
   const row = await db
     .prepare(
-      "SELECT id, email, display_name, password_hash, password_salt FROM auth_users WHERE email = ?",
+      "SELECT id, email, display_name, password_hash, password_salt, auth_provider FROM auth_users WHERE email = ?",
     )
     .bind(email)
     .first<AuthUserRow>();
+  if (
+    row &&
+    (row.password_hash === GOOGLE_OAUTH_SENTINEL ||
+      (!row.password_hash && row.auth_provider === "google"))
+  ) {
+    throw new HttpError(
+      400,
+      "This account uses Google Sign-In. Continue with Google instead.",
+    );
+  }
   if (!row || !row.password_hash || !row.password_salt) {
     // Perform equivalent PBKDF2 work to reduce user-enumeration timing signal.
     await derivePasswordBytes(input.password, hexToBytes(DUMMY_SALT_HEX));
@@ -398,7 +410,7 @@ export async function authenticateEmailUser(input: {
     displayName: row.display_name,
     email: row.email,
     fullName: row.display_name,
-    authProvider: "email",
+    authProvider: row.auth_provider === "google" ? "google" : "email",
   };
 }
 export async function getAuthenticatedUser(
@@ -414,13 +426,14 @@ export async function getAuthenticatedUser(
   const nowMs = Date.now();
   const row = await database()
     .prepare(
-      "SELECT u.id, u.email, u.display_name, s.last_seen_at FROM auth_sessions s JOIN auth_users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?",
+      "SELECT u.id, u.email, u.display_name, u.auth_provider, s.last_seen_at FROM auth_sessions s JOIN auth_users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?",
     )
     .bind(tokenHash, nowMs)
     .first<{
       id: string;
       email: string;
       display_name: string;
+      auth_provider: string | null;
       last_seen_at: string | null;
     }>();
   if (!row) return null;
@@ -451,7 +464,7 @@ export async function getAuthenticatedUser(
     displayName: row.display_name,
     email: row.email,
     fullName: row.display_name,
-    authProvider: "email",
+    authProvider: row.auth_provider === "google" ? "google" : "email",
   };
 }
 export function signInPath(returnTo = "/"): string {
@@ -650,7 +663,12 @@ export async function changeUserPassword(
       password_hash: string | null;
       password_salt: string | null;
     }>();
-  if (!row || !row.password_hash || !row.password_salt) {
+  if (
+    !row ||
+    !row.password_hash ||
+    row.password_hash === GOOGLE_OAUTH_SENTINEL ||
+    !row.password_salt
+  ) {
     throw new HttpError(
       400,
       "Password change is available for email/password accounts.",
@@ -701,7 +719,7 @@ export async function requestPasswordReset(
     )
     .bind(email)
     .first<{ id: string; email: string; password_hash: string | null }>();
-  if (user && user.password_hash) {
+  if (user && user.password_hash && user.password_hash !== GOOGLE_OAUTH_SENTINEL) {
     const rawToken = randomToken(32);
     const tokenHash = await sha256Hex(rawToken);
     const nowMs = Date.now();
@@ -864,7 +882,12 @@ export async function requestEmailChange(
       password_hash: string | null;
       password_salt: string | null;
     }>();
-  if (!user || !user.password_hash || !user.password_salt) {
+  if (
+    !user ||
+    !user.password_hash ||
+    user.password_hash === GOOGLE_OAUTH_SENTINEL ||
+    !user.password_salt
+  ) {
     throw new HttpError(
       400,
       "Email change requires a password-authenticated account.",

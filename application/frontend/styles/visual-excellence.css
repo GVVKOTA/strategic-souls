@@ -3876,6 +3876,56 @@ dialog.x1-dialog::backdrop {
 .x1-app .ve-guest-mover-chip .is-neg {
   color: #fca5a5;
 }
+/* Track 1: Matte-Black Continue with Google OAuth Button & Divider */
+.ss-oauth-block {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.ss-google-oauth-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #111114;
+  color: var(--x1-text-primary);
+  font-size: 0.94rem;
+  font-weight: 600;
+  text-decoration: none;
+  box-sizing: border-box;
+  transition:
+    background 140ms ease,
+    border-color 140ms ease;
+}
+.ss-google-oauth-btn:hover {
+  background: #18181d;
+  border-color: rgba(255, 255, 255, 0.22);
+}
+.ss-google-oauth-btn:focus-visible {
+  outline: 2px solid var(--x1-title-blue);
+  outline-offset: 2px;
+}
+.ss-oauth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--x1-text-muted);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.ss-oauth-divider::before,
+.ss-oauth-divider::after {
+  content: "";
+  flex: 1 1 0%;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.08);
+}
 .x1-app .ve-range-grid-3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -19,7 +19,10 @@ export async function generateMetadata({
 }) {
   const { slug } = await params;
   if (slug === "signin") {
-    return { title: "Sign In · Strategic Souls" };
+    return {
+      title: "Sign In · Strategic Souls",
+      robots: { index: false, follow: false },
+    };
   }
   const key = pages[slug];
   const doc = key ? documents[key] : undefined;
@@ -32,12 +35,12 @@ export default async function ProductPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ return_to?: string }>;
+  searchParams: Promise<{ return_to?: string; next?: string; error?: string }>;
 }) {
   const { slug } = await params;
   if (slug === "signin") {
     const query = await searchParams;
-    const returnTo = safeRelativeReturnPath(query.return_to);
+    const returnTo = safeRelativeReturnPath(query.return_to ?? query.next);
     return (
       <main className="legal-page x2-signin-page">
         <Link className="legal-brand" href="/">
@@ -49,7 +52,7 @@ export default async function ProductPage({
           Sign in or create an account to save watchlists, manual portfolios,
           Soul Scans, chart layouts, and Community research.
         </p>
-        <AuthPanel returnTo={returnTo} />
+        <AuthPanel returnTo={returnTo} initialError={query.error} />
         <p className="legal-note">
           Global Vertex Vectors · Educational research only (18+). Sessions use
           secure HttpOnly cookies.

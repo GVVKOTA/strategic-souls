@@ -21,5 +21,9 @@ declare namespace Cloudflare {
     SS_EMAIL_WEBHOOK_TOKEN?: string;
     /** Optional news & conflict intelligence credentials (server-only). */
     SS_NEWS_API_KEY?: string;
+    /** Google OAuth 2.0 + PKCE credentials (server-only secrets — NEVER commit or put in [vars]). */
+    GOOGLE_CLIENT_ID?: string;
+    GOOGLE_CLIENT_SECRET?: string;
+    GOOGLE_REDIRECT_URI?: string;
   }
 }

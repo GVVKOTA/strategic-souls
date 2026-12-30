@@ -7,3 +7,8 @@ INDIANAPI_CREDIT_BUDGET=500
 INDIANAPI_CREDIT_SAFETY_FLOOR=75
 MARKET_DATA_MODE=public_licensed
 ENABLE_PUBLIC_EXCHANGE_QUOTES=true
+
+# Google OAuth 2.0 + PKCE S256 (store real values ONLY in local .dev.vars or Cloudflare Worker Secrets)
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GOOGLE_REDIRECT_URI=http://localhost:8787/api/auth/google/callback

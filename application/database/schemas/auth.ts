@@ -16,6 +16,8 @@ export const authUsers = sqliteTable(
     authProvider: text("auth_provider").notNull().default("email"),
     googleSub: text("google_sub"),
     avatarId: text("avatar_id"),
+    avatarUrl: text("avatar_url"),
+    emailVerified: integer("email_verified").notNull().default(0),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },
