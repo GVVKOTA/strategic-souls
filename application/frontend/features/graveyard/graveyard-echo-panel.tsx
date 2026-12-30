@@ -734,7 +734,7 @@ export default function GraveyardEchoPanel({
       {commitOpen && echo && (
         <div className="ge-overlay" role="dialog" aria-modal="true" aria-label="Commit Research Thesis">
           <div className="ge-modal" style={{ maxWidth: 500 }}>
-            <div className="ge-header-row">
+            <div className="ge-modal-header">
               <div>
                 <h3 className="ge-title">Commit Research Thesis · {echo.symbol}</h3>
                 <p className="ge-subtitle">
@@ -744,7 +744,8 @@ export default function GraveyardEchoPanel({
               </div>
               <button
                 type="button"
-                className="ge-btn"
+                className="ge-btn ge-close-btn"
+                aria-label="Close Commit Thesis modal"
                 onClick={() => setCommitOpen(false)}
               >
                 <X size={16} />
@@ -850,15 +851,18 @@ export default function GraveyardEchoPanel({
           }}
         >
           <div className="ge-drawer">
-            <div className="ge-header-row">
-              <h3 className="ge-title">
-                {drawerReceipt
-                  ? `${drawerReceipt.symbol} · Autopsy Receipt`
-                  : "Loading receipt…"}
-              </h3>
+            <div className="ge-modal-header">
+              <div>
+                <h3 className="ge-title">
+                  {drawerReceipt
+                    ? `${drawerReceipt.symbol} · Autopsy Receipt`
+                    : "Loading receipt…"}
+                </h3>
+              </div>
               <button
                 type="button"
-                className="ge-btn"
+                className="ge-btn ge-close-btn"
+                aria-label="Close Ghost Twin Autopsy Drawer"
                 onClick={() => setDrawerReceipt(null)}
               >
                 <X size={16} />

@@ -54,6 +54,24 @@
   gap: 12px;
 }
 
+.ge-modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 12px;
+}
+
+.ge-modal-header > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ge-close-btn {
+  flex-shrink: 0;
+  padding: 6px 8px;
+}
+
 .ge-title {
   margin: 0;
   font-size: 1.15rem;
@@ -148,13 +166,20 @@
 
 .ge-btn-primary {
   background: #e8edf2;
-  color: #09090b;
+  color: #09090b !important;
   border-color: #e8edf2;
+}
+
+.ge-btn-primary svg,
+.ge-btn-primary span {
+  color: #09090b !important;
+  stroke: #09090b;
 }
 
 .ge-btn-primary:hover:not(:disabled) {
   background: #ffffff;
   border-color: #ffffff;
+  color: #09090b !important;
 }
 
 .ge-btn-emerald {

@@ -181,16 +181,21 @@ export function computePersonalBiasFlags(input: {
     .map((r) => r.mae_30d)
     .filter((v): v is number => v !== null && Number.isFinite(v));
   const avgPain = avg(painVals);
-  if (
-    (input.ghostSummary &&
+  const ghostPainTriggered = Boolean(
+    input.ghostSummary &&
       input.ghostSummary.match_count >= 3 &&
       input.ghostSummary.median_max_pain_30d !== null &&
-      input.ghostSummary.median_max_pain_30d <= -7.5) ||
-    (painVals.length >= 4 && avgPain !== null && avgPain <= -8.0)
-  ) {
-    const refPain =
-      input.ghostSummary?.median_max_pain_30d ?? avgPain ?? -8.0;
-    const sample = input.ghostSummary?.match_count || painVals.length;
+      input.ghostSummary.median_max_pain_30d <= -7.5,
+  );
+  const globalPainTriggered =
+    painVals.length >= 4 && avgPain !== null && avgPain <= -8.0;
+  if (ghostPainTriggered || globalPainTriggered) {
+    const refPain = ghostPainTriggered
+      ? input.ghostSummary!.median_max_pain_30d!
+      : avgPain!;
+    const sample = ghostPainTriggered
+      ? input.ghostSummary!.match_count
+      : painVals.length;
     flags.push({
       code: "EARLY_ENTRY_PAIN",
       title: "Early Entry / High Max Pain",

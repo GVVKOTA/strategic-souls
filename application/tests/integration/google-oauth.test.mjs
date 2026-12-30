@@ -482,6 +482,48 @@ test("Track 1.4: New Google user creation (?welcome=1, accounts FK, sentinel pas
     }),
   );
   assert.equal(pwStillWorks.status, 200);
+
+  // Recycled-email hijack guard: different google_sub claiming existing@example.com MUST fail closed
+  mockProfile = {
+    sub: "google-sub-hijacker-999",
+    email: "existing@example.com",
+    email_verified: true,
+    name: "Hijacker",
+    picture: null,
+  };
+  const start3 = await startRoute.GET(
+    new Request("https://strategic-souls.test/api/auth/google/start?next=/scan"),
+  );
+  const state3 = new URL(start3.headers.get("location")).searchParams.get("state");
+  const cookie3 = getSetCookies(start3.headers)[0].split(";")[0];
+  const cb3 = await cbRoute.GET(
+    new Request(
+      `https://strategic-souls.test/api/auth/google/callback?code=code_hijack_3&state=${state3}`,
+      { headers: { cookie: cookie3 } },
+    ),
+  );
+  assert.equal(cb3.status, 302);
+  assert.equal(
+    cb3.headers.get("location"),
+    "https://strategic-souls.test/signin?error=google_failed",
+  );
+  const cb3Cookies = getSetCookies(cb3.headers);
+  assert.ok(
+    cb3Cookies.some((c) => c.startsWith("ss_oauth_state=;") && c.includes("Max-Age=0")),
+    "Must clear ss_oauth_state on google_sub mismatch",
+  );
+  assert.ok(
+    !cb3Cookies.some((c) => c.startsWith("__ss_session=")),
+    "Must NOT issue session cookie on google_sub mismatch",
+  );
+  const intactRow = h.sql
+    .prepare("SELECT google_sub FROM auth_users WHERE email = ?")
+    .get("existing@example.com");
+  assert.equal(
+    intactRow.google_sub,
+    "google-sub-linked-55",
+    "Original google_sub must NEVER be overwritten",
+  );
 });
 
 test("Track 1.5: Secret hygiene & UI contracts — zero secrets in vite.config.ts vars, full-page Google link in AuthPanel", () => {

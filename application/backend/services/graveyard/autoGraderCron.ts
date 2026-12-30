@@ -350,6 +350,7 @@ export async function runGraveyardAutoGraderCron(
        FROM graveyard_scans s
        LEFT JOIN graveyard_outcomes o ON o.scan_id = s.id
        WHERE o.graded_90d_at IS NULL OR (s.is_committed = 1 AND s.thesis_status = 'OPEN')
+       ORDER BY s.scan_date ASC
        LIMIT 500`,
     )
     .all<{

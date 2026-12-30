@@ -2010,13 +2010,15 @@ export default function Strategy({
                 Advanced (Graveyard Echo)
               </button>
             </div>
-            <Link
-              href="/graveyard"
-              className="ge-btn"
-              style={{ fontSize: "0.78rem", padding: "6px 11px" }}
-            >
-              Open Graveyard Vault
-            </Link>
+            {echoMode !== "ECHO" && (
+              <Link
+                href="/graveyard"
+                className="ge-btn"
+                style={{ fontSize: "0.78rem", padding: "6px 11px" }}
+              >
+                Open Graveyard Vault
+              </Link>
+            )}
           </div>
           {echoMode === "ECHO" && (
             <Suspense

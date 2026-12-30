@@ -774,3 +774,115 @@ test("5. Full REST API Suite: 0-scan safety, Backfill, Commit, Overview, Receipt
   // Zero live IndianAPI network calls across entire test
   assert.equal(h.fetchCalls.length, 0);
 });
+
+test("6. Regression: /api/graveyard/overview surfaces CHASING_EXTENDED & BEAR REGIME_BLINDSPOT, and EARLY_ENTRY_PAIN cites exact branch stats", async () => {
+  const h = createGraveyardHarness();
+  const cookie = await h.seedUser("usr_bias", "bias@example.com", "biascheck");
+
+  // Seed 4 buried EXTENDED + BEAR scans with negative 30D alpha & deep max pain (-10.5%)
+  const now = new Date().toISOString();
+  for (let i = 0; i < 4; i++) {
+    const id = `gsc_bias_${i}`;
+    h.sql
+      .prepare(
+        `INSERT INTO graveyard_scans
+          (id, user_id, symbol, sector, cap_tier, scan_mode, scan_date, created_at,
+           entry_price, dna_regime, dna_trend, dna_momentum, dna_volume, dna_cap_tier, dna_sector,
+           metrics_json, is_committed, thesis_status, lifecycle_status)
+         VALUES (?, 'usr_bias', 'RELIANCE', 'Energy', 'LARGE', 'NORMAL', ?, ?,
+           1250, 'BEAR', 'UPTREND', 'EXTENDED', 'EXPANSION', 'LARGE', 'Energy',
+           '{"data_quality":"FULL"}', 0, 'OPEN', 'BURIED')`,
+      )
+      .run(id, `2026-03-0${i + 1}`, now);
+    h.sql
+      .prepare(
+        `INSERT INTO graveyard_outcomes
+          (scan_id, user_id, ret_7d, alpha_7d, mfe_7d, mae_7d, graded_7d_at,
+           ret_30d, alpha_30d, mfe_30d, mae_30d, graded_30d_at, split_anomaly_flag, last_checked_date)
+         VALUES (?, 'usr_bias', -2.0, -1.5, 1.0, -4.0, '2026-03-15',
+           -6.0, -4.2, 1.5, -10.5, '2026-04-10', 0, '2026-04-10')`,
+      )
+      .run(id);
+  }
+
+  const overviewRoute = await h.load("app/api/graveyard/overview/route.ts");
+  const ovRes = await overviewRoute.GET(
+    new Request("http://localhost:3000/api/graveyard/overview?tab=buried", {
+      method: "GET",
+      headers: { Cookie: cookie },
+    }),
+  );
+  assert.equal(ovRes.status, 200);
+  const ovJson = await ovRes.json();
+  const codes = ovJson.bias_flags.map((b) => b.code);
+  assert.ok(codes.includes("CHASING_EXTENDED"), "Overview must surface CHASING_EXTENDED");
+  assert.ok(codes.includes("REGIME_BLINDSPOT"), "Overview must surface BEAR REGIME_BLINDSPOT");
+  const regFlag = ovJson.bias_flags.find((b) => b.code === "REGIME_BLINDSPOT");
+  assert.ok(regFlag.receipt.includes("BEAR"), "REGIME_BLINDSPOT must cite BEAR regime");
+
+  // EARLY_ENTRY_PAIN branch accuracy: when ghostSummary.match_count === 2 (<3) but global painVals.length === 5 & avgPain === -9.0
+  const { computePersonalBiasFlags } = await h.load(
+    "backend/services/graveyard/verdictAndBiasEngine.ts",
+  );
+  const painHistory = Array.from({ length: 5 }, (_, i) => ({
+    id: `p_${i}`,
+    symbol: "TCS",
+    sector: "IT",
+    cap_tier: "LARGE",
+    scan_mode: "NORMAL",
+    scan_date: `2026-01-0${i + 1}`,
+    created_at: `2026-01-0${i + 1}T10:00:00Z`,
+    entry_price: 3500,
+    dna_regime: "CHOP",
+    dna_trend: "SIDEWAYS",
+    dna_momentum: "NEUTRAL",
+    dna_volume: "NORMAL",
+    dna_cap_tier: "LARGE",
+    dna_sector: "IT",
+    is_committed: 0,
+    setup_tag: null,
+    thesis_note: null,
+    thesis_status: "OPEN",
+    ret_7d: -1,
+    alpha_7d: -1,
+    mfe_7d: 1,
+    mae_7d: -4,
+    ret_30d: -3,
+    alpha_30d: -2,
+    mfe_30d: 2,
+    mae_30d: -9.0,
+    graded_30d_at: "2026-02-10",
+    ret_90d: null,
+    alpha_90d: null,
+    split_anomaly_flag: 0,
+  }));
+  const flags = computePersonalBiasFlags({
+    currentDna: {
+      dna_regime: "CHOP",
+      dna_trend: "SIDEWAYS",
+      dna_momentum: "NEUTRAL",
+      dna_volume: "NORMAL",
+      dna_cap_tier: "LARGE",
+      dna_sector: "IT",
+    },
+    ghostSummary: {
+      match_count: 2,
+      live_match_count: 2,
+      backfill_match_count: 0,
+      win_rate_30d: 50,
+      alpha_win_rate_30d: 50,
+      avg_ret_7d: 0,
+      avg_ret_30d: 0,
+      avg_alpha_30d: 0,
+      median_max_pain_30d: -2.0,
+      median_peak_upside_30d: 3.0,
+    },
+    userHistory: painHistory,
+    includeVaultBiases: false,
+  });
+  const earlyPain = flags.find((f) => f.code === "EARLY_ENTRY_PAIN");
+  assert.ok(earlyPain, "EARLY_ENTRY_PAIN must fire on global fallback");
+  assert.equal(earlyPain.sample_size, 5, "Must cite global sample size (5), not 2-match ghost summary");
+  assert.ok(earlyPain.receipt.includes("-9.0%"), "Must cite global avgPain (-9.0%), not -2.0%");
+});
+

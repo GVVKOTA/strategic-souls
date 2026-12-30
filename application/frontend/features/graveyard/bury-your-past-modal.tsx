@@ -176,7 +176,7 @@ export default function BuryYourPastModal({
       aria-labelledby="ge-byp-title"
     >
       <div className="ge-modal">
-        <div className="ge-header-row">
+        <div className="ge-modal-header">
           <div>
             <h2 id="ge-byp-title" className="ge-title">
               Bury Your Past
@@ -188,7 +188,7 @@ export default function BuryYourPastModal({
           </div>
           <button
             type="button"
-            className="ge-btn"
+            className="ge-btn ge-close-btn"
             aria-label="Close Bury Your Past modal"
             onClick={onClose}
           >

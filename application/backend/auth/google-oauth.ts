@@ -320,6 +320,10 @@ async function upsertGoogleAccount(info: {
     }>();
 
   if (byEmail) {
+    // Fail closed if this email is already bound to a different Google subject (prevents recycled-email hijacking)
+    if (byEmail.google_sub && byEmail.google_sub !== info.sub) {
+      throw new Error("google_sub_mismatch");
+    }
     try {
       await db
         .prepare(

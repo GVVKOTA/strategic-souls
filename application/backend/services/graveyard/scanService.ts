@@ -731,26 +731,8 @@ export async function getGraveyardOverview(input: {
       : null;
 
   const vaultBiases = computePersonalBiasFlags({
-    currentDna: {
-      dna_regime: "CHOP",
-      dna_trend: "SIDEWAYS",
-      dna_momentum: "NEUTRAL",
-      dna_volume: "NORMAL",
-      dna_cap_tier: "LARGE",
-      dna_sector: "",
-    },
-    ghostSummary: {
-      match_count: buriedCount,
-      live_match_count: rawRows.filter((r) => r.scan_mode !== "BACKFILL").length,
-      backfill_match_count: rawRows.filter((r) => r.scan_mode === "BACKFILL").length,
-      win_rate_30d: winRate30d,
-      alpha_win_rate_30d: null,
-      avg_ret_7d: null,
-      avg_ret_30d: null,
-      avg_alpha_30d: avgAlpha30d,
-      median_max_pain_30d: avgMaxPain30d,
-      median_peak_upside_30d: null,
-    },
+    currentDna: undefined,
+    ghostSummary: undefined,
     userHistory: rawRows,
     includeVaultBiases: true,
   });

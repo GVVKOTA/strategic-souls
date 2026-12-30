@@ -241,6 +241,20 @@ export default function AuthPanel({
             </svg>
             <span>Continue with Google</span>
           </a>
+          <p
+            className="x1-caption"
+            style={{ margin: "6px 0 0", textAlign: "center", fontSize: "0.74rem" }}
+          >
+            By continuing with Google, you confirm you are 18+ and accept the{" "}
+            <a href="/terms" target="_blank" rel="noreferrer">
+              Research Terms
+            </a>{" "}
+            and{" "}
+            <a href="/trust" target="_blank" rel="noreferrer">
+              Privacy Notice
+            </a>
+            .
+          </p>
           <div className="ss-oauth-divider" role="separator" aria-label="or">
             <span>or</span>
           </div>

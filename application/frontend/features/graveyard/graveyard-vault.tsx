@@ -119,15 +119,19 @@ function fmtSigned(v: number | null): string {
   return `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`;
 }
 
-export default function GraveyardVault() {
+export default function GraveyardVault({
+  initialAuthenticated = false,
+}: {
+  initialAuthenticated?: boolean;
+}) {
   const [tab, setTab] = useState<"active" | "buried" | "committed">("buried");
   const [regime, setRegime] = useState<string>("");
   const [invalidatedOnly, setInvalidatedOnly] = useState(false);
   const [sort, setSort] = useState<"newest" | "best_alpha" | "worst_alpha">("newest");
 
   const [data, setData] = useState<OverviewPayload | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [unauthenticated, setUnauthenticated] = useState(false);
+  const [loading, setLoading] = useState(initialAuthenticated);
+  const [unauthenticated, setUnauthenticated] = useState(!initialAuthenticated);
   const [error, setError] = useState("");
   const [backfillOpen, setBackfillOpen] = useState(false);
   const [drawerReceipt, setDrawerReceipt] = useState<ReceiptPayload | null>(null);
@@ -135,6 +139,7 @@ export default function GraveyardVault() {
   const [reloadNonce, setReloadNonce] = useState(0);
 
   useEffect(() => {
+    if (!initialAuthenticated) return;
     let cancelled = false;
     const qs = new URLSearchParams({ tab, sort });
     if (regime) qs.set("regime", regime);
@@ -173,7 +178,7 @@ export default function GraveyardVault() {
     return () => {
       cancelled = true;
     };
-  }, [invalidatedOnly, regime, sort, tab, reloadNonce]);
+  }, [initialAuthenticated, invalidatedOnly, regime, sort, tab, reloadNonce]);
 
   const openReceipt = useCallback(async (scanId: string) => {
     const res = await fetch(
@@ -618,7 +623,7 @@ export default function GraveyardVault() {
           }}
         >
           <div className="ge-drawer">
-            <div className="ge-header-row">
+            <div className="ge-modal-header">
               <div>
                 <h3 className="ge-title">{drawerReceipt.symbol} · Autopsy Receipt</h3>
                 <p className="ge-subtitle">
@@ -628,7 +633,8 @@ export default function GraveyardVault() {
               </div>
               <button
                 type="button"
-                className="ge-btn"
+                className="ge-btn ge-close-btn"
+                aria-label="Close Autopsy Detail"
                 onClick={() => setDrawerReceipt(null)}
               >
                 <X size={16} />
