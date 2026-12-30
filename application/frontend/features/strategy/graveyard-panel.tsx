@@ -145,7 +145,7 @@ export default function GraveyardPanel({
               <span
                 className="ve-inline-delete-confirm"
                 role="group"
-                aria-label={`Confirm delete ${scan.name}`}
+                aria-label={`Confirm delete ${displayName}`}
               >
                 <span className="ve-delete-confirm-label">Delete?</span>
                 <button
@@ -171,7 +171,7 @@ export default function GraveyardPanel({
               <button
                 type="button"
                 className="x1-icon-button ve-scan-trash-btn"
-                aria-label={`Delete scan ${scan.name}`}
+                aria-label={`Delete scan ${displayName}`}
                 title="Delete saved scan"
                 disabled={deletingId === scan.id || bulkDeleting}
                 onClick={() => setConfirmDeleteId(scan.id)}

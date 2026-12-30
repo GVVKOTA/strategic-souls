@@ -76,7 +76,7 @@ export const documents: Record<string, LegalDoc> = {
     sections: [
       {
         title: "Three connected workspaces",
-        body: "Global: 8-tile Markets overview, manual Portfolio with exact fixed-point math, Watchlists, Price Alerts, Economic Calendar, Market Intelligence, Sector Heatmap, and an interactive 3D Strategic Globe. Strategy: Soul Scan (Classic 50 editable presets + Advanced Discover/Build/Draw), SOUL MEMORY daily ranking, GRAVEYARD immutable scan archive, and Formula Lab calculators. Community: Soul Feed, Body ID profiles, private Rooms, and direct messages.",
+        body: "Global: 8-tile Markets overview, manual Portfolio with exact fixed-point math, Watchlists, Price Alerts, Economic Calendar, Market Intelligence, Sector Heatmap, and an interactive 3D Strategic Globe. Strategy: Soul Scan (Classic 50 editable presets + Advanced Rules/AI Builder/Draw), SOUL MEMORY daily ranking, Scan History archive (with user-controlled deletion), and Formula Lab calculators. Community: Soul Feed, Body ID profiles, private Rooms, and direct messages.",
       },
       {
         title: "Design principles",

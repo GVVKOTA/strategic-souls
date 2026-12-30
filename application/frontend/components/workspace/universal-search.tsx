@@ -598,7 +598,7 @@ export default function UniversalSearch({
         name="q"
         aria-label="Search Nifty 50, setups, or @handles"
         aria-controls={showResults ? resultsId : undefined}
-        placeholder="Search Nifty 50, setups, or @handles…"
+        placeholder="Search Nifty 50, setups, @handles…"
         type="search"
         autoComplete="off"
         value={query}

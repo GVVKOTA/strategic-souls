@@ -1326,7 +1326,9 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .x52-full-tabs-3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.46fr) minmax(0, 0.82fr);
+  gap: 4px;
+  padding: 4px;
 }
 .x52-full-tab {
   display: inline-flex;

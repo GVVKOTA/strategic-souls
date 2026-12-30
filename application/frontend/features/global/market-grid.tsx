@@ -429,18 +429,26 @@ export default function MarketOverviewGrid({
           </span>
         )}
         <div className="ve-tv-ticker-wrap">
-          <TradingViewEmbed
-            scriptUrl={EMBED_WIDGET_SCRIPT.tickerTape}
-            config={pulseConfig}
-            title="Market Pulse Ticker Tape"
-            height={48}
-            compact
-            nonInteractive
-            reloadKey={reloadKey}
-            fallbackHref="https://www.tradingview.com/markets/"
-            fallbackLabel="TradingView Markets"
-          />
+          <div className="ve-tv-ticker-clip">
+            <TradingViewEmbed
+              scriptUrl={EMBED_WIDGET_SCRIPT.tickerTape}
+              config={pulseConfig}
+              title="Market Pulse Ticker Tape"
+              height={48}
+              compact
+              nonInteractive
+              reloadKey={reloadKey}
+              fallbackHref="https://www.tradingview.com/markets/"
+              fallbackLabel="TradingView Markets"
+            />
+          </div>
         </div>
+        <span
+          className="ve-tv-attr-pill"
+          aria-label="Market tape display by TradingView"
+        >
+          TradingView
+        </span>
       </div>
 
       {/* Guest Welcome Banner: Clear 1-line value prop + read-only Nifty 50 setup preview */}

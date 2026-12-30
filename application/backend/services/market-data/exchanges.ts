@@ -433,6 +433,49 @@ const US_HOLIDAYS_2026 = new Set([
   "2026-12-25",
 ]);
 const US_HALF_DAYS_2026 = new Set(["2026-11-27", "2026-12-24"]);
+/** Official JPX / Tokyo Stock Exchange (XTKS) 2026–2027 market holidays (JST). */
+const JP_TSE_HOLIDAYS_2026_2027: Readonly<Record<string, string>> = {
+  "2026-01-01": "New Year's Day",
+  "2026-01-02": "Market Holiday",
+  "2026-01-03": "Market Holiday",
+  "2026-01-12": "Coming of Age Day",
+  "2026-02-11": "National Foundation Day",
+  "2026-02-23": "Emperor's Birthday",
+  "2026-03-20": "Vernal Equinox Day",
+  "2026-04-29": "Showa Day",
+  "2026-05-03": "Constitution Memorial Day",
+  "2026-05-04": "Greenery Day",
+  "2026-05-05": "Children's Day",
+  "2026-05-06": "Constitution Memorial Day (Observed)",
+  "2026-07-20": "Marine Day",
+  "2026-08-11": "Mountain Day",
+  "2026-09-21": "Respect for the Aged Day",
+  "2026-09-22": "Citizen's Holiday",
+  "2026-09-23": "Autumnal Equinox Day",
+  "2026-10-12": "Sports Day",
+  "2026-11-03": "Culture Day",
+  "2026-11-23": "Labor Thanksgiving Day",
+  "2026-12-31": "Year-End Market Holiday",
+  "2027-01-01": "New Year's Day",
+  "2027-01-02": "Market Holiday",
+  "2027-01-03": "Market Holiday",
+  "2027-01-11": "Coming of Age Day",
+  "2027-02-11": "National Foundation Day",
+  "2027-02-23": "Emperor's Birthday",
+  "2027-03-22": "Vernal Equinox Day (Observed)",
+  "2027-04-29": "Showa Day",
+  "2027-05-03": "Constitution Memorial Day",
+  "2027-05-04": "Greenery Day",
+  "2027-05-05": "Children's Day",
+  "2027-07-19": "Marine Day",
+  "2027-08-11": "Mountain Day",
+  "2027-09-20": "Respect for the Aged Day",
+  "2027-09-23": "Autumnal Equinox Day",
+  "2027-10-11": "Sports Day",
+  "2027-11-03": "Culture Day",
+  "2027-11-23": "Labor Thanksgiving Day",
+  "2027-12-31": "Year-End Market Holiday",
+};
 /** Calendar-based schedule, not proof that trading is operational or a quote is live. */
 export function exchangeSession(
   exchange: Exchange,
@@ -467,6 +510,41 @@ export function exchangeSession(
   const part = (key: string) => parts.find((p) => p.type === key)?.value ?? "";
   const day = `${part("year")}-${part("month")}-${part("day")}`;
   base.localDate = day;
+  if (exchange.mic === "XTKS") {
+    if (part("year") !== "2026" && part("year") !== "2027") {
+      return {
+        ...base,
+        reason:
+          "Verified TSE calendar coverage is 2026–2027 only; no extrapolated holidays.",
+        verifiedThrough: "2027-12-31",
+      };
+    }
+    const jpCommon = {
+      ...base,
+      verifiedThrough: "2027-12-31",
+      reason:
+        "Official 2026–2027 JPX/TSE regular cash-equity schedule (09:00–15:30 JST); live halts are not monitored.",
+    };
+    const jpHoliday = JP_TSE_HOLIDAYS_2026_2027[day];
+    if (jpHoliday) {
+      return {
+        ...jpCommon,
+        state: "HOLIDAY",
+        label: "Scheduled holiday",
+        reason: `TSE closed for ${jpHoliday}.`,
+      };
+    }
+    if (["Sat", "Sun"].includes(part("weekday"))) {
+      return { ...jpCommon, state: "CLOSED", label: "Scheduled closed" };
+    }
+    const minutes = Number(part("hour")) * 60 + Number(part("minute"));
+    const open = minutes >= 9 * 60 && minutes < 15 * 60 + 30;
+    return {
+      ...jpCommon,
+      state: open ? "OPEN" : "CLOSED",
+      label: open ? "Scheduled open" : "Scheduled closed",
+    };
+  }
   if (!["XNYS", "XNAS"].includes(exchange.mic)) return base;
   if (part("year") !== "2026")
     return {
@@ -736,50 +814,6 @@ const IN_NSE_HOLIDAYS_2026_2027: Readonly<Record<string, string>> = {
   "2027-10-29": "Diwali Balipratipada",
 };
 const IN_NSE_SPECIAL_SESSIONS = new Set(["2026-02-01"]);
-
-/** Official JPX / Tokyo Stock Exchange (XTKS) 2026–2027 market holidays (JST). */
-const JP_TSE_HOLIDAYS_2026_2027: Readonly<Record<string, string>> = {
-  "2026-01-01": "New Year's Day",
-  "2026-01-02": "Market Holiday",
-  "2026-01-03": "Market Holiday",
-  "2026-01-12": "Coming of Age Day",
-  "2026-02-11": "National Foundation Day",
-  "2026-02-23": "Emperor's Birthday",
-  "2026-03-20": "Vernal Equinox Day",
-  "2026-04-29": "Showa Day",
-  "2026-05-03": "Constitution Memorial Day",
-  "2026-05-04": "Greenery Day",
-  "2026-05-05": "Children's Day",
-  "2026-05-06": "Constitution Memorial Day (Observed)",
-  "2026-07-20": "Marine Day",
-  "2026-08-11": "Mountain Day",
-  "2026-09-21": "Respect for the Aged Day",
-  "2026-09-22": "Citizen's Holiday",
-  "2026-09-23": "Autumnal Equinox Day",
-  "2026-10-12": "Sports Day",
-  "2026-11-03": "Culture Day",
-  "2026-11-23": "Labor Thanksgiving Day",
-  "2026-12-31": "Year-End Market Holiday",
-  "2027-01-01": "New Year's Day",
-  "2027-01-02": "Market Holiday",
-  "2027-01-03": "Market Holiday",
-  "2027-01-11": "Coming of Age Day",
-  "2027-02-11": "National Foundation Day",
-  "2027-02-23": "Emperor's Birthday",
-  "2027-03-22": "Vernal Equinox Day (Observed)",
-  "2027-04-29": "Showa Day",
-  "2027-05-03": "Constitution Memorial Day",
-  "2027-05-04": "Greenery Day",
-  "2027-05-05": "Children's Day",
-  "2027-07-19": "Marine Day",
-  "2027-08-11": "Mountain Day",
-  "2027-09-20": "Respect for the Aged Day",
-  "2027-09-23": "Autumnal Equinox Day",
-  "2027-10-11": "Sports Day",
-  "2027-11-03": "Culture Day",
-  "2027-11-23": "Labor Thanksgiving Day",
-  "2027-12-31": "Year-End Market Holiday",
-};
 
 export function globalHubSession(
   hubOrMic: GlobalFinancialHub | string,

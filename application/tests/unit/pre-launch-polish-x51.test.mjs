@@ -483,20 +483,28 @@ test("1.2, 2.1–2.5, 3.1–3.5 Static & Behavioral Contracts: Health, Globe TSE
   const contentMod = await h.load("backend/services/content.ts");
   const legalMod = await h.load("backend/services/v3/legal.ts");
 
-  // 2.3 Tokyo TSE uses unified holiday schedule (Dec 31 is official TSE Year-End Market Holiday)
+  // 2.3 Tokyo TSE uses unified holiday schedule in BOTH globalHubSession AND exchangeSession (Dec 31 is official TSE holiday)
   const tokyoHub = exchangesMod.GLOBAL_FINANCIAL_HUBS.find((x) => x.mic === "XTKS");
-  assert.ok(tokyoHub);
+  const tokyoVenue = exchangesMod.EXCHANGES.find((x) => x.mic === "XTKS");
+  assert.ok(tokyoHub && tokyoVenue);
   const dec31Tse = exchangesMod.globalHubSession(tokyoHub, "2026-12-31T02:00:00Z");
+  const dec31Venue = exchangesMod.exchangeSession(tokyoVenue, "2026-12-31T02:00:00Z");
   assert.equal(dec31Tse.state, "HOLIDAY");
+  assert.equal(dec31Venue.state, "HOLIDAY");
   assert.match(dec31Tse.reason, /TSE closed/i);
+  assert.match(dec31Venue.reason, /TSE closed/i);
   const nyHub = exchangesMod.GLOBAL_FINANCIAL_HUBS.find((x) => x.mic === "XNYS");
   assert.equal(nyHub.exchangeLabel, "NYSE");
 
-  // 3.2 /terms has no "immutable records" contradiction while preserving SEBI-safe disclaimers
+  // 3.2 /terms & about & help modal have no "immutable" contradiction while preserving SEBI-safe disclaimers
   const termsTextContent = JSON.stringify(contentMod.documents.terms);
+  const aboutTextContent = JSON.stringify(contentMod.documents.about);
   const termsTextLegal = JSON.stringify(legalMod.V3_LEGAL.terms);
+  const wsShellSrc = readFileSync(resolve("frontend/components/workspace/workspace.tsx"), "utf8");
   assert.doesNotMatch(termsTextContent, /immutable/i);
+  assert.doesNotMatch(aboutTextContent, /immutable/i);
   assert.doesNotMatch(termsTextLegal, /immutable/i);
+  assert.doesNotMatch(wsShellSrc, /stay preserved and immutable/i);
   assert.match(termsTextContent, /SEBI/i);
   assert.match(termsTextLegal, /SEBI/i);
   assert.match(termsTextContent, /delete/i);

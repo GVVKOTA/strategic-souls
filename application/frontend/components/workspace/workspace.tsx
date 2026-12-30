@@ -2084,8 +2084,9 @@ export default function X1Workspace() {
               <div>
                 <dt>Scan History</dt>
                 <dd>
-                  Personal scan archive. Original formulas, cutoffs, digests,
-                  and scan reviews stay preserved and immutable.
+                  Personal scan archive. Original formulas, cutoffs, and lineage
+                  digests stay preserved for reproducibility, and you can delete
+                  individual or 0-match scans at any time.
                 </dd>
               </div>
               <div>
