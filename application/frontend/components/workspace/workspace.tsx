@@ -47,6 +47,7 @@ import UniversalSearch from "./universal-search";
 import AuthPanel, {
   type AuthSessionResponse,
 } from "../../features/auth/auth-panel";
+import BuryYourPastModal from "../../features/graveyard/bury-your-past-modal";
 import { api, Modal, WorkspaceSkeleton, type WorkspaceState } from "./shared";
 import {
   GLOBAL_SUB_TABS,
@@ -167,7 +168,8 @@ export default function X1Workspace() {
     [workspaceSub, setWorkspaceSub] = useState<WorkspaceSubView>("WATCHLISTS"),
     [busy, setBusy] = useState(false),
     [sessionError, setSessionError] = useState(""),
-    [refreshing, setRefreshing] = useState(false);
+    [refreshing, setRefreshing] = useState(false),
+    [welcomeBackfillOpen, setWelcomeBackfillOpen] = useState(false);
   const avatarTriggerRef = useRef<HTMLButtonElement>(null);
   const settingsBaseUrl = useRef("");
   const settingsLocationOpen = useRef(false);
@@ -175,6 +177,19 @@ export default function X1Workspace() {
   const bellAnchor = useRef<HTMLDivElement>(null);
   const bellTrigger = useRef<HTMLButtonElement>(null);
   const syncLocationRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (!authenticated) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("welcome") === "1") {
+      url.searchParams.delete("welcome");
+      window.history.replaceState(
+        null,
+        "",
+        url.pathname + (url.search ? url.search : "") + url.hash,
+      );
+      queueMicrotask(() => setWelcomeBackfillOpen(true));
+    }
+  }, [authenticated]);
   useEffect(() => {
     if (!about) return;
     const ctrl = new AbortController();
@@ -1615,6 +1630,13 @@ export default function X1Workspace() {
                       </button>
                     );
                   })}
+                  <a
+                    href="/graveyard"
+                    className="ve-section-subtab"
+                    style={{ textDecoration: "none" }}
+                  >
+                    Vault
+                  </a>
                 </nav>
               )}
               {view === "Workspace" && (
@@ -2276,6 +2298,10 @@ export default function X1Workspace() {
           )}
         </Modal>
       )}
+      <BuryYourPastModal
+        open={welcomeBackfillOpen}
+        onClose={() => setWelcomeBackfillOpen(false)}
+      />
     </div>
   );
 }

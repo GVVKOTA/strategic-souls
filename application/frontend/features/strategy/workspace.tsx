@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
@@ -106,8 +107,12 @@ import {
 import "./research.css";
 import "./scanner-x54.css";
 import "./strategy-workspace.css";
+import "../graveyard/graveyard.css";
 const FormulaLab = lazy(() => import("./formula-lab"));
 const PatternDrawCanvas = lazy(() => import("./draw-canvas"));
+const GraveyardEchoPanel = lazy(
+  () => import("../graveyard/graveyard-echo-panel"),
+);
 type Props = {
   workspace: WorkspaceState | null;
   authenticated?: boolean;
@@ -338,6 +343,7 @@ export default function Strategy({
   const [activeJob, setActiveJob] = useState<MarketScanProgress | null>(null);
   const [scanErrorRetryable, setScanErrorRetryable] = useState(false);
   const [soulMemoryEnabled, setSoulMemoryEnabled] = useState(true);
+  const [echoMode, setEchoMode] = useState<"NORMAL" | "ECHO">("NORMAL");
   const [soulMemoryRefreshNonce, setSoulMemoryRefreshNonce] = useState(0);
   const niftyReady =
     universeReadiness?.status === "READY" ||
@@ -1967,6 +1973,67 @@ export default function Strategy({
               </button>
             ))}
           </div>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              flexWrap: "wrap",
+              gap: 10,
+              paddingBottom: 10,
+              borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
+            }}
+          >
+            <div
+              className="ge-mode-switch"
+              role="group"
+              aria-label="Forensic mirror mode"
+            >
+              <button
+                type="button"
+                aria-pressed={echoMode === "NORMAL"}
+                className={
+                  "ge-mode-btn" + (echoMode === "NORMAL" ? " is-active" : "")
+                }
+                onClick={() => setEchoMode("NORMAL")}
+              >
+                Normal
+              </button>
+              <button
+                type="button"
+                aria-pressed={echoMode === "ECHO"}
+                className={
+                  "ge-mode-btn" + (echoMode === "ECHO" ? " is-active" : "")
+                }
+                onClick={() => setEchoMode("ECHO")}
+              >
+                Advanced (Graveyard Echo)
+              </button>
+            </div>
+            <Link
+              href="/graveyard"
+              className="ge-btn"
+              style={{ fontSize: "0.78rem", padding: "6px 11px" }}
+            >
+              Open Graveyard Vault
+            </Link>
+          </div>
+          {echoMode === "ECHO" && (
+            <Suspense
+              fallback={
+                <WorkspaceSkeleton
+                  label="Loading Graveyard Echo…"
+                  kind="workspace"
+                />
+              }
+            >
+              <GraveyardEchoPanel
+                authenticated={Boolean(authenticated)}
+                defaultSymbol={scopedInstrument || "RELIANCE"}
+                onRequireAuth={onRequireAuth}
+              />
+            </Suspense>
+          )}
           <div className="ve-strategy-workstation">
             <section
               className={

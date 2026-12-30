@@ -1,0 +1,571 @@
+/* Strategic Souls — Soul Graveyard & Graveyard Echo (Matte-Black Institutional Theme) */
+
+.ge-shell {
+  background: #09090b;
+  color: #e8edf2;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-x: clip;
+}
+
+.ge-vault-page {
+  min-height: 100vh;
+  background: #09090b;
+  color: #e8edf2;
+  padding: 24px 18px 56px;
+  box-sizing: border-box;
+  overflow-x: clip;
+}
+
+.ge-vault-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.ge-card {
+  background: #111114;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  padding: 16px 18px;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.ge-divider {
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  margin: 0;
+}
+
+.ge-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.ge-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: #f4f6f9;
+}
+
+.ge-subtitle {
+  margin: 4px 0 0;
+  font-size: 0.84rem;
+  color: #9ba3ae;
+  line-height: 1.45;
+}
+
+.ge-num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ge-pos {
+  color: #10b981;
+}
+
+.ge-neg {
+  color: #ef4444;
+}
+
+.ge-amber {
+  color: #f59e0b;
+}
+
+.ge-muted {
+  color: #94a3b8;
+}
+
+/* Controls & Buttons */
+.ge-controls-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ge-select,
+.ge-input,
+.ge-textarea {
+  background: #09090b;
+  color: #e8edf2;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 0.86rem;
+  outline: none;
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+.ge-select:focus,
+.ge-input:focus,
+.ge-textarea:focus {
+  border-color: #76c0ff;
+}
+
+.ge-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #18181d;
+  color: #e8edf2;
+  text-decoration: none;
+  transition: background 140ms ease, border-color 140ms ease;
+  white-space: nowrap;
+}
+
+.ge-btn:hover:not(:disabled) {
+  background: #222229;
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.ge-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ge-btn-primary {
+  background: #e8edf2;
+  color: #09090b;
+  border-color: #e8edf2;
+}
+
+.ge-btn-primary:hover:not(:disabled) {
+  background: #ffffff;
+  border-color: #ffffff;
+}
+
+.ge-btn-emerald {
+  background: rgba(16, 185, 129, 0.14);
+  color: #34d399;
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+.ge-btn-emerald:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.22);
+}
+
+/* Mode Segmented Switch */
+.ge-mode-switch {
+  display: inline-flex;
+  background: #09090b;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  padding: 3px;
+  gap: 3px;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.ge-mode-btn {
+  border: 0;
+  background: transparent;
+  color: #9ba3ae;
+  border-radius: 7px;
+  padding: 6px 12px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.ge-mode-btn.is-active {
+  background: #1c1c22;
+  color: #f4f6f9;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+/* 6-Factor DNA Strip */
+.ge-dna-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ge-dna-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #09090b;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 0.76rem;
+}
+
+.ge-dna-label {
+  color: #7c8694;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-weight: 600;
+  font-size: 0.68rem;
+}
+
+.ge-dna-val {
+  color: #e8edf2;
+  font-weight: 600;
+}
+
+/* Verdict Badges */
+.ge-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.ge-badge-edge {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.ge-badge-trap {
+  background: rgba(239, 68, 68, 0.15);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}
+
+.ge-badge-mixed {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.ge-badge-uncharted {
+  background: rgba(148, 163, 184, 0.14);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+}
+
+.ge-badge-subtle {
+  background: rgba(255, 255, 255, 0.06);
+  color: #9ba3ae;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-weight: 600;
+}
+
+/* KPI Grids */
+.ge-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ge-kpi-tile {
+  background: #09090b;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ge-kpi-label {
+  font-size: 0.72rem;
+  color: #8a94a6;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ge-kpi-value {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #f4f6f9;
+  font-variant-numeric: tabular-nums;
+}
+
+.ge-kpi-sub {
+  font-size: 0.75rem;
+  color: #7c8694;
+}
+
+/* Depth Meter */
+.ge-depth-bar {
+  width: 100%;
+  height: 7px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 8px;
+}
+
+.ge-depth-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #76c0ff, #10b981);
+  border-radius: 999px;
+  transition: width 220ms ease;
+}
+
+/* 2-Col Insight Strip */
+.ge-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+/* Tables & Mobile Rows */
+.ge-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  background: #09090b;
+}
+
+.ge-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.83rem;
+}
+
+.ge-table th {
+  text-align: left;
+  padding: 10px 12px;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #8a94a6;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  white-space: nowrap;
+}
+
+.ge-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  vertical-align: middle;
+}
+
+.ge-table tbody tr {
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+
+.ge-table tbody tr:hover {
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.ge-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* Bias Mirror List */
+.ge-bias-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ge-bias-row {
+  background: #09090b;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ge-bias-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ge-bias-title {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #f4f6f9;
+}
+
+.ge-bias-receipt {
+  margin: 0;
+  font-size: 0.82rem;
+  color: #b9c3ce;
+  line-height: 1.45;
+}
+
+/* Drawer / Modal Overlay */
+.ge-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(4px);
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.ge-modal {
+  width: 100%;
+  max-width: 680px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: #111114;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  color: #e8edf2;
+  box-sizing: border-box;
+}
+
+.ge-drawer-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.68);
+  z-index: 1100;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.ge-drawer {
+  width: min(480px, 100vw);
+  height: 100%;
+  overflow-y: auto;
+  background: #111114;
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 22px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-sizing: border-box;
+}
+
+/* Watchlist & Portfolio Lightweight Thesis Bridge Pill */
+.ge-thesis-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.ge-thesis-pill-open {
+  background: rgba(16, 185, 129, 0.14);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.ge-thesis-pill-invalidated {
+  background: rgba(239, 68, 68, 0.14);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}
+
+/* Persistent SEBI Disclaimer */
+.ge-disclaimer {
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 0.74rem;
+  color: #7c8694;
+  line-height: 1.45;
+}
+
+/* Backfill Rows */
+.ge-backfill-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1.1fr) minmax(135px, 1fr) minmax(110px, 0.9fr) auto;
+  gap: 8px;
+  align-items: center;
+  background: #09090b;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 10px;
+}
+
+.ge-quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ge-chip-btn {
+  background: #18181d;
+  color: #cbd5e1;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.ge-chip-btn:hover {
+  background: #25252e;
+  color: #ffffff;
+}
+
+@media (max-width: 900px) {
+  .ge-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ge-two-col {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .ge-shell {
+    padding: 14px;
+  }
+  .ge-vault-page {
+    padding: 16px 12px 44px;
+  }
+  .ge-backfill-row {
+    grid-template-columns: 1fr;
+  }
+  .ge-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .ge-kpi-value {
+    font-size: 1.05rem;
+  }
+}

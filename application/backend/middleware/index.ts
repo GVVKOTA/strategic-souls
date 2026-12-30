@@ -12,6 +12,8 @@ import {
 } from "../services/research/soul-memory";
 import { clearExpiredReports } from "../services/market-data/company-reports";
 import { maybeRunLockedBootstrapRefresh } from "../../src/lib/marketData";
+import { runGraveyardAutoGraderCron } from "../services/graveyard/autoGraderCron";
+import { database } from "../../database/queries/repository";
 
 const PUBLIC_RATE_WINDOW_MS = 60_000;
 const PUBLIC_RATE_MAX = 120;
@@ -80,6 +82,17 @@ const worker = {
       try {
         await refreshSharedHistory();
         await runLiveSoulMemoryEvaluation().catch(() => null);
+        const graveyardSummary = await runGraveyardAutoGraderCron(database()).catch(
+          () => null,
+        );
+        if (graveyardSummary) {
+          await recordSystemHeartbeat("graveyard_auto_grader", {
+            status: "OK",
+            startedAt,
+            succeededAt: new Date().toISOString(),
+            detail: graveyardSummary,
+          }).catch(() => {});
+        }
         await clearExpiredReports();
         await recordSystemHeartbeat("shared_history_refresh", {
           status: "OK",

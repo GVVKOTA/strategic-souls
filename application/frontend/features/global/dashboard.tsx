@@ -1,5 +1,7 @@
 "use client";
 import "./data.css";
+import "../graveyard/graveyard.css";
+import { useRouter } from "next/navigation";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -612,6 +614,47 @@ export default function Global({
     }
   });
   const pendingWrite = useRef<{ signature: string; id: string } | null>(null);
+  const router = useRouter();
+  const [activeTheses, setActiveTheses] = useState<
+    Record<
+      string,
+      {
+        scan_id: string;
+        symbol: string;
+        thesis_status: "OPEN" | "INVALIDATED";
+        setup_tag: string | null;
+      }
+    >
+  >({});
+  useEffect(() => {
+    if (!authenticated) return;
+    const ctrl = new AbortController();
+    void fetch("/api/graveyard/overview?summary=1", {
+      credentials: "same-origin",
+      signal: ctrl.signal,
+    })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const json = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          active_theses_by_symbol?: Record<
+            string,
+            {
+              scan_id: string;
+              symbol: string;
+              thesis_status: "OPEN" | "INVALIDATED";
+              setup_tag: string | null;
+            }
+          >;
+        } | null;
+        if (!ctrl.signal.aborted && json?.ok && json.active_theses_by_symbol) {
+          setActiveTheses(json.active_theses_by_symbol);
+        }
+      })
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [authenticated]);
+  const visibleTheses = authenticated ? activeTheses : {};
   const openEditor = (
     kind: "list" | "portfolio" | "transaction" | "rename",
     defaultTxKind = "BUY",
@@ -1403,6 +1446,7 @@ export default function Global({
                         ? `${cleanCompany} · ${exchangeCode}`
                         : exchangeCode;
                     const qItem = quotes.get(id);
+                    const thesisPill = visibleTheses[tickerSym.toUpperCase()];
                     return (
                     <div className="x1-list-item" key={id}>
                       <button
@@ -1411,6 +1455,38 @@ export default function Global({
                       >
                         <strong style={{ whiteSpace: "nowrap" }}>
                           {tickerSym}
+                          {thesisPill && (
+                            <span
+                              role="link"
+                              tabIndex={0}
+                              className={
+                                "ge-thesis-pill " +
+                                (thesisPill.thesis_status === "INVALIDATED"
+                                  ? "ge-thesis-pill-invalidated"
+                                  : "ge-thesis-pill-open")
+                              }
+                              title={`Open ${tickerSym} committed thesis in Soul Graveyard`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                router.push(
+                                  `/graveyard?scan=${encodeURIComponent(thesisPill.scan_id)}`,
+                                );
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  router.push(
+                                    `/graveyard?scan=${encodeURIComponent(thesisPill.scan_id)}`,
+                                  );
+                                }
+                              }}
+                            >
+                              {thesisPill.thesis_status === "INVALIDATED"
+                                ? "THESIS INVALIDATED"
+                                : "THESIS OPEN"}
+                            </span>
+                          )}
                         </strong>
                         <span>
                           <span>{subtitle}</span> ·{" "}
@@ -1897,7 +1973,13 @@ export default function Global({
               >
                 {portfolio.summary.holdings.length ? (
                   <div className="x51-holdings-table">
-                    {portfolio.summary.holdings.map((h) => (
+                    {portfolio.summary.holdings.map((h) => {
+                      const cleanSym = h.symbol
+                        .replace(/^[A-Z]+:/i, "")
+                        .trim()
+                        .toUpperCase();
+                      const thesisPill = visibleTheses[cleanSym];
+                      return (
                       <button
                         key={h.symbol}
                         type="button"
@@ -1910,6 +1992,38 @@ export default function Global({
                             {catalog.find(
                               (candidate) => candidate.id === h.symbol,
                             )?.name ?? h.symbol}
+                            {thesisPill && (
+                              <span
+                                role="link"
+                                tabIndex={0}
+                                className={
+                                  "ge-thesis-pill " +
+                                  (thesisPill.thesis_status === "INVALIDATED"
+                                    ? "ge-thesis-pill-invalidated"
+                                    : "ge-thesis-pill-open")
+                                }
+                                title={`Open ${cleanSym} committed thesis in Soul Graveyard`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  router.push(
+                                    `/graveyard?scan=${encodeURIComponent(thesisPill.scan_id)}`,
+                                  );
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter" || e.key === " ") {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    router.push(
+                                      `/graveyard?scan=${encodeURIComponent(thesisPill.scan_id)}`,
+                                    );
+                                  }
+                                }}
+                              >
+                                {thesisPill.thesis_status === "INVALIDATED"
+                                  ? "THESIS INVALIDATED"
+                                  : "THESIS OPEN"}
+                              </span>
+                            )}
                           </strong>
                           <div className="x1-caption">
                             Tap for Chart &amp; Analysis
@@ -1938,7 +2052,8 @@ export default function Global({
                           </div>
                         </div>
                       </button>
-                    ))}
+                      );
+                    })}
                   </div>
                 ) : (
                   <Empty title="Begin with your first transaction">
