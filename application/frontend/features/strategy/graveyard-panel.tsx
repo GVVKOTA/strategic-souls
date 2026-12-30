@@ -3,7 +3,7 @@ import { useState } from "react";
 import { ChevronDown, ChevronUp, Search, Send, Trash2 } from "lucide-react";
 import { Empty, moment, type ScanRun } from "../../components/workspace/shared";
 import { IconGraveyard } from "../../components/workspace/ss-icons";
-import { sourceBadgeLabel } from "./scan-helpers";
+import { normalizeScanDisplayName, sourceBadgeLabel } from "./scan-helpers";
 type GraveyardFilter = "ALL" | "CLASSIC" | "ADVANCED" | "RETIRED";
 const recentScanCount = 3;
 const filterNames = {
@@ -76,6 +76,7 @@ export default function GraveyardPanel({
       (scan.payload as { source?: string }).source,
     );
     const date = moment(scan.created_at);
+    const displayName = normalizeScanDisplayName(scan.name);
     const publishing = publishingId === scan.id;
     return (
       <article
@@ -89,11 +90,11 @@ export default function GraveyardPanel({
           type="button"
           className="x53-graveyard-main"
           aria-current={activeScanId === scan.id ? "true" : undefined}
-          aria-label={`Show results for ${scan.name}, ${date}`}
+          aria-label={`Show results for ${displayName}, ${date}`}
           onClick={() => onSelectScan(scan.id)}
         >
           <div className="x53-graveyard-card-top">
-            <strong>{scan.name}</strong>
+            <strong>{displayName}</strong>
             <time dateTime={scan.created_at}>{date}</time>
           </div>
           <div className="ss-archive-meta">

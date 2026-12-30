@@ -178,7 +178,13 @@ const worker = {
       "Permissions-Policy",
       "camera=(), microphone=(), geolocation=(), payment=()",
     );
-    secured.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+    if (
+      isApi ||
+      url.pathname === "/signin" ||
+      url.pathname.startsWith("/auth")
+    ) {
+      secured.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+    }
     secured.headers.set(
       "Content-Security-Policy",
       "default-src 'self'; script-src 'self' 'unsafe-inline' https://s3.tradingview.com https://www.tradingview-widget.com" +

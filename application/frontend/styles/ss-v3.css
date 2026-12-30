@@ -1991,6 +1991,14 @@ html[data-motion="minimal"] .ss-v3-pw-card-watchlist {
   font-size: 1.04rem;
   font-weight: 700;
   color: var(--ss-text-strong);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ss-v31-delta,
+.ve-conviction-val,
+.ve-rank-pill {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .ss-v32-proof-strip {
   padding: 7px 10px;

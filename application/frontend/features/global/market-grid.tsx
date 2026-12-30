@@ -51,6 +51,13 @@ type FeaturedPulseItem = {
   eligible: number;
 };
 
+type GuestMoverPreview = {
+  id: string;
+  symbol: string;
+  value: number;
+  pctChange: number;
+};
+
 const GUEST_STORAGE_KEY = "ss-v3-guest-market-grid-v2";
 const OVERVIEW_TIMEOUT_MS = 10_000;
 
@@ -93,6 +100,7 @@ export default function MarketOverviewGrid({
   const [showAllMarkets, setShowAllMarkets] = useState(false);
   const [pulseItems, setPulseItems] = useState<FeaturedPulseItem[]>([]);
   const [pulseLoading, setPulseLoading] = useState(true);
+  const [guestMovers, setGuestMovers] = useState<GuestMoverPreview[]>([]);
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -113,6 +121,45 @@ export default function MarketOverviewGrid({
       });
     return () => ctrl.abort();
   }, []);
+
+  useEffect(() => {
+    if (authenticated) return;
+    const ctrl = new AbortController();
+    void api<{
+      quotes?: Array<{
+        id: string;
+        value: number | null;
+        pctChange: number | null;
+      }>;
+    }>("/api/market/sector-quotes", undefined, {
+      signal: ctrl.signal,
+      timeoutMs: OVERVIEW_TIMEOUT_MS,
+    })
+      .then((res) => {
+        if (ctrl.signal.aborted || !Array.isArray(res.quotes)) return;
+        const ranked = res.quotes
+          .filter(
+            (q): q is { id: string; value: number; pctChange: number } =>
+              typeof q.id === "string" &&
+              q.id.startsWith("NSE:") &&
+              typeof q.value === "number" &&
+              Number.isFinite(q.value) &&
+              typeof q.pctChange === "number" &&
+              Number.isFinite(q.pctChange),
+          )
+          .sort((a, b) => Math.abs(b.pctChange) - Math.abs(a.pctChange))
+          .slice(0, 6)
+          .map((q) => ({
+            id: q.id,
+            symbol: q.id.slice(4),
+            value: q.value,
+            pctChange: q.pctChange,
+          }));
+        setGuestMovers(ranked);
+      })
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [authenticated]);
 
   useEffect(() => {
     const syncClock = () => setNowMs(Date.now());
@@ -395,6 +442,82 @@ export default function MarketOverviewGrid({
           />
         </div>
       </div>
+
+      {/* Guest Welcome Banner: Clear 1-line value prop + read-only Nifty 50 setup preview */}
+      {!authenticated && (
+        <section
+          className="ve-guest-welcome-bar"
+          aria-label="Strategic Souls overview"
+        >
+          <div className="ve-guest-welcome-top">
+            <div className="ve-guest-welcome-copy">
+              <span className="ve-hero-pulse-kicker">
+                Nifty 50 Technical Scanner &amp; Market Intelligence
+              </span>
+              <p className="ve-guest-value-prop">
+                Screen all 50 NSE Nifty 50 stocks with deterministic rules,
+                0–100 Conviction scores, and live global market cues — zero
+                fabricated prices.
+              </p>
+            </div>
+            <div className="ve-guest-welcome-actions">
+              {onOpenStrategyScan && (
+                <button
+                  type="button"
+                  className="x1-secondary ve-primary-emerald"
+                  onClick={onOpenStrategyScan}
+                >
+                  <span>Preview Soul Scan</span>
+                  <ArrowRight size={14} aria-hidden="true" />
+                </button>
+              )}
+              {onRequireAuth && (
+                <button
+                  type="button"
+                  className="x1-primary"
+                  onClick={onRequireAuth}
+                >
+                  <span>Sign In / Sign Up</span>
+                </button>
+              )}
+            </div>
+          </div>
+          {guestMovers.length > 0 && (
+            <div
+              className="ve-guest-movers-strip"
+              aria-label="Top Nifty 50 daily movers preview"
+            >
+              <span className="x1-caption" style={{ whiteSpace: "nowrap" }}>
+                Nifty 50 EOD Preview:
+              </span>
+              <div className="ve-guest-movers-pills">
+                {guestMovers.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className="ve-guest-mover-chip"
+                    onClick={() => onOpenAsset(m.id)}
+                    title={`Inspect ${m.symbol} interactive chart`}
+                  >
+                    <strong>{m.symbol}</strong>
+                    <span className="ve-tabular">
+                      ₹{m.value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                    </span>
+                    <span
+                      className={
+                        "ve-tabular " + (m.pctChange >= 0 ? "is-pos" : "is-neg")
+                      }
+                    >
+                      {m.pctChange >= 0 ? "+" : ""}
+                      {m.pctChange.toFixed(2)}%
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Zone 2: Hero Command Strip (Today's Nifty 50 Pulse + Launch Soul Scan CTA) */}
       <div

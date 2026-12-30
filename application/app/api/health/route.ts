@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { evaluateHealthReadiness } from "../../../backend/services/health";
 import { resolveIndianApiConfig } from "../../../backend/services/market-data/providers";
+import { APP_RELEASE } from "../../../backend/services/release-meta";
 import {
   getIndianApiUsageState,
   getNifty50CacheStatus,
@@ -22,6 +23,9 @@ export async function GET(request: Request): Promise<Response> {
         host: string;
         cachedNifty50: number;
         freshNifty50: number;
+        onLatestBarDateCount: number;
+        laggingNifty50: number;
+        latestBarDate: string | null;
         totalNifty50: number;
         circuitOpen: boolean;
         estimatedRemainingCredits: number;
@@ -39,6 +43,9 @@ export async function GET(request: Request): Promise<Response> {
       host: config.host,
       cachedNifty50: cache?.cachedTotal ?? 0,
       freshNifty50: cache?.cachedFresh ?? 0,
+      onLatestBarDateCount: cache?.onLatestBarDateCount ?? 0,
+      laggingNifty50: cache?.laggingCount ?? 0,
+      latestBarDate: cache?.latestBarDate ?? null,
       totalNifty50: cache?.totalUniverse ?? 50,
       circuitOpen: Boolean(usage?.circuitOpen),
       estimatedRemainingCredits: usage?.estimatedRemaining ?? 0,
@@ -47,6 +54,7 @@ export async function GET(request: Request): Promise<Response> {
   const result = await evaluateHealthReadiness({
     mode,
     db: env.DB ?? null,
+    releaseVersion: APP_RELEASE.versionLabel,
     buildCommit,
     workerVersionId,
     includeHeartbeats: true,

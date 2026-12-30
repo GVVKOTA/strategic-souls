@@ -80,7 +80,7 @@ export const documents: Record<string, LegalDoc> = {
       },
       {
         title: "Design principles",
-        body: "Deterministic calculations on completed historical bars, strict fail-closed market-data entitlement checks (never fabricating live quotes), immutable GRAVEYARD lineage snapshots, and private-by-default personal research. No SEBI registration, investment advice, brokerage execution, or active billing is claimed.",
+        body: "Deterministic calculations on completed historical bars, strict fail-closed market-data entitlement checks (never fabricating live quotes), reproducible Scan History lineage snapshots with user-controlled deletion, and private-by-default personal research. No SEBI registration, investment advice, brokerage execution, or active billing is claimed.",
       },
     ],
   },
@@ -98,8 +98,8 @@ export const documents: Record<string, LegalDoc> = {
         body: "No personalized investment advice, SEBI RA/IA registration, brokerage execution, automated trade routing, assured returns, or paid subscriptions. Deterministic scans, Formula Lab math, and SOUL MEMORY daily rankings are analytical study tools.",
       },
       {
-        title: "Immutable records and explicit publishing",
-        body: "Completed scans are stored in your private GRAVEYARD with immutable original formulas, cutoffs, and canonical lineage digests; re-runs create new linked snapshots. Watchlists, portfolios, and direct messages stay private unless you explicitly publish a derived-only Soul to the Soul Feed or a Room.",
+        title: "Scan history, lineage and explicit publishing",
+        body: "Completed scans are saved in your private Scan History with their original formulas, timeframe cutoffs, and canonical lineage digests; re-runs create new linked snapshots, and you can delete individual or 0-match scans from your history at any time. Watchlists, portfolios, and direct messages stay private unless you explicitly publish a derived-only Soul to the Soul Feed or a Room.",
       },
       {
         title: "Market data and fair use",
@@ -114,7 +114,7 @@ export const documents: Record<string, LegalDoc> = {
     sections: [
       {
         title: "Data stored",
-        body: "First-party Cloudflare D1 accounts store normalized email, salted PBKDF2 password hashes, SHA-256 hashed HttpOnly session tokens, Body ID handle, display name, avatar/banner selection, 18+ consent timestamp, watchlists, manual portfolios, price alerts, immutable GRAVEYARD scan snapshots, reproducible lineage metadata, private daily SOUL MEMORY state, and any Community posts, rooms, or direct messages you explicitly create.",
+        body: "First-party Cloudflare D1 accounts store normalized email, salted PBKDF2 password hashes, SHA-256 hashed HttpOnly session tokens, Body ID handle, display name, avatar/banner selection, 18+ consent timestamp, watchlists, manual portfolios, price alerts, saved Scan History snapshots (which you may delete individually or in bulk), reproducible lineage metadata, private daily SOUL MEMORY state, and any Community posts, rooms, or direct messages you explicitly create.",
       },
       {
         title: "SOUL MEMORY and daily IST reset",
@@ -166,7 +166,7 @@ export const documents: Record<string, LegalDoc> = {
   methodology: {
     title: "Methods, timeframes and reproducibility",
     intro:
-      "Five canonical timeframes, safe AST formula execution, immutable GRAVEYARD lineage, and daily point-in-time SOUL MEMORY.",
+      "Five canonical timeframes, safe AST formula execution, reproducible Scan History lineage, and daily point-in-time SOUL MEMORY.",
     sections: [
       {
         title: "Daily scan timeframe and honest degradation",

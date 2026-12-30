@@ -1827,8 +1827,7 @@ export default function AssetTerminal({
           role="note"
           style={{ margin: "10px 0 4px" }}
         >
-          Technical snapshot metrics are shown for IndianAPI-cached NSE
-          equities.
+          Technical metrics are available for NSE Nifty 50 equities.
         </p>
       ) : null}
       {/* Primary Action Strip: Blue Scan Asset + Teal Watchlist + Price alerts + Save Layout */}

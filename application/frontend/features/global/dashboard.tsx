@@ -1005,9 +1005,16 @@ export default function Global({
                             const matchedToday = matchedTodayIds.has(
                               symId.toUpperCase(),
                             );
-                            const label = symId.includes(":")
-                              ? symId.split(":")[1]
-                              : symId;
+                            const [exchangePart, symPart] = symId.includes(":")
+                              ? symId.split(":", 2)
+                              : ["NSE", symId];
+                            const rawName =
+                              q?.name ??
+                              catalog.find((c) => c.id === symId)?.name ??
+                              assetName(symId, data);
+                            const cleanCompany = rawName
+                              .replace(/\s*\((NSE|BSE|MCX|FX|ECB)\)\s*$/i, "")
+                              .trim();
                             const rawPct = q?.changePct ?? q?.pctChange;
                             const pct =
                               typeof rawPct === "number" &&
@@ -1029,14 +1036,39 @@ export default function Global({
                                     minWidth: 0,
                                   }}
                                 >
-                                  <strong
+                                  <span
                                     style={{
-                                      fontSize: "0.86rem",
-                                      whiteSpace: "nowrap",
+                                      display: "inline-flex",
+                                      flexDirection: "column",
+                                      alignItems: "flex-start",
+                                      minWidth: 0,
                                     }}
                                   >
-                                    {label}
-                                  </strong>
+                                    <strong
+                                      style={{
+                                        fontSize: "0.86rem",
+                                        whiteSpace: "nowrap",
+                                      }}
+                                    >
+                                      {symPart}
+                                    </strong>
+                                    <small
+                                      className="x1-caption"
+                                      style={{
+                                        fontSize: "0.74rem",
+                                        whiteSpace: "nowrap",
+                                        overflow: "hidden",
+                                        textOverflow: "ellipsis",
+                                        maxWidth: 185,
+                                      }}
+                                    >
+                                      {cleanCompany &&
+                                      cleanCompany.toUpperCase() !==
+                                        symPart.toUpperCase()
+                                        ? `${cleanCompany} · ${exchangePart}`
+                                        : exchangePart}
+                                    </small>
+                                  </span>
                                   {matchedToday && (
                                     <span className="ve-match-badge">
                                       Matched today
@@ -1354,30 +1386,49 @@ export default function Global({
                   </p>
                 )}
                 {activeList.payload.items?.length ? (
-                  activeList.payload.items.map((id, i, items) => (
+                  activeList.payload.items.map((id, i, items) => {
+                    const [exchangeCode, tickerSym] = id.includes(":")
+                      ? id.split(":", 2)
+                      : ["NSE", id];
+                    const rawCompany =
+                      quotes.get(id)?.name ??
+                      catalog.find((candidate) => candidate.id === id)?.name ??
+                      assetName(id, data);
+                    const cleanCompany = rawCompany
+                      .replace(/\s*\((NSE|BSE|MCX|FX|ECB)\)\s*$/i, "")
+                      .trim();
+                    const subtitle =
+                      cleanCompany &&
+                      cleanCompany.toUpperCase() !== tickerSym.toUpperCase()
+                        ? `${cleanCompany} · ${exchangeCode}`
+                        : exchangeCode;
+                    const qItem = quotes.get(id);
+                    return (
                     <div className="x1-list-item" key={id}>
                       <button
                         className="x1-asset-button"
                         onClick={() => openAsset(id)}
                       >
-                        <strong>
-                          {quotes.get(id)?.name ??
-                            catalog.find((candidate) => candidate.id === id)
-                              ?.name ??
-                            assetName(id, data)}
+                        <strong style={{ whiteSpace: "nowrap" }}>
+                          {tickerSym}
                         </strong>
                         <span>
-                          {id} ·{" "}
-                          {quotes.has(id) ? (
-                            <>
-                              {number(quotes.get(id)?.value)}{" "}
-                              {quotes.get(id)?.currency} ·{" "}
-                              <span style={{ whiteSpace: "nowrap" }}>
-                                {formatIstSlash(
-                                  quotes.get(id)?.latestDate ?? "",
-                                )}
-                              </span>
-                            </>
+                          <span>{subtitle}</span> ·{" "}
+                          {qItem ? (
+                            <span
+                              style={{
+                                whiteSpace: "nowrap",
+                                fontVariantNumeric: "tabular-nums",
+                              }}
+                            >
+                              {qItem.currency === "USD"
+                                ? `$${number(qItem.value)}`
+                                : qItem.currency === "INR"
+                                  ? `₹${number(qItem.value)}`
+                                  : `${number(qItem.value)} ${qItem.currency}`}{" "}
+                              ·{" "}
+                              {formatIstSlash(qItem.latestDate ?? "")}
+                            </span>
                           ) : quotesHydrating ? (
                             <span
                               className="ve-skel"
@@ -1442,7 +1493,8 @@ export default function Global({
                         </button>
                       </div>
                     </div>
-                  ))
+                  );
+                  })
                 ) : (
                   <Empty title="A clean slate">
                     Search and add an instrument from the registry.

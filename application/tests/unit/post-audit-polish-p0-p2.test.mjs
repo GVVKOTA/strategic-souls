@@ -240,10 +240,10 @@ test("Section 3 & 4: Layout polish, Watchlist/Calendar skeletons, Sector Heatmap
     resolve(appRoot, "frontend/styles/visual-excellence.css"),
     "utf8",
   );
-  assert.match(veCss, /\.x53-pw-grid\s*\{[^}]*align-items:\s*start;/s);
+  assert.match(veCss, /\.x53-pw-grid\s*\{[^}]*align-items:\s*stretch;/s);
   assert.match(
     veCss,
-    /\.ve-tv-ticker-wrap\s*\{[^}]*min-width:\s*0;[^}]*overflow:\s*hidden;[^}]*padding-inline:\s*12px;/s,
+    /\.ve-tv-ticker-wrap\s*\{[^}]*min-width:\s*0;[^}]*overflow:\s*hidden;[^}]*padding-inline:\s*18px 42px;/s,
   );
   assert.match(veCss, /\.ve-range-labels\s*\{[^}]*flex-wrap:\s*nowrap;/s);
   assert.match(

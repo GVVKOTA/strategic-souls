@@ -8,6 +8,7 @@ import {
   castDailyPulseVote,
   getDailyPulsePolls,
 } from "../../../backend/services/market-data/daily-pulse";
+import { rate } from "../../../database/queries/repository";
 export const dynamic = "force-dynamic";
 function json(data: unknown, status = 200): Response {
   return Response.json(data, {
@@ -42,6 +43,7 @@ export async function POST(request: Request): Promise<Response> {
       throw new HttpError(401, "Sign in to cast your Market Vox vote.");
     }
     protectMutation(request, 4096);
+    await rate(`polls-vote:${user.userId}`, 20, 60_000);
     const input = await body(request, 4096);
     const poll = await castDailyPulseVote(user.userId, input);
     return json({ ok: true, poll }, 200);

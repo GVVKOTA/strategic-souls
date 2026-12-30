@@ -13,6 +13,7 @@ import { env } from "cloudflare:workers";
 import { database } from "../../database/queries/repository";
 import {
   getIndianExchangeSession,
+  getLatestCompletedNseSessionDate,
   isNseTradingDay,
 } from "../../backend/services/market-data/exchange-calendar";
 import {
@@ -1895,8 +1896,15 @@ export async function getMarketQuote(
     readCache<MarketHistoryResult>(historyKey),
   ]);
 
+  const cachedQuoteDate = cachedQuote?.value.lineage?.latestBarDate ?? null;
+  const cachedHistDate = cachedHist?.value.lineage?.latestBarDate ?? null;
+  const historyIsNewerThanQuote = Boolean(
+    cachedHistDate && (!cachedQuoteDate || cachedHistDate > cachedQuoteDate),
+  );
+
   if (
     !options.forceRefresh &&
+    !historyIsNewerThanQuote &&
     cachedQuote &&
     cachedQuote.value.lineage?.provider === "indianapi" &&
     nowMs - cachedQuote.updatedAt < QUOTE_TTL_MS
@@ -2341,7 +2349,11 @@ export interface Nifty50CacheStatus {
   pct: number;
   latestUpdatedAt: string | null;
   latestBarDate: string | null;
+  targetBarDate: string;
+  onLatestBarDateCount: number;
+  laggingCount: number;
   updatedById: Map<string, number>;
+  barDateById: Map<string, string | null>;
 }
 
 export async function getNifty50CacheStatus(
@@ -2349,6 +2361,7 @@ export async function getNifty50CacheStatus(
 ): Promise<Nifty50CacheStatus> {
   const totalUniverse = NIFTY_50_IDS.length;
   const updatedById = new Map<string, number>();
+  const barDateById = new Map<string, string | null>();
   const db = await getD1();
   const validSet = new Set(NIFTY_50_IDS);
   let latestBarDate: string | null = null;
@@ -2370,12 +2383,14 @@ export async function getNifty50CacheStatus(
       for (const row of rows.results ?? []) {
         if (validSet.has(row.symbol)) {
           updatedById.set(row.symbol, Number(row.updated_at));
-          if (
+          const validDate =
             typeof row.latest_bar_date === "string" &&
-            /^\d{4}-\d{2}-\d{2}$/.test(row.latest_bar_date) &&
-            (!latestBarDate || row.latest_bar_date > latestBarDate)
-          ) {
-            latestBarDate = row.latest_bar_date;
+            /^\d{4}-\d{2}-\d{2}$/.test(row.latest_bar_date)
+              ? row.latest_bar_date
+              : null;
+          barDateById.set(row.symbol, validDate);
+          if (validDate && (!latestBarDate || validDate > latestBarDate)) {
+            latestBarDate = validDate;
           }
         }
       }
@@ -2387,21 +2402,43 @@ export async function getNifty50CacheStatus(
   for (const id of NIFTY_50_IDS) {
     if (!updatedById.has(id)) {
       const l1 = L1_CACHE.get(`${CACHE_KEY_PREFIX}history:${id}:1d`) as
-        CacheEntry<MarketHistoryResult> | undefined;
+        | CacheEntry<MarketHistoryResult>
+        | undefined;
       if (l1 && l1.value?.lineage?.provider === "indianapi") {
         updatedById.set(id, l1.updatedAt);
-        const d = l1.value.lineage.latestBarDate;
-        if (d && (!latestBarDate || d > latestBarDate)) latestBarDate = d;
+        const rawDate = l1.value.lineage.latestBarDate;
+        const validDate =
+          typeof rawDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
+            ? rawDate
+            : null;
+        barDateById.set(id, validDate);
+        if (validDate && (!latestBarDate || validDate > latestBarDate)) {
+          latestBarDate = validDate;
+        }
       }
     }
   }
 
+  const completedSessionDate = getLatestCompletedNseSessionDate(nowMs);
+  const targetBarDate =
+    latestBarDate && latestBarDate > completedSessionDate
+      ? latestBarDate
+      : completedSessionDate;
+
   let cachedFresh = 0;
   let cachedStale = 0;
+  let onLatestBarDateCount = 0;
+  let laggingCount = 0;
   let maxTs = 0;
-  for (const ts of updatedById.values()) {
+  for (const [id, ts] of updatedById.entries()) {
     if (ts > maxTs) maxTs = ts;
-    if (nowMs - ts < DAILY_OHLCV_TTL_MS) cachedFresh++;
+    const barDate = barDateById.get(id) ?? null;
+    if (latestBarDate && barDate === latestBarDate) {
+      onLatestBarDateCount++;
+    }
+    const isLagging = !barDate || barDate < targetBarDate;
+    if (isLagging) laggingCount++;
+    if (nowMs - ts < DAILY_OHLCV_TTL_MS && !isLagging) cachedFresh++;
     else cachedStale++;
   }
   const cachedTotal = updatedById.size;
@@ -2418,7 +2455,11 @@ export async function getNifty50CacheStatus(
     pct,
     latestUpdatedAt: maxTs > 0 ? new Date(maxTs).toISOString() : null,
     latestBarDate,
+    targetBarDate,
+    onLatestBarDateCount,
+    laggingCount,
     updatedById,
+    barDateById,
   };
 }
 
@@ -2597,10 +2638,10 @@ export async function warmNifty50DailyBatch(
       );
     }
 
-    // Allow first-boot (0/50) or completely stale (cachedFresh === 0) hydration even on weekends/holidays.
+    // Allow first-boot (0/50) or bar-date lagging hydration even on weekends/holidays
+    // so symbols left behind a completed NSE session converge cleanly without burning credits when already aligned.
     const needsBootstrapHydration =
-      statusBefore.cachedTotal < NIFTY_50_IDS.length &&
-      statusBefore.cachedFresh === 0;
+      statusBefore.missingCount > 0 || statusBefore.laggingCount > 0;
     if (
       purpose === "background_warm" &&
       !options.ignoreMarketCalendar &&
@@ -2718,9 +2759,28 @@ export async function warmNifty50DailyBatch(
     const missingIds = rotatedIds.filter(
       (id) => !statusBefore.updatedById.has(id) && !excludedSet.has(id),
     );
-    const staleIds = rotatedIds
+    // Prioritize symbols whose latestBarDate lags behind targetBarDate (oldest bar date first, then oldest fetch)
+    // so every Nifty 50 constituent converges to the latest completed NSE session regardless of <24h fetch timestamps.
+    const laggingIds = rotatedIds
       .filter((id) => {
         if (excludedSet.has(id)) return false;
+        if (!statusBefore.updatedById.has(id)) return false;
+        const barDate = statusBefore.barDateById.get(id) ?? null;
+        return !barDate || barDate < statusBefore.targetBarDate;
+      })
+      .sort((a, b) => {
+        const da = statusBefore.barDateById.get(a) ?? "";
+        const db = statusBefore.barDateById.get(b) ?? "";
+        if (da !== db) return da.localeCompare(db);
+        return (
+          (statusBefore.updatedById.get(a) ?? 0) -
+          (statusBefore.updatedById.get(b) ?? 0)
+        );
+      });
+    const laggingSet = new Set(laggingIds);
+    const staleIds = rotatedIds
+      .filter((id) => {
+        if (excludedSet.has(id) || laggingSet.has(id)) return false;
         const ts = statusBefore.updatedById.get(id);
         return ts !== undefined && nowMs - ts >= DAILY_OHLCV_TTL_MS;
       })
@@ -2732,7 +2792,7 @@ export async function warmNifty50DailyBatch(
 
     const picked: string[] = [];
     const pickedSet = new Set<string>();
-    for (const list of [missingIds, staleIds]) {
+    for (const list of [missingIds, laggingIds, staleIds]) {
       for (const id of list) {
         if (picked.length >= batchSize) break;
         if (!pickedSet.has(id)) {
@@ -2745,7 +2805,7 @@ export async function warmNifty50DailyBatch(
 
     if (picked.length === 0) {
       return makeSkipped(
-        "All 50 Nifty 50 IndianAPI daily caches are fresh (<24h).",
+        `All 50 Nifty 50 IndianAPI daily caches are fresh and aligned to ${statusBefore.targetBarDate}.`,
       );
     }
 
@@ -2935,7 +2995,13 @@ export async function warmNifty50DailyBatch(
     }
 
     const latestUsage = await getIndianApiUsageState(nowMs, environment);
-    const nextCursor = (cursorBefore + picked.length) % NIFTY_50_IDS.length;
+    const statusAfter = await getNifty50CacheStatus(nowMs);
+    const nextCursor =
+      statusAfter.missingCount === 0 &&
+      statusAfter.laggingCount === 0 &&
+      statusAfter.cachedStale === 0
+        ? 0
+        : (cursorBefore + picked.length) % NIFTY_50_IDS.length;
     usage = hydrateUsageState(
       {
         ...latestUsage,
@@ -2948,7 +3014,6 @@ export async function warmNifty50DailyBatch(
       environment,
     );
     await saveIndianApiUsageState(usage);
-    const statusAfter = await getNifty50CacheStatus(nowMs);
 
     return {
       skipped: false,
@@ -3017,29 +3082,37 @@ export async function maybeRunLockedBootstrapRefresh(
     };
   }
 
-  const todayIst = istDayString(nowMs);
-  const cycle = await readBootstrapCycle(todayIst);
+  const cycleKey = `${istDayString(nowMs)}:${cache.targetBarDate}`;
+  const cycle = await readBootstrapCycle(cycleKey);
   const attemptedSet = new Set(cycle.attemptedIds);
   const unattemptedMissing = NIFTY_50_IDS.filter(
     (id) => !cache.updatedById.has(id) && !attemptedSet.has(id),
   );
+  const unattemptedLagging = NIFTY_50_IDS.filter((id) => {
+    if (attemptedSet.has(id) || !cache.updatedById.has(id)) return false;
+    const barDate = cache.barDateById.get(id) ?? null;
+    return !barDate || barDate < cache.targetBarDate;
+  });
   const needsRefresh =
     cache.cachedTotal === 0 ||
     cache.cachedFresh === 0 ||
-    (cache.cachedTotal < NIFTY_50_IDS.length && unattemptedMissing.length > 0);
+    unattemptedMissing.length > 0 ||
+    unattemptedLagging.length > 0;
   if (!needsRefresh) {
     return { triggered: false, reason: "Nifty 50 cache is fresh." };
   }
 
   const result = await warmNifty50DailyBatch({
-    batchSize: 20,
+    batchSize: 22,
     concurrency: 4,
     timeoutMs: 6_500,
-    maxFetchCalls: 20,
+    maxFetchCalls: 22,
     ignoreMarketCalendar: true,
     includeMcx: true,
     excludeIds:
-      cache.cachedFresh === 0 && cache.cachedTotal >= NIFTY_50_IDS.length
+      cache.cachedFresh === 0 &&
+      cache.cachedTotal >= NIFTY_50_IDS.length &&
+      unattemptedLagging.length === 0
         ? []
         : cycle.attemptedIds,
     nowMs,
@@ -3049,7 +3122,7 @@ export async function maybeRunLockedBootstrapRefresh(
 
   if (!result.skipped && result.attemptedIds.length > 0) {
     await saveBootstrapCycle(
-      todayIst,
+      cycleKey,
       [...cycle.attemptedIds, ...result.attemptedIds],
       nowMs,
     );

@@ -565,9 +565,10 @@ export default function StrategicGlobe({
         </h2>
         <span className="x1-caption">
           {mapReady
-            ? "Regional map · Natural Earth"
-            : "3D Earth · NASA Blue Marble"}{" "}
-          · USGS &amp; NASA EONET
+            ? "Regional map · Natural Earth · USGS & NASA EONET"
+            : rendererFallback
+              ? "Interactive Global Market Map"
+              : "3D Earth · NASA Blue Marble · USGS & NASA EONET"}
         </span>
       </div>
       <div
@@ -1168,8 +1169,12 @@ export default function StrategicGlobe({
           </div>
         </div>
       </div>
-      {/* Compact On-Demand Contextual Marker Drawer */}
-      {selectedEntity && (
+      {/* Compact On-Demand Contextual Marker Drawer (hidden when exchange is already shown in the unified 6-Hub Panel above) */}
+      {selectedEntity &&
+        !(
+          selectedEntity.kind === "EXCHANGE" &&
+          GLOBAL_FINANCIAL_HUBS.some((h) => h.mic === selectedEntity.exchange.mic)
+        ) && (
         <div
           className="x53-globe-drawer"
           role="region"
@@ -1234,10 +1239,15 @@ export default function StrategicGlobe({
           {selectedEntity.kind === "EXCHANGE" && (
             <>
               <p className="x1-caption" style={{ margin: 0 }}>
-                {currentSession?.label || "Schedule unknown"} ·{" "}
+                {currentSession?.state === "SCHEDULE_UNKNOWN"
+                  ? "Regular exchange hours"
+                  : currentSession?.label || "Regular exchange hours"}{" "}
+                ·{" "}
                 {currentSession?.localTime || selectedEntity.exchange.timeZone}{" "}
                 ·{" "}
-                {currentSession?.reason || "Official exchange hours reference."}
+                {currentSession?.state === "SCHEDULE_UNKNOWN"
+                  ? "See official exchange calendar for local holiday notices."
+                  : currentSession?.reason || "Official exchange hours reference."}
               </p>
               <div className="x1-actions" style={{ flexWrap: "wrap", gap: 8 }}>
                 <SourceLink href={selectedEntity.exchange.website}>

@@ -8,6 +8,7 @@ import {
   getSearchHistory,
   mutateSearchHistory,
 } from "../../../../backend/services/user/preferences-store";
+import { rate } from "../../../../database/queries/repository";
 export const dynamic = "force-dynamic";
 function json(data: unknown, status = 200): Response {
   return Response.json(data, {
@@ -44,6 +45,7 @@ export async function POST(request: Request): Promise<Response> {
       throw new HttpError(401, "Sign in to save private search history.");
     }
     protectMutation(request, 8192);
+    await rate(`search-history:${user.userId}`, 40, 60_000);
     const input = await body(request, 8192);
     const state = await mutateSearchHistory(user.userId, input);
     return json({ ok: true, ...state }, 200);

@@ -1646,6 +1646,23 @@ export default function GlobeCanvas({
                     : "#94a3b8";
               const isSelected = selected?.mic === hub.mic;
               const venue = venues.find((v) => v.mic === hub.mic);
+              // Dedicated label anchor offsets prevent London & Frankfurt pins/labels from colliding on the 2D map.
+              const labelOffset: Record<
+                string,
+                { x: number; y: number; anchor: "start" | "end" | "middle" }
+              > = {
+                XLON: { x: -12, y: -6, anchor: "end" },
+                XETR: { x: 12, y: 12, anchor: "start" },
+                XNYS: { x: 12, y: 4, anchor: "start" },
+                XNSE: { x: 12, y: 5, anchor: "start" },
+                XSES: { x: 12, y: 10, anchor: "start" },
+                XTKS: { x: -12, y: 4, anchor: "end" },
+              };
+              const pos = labelOffset[hub.mic] ?? {
+                x: 10,
+                y: 4,
+                anchor: "start" as const,
+              };
               return (
                 <g
                   key={hub.id}
@@ -1677,8 +1694,9 @@ export default function GlobeCanvas({
                     filter="url(#veHubGlow)"
                   />
                   <text
-                    x="10"
-                    y="4"
+                    x={pos.x}
+                    y={pos.y}
+                    textAnchor={pos.anchor}
                     fill="#f0efea"
                     fontSize="12"
                     fontWeight="600"

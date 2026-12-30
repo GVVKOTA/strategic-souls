@@ -10,8 +10,6 @@ const pages: Record<string, string> = {
   pricing: "subscriptions",
   trust: "privacy",
   terms: "terms",
-  help: "contact",
-  contact: "contact",
 };
 export const dynamic = "force-dynamic";
 export async function generateMetadata({

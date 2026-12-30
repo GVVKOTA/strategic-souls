@@ -432,7 +432,10 @@ test("Strategy scan preflight & run-scan validate explicit scopes, watchlist iso
       if (href.includes("stock.indianapi.in/historical_data")) {
         const sym = (new URL(href).searchParams.get("stock_name") || "SBIN").toUpperCase();
         const count = sym === "SHORTCO" ? 124 : 215;
-        return indianHistoricalResponse(sym, { count, start: 500, step: 1.2, endMs: Date.now() - 3_600_000 });
+        // Anchor fixture bars to the prior completed day (yesterday UTC) so NSE 10:00Z bars
+        // never appear in the future when the test runs before 15:30 IST.
+        const priorDayEndMs = Date.now() - 24 * 3_600_000;
+        return indianHistoricalResponse(sym, { count, start: 500, step: 1.2, endMs: priorDayEndMs });
       }
       return new Response(null, { status: 404 });
     },

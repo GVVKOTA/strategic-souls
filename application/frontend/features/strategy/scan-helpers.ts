@@ -936,6 +936,15 @@ export function cleanDrawTemplateName(label: string): string {
     .trim();
 }
 
+/** Collapses repeated "Pattern" suffixes for scan names (e.g. "Double Bottom Pattern Pattern" -> "Double Bottom Pattern"). */
+export function normalizeScanDisplayName(name: string): string {
+  return name
+    .trim()
+    .replace(/\b(Pattern)(?:\s+Pattern)+\b/gi, "$1")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
 function roundThreshold(val: number): string {
   const rounded = Math.round(val * 100) / 100;
   return Number.isInteger(rounded) ? String(rounded) : String(rounded);

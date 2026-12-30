@@ -18,8 +18,9 @@ test("X3-089–091 & X3-132: Truthful X 3.0 Privacy/Terms/Contact/Help copy with
   assert.doesNotMatch(legacyContent, /Private beta terms|₹49|Proposed Free: 5|No email or notification is sent/i);
   assert.match(legacyContent, /SOUL MEMORY/);
   assert.match(legacyContent, /strategicsoulsgvv@gmail\.com/);
-  // /contact maps cleanly and /signin omits raw Cloudflare D1 implementation jargon
-  assert.match(slugPage, /contact:\s*"contact"/);
+  // Dedicated /contact and /help routes exist and /signin omits raw Cloudflare D1 implementation jargon
+  assert.equal(existsSync(resolve("app/contact/page.tsx")), true);
+  assert.equal(existsSync(resolve("app/help/page.tsx")), true);
   assert.doesNotMatch(slugPage, /Cloudflare D1|Cloudflare Workers/);
   assert.doesNotMatch(legalPage, /PRIVATE BETA|Public launch is blocked/);
   assert.doesNotMatch(assetPage, /BTCUSDT|Binance spot/);

@@ -10,6 +10,7 @@ import {
   getUserMarketLayout,
   saveUserMarketLayout,
 } from "../../../../backend/services/market-data/nine-card-markets";
+import { rate } from "../../../../database/queries/repository";
 export const dynamic = "force-dynamic";
 export async function GET(request: Request): Promise<Response> {
   const startedAt = Date.now();
@@ -74,6 +75,7 @@ export async function POST(request: Request): Promise<Response> {
       throw new HttpError(401, "Sign in to save your customized 8-card market grid.");
     }
     protectMutation(request, 8192);
+    await rate(`market-layout:${user.userId}`, 20, 60_000);
     const input = await body(request, 8192);
     const ids =
       input.action === "reset" ? [...DEFAULT_NINE_CARD_IDS] : input.ids;

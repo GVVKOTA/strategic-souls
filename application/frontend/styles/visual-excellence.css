@@ -394,16 +394,19 @@
   color: var(--x1-text-muted);
   margin-top: auto;
 }
-/* Portfolio & Watchlist Compact Overview Cards — Tonal Separation */
+/* Portfolio & Watchlist Compact Overview Cards — Equal Height & Tonal Separation */
 .x1-app .x53-pw-grid {
   gap: 12px;
-  align-items: start;
+  align-items: stretch;
 }
 .x1-app .x53-pw-card {
   border-radius: var(--ve-radius-md);
   border: 1px solid var(--ve-hairline-subtle);
   background: var(--ve-surface-1);
   padding: 18px 20px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
   box-shadow: none;
   transition:
     border-color var(--ve-dur-ui) var(--ve-ease-micro),
@@ -845,9 +848,12 @@
 }
 /* 5. COMMUNITY — EDITORIAL READING FOCUS, RAZOR LAVENDER RAIL & CALM STATES */
 .x1-app[data-section="community"] .ss-v3-comm-header {
-  padding-block: 0 10px;
+  padding-block: 16px 12px;
   border-bottom: 1px solid var(--ve-hairline-subtle);
-  margin-bottom: 8px;
+  margin-bottom: 10px;
+}
+.x1-app .x6-comm-topbar {
+  padding-top: 10px;
 }
 .x1-app[data-section="community"] .x54-my-strip {
   border-radius: var(--ve-radius-sm);
@@ -1478,8 +1484,9 @@ dialog.x1-dialog::backdrop {
 }
 .x1-app .ve-skel {
   border-radius: 8px;
-  background: linear-gradient(90deg, #131518 25%, #1d2129 50%, #131518 75%);
+  background: linear-gradient(90deg, #161b23 25%, #252e3c 50%, #161b23 75%);
   background-size: 200% 100%;
+  border: 1px solid rgba(255, 255, 255, 0.045);
   animation: veShimmer 1.4s ease-in-out infinite;
 }
 .x1-app .ve-avatar-skeleton {
@@ -1858,14 +1865,16 @@ dialog.x1-dialog::backdrop {
   padding: 6px;
 }
 .x1-app .x52-hm-tile {
-  padding: 6px 7px;
+  padding: 6px 6px;
   gap: 2px;
+  min-width: 0;
 }
 .x1-app .x52-hm-tile span {
-  font-size: 0.72rem;
-  letter-spacing: -0.015em;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 0.68rem;
+  letter-spacing: -0.02em;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
 }
 .x1-app .x1-form-grid,
 .x1-app .ve-date-pair-grid {
@@ -2909,7 +2918,7 @@ dialog.x1-dialog::backdrop {
   min-width: 0;
   height: 48px;
   overflow: hidden;
-  padding-inline: 12px;
+  padding-inline: 18px 42px;
   box-sizing: border-box;
   border-radius: 8px;
   position: relative;
@@ -2921,17 +2930,18 @@ dialog.x1-dialog::backdrop {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 12px;
   pointer-events: none;
   z-index: 2;
 }
 .x1-app .ve-tv-ticker-wrap::before {
   left: 0;
-  background: linear-gradient(90deg, #131518 0%, rgba(19, 21, 24, 0) 100%);
+  width: 24px;
+  background: linear-gradient(90deg, #131518 20%, rgba(19, 21, 24, 0) 100%);
 }
 .x1-app .ve-tv-ticker-wrap::after {
   right: 0;
-  background: linear-gradient(270deg, #131518 0%, rgba(19, 21, 24, 0) 100%);
+  width: 48px;
+  background: linear-gradient(270deg, #131518 40%, rgba(19, 21, 24, 0) 100%);
 }
 @media (max-width: 900px) {
   .x1-app .ve-tv-pulse-bar {
@@ -3467,9 +3477,9 @@ dialog.x1-dialog::backdrop {
   overflow: visible;
   text-overflow: clip;
   white-space: nowrap;
-  font-size: clamp(0.7rem, 0.82vw, 0.82rem);
+  font-size: clamp(0.66rem, 0.74vw, 0.78rem);
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 /* Wave 2: Sticky Rule Builder, Institutional Top-8 Table, 40/30/30 Conviction Bar, Pro Presets, Near-Misses & Inline Delete */
 @media (min-width: 1120px) {
@@ -3649,34 +3659,183 @@ dialog.x1-dialog::backdrop {
 .x1-app .ve-why-ranked-pill {
   display: inline-flex;
   align-items: center;
-  padding: 3px 7px;
-  border-radius: 999px;
+  padding: 4px 8px;
+  border-radius: 8px;
   border: 1px solid rgba(79, 163, 161, 0.32);
   background: rgba(79, 163, 161, 0.1);
   color: #d7eceb;
   font-size: 0.72rem;
   font-weight: 600;
-  white-space: nowrap;
+  line-height: 1.3;
+  white-space: normal;
+  word-break: break-word;
+  max-width: 215px;
 }
 .x1-app .ve-clean-tag-sm {
   margin-left: 5px;
   font-size: 0.66rem;
   padding: 2px 5px;
+  white-space: nowrap;
 }
 .x1-app .ve-range-compact {
-  min-width: 96px;
-  max-width: 118px;
+  min-width: 124px;
+  max-width: 152px;
   display: grid;
-  gap: 4px;
+  gap: 5px;
 }
 .x1-app .ve-range-ends {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  font-size: 0.68rem;
+  gap: 8px;
+  font-size: 0.7rem;
   color: #9aa7b6;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+/* Live System Status Card inside About Strategic Souls (i) Modal */
+.x1-app .ve-about-status-card {
+  margin: 12px 0 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid #262c36;
+  background: #12151b;
+  display: grid;
+  gap: 10px;
+}
+.x1-app .ve-about-status-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.x1-app .ve-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.x1-app .ve-status-pill.is-ok {
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
+}
+.x1-app .ve-status-pill.is-degraded {
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fbbf24;
+}
+.x1-app .ve-status-pill.is-loading {
+  border: 1px solid #2d3543;
+  background: #171c25;
+  color: var(--x1-text-secondary);
+}
+.x1-app .ve-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: currentColor;
+}
+.x1-app .ve-about-status-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+.x1-app .ve-about-status-grid small {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--x1-text-muted);
+  margin-bottom: 2px;
+}
+.x1-app .ve-about-status-grid strong {
+  font-size: 0.82rem;
+  color: var(--x1-text-primary);
+}
+@media (max-width: 560px) {
+  .x1-app .ve-about-status-grid {
+    grid-template-columns: 1fr;
+  }
+}
+/* Guest 3-Second Value Prop & Interactive Nifty 50 Preview */
+.x1-app .ve-guest-welcome-bar {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid #262f3e;
+  background: linear-gradient(135deg, #11161f 0%, #0e131b 100%);
+  margin-bottom: 10px;
+}
+.x1-app .ve-guest-welcome-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+.x1-app .ve-guest-welcome-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+.x1-app .ve-guest-value-prop {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  color: var(--x1-text-primary);
+}
+.x1-app .ve-guest-welcome-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.x1-app .ve-guest-movers-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+.x1-app .ve-guest-movers-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.x1-app .ve-guest-mover-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid #262e3c;
+  background: #141922;
+  color: var(--x1-text-primary);
+  font-size: 0.78rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.x1-app .ve-guest-mover-chip:hover {
+  border-color: rgba(118, 192, 255, 0.45);
+  background: #18202c;
+}
+.x1-app .ve-tabular {
+  font-family: "IBM Plex Mono", monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.x1-app .ve-guest-mover-chip .is-pos {
+  color: #6ee7b7;
+}
+.x1-app .ve-guest-mover-chip .is-neg {
+  color: #fca5a5;
 }
 .x1-app .ve-range-grid-3 {
   display: grid;

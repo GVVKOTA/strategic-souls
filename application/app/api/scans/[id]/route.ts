@@ -1,5 +1,5 @@
 import { getAuthenticatedUser } from "../../../../backend/auth/session";
-import { database } from "../../../../database/queries/repository";
+import { database, rate } from "../../../../database/queries/repository";
 import { HttpError } from "../../../../backend/middleware/security";
 
 export const dynamic = "force-dynamic";
@@ -62,6 +62,7 @@ export async function DELETE(
         { status: 401, headers },
       );
     }
+    await rate(`scan-delete:${user.userId}`, 40, 60_000);
     const { id } = await context.params;
     const cleanId = typeof id === "string" ? id.trim() : "";
     if (!SCAN_ID_RE.test(cleanId)) {

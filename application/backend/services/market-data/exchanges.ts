@@ -545,7 +545,7 @@ export const GLOBAL_FINANCIAL_HUBS: readonly GlobalFinancialHub[] =
       mic: "XNYS",
       city: "New York",
       country: "United States",
-      exchangeLabel: "NYSE / NASDAQ",
+      exchangeLabel: "NYSE",
       timeZone: "America/New_York",
       lat: 40.721562,
       lon: -73.995718,
@@ -737,6 +737,50 @@ const IN_NSE_HOLIDAYS_2026_2027: Readonly<Record<string, string>> = {
 };
 const IN_NSE_SPECIAL_SESSIONS = new Set(["2026-02-01"]);
 
+/** Official JPX / Tokyo Stock Exchange (XTKS) 2026–2027 market holidays (JST). */
+const JP_TSE_HOLIDAYS_2026_2027: Readonly<Record<string, string>> = {
+  "2026-01-01": "New Year's Day",
+  "2026-01-02": "Market Holiday",
+  "2026-01-03": "Market Holiday",
+  "2026-01-12": "Coming of Age Day",
+  "2026-02-11": "National Foundation Day",
+  "2026-02-23": "Emperor's Birthday",
+  "2026-03-20": "Vernal Equinox Day",
+  "2026-04-29": "Showa Day",
+  "2026-05-03": "Constitution Memorial Day",
+  "2026-05-04": "Greenery Day",
+  "2026-05-05": "Children's Day",
+  "2026-05-06": "Constitution Memorial Day (Observed)",
+  "2026-07-20": "Marine Day",
+  "2026-08-11": "Mountain Day",
+  "2026-09-21": "Respect for the Aged Day",
+  "2026-09-22": "Citizen's Holiday",
+  "2026-09-23": "Autumnal Equinox Day",
+  "2026-10-12": "Sports Day",
+  "2026-11-03": "Culture Day",
+  "2026-11-23": "Labor Thanksgiving Day",
+  "2026-12-31": "Year-End Market Holiday",
+  "2027-01-01": "New Year's Day",
+  "2027-01-02": "Market Holiday",
+  "2027-01-03": "Market Holiday",
+  "2027-01-11": "Coming of Age Day",
+  "2027-02-11": "National Foundation Day",
+  "2027-02-23": "Emperor's Birthday",
+  "2027-03-22": "Vernal Equinox Day (Observed)",
+  "2027-04-29": "Showa Day",
+  "2027-05-03": "Constitution Memorial Day",
+  "2027-05-04": "Greenery Day",
+  "2027-05-05": "Children's Day",
+  "2027-07-19": "Marine Day",
+  "2027-08-11": "Mountain Day",
+  "2027-09-20": "Respect for the Aged Day",
+  "2027-09-23": "Autumnal Equinox Day",
+  "2027-10-11": "Sports Day",
+  "2027-11-03": "Culture Day",
+  "2027-11-23": "Labor Thanksgiving Day",
+  "2027-12-31": "Year-End Market Holiday",
+};
+
 export function globalHubSession(
   hubOrMic: GlobalFinancialHub | string,
   at: Date | string | number = Date.now(),
@@ -852,6 +896,8 @@ export function globalHubSession(
 
   const isUsHoliday = (day: string) =>
     hub.mic === "XNYS" && US_HOLIDAYS_2026.has(day);
+  const isJpHoliday = (day: string) =>
+    hub.mic === "XTKS" && Boolean(JP_TSE_HOLIDAYS_2026_2027[day]);
 
   if (
     hub.mic === "XNYS" &&
@@ -870,12 +916,27 @@ export function globalHubSession(
     };
   }
 
+  if (hub.mic === "XTKS" && JP_TSE_HOLIDAYS_2026_2027[localDay]) {
+    const jpHolidayName = JP_TSE_HOLIDAYS_2026_2027[localDay];
+    return {
+      hubId: hub.id,
+      mic: hub.mic,
+      state: "HOLIDAY",
+      label: "Holiday",
+      localTime,
+      istTime,
+      countdown: `Opens in ${formatDurationMinutes(minutesUntilNextTradingOpen(localDay, weekday, nowMinute, hub.openMinute, isJpHoliday, true))}`,
+      reason: `TSE closed for ${jpHolidayName}.`,
+    };
+  }
+
   const isWeekend = weekday === "Sat" || weekday === "Sun";
   const closeMinute =
     hub.mic === "XNYS" && US_HALF_DAYS_2026.has(localDay)
       ? 13 * 60
       : hub.closeMinute;
-  const holidayCaveat = hub.mic === "XNYS" ? "" : " (holidays excl.)";
+  const holidayCaveat =
+    hub.mic === "XNYS" || hub.mic === "XTKS" ? "" : " (holidays excl.)";
 
   if (!isWeekend && nowMinute >= hub.openMinute && nowMinute < closeMinute) {
     const remaining = Math.max(1, closeMinute - nowMinute);
@@ -914,7 +975,7 @@ export function globalHubSession(
     label: "Closed",
     localTime,
     istTime,
-    countdown: `Opens in ${formatDurationMinutes(minutesUntilNextTradingOpen(localDay, weekday, nowMinute, hub.openMinute, hub.mic === "XNYS" ? isUsHoliday : () => false, false))}`,
+    countdown: `Opens in ${formatDurationMinutes(minutesUntilNextTradingOpen(localDay, weekday, nowMinute, hub.openMinute, hub.mic === "XNYS" ? isUsHoliday : hub.mic === "XTKS" ? isJpHoliday : () => false, false))}`,
     reason: isWeekend
       ? `${hub.exchangeLabel} closed for weekend.`
       : `${hub.exchangeLabel} outside regular hours${holidayCaveat}.`,

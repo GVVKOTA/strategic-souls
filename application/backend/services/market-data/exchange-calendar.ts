@@ -263,6 +263,19 @@ export function previousExchangeSession(exchange: ExchangeCode, date: string) {
   }
   return null;
 }
+/**
+ * Returns the latest completed NSE regular trading session date (`YYYY-MM-DD`, IST).
+ * Today counts as completed once `closeMinutes + 15` (15:45 IST) has elapsed; otherwise
+ * steps backward to the most recent prior NSE trading day.
+ */
+export function getLatestCompletedNseSessionDate(nowMs = Date.now()): string {
+  const p = istParts(nowMs);
+  const todayWindow = getExchangeSessionWindowMinutes("NSE", p.dateIST);
+  if (todayWindow && p.minutes >= todayWindow.closeMinutes + 15) {
+    return p.dateIST;
+  }
+  return previousExchangeSession("NSE", p.dateIST) ?? p.dateIST;
+}
 export function getIstDateAndMinutes(utcMs: number): {
   dateIST: string;
   minutesIST: number;

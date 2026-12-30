@@ -19,6 +19,7 @@ import {
   getWatchRegions,
   mutateWatchRegions,
 } from "../../../backend/services/user/preferences-store";
+import { rate } from "../../../database/queries/repository";
 export const dynamic = "force-dynamic";
 function json(data: unknown, status = 200, isPrivate = true): Response {
   return Response.json(data, {
@@ -87,6 +88,7 @@ export async function POST(request: Request): Promise<Response> {
       throw new HttpError(401, "Sign in to manage your Watch Regions.");
     }
     protectMutation(request, 8192);
+    await rate(`intelligence-watch:${user.userId}`, 30, 60_000);
     const input = await body(request, 8192);
     const watchRegions = await mutateWatchRegions(user.userId, input);
     return json({ ok: true, watchRegions }, 200, true);

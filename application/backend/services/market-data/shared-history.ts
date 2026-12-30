@@ -217,14 +217,14 @@ export async function refreshSharedHistory(nowMs = Date.now()): Promise<{
   warmed: number;
   cachedTotal: number;
 }> {
-  // Single atomic D1-locked Nifty 50 batch (<=20 stocks) + MCX commodities (1 call if >60m stale).
-  // Automatically skips on NSE weekends/holidays (when fresh) or at the 75-credit safety floor.
+  // Single atomic D1-locked Nifty 50 batch (<=22 stocks) + MCX commodities (1 call if >60m stale).
+  // Automatically skips on NSE weekends/holidays (when aligned) or at the 75-credit safety floor.
   // Dashboard market displays use official TradingView widgets (0 IndianAPI credits).
   const batch = await warmNifty50DailyBatch({
-    batchSize: 20,
+    batchSize: 22,
     concurrency: 4,
     timeoutMs: 6_000,
-    maxFetchCalls: 20,
+    maxFetchCalls: 22,
     includeMcx: true,
     purpose: "background_warm",
     nowMs,

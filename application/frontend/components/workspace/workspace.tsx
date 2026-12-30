@@ -35,6 +35,7 @@ import AccountQuickPanel, {
   type SettingsSection,
 } from "../../features/account/account-quick-panel";
 import EclipseIntro from "./eclipse-intro";
+import { WorkspaceErrorBoundary } from "./error-boundary";
 import GoFeedbackHost from "./go-feedback";
 import {
   IconCommunity,
@@ -145,6 +146,17 @@ export default function X1Workspace() {
       null,
     ),
     [about, setAbout] = useState(false),
+    [aboutHealth, setAboutHealth] = useState<{
+      loading: boolean;
+      status: "ok" | "degraded" | "error";
+      latestBarDate: string | null;
+      onLatestBarDateCount: number;
+      cachedNifty50: number;
+      totalNifty50: number;
+      releaseVersion: string;
+      buildCommit: string | null;
+      workerVersionId: string | null;
+    } | null>(null),
     [initialFormula, setInitialFormula] = useState(""),
     [initialInstrument, setInitialInstrument] = useState(""),
     [initialUniversePreset, setInitialUniversePreset] = useState<
@@ -163,6 +175,85 @@ export default function X1Workspace() {
   const bellAnchor = useRef<HTMLDivElement>(null);
   const bellTrigger = useRef<HTMLButtonElement>(null);
   const syncLocationRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (!about) return;
+    const ctrl = new AbortController();
+    queueMicrotask(() => {
+      if (!ctrl.signal.aborted) {
+        setAboutHealth((prev) =>
+          prev
+            ? { ...prev, loading: true }
+            : {
+                loading: true,
+                status: "ok",
+                latestBarDate: null,
+                onLatestBarDateCount: 0,
+                cachedNifty50: 0,
+                totalNifty50: 50,
+                releaseVersion: APP_RELEASE.versionLabel,
+                buildCommit: null,
+                workerVersionId: null,
+              },
+        );
+      }
+    });
+    void fetch("/api/health", {
+      credentials: "same-origin",
+      signal: ctrl.signal,
+    })
+      .then(async (res) => {
+        const data = (await res.json().catch(() => null)) as {
+          status?: "ok" | "degraded";
+          releaseVersion?: string;
+          buildCommit?: string | null;
+          workerVersionId?: string | null;
+          checks?: {
+            marketData?: {
+              cachedNifty50?: number;
+              freshNifty50?: number;
+              onLatestBarDateCount?: number;
+              latestBarDate?: string | null;
+              totalNifty50?: number;
+              circuitOpen?: boolean;
+            };
+          };
+        } | null;
+        if (ctrl.signal.aborted) return;
+        const md = data?.checks?.marketData;
+        const isOperational =
+          res.ok && data?.status === "ok" && !md?.circuitOpen;
+        setAboutHealth({
+          loading: false,
+          status: isOperational ? "ok" : "degraded",
+          latestBarDate: md?.latestBarDate ?? null,
+          onLatestBarDateCount:
+            typeof md?.onLatestBarDateCount === "number"
+              ? md.onLatestBarDateCount
+              : (md?.freshNifty50 ?? 0),
+          cachedNifty50: md?.cachedNifty50 ?? 0,
+          totalNifty50: md?.totalNifty50 ?? 50,
+          releaseVersion: data?.releaseVersion || APP_RELEASE.versionLabel,
+          buildCommit: data?.buildCommit ?? null,
+          workerVersionId: data?.workerVersionId ?? null,
+        });
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) {
+          setAboutHealth({
+            loading: false,
+            status: "error",
+            latestBarDate: null,
+            onLatestBarDateCount: 0,
+            cachedNifty50: 0,
+            totalNifty50: 50,
+            releaseVersion: APP_RELEASE.versionLabel,
+            buildCommit: null,
+            workerVersionId: null,
+          });
+        }
+      });
+    return () => ctrl.abort();
+  }, [about]);
   useEffect(() => {
     if (!bellOpen) return;
     function dismiss(event: PointerEvent) {
@@ -1446,6 +1537,7 @@ export default function X1Workspace() {
               </form>
             </section>
           )}
+          <WorkspaceErrorBoundary sectionLabel={view}>
           <Suspense
             fallback={
               <WorkspaceSkeleton
@@ -1712,6 +1804,7 @@ export default function X1Workspace() {
               )}
             </div>
           </Suspense>
+          </WorkspaceErrorBoundary>
           {authenticated === false &&
             !sessionError &&
             !(
@@ -2062,6 +2155,68 @@ export default function X1Workspace() {
             A financial research workspace and Soul Network by{" "}
             {APP_RELEASE.organization}.
           </p>
+          <section
+            className="ve-about-status-card"
+            aria-label="Live System Status"
+          >
+            <div className="ve-about-status-head">
+              <strong>System Status</strong>
+              {aboutHealth?.loading || !aboutHealth ? (
+                <span className="ve-status-pill is-loading">Checking…</span>
+              ) : aboutHealth.status === "ok" ? (
+                <span className="ve-status-pill is-ok">
+                  <span className="ve-status-dot" aria-hidden="true" />
+                  Operational
+                </span>
+              ) : (
+                <span className="ve-status-pill is-degraded">
+                  <span className="ve-status-dot" aria-hidden="true" />
+                  Degraded
+                </span>
+              )}
+            </div>
+            <div className="ve-about-status-grid">
+              <div>
+                <small>Nifty 50 EOD Coverage</small>
+                <strong
+                  style={{
+                    fontVariantNumeric: "tabular-nums",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {aboutHealth?.loading || !aboutHealth
+                    ? "Loading…"
+                    : aboutHealth.latestBarDate
+                      ? `${aboutHealth.onLatestBarDateCount}/${aboutHealth.totalNifty50} · EOD ${new Intl.DateTimeFormat(
+                          "en-GB",
+                          {
+                            day: "2-digit",
+                            month: "short",
+                            year: "numeric",
+                            timeZone: "UTC",
+                          },
+                        ).format(new Date(`${aboutHealth.latestBarDate}T00:00:00Z`))}`
+                      : `${aboutHealth.cachedNifty50}/${aboutHealth.totalNifty50} cached`}
+                </strong>
+              </div>
+              <div>
+                <small>Active Release</small>
+                <strong
+                  style={{
+                    fontVariantNumeric: "tabular-nums",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {aboutHealth?.releaseVersion || APP_RELEASE.versionLabel}
+                  {aboutHealth?.buildCommit
+                    ? ` · ${aboutHealth.buildCommit.slice(0, 7)}`
+                    : aboutHealth?.workerVersionId
+                      ? ` · ${aboutHealth.workerVersionId.slice(0, 8)}`
+                      : ` · ${APP_RELEASE.revisionMarker}`}
+                </strong>
+              </div>
+            </div>
+          </section>
           <dl className="x1-details">
             <div>
               <dt>Release</dt>

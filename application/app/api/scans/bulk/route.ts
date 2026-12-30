@@ -1,5 +1,5 @@
 import { getAuthenticatedUser } from "../../../../backend/auth/session";
-import { database } from "../../../../database/queries/repository";
+import { database, rate } from "../../../../database/queries/repository";
 import {
   body,
   HttpError,
@@ -33,6 +33,7 @@ export async function DELETE(request: Request): Promise<Response> {
         { status: 401, headers },
       );
     }
+    await rate(`scan-bulk-delete:${user.userId}`, 15, 60_000);
     const input = await body(request, 65_536);
     const mode = typeof input.mode === "string" ? input.mode.trim() : "";
     const db = database();

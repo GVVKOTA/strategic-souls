@@ -95,6 +95,7 @@ import {
   formatScanPrice,
   formatSignedPct,
   loosenFormulaThresholds,
+  normalizeScanDisplayName,
   replaceFormulaToken,
   resultPhase,
   selectScan,
@@ -2281,7 +2282,7 @@ export default function Strategy({
                       onClick={() => selectAdvancedEntry("BUILD")}
                     >
                       <SlidersHorizontal size={15} aria-hidden="true" />
-                      <span>Rule Builder</span>
+                      <span>Rules</span>
                     </button>
                     <button
                       type="button"
@@ -2851,7 +2852,7 @@ export default function Strategy({
                             ? "Run Scan on Nifty 50"
                             : "Sign in to run this scan"
                           : busy
-                            ? "Scanning Nifty 50 bars…"
+                            ? "Scanning Nifty 50..."
                             : scanSource === "MY_WATCHLIST"
                               ? "Run Scan on Watchlist"
                               : "Run Scan on Nifty 50"}
@@ -2979,7 +2980,9 @@ export default function Strategy({
                         : "";
                       return (
                         <div className="ss-v3-results-context">
-                          <strong>{activeScan.name}</strong>
+                          <strong>
+                            {normalizeScanDisplayName(activeScan.name)}
+                          </strong>
                           <p>
                             {activeScan.mode === "SIMPLE"
                               ? "Classic"
@@ -3017,7 +3020,7 @@ export default function Strategy({
                 </div>
                 {busy ? (
                   <WorkspaceSkeleton
-                    label="Fetching authorized bars and evaluating rule…"
+                    label="Scanning Nifty 50..."
                     kind="panel"
                   />
                 ) : activeScan ? (
@@ -3286,7 +3289,7 @@ export default function Strategy({
                                   }
                                 >
                                   <option value="score_desc">
-                                    Sort: Signal Strength Score
+                                    Sort: Conviction Score
                                   </option>
                                   <option value="move_desc">
                                     Sort: 1D Move %
@@ -3631,7 +3634,10 @@ export default function Strategy({
                                           )}
                                         </td>
                                         <td className="ve-top8-why-cell">
-                                          <span className="ve-why-ranked-pill">
+                                          <span
+                                            className="ve-why-ranked-pill"
+                                            title={analysis.whyRankedLine}
+                                          >
                                             {analysis.whyRankedLine}
                                           </span>
                                           {analysis.cleanTrendVolume && (
@@ -3642,19 +3648,23 @@ export default function Strategy({
                                         </td>
                                         <td className="ve-top8-range-cell">
                                           {hasRange && m ? (
-                                            <div className="ve-range-compact">
+                                            <div
+                                              className="ve-range-compact"
+                                              title={`20D Close Range: ${formatScanPrice(item.instrumentId, m.low20)} – ${formatScanPrice(item.instrumentId, m.high20)}`}
+                                            >
                                               <div className="ve-range-ends">
                                                 <span>
                                                   {formatScanPrice(
                                                     item.instrumentId,
-                                                    m.low20,
-                                                  )}
+                                                    Math.round(m.low20!),
+                                                  ).replace(/\.00$/, "")}
                                                 </span>
+                                                <span aria-hidden="true">–</span>
                                                 <span>
                                                   {formatScanPrice(
                                                     item.instrumentId,
-                                                    m.high20,
-                                                  )}
+                                                    Math.round(m.high20!),
+                                                  ).replace(/\.00$/, "")}
                                                 </span>
                                               </div>
                                               <div

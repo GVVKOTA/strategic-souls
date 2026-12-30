@@ -188,6 +188,14 @@ const ROOM_TOPIC_TEMPLATES = [
     handle: "swing_momentum_desk",
   },
   {
+    id: "formula-lab",
+    title: "Formula Lab",
+    topic: "Macro & Multi-Asset",
+    description:
+      "Options pricing, CAGR/XIRR scenarios, and technical formula engineering shared across researchers.",
+    handle: "formula_lab_desk",
+  },
+  {
     id: "formula-builders",
     title: "Formula Builders",
     topic: "Macro & Multi-Asset",
@@ -648,7 +656,7 @@ export default function Community({
         <>
           <Panel
             title="Discoverable Research Rooms"
-            kicker="Opt-in public room directories · real rooms only"
+            kicker="Public Strategy Rooms"
           >
             <div
               className="x6-comm-chip-rail"

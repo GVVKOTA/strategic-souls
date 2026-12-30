@@ -23,8 +23,8 @@ export const V3_LEGAL: Record<string, LegalDoc> = {
         body: "Watchlists, manual portfolios, price alerts, GRAVEYARD scan archives, direct messages, and SOUL MEMORY daily states are private to your account by default. Publishing a Soul to the public Soul Feed or a Room requires an explicit action by you and shares only safe derived strategy summaries (formula, timeframe, match count, and thesis note) — never your portfolio holdings, email, or account secrets. You must have permission to share any text you publish.",
       },
       {
-        title: "Reproducibility, immutability and SOUL MEMORY",
-        body: "Completed scans are archived in your GRAVEYARD with immutable original formulas, timeframe cutoffs, and canonical lineage digests. Re-running a scan creates a new linked snapshot without overwriting history. SOUL MEMORY is a deterministic bounded 0–100 relative ranking index computed from your private daily scan observations and reset automatically at 00:00 IST; resetting SOUL MEMORY never deletes or mutates your GRAVEYARD archive.",
+        title: "Reproducibility, scan deletion and SOUL MEMORY",
+        body: "Completed scans are saved in your private Scan History with their original formulas, timeframe cutoffs, and canonical lineage digests so runs remain reproducible; re-running a scan creates a new linked snapshot without overwriting prior runs, and you may delete individual scans or bulk-clean 0-match scans from your Scan History at any time (deleting a saved scan never refunds daily quota or alters already-published Souls). SOUL MEMORY is a deterministic bounded 0–100 relative ranking index computed from your private daily scan observations and reset automatically at 00:00 IST; resetting SOUL MEMORY never deletes your saved Scan History.",
       },
       {
         title: "Market data rights and availability",
@@ -43,7 +43,7 @@ export const V3_LEGAL: Record<string, LegalDoc> = {
     sections: [
       {
         title: "Account and workspace data we store",
-        body: "First-party accounts are stored in Cloudflare D1 and record your normalized email address, salted PBKDF2 password hash, SHA-256 hashed session tokens, Body ID handle, display name, chosen avatar and banner presets, 18+ self-declaration and consent timestamp, active session metadata, watchlists, manual portfolio entries, price alerts, immutable GRAVEYARD scan snapshots, reproducible lineage metadata, and any Community Souls, rooms, comments, or direct messages you create.",
+        body: "First-party accounts are stored in Cloudflare D1 and record your normalized email address, salted PBKDF2 password hash, SHA-256 hashed session tokens, Body ID handle, display name, chosen avatar and banner presets, 18+ self-declaration and consent timestamp, active session metadata, watchlists, manual portfolio entries, price alerts, saved Scan History snapshots (which you can delete anytime), reproducible lineage metadata, and any Community Souls, rooms, comments, or direct messages you create.",
       },
       {
         title: "SOUL MEMORY daily state and 00:00 IST reset",

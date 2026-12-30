@@ -14,6 +14,9 @@ export type MarketDataHealthStatus = {
   host: string;
   cachedNifty50: number;
   freshNifty50: number;
+  onLatestBarDateCount?: number;
+  laggingNifty50?: number;
+  latestBarDate?: string | null;
   totalNifty50: number;
   circuitOpen: boolean;
   estimatedRemainingCredits: number;
@@ -23,6 +26,7 @@ export type HealthCheckPayload = {
   service: "strategic-souls";
   mode: HealthMode;
   checkedAtUtc: string;
+  releaseVersion?: string;
   buildCommit: string | null;
   workerVersionId: string | null;
   provenance: "IDENTIFIED" | "UNAVAILABLE";
@@ -112,6 +116,7 @@ async function inspectHeartbeats(
 export async function evaluateHealthReadiness(input: {
   mode: HealthMode;
   db?: MinimalD1Like | null;
+  releaseVersion?: string;
   buildCommit: string | null;
   workerVersionId: string | null;
   includeHeartbeats?: boolean;
@@ -130,6 +135,7 @@ export async function evaluateHealthReadiness(input: {
         service: "strategic-souls",
         mode: "live",
         checkedAtUtc,
+        ...(input.releaseVersion ? { releaseVersion: input.releaseVersion } : {}),
         buildCommit: input.buildCommit,
         workerVersionId: input.workerVersionId,
         provenance,
@@ -164,6 +170,7 @@ export async function evaluateHealthReadiness(input: {
       service: "strategic-souls",
       mode: "ready",
       checkedAtUtc,
+      ...(input.releaseVersion ? { releaseVersion: input.releaseVersion } : {}),
       buildCommit: input.buildCommit,
       workerVersionId: input.workerVersionId,
       provenance,

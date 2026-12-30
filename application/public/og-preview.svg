@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#07090D"/>
+      <stop offset="55%" stop-color="#0D131C"/>
+      <stop offset="100%" stop-color="#090F17"/>
+    </linearGradient>
+    <radialGradient id="glowBlue" cx="80%" cy="22%" r="48%">
+      <stop offset="0%" stop-color="#76C0FF" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#76C0FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowTeal" cx="18%" cy="84%" r="42%">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <rect width="1200" height="630" fill="url(#glowBlue)"/>
+  <rect width="1200" height="630" fill="url(#glowTeal)"/>
+  <rect x="44" y="44" width="1112" height="542" rx="22" fill="none" stroke="#222A36" stroke-width="2"/>
+  <circle cx="110" cy="116" r="22" fill="none" stroke="#76C0FF" stroke-width="3"/>
+  <circle cx="110" cy="116" r="8" fill="#76C0FF"/>
+  <text x="150" y="124" fill="#94D0FF" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" letter-spacing="4">STRATEGIC SOULS · GLOBAL VERTEX VECTORS</text>
+  <text x="88" y="256" fill="#E8EDF2" font-family="Space Grotesk, Inter, Segoe UI, Arial, sans-serif" font-size="62" font-weight="700">Nifty 50 Technical Scanner</text>
+  <text x="88" y="330" fill="#76C0FF" font-family="Space Grotesk, Inter, Segoe UI, Arial, sans-serif" font-size="56" font-weight="700">&amp; Global Market Intelligence</text>
+  <text x="88" y="402" fill="#CAD3DC" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="26">Deterministic AST rules · 0–100 Conviction Ranking · Strategic Globe · Research Rooms</text>
+  <g transform="translate(88, 456)">
+    <rect x="0" y="0" width="230" height="48" rx="24" fill="#131A24" stroke="#2A3647" stroke-width="1.5"/>
+    <text x="115" y="31" text-anchor="middle" fill="#6EE7B7" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="18" font-weight="600">50 NSE Equities · EOD</text>
+    <rect x="250" y="0" width="250" height="48" rx="24" fill="#131A24" stroke="#2A3647" stroke-width="1.5"/>
+    <text x="375" y="31" text-anchor="middle" fill="#94D0FF" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="18" font-weight="600">Top-8 Conviction Picks</text>
+    <rect x="520" y="0" width="270" height="48" rx="24" fill="#131A24" stroke="#2A3647" stroke-width="1.5"/>
+    <text x="655" y="31" text-anchor="middle" fill="#E8EDF2" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="18" font-weight="600">Zero Fabricated Prices</text>
+  </g>
+</svg>

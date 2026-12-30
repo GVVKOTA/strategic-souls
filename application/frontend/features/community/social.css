@@ -78,13 +78,30 @@
   display: flex;
   align-items: center;
   flex-direction: row;
+  width: 100%;
+  min-width: 0;
 }
 .x2-social-search label svg {
   position: absolute;
   left: 12px;
+  pointer-events: none;
+  color: var(--x1-text-muted);
 }
 .x2-social-search label input {
+  width: 100%;
   padding-left: 38px;
+}
+.x2-social-empty-center {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.x2-social-empty-center .x1-empty,
+.x2-social-empty-center .x1-empty > * {
+  text-align: center;
+  margin-inline: auto;
 }
 .x2-social-results {
   display: grid;

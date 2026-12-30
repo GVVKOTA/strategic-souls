@@ -43,6 +43,7 @@ import {
   waitForMarketScan,
   type MarketScanProgress,
 } from "./market-scan-client";
+import { normalizeScanDisplayName } from "./scan-helpers";
 import { resultPhase } from "./scan-helpers";
 import { triggerGoFeedback } from "../../components/workspace/go-feedback";
 type Props = {
@@ -557,7 +558,7 @@ export default function PatternDrawCanvas({
       onRequireAuth?.();
       return;
     }
-    const trimmedName = effectiveName.trim();
+    const trimmedName = normalizeScanDisplayName(effectiveName);
     if ([...trimmedName].length < 3) {
       const msg = trimmedName
         ? "Enter a Soul name of at least 3 characters."

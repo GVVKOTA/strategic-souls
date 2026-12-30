@@ -1002,14 +1002,16 @@ export function SocialWorkspace({
           {view === "Discover" && (
             <Panel title="Directory">
               <div className="x2-social-search">
-                <Search size={16} aria-hidden="true" />
-                <input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  maxLength={80}
-                  aria-label="Search public profiles, rooms and shared Souls"
-                  placeholder="Search @handle or Rooms"
-                />
+                <label className="x2-social-search-field">
+                  <Search size={16} aria-hidden="true" />
+                  <input
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    maxLength={80}
+                    aria-label="Search public profiles, rooms and shared Souls"
+                    placeholder="Search @handle or Rooms"
+                  />
+                </label>
                 <select
                   aria-label="Directory category"
                   value={kind}
@@ -1109,9 +1111,11 @@ export function SocialWorkspace({
                   {!results.bodies.length &&
                     !results.groups.length &&
                     !results.souls.length && (
-                      <Empty title="No matching results">
-                        Try another @handle or Room name.
-                      </Empty>
+                      <div className="x2-social-empty-center">
+                        <Empty title="No matching results">
+                          Try another @handle or Room name.
+                        </Empty>
+                      </div>
                     )}
                 </div>
               )}
