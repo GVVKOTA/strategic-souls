@@ -270,12 +270,58 @@ const worker = {
       }
       await loadOfficialReferences().catch(() => null);
       const bootstrap = await maybeRunLockedBootstrapRefresh({ forceCheck: true }).catch(() => null);
+      // Zero-credit D1-only self-heal: if Phase 5 derived tables (eod_indicators / regime /
+      // sync_health / economic_calendar_events) are empty while Nifty 50 EOD cache is already
+      // populated (e.g., first deploy after weekday 15:55 IST cron window), materialize them now.
+      let phase5Backfilled = false;
+      try {
+        const db = database();
+        const counts = await db
+          .prepare(
+            `SELECT
+               (SELECT COUNT(*) FROM eod_indicators) AS ind_cnt,
+               (SELECT COUNT(*) FROM eod_market_regime_daily) AS reg_cnt,
+               (SELECT COUNT(*) FROM sync_health) AS sync_cnt,
+               (SELECT COUNT(*) FROM economic_calendar_events) AS cal_cnt`,
+          )
+          .first<{ ind_cnt: number; reg_cnt: number; sync_cnt: number; cal_cnt: number }>();
+        const needsEod =
+          !counts || Number(counts.ind_cnt) === 0 || Number(counts.reg_cnt) === 0 || Number(counts.sync_cnt) === 0;
+        const needsCal = !counts || Number(counts.cal_cnt) === 0;
+        if (needsEod) {
+          const cacheStatus = await getNifty50CacheStatus().catch(() => null);
+          if (cacheStatus && cacheStatus.cachedTotal > 0) {
+            await runPostEodIndicatorsAndValidation(db).catch(() => null);
+            await computeAndPersistMarketRegime(db).catch(() => null);
+            phase5Backfilled = true;
+          }
+        }
+        if (needsCal) {
+          await refreshEconomicCalendarInD1(db).catch(() => null);
+          phase5Backfilled = true;
+        }
+        if (phase5Backfilled) {
+          await purgePublicEdgeCache({
+            tags: ["eod-market", "calendar", "globe"],
+            ctx: typedCtx,
+            zoneId: rawEnv?.CF_ZONE_ID,
+            purgeToken: rawEnv?.CF_CACHE_PURGE_TOKEN,
+          }).catch(() => {});
+        }
+      } catch {
+        // Non-fatal: weekday post-EOD cron will retry automatically.
+      }
       await clearExpiredReports().catch(() => {});
       await recordSystemHeartbeat("market_scan_worker", {
         status: "OK",
         startedAt,
         succeededAt: new Date().toISOString(),
-        detail: { batchesProcessed, reaped, bootstrapTriggered: Boolean(bootstrap?.triggered) },
+        detail: {
+          batchesProcessed,
+          reaped,
+          bootstrapTriggered: Boolean(bootstrap?.triggered),
+          phase5Backfilled,
+        },
       });
       await recordSystemHeartbeat("shared_history_refresh", {
         status: "OK",
