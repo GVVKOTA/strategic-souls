@@ -516,7 +516,7 @@ test("1.2, 2.1–2.5, 3.1–3.5 Static & Behavioral Contracts: Health, Globe TSE
   assert.match(contactPage, /ContactForm/);
   assert.match(contactPage, /APP_RELEASE\.supportEmail/);
   assert.match(helpPage, /Quick-Start Guide/i);
-  assert.match(helpPage, /Conviction Score/i);
+  assert.match(helpPage, /Rule Alignment Score/i);
   assert.match(helpPage, /Daily IST Scan Quotas/i);
 
   // 3.3 SEO, OG/Twitter, Favicon & OG PNG
@@ -549,7 +549,7 @@ test("1.2, 2.1–2.5, 3.1–3.5 Static & Behavioral Contracts: Health, Globe TSE
   assert.match(assetTerminalSrc, /Technical metrics are available for NSE Nifty 50 equities\./);
   assert.doesNotMatch(stratWsSrc, /Fetching authorized bars and evaluating rule/);
   assert.match(stratWsSrc, /Scanning Nifty 50\.\.\./);
-  assert.match(stratWsSrc, /Sort: Conviction Score/);
+  assert.match(stratWsSrc, /Sort: Rule Alignment \(educational\)/);
   assert.match(stratWsSrc, /<span>Rules<\/span>/);
   assert.match(stratWsSrc, /<span>AI Builder<\/span>/);
   assert.doesNotMatch(commDashSrc, /Opt-in public room directories/i);

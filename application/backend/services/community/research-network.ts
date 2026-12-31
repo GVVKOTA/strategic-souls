@@ -1774,6 +1774,35 @@ export async function mutateResearchNetwork(
   }
   if (action === "delete-soul") {
     const postId = id(input.postId, "Post");
+    const owned = await db
+      .prepare(
+        "SELECT id FROM x51_web_souls WHERE id=? AND author_subject=? AND deleted_at IS NULL",
+      )
+      .bind(postId, subject)
+      .first<{ id: string }>();
+    if (!owned) {
+      throw new HttpError(404, "Published Soul not found or not owned by you.");
+    }
+    const gate = await db
+      .prepare("SELECT id, status FROM soul_invalidation_gates WHERE post_id=? LIMIT 1")
+      .bind(postId)
+      .first<{ id: string; status: string }>()
+      .catch(() => null);
+    if (gate) {
+      // Preserve gated Souls as soft tombstones so invalidation-gate accountability cannot be erased.
+      await db
+        .prepare(
+          "UPDATE x51_web_souls SET deleted_at=?, pinned=0 WHERE id=? AND author_subject=? AND deleted_at IS NULL",
+        )
+        .bind(now, postId, subject)
+        .run();
+      return {
+        deleted: true,
+        tombstoned: true,
+        reason:
+          "Soul archived as tombstone to preserve its thesis invalidation gate accountability record.",
+      };
+    }
     const res = await db
       .prepare(
         "DELETE FROM x51_web_souls WHERE id=? AND author_subject=? AND deleted_at IS NULL",
@@ -1783,7 +1812,44 @@ export async function mutateResearchNetwork(
     if (!res.meta.changes) {
       throw new HttpError(404, "Published Soul not found or not owned by you.");
     }
-    return { deleted: true };
+    return { deleted: true, tombstoned: false };
+  }
+  if (action === "report-soul") {
+    await rate(subject + ":x51-report", 15, 3_600_000);
+    const postId = id(input.postId, "Post");
+    const reason = field(input.reason, "Report reason", 300, 3);
+    const post = await getAuthorizedWebSoulById(subject, postId);
+    if (!post) throw new HttpError(404, "Published Soul not found.");
+    const reportId = crypto.randomUUID();
+    await db
+      .prepare(
+        "INSERT INTO x2_social_reports (id, reporter, kind, target_id, reason, created_at) VALUES (?, ?, 'WEB_SOUL', ?, ?, ?)",
+      )
+      .bind(reportId, subject, postId, reason, now)
+      .run();
+    return { reported: true, reportId };
+  }
+  if (action === "report-comment") {
+    await rate(subject + ":x51-report", 15, 3_600_000);
+    const commentId = id(input.commentId, "Comment");
+    const reason = field(input.reason, "Report reason", 300, 3);
+    const comment = await db
+      .prepare(
+        "SELECT id, post_id FROM x51_web_soul_comments WHERE id=? AND deleted_at IS NULL",
+      )
+      .bind(commentId)
+      .first<{ id: string; post_id: string }>();
+    if (!comment) throw new HttpError(404, "Comment not found.");
+    const post = await getAuthorizedWebSoulById(subject, comment.post_id);
+    if (!post) throw new HttpError(404, "Comment not found.");
+    const reportId = crypto.randomUUID();
+    await db
+      .prepare(
+        "INSERT INTO x2_social_reports (id, reporter, kind, target_id, reason, created_at) VALUES (?, ?, 'WEB_SOUL_COMMENT', ?, ?, ?)",
+      )
+      .bind(reportId, subject, commentId, reason, now)
+      .run();
+    return { reported: true, reportId };
   }
   if (action === "comment-soul") {
     const postId = id(input.postId, "Post");

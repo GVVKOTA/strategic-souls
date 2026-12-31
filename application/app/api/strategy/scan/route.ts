@@ -432,17 +432,22 @@ async function handle(request: Request): Promise<Response> {
           let shortCircuited = false;
           if (
             fastPath &&
-            scopedIndicators.length >= Math.min(10, expectedCount)
+            scopedIndicators.length >= Math.min(10, expectedCount) &&
+            indicatorSnap.latestDate
           ) {
             const matchedSet = new Set(
               fastPath.matchedSymbols.map((s) => s.toUpperCase()),
             );
-            const asOfDate =
-              indicatorSnap.latestDate ?? new Date().toISOString().slice(0, 10);
+            const asOfDate = indicatorSnap.latestDate;
             const rows = scopedIndicators.map((ind) => {
               const isMatch = matchedSet.has(ind.symbol.toUpperCase());
               const hasClose =
                 ind.close !== null && Number.isFinite(ind.close) && ind.close > 0;
+              const status = !hasClose
+                ? ("UNKNOWN" as const)
+                : isMatch
+                  ? ("PASS" as const)
+                  : ("FAIL" as const);
               const aboveEma20 =
                 hasClose && ind.ema20 !== null && Number.isFinite(ind.ema20)
                   ? ind.close! > ind.ema20
@@ -459,16 +464,18 @@ async function handle(request: Request): Promise<Response> {
                   : undefined;
               return {
                 instrumentId: ind.symbol,
-                status: isMatch ? ("PASS" as const) : ("FAIL" as const),
+                status,
                 asOf: ind.tradeDate || asOfDate,
                 timestamp: ind.tradeDate || asOfDate,
                 latestEventAt: ind.tradeDate || asOfDate,
                 source: "D1 EOD Indicators",
                 value: ind.close ?? undefined,
                 reasons: [
-                  isMatch
-                    ? "Matched precomputed EOD indicator rule"
-                    : "Did not satisfy precomputed EOD indicator rule",
+                  status === "UNKNOWN"
+                    ? "Insufficient EOD close data to evaluate indicator rule"
+                    : isMatch
+                      ? "Matched precomputed EOD indicator rule"
+                      : "Did not satisfy precomputed EOD indicator rule",
                 ],
                 metrics: {
                   close: hasClose ? ind.close! : null,
@@ -504,24 +511,28 @@ async function handle(request: Request): Promise<Response> {
                   low20: null,
                   rangePosPct: null,
                   hasOhlc: ind.ohlcComplete === 1,
-                  barsEvaluated: 200,
+                  barsEvaluated: null,
                 },
               };
             });
             rows.sort(
               (a, b) =>
-                (a.status === "PASS" ? 0 : 1) - (b.status === "PASS" ? 0 : 1) ||
+                (a.status === "PASS" ? 0 : a.status === "FAIL" ? 1 : 2) -
+                  (b.status === "PASS" ? 0 : b.status === "FAIL" ? 1 : 2) ||
                 a.instrumentId.localeCompare(b.instrumentId),
             );
+            const matchedCount = rows.filter((r) => r.status === "PASS").length;
+            const failedCount = rows.filter((r) => r.status === "FAIL").length;
+            const unknownCount = rows.filter((r) => r.status === "UNKNOWN").length;
             report = {
               version: "x1-rule-1",
               formula: rawFormula,
               asOf: asOfDate,
               total: rows.length,
-              eligible: rows.length,
-              matches: fastPath.matchedSymbols.length,
-              failed: Math.max(0, rows.length - fastPath.matchedSymbols.length),
-              unknown: 0,
+              eligible: rows.length - unknownCount,
+              matches: matchedCount,
+              failed: failedCount,
+              unknown: unknownCount,
               results: rows,
             };
             sourceLabel = sectorMeta
@@ -727,6 +738,16 @@ async function handle(request: Request): Promise<Response> {
       });
     }
 
+    if (
+      input.universePreset === "NIFTY_500" ||
+      input.universe === "NIFTY_500"
+    ) {
+      throw new HttpError(
+        400,
+        "NIFTY_500 universe is not available on the current IndianAPI plan. Select Nifty 50 (MARKET) or My Watchlist.",
+      );
+    }
+
     const normalizedInput: Record<string, unknown> =
       action === "run-watchlist-scan" || action === "run-watchlist-draw"
         ? {
@@ -737,9 +758,7 @@ async function handle(request: Request): Promise<Response> {
             universePreset: "MY_WATCHLIST",
           }
         : input.universePreset === "NIFTY_50" ||
-            input.universe === "NIFTY_50" ||
-            input.universePreset === "NIFTY_500" ||
-            input.universe === "NIFTY_500"
+            input.universe === "NIFTY_50"
           ? {
               ...input,
               universe: "CONNECTED_MARKETS",

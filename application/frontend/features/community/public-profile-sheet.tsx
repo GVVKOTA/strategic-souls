@@ -857,7 +857,7 @@ export default function PublicProfileSheet({
                       ),
                     }}
                   />
-                  {profile.showSoulPrintDna !== false && profile.dnaWave && (
+                  {profile.showSoulPrintDna === true && profile.dnaWave && (
                     <svg
                       className="p3-dna-wave-overlay"
                       viewBox="0 0 600 60"
@@ -1061,7 +1061,7 @@ export default function PublicProfileSheet({
                       ))}
                     </div>
                   )}
-                  {profile.showSoulPrintDna !== false &&
+                  {profile.showSoulPrintDna === true &&
                     profile.researcherDna && (
                       <div className="p3-dna-tag-line">
                         <span>DNA · {profile.researcherDna}</span>
@@ -1138,7 +1138,7 @@ export default function PublicProfileSheet({
                     <span>Following</span>
                   </button>
                 </div>
-                {profile.showSoulPrintDna !== false &&
+                {profile.showSoulPrintDna === true &&
                   (profile.soulPrint30d?.length ?? 0) > 0 && (
                     <div
                       className="p3-soul-print-bar"
@@ -1612,7 +1612,7 @@ export default function PublicProfileSheet({
                 )}
                 {tab === "pulse" && (
                   <div className="x54-profile-about">
-                    {profile.showSoulPrintDna !== false &&
+                    {profile.showSoulPrintDna === true &&
                       profile.researcherDna && (
                         <div className="x54-about-card">
                           <h4>Researcher DNA</h4>

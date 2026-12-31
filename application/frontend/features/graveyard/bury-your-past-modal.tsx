@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Plus, Trash2, X, CheckCircle2, AlertTriangle } from "lucide-react";
 import { NIFTY_50_UNIVERSE } from "../../../src/lib/nifty50-universe";
 import "./graveyard.css";
@@ -99,6 +99,33 @@ export default function BuryYourPastModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<BackfillResponse | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const prevFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      prevFocusRef.current =
+        typeof document !== "undefined"
+          ? (document.activeElement as HTMLElement | null)
+          : null;
+      closeBtnRef.current?.focus();
+    } else if (prevFocusRef.current) {
+      prevFocusRef.current.focus?.();
+      prevFocusRef.current = null;
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !busy) {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, busy, onClose]);
 
   if (!open) return null;
 
@@ -174,6 +201,9 @@ export default function BuryYourPastModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="ge-byp-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) onClose();
+      }}
     >
       <div className="ge-modal">
         <div className="ge-modal-header">
@@ -187,6 +217,7 @@ export default function BuryYourPastModal({
             </p>
           </div>
           <button
+            ref={closeBtnRef}
             type="button"
             className="ge-btn ge-close-btn"
             aria-label="Close Bury Your Past modal"

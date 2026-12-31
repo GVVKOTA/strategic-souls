@@ -344,8 +344,8 @@ test("X5.4 Phase 2: Blank or whitespace Soul names are rejected on run-scan, sav
   const runBody = await validRun.json();
   assert.ok(runBody.id);
 });
-test("X5.4 Phase 3 & 4: New @BodyID defaults public, legacy private stays hidden until consent, search/profile/follow/lists/blocks & handle sync work", async () => {
-  // 1. New user Tarun creates @tarun_qa via /api/profile -> automatically public (discoverable=true)
+test("X5.4 Phase 3 & 4: New @BodyID defaults private until opted in, legacy private stays hidden until consent, search/profile/follow/lists/blocks & handle sync work", async () => {
+  // 1. New user Tarun creates @tarun_qa via /api/profile -> defaults non-discoverable (D-09 privacy-first), then opts in
   currentUser = { userId: "u_tarun", email: "tarun@example.invalid", displayName: "Tarun Research", authProvider: "email" };
   const tProf = await profileRoute.POST(
     req("/api/profile", "POST", {
@@ -361,9 +361,19 @@ test("X5.4 Phase 3 & 4: New @BodyID defaults public, legacy private stays hidden
   );
   assert.equal(tProf.status, 200);
   const tData = await tProf.json();
-  assert.equal(tData.profile.social.discoverable, true);
-  assert.equal(tData.profile.legacyPrivateProfile, false);
-  // 2. New user Maya creates @maya_qa via /api/profile -> automatically public
+  assert.equal(tData.profile.social.discoverable, false);
+  const tOptIn = await profileRoute.POST(
+    req("/api/profile", "POST", {
+      action: "update-profile",
+      displayName: "Tarun Research",
+      handle: "tarun_qa",
+      bio: "Studying FX trend structure.",
+      social: { discoverable: true },
+    }),
+  );
+  assert.equal(tOptIn.status, 200);
+  assert.equal((await tOptIn.json()).profile.social.discoverable, true);
+  // 2. New user Maya creates @maya_qa via /api/profile -> defaults private, then explicitly opts in
   currentUser = { userId: "u_maya", email: "maya@example.invalid", displayName: "Maya Desk", authProvider: "email" };
   const mProf = await profileRoute.POST(
     req("/api/profile", "POST", {
@@ -371,6 +381,7 @@ test("X5.4 Phase 3 & 4: New @BodyID defaults public, legacy private stays hidden
       displayName: "Maya Desk",
       handle: "maya_qa",
       bio: "Cross-asset quant.",
+      social: { discoverable: true },
     }),
   );
   assert.equal(mProf.status, 200);

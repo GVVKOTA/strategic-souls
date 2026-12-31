@@ -34,7 +34,7 @@ export async function generateMetadata({
     ].filter(Boolean);
     const description =
       descParts.join(" · ").slice(0, 180) ||
-      `Verified research dossier for @${profile.handle} on Strategic Souls.`;
+      `Public research profile for @${profile.handle} on Strategic Souls.`;
     return {
       title,
       description,

@@ -105,6 +105,7 @@ export function parseIntelligenceSubViewParam(
   raw: string | null | undefined,
 ): IntelligenceSubView {
   const tab = raw?.trim().toLowerCase().replaceAll("_", "-");
+  if (tab === "headlines" || tab === "news") return "HEADLINES";
   if (tab === "calendar") return "CALENDAR";
   if (tab === "market-vox" || tab === "vox" || tab === "polls")
     return "MARKET_VOX";

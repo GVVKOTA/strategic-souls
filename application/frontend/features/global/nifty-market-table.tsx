@@ -36,7 +36,6 @@ export default function NiftyMarketTable({ movers = false, openAsset, onScan }: 
       ({ ...asset, industry: group.name, quote: quotes.get(asset.id) }))) ?? [];
   }, [data]);
   const eligible = rows.filter(({ quote }) => quote && quote.quality !== "STALE" && quote.pctChange !== null);
-  const hasLive = eligible.some(({ quote }) => quote?.quality === "LIVE");
   const session = eligible.map(({ quote }) => quote!.latestDate).sort().at(-1);
   const ranked = eligible;
   const term = query.trim().toLowerCase();
@@ -51,7 +50,7 @@ export default function NiftyMarketTable({ movers = false, openAsset, onScan }: 
     });
   const rises = ranked.filter(({ quote }) => quote!.pctChange! > 0).length;
   const falls = ranked.filter(({ quote }) => quote!.pctChange! < 0).length;
-  const statusPrefix = hasLive ? "Live NSE quotes" : "Latest NSE quotes";
+  const statusPrefix = "Latest NSE EOD quotes";
   return <Panel title={movers ? "Market Movers & Breadth" : "Market Explorer"} kicker="Nifty 50 Universe">
     {!error && !data && <p role="status">Loading Nifty 50 market quotes…</p>}
     {error && <p role="alert">{error} <button className="x1-text-button" onClick={() => setReload((value) => value + 1)}>Retry</button></p>}

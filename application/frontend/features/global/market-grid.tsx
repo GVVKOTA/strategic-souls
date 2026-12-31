@@ -236,6 +236,10 @@ export default function MarketOverviewGrid({
     cachedPulse?.regime ?? null,
   );
   const [pulseLoading, setPulseLoading] = useState(!cachedPulse);
+  const [overviewAsOf, setOverviewAsOf] = useState<string | null>(
+    cachedOverview?.asOf ?? null,
+  );
+  const [overviewError, setOverviewError] = useState<string | null>(null);
   const [guestMovers, setGuestMovers] = useState<GuestMoverPreview[]>([]);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -313,7 +317,10 @@ export default function MarketOverviewGrid({
           }));
         setGuestMovers(ranked);
       })
-      .catch(() => {});
+      .catch((err) => {
+        if ((err as Error)?.name === "AbortError" || ctrl.signal.aborted) return;
+        setGuestMovers([]);
+      });
     return () => ctrl.abort();
   }, [authenticated]);
 
@@ -364,13 +371,17 @@ export default function MarketOverviewGrid({
         nextMap[c.canonicalId] = c;
       }
       setCardsById(nextMap);
+      setOverviewAsOf(res.asOf ?? null);
+      setOverviewError(null);
       setCachedSWR(
         OVERVIEW_SWR_KEY,
         { asOf: res.asOf, layout: nextLayout, cards: res.cards ?? [] },
         { staleAfterMs: 120_000, isPrivate: authenticated },
       );
-    } catch {
-      if (!authenticated && !ctrl.signal.aborted) {
+    } catch (err) {
+      if (ctrl.signal.aborted || (err as Error)?.name === "AbortError") return;
+      setOverviewError("Could not refresh D1 EOD market snapshots. Showing cached view.");
+      if (!authenticated) {
         const ids = guestMarketIds();
         setLayout({
           ids,
@@ -399,7 +410,7 @@ export default function MarketOverviewGrid({
   const nseSession = nowMs > 0 ? getIndianExchangeSession("NSE", nowMs) : null;
   const sessionText =
     nseSession?.state === "OPEN"
-      ? "Live · IST"
+      ? "NSE Open · IST"
       : nseSession?.state === "PRE_OPEN"
         ? "Pre-Open · IST"
         : nseSession?.state === "HOLIDAY"
@@ -410,6 +421,23 @@ export default function MarketOverviewGrid({
             ? "Closed (Weekend) · IST"
             : "Closed · IST";
   const isLiveSession = nseSession?.state === "OPEN";
+  const eodDateLabel = useMemo(() => {
+    const tradeDate = syncHealth?.tradeDate ?? regime?.tradeDate ?? null;
+    if (tradeDate) return `EOD ${tradeDate}`;
+    if (overviewAsOf) {
+      const parsed = Date.parse(overviewAsOf);
+      if (Number.isFinite(parsed)) {
+        return `As of ${new Intl.DateTimeFormat("en-IN", {
+          timeZone: "Asia/Kolkata",
+          day: "numeric",
+          month: "short",
+          hour: "2-digit",
+          minute: "2-digit",
+        }).format(new Date(parsed))} IST`;
+      }
+    }
+    return "EOD timestamp unavailable";
+  }, [syncHealth?.tradeDate, regime?.tradeDate, overviewAsOf]);
 
   const orderedCards = useMemo(
     () =>
@@ -544,20 +572,18 @@ export default function MarketOverviewGrid({
               <span className="x54-ephemeral-pill ss-v31-teal-pill">
                 {saveBadge}
               </span>
-            ) : nowMs > 0 ? (
+            ) : overviewError ? (
+              <span className="x1-caption" role="status">
+                {overviewError}
+              </span>
+            ) : (
               <span
                 className="x1-caption ve-tabular"
-                title="Instant D1 EOD cache snapshots · Interactive charts mount on tap"
+                title="D1 EOD cache snapshots · Session clock shown separately"
               >
-                D1 EOD ·{" "}
-                {new Date(nowMs).toLocaleTimeString("en-IN", {
-                  timeZone: "Asia/Kolkata",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}{" "}
-                IST
+                D1 EOD · {eodDateLabel}
               </span>
-            ) : null}
+            )}
           </div>
           <div className="x1-actions x53-dashboard-actions">
             <button
@@ -685,8 +711,8 @@ export default function MarketOverviewGrid({
               </span>
               <p className="ve-guest-value-prop">
                 Screen all 50 NSE Nifty 50 stocks with deterministic rules,
-                0–100 Conviction scores, and verified global market cues — zero
-                fabricated prices.
+                0–100 educational Rule Alignment scores, and global market
+                reference cues — zero fabricated prices.
               </p>
             </div>
             <div className="ve-guest-welcome-actions">

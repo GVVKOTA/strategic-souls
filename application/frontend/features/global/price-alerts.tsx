@@ -69,8 +69,8 @@ export default function PriceAlerts({ openAsset, selected, instrument, standalon
       <button type="submit" className="x1-primary x1-motion-button" disabled={busy || !draft.instrumentId}>Save alert</button>
     </div>
   </form>;
-  return <Panel title={standalone ? "Alerts for this asset" : "Price Alerts"} kicker="NSE & Global · Live & daily checks">
-    <p className="x1-caption">Alerts compare consecutive eligible closes and live updates. Delivery is in-app once the threshold is met.</p>
+  return <Panel title={standalone ? "Alerts for this asset" : "Price Alerts"} kicker="NSE Equity · EOD daily checks">
+    <p className="x1-caption">Alerts compare consecutive eligible EOD closes. Delivery is in-app once the threshold is met.</p>
     {!list && !error && <p role="status">Loading price alerts…</p>}
     {error && !draft && <p role="alert">{error} <button className="x1-text-button" onClick={() => reload((n) => n + 1)}>Retry</button></p>}
     {notice && <p role="status">{notice}</p>}
@@ -84,8 +84,8 @@ export default function PriceAlerts({ openAsset, selected, instrument, standalon
     {alerts.map((alert) => <div id={"ss-alert-" + alert.id} key={alert.id} className={"x1-list-item" + (selected === alert.id ? " x1-alert-selected" : "")}>
       <div>
         <button className="x1-text-button" onClick={() => openAsset(alert.instrumentId)}>{alert.instrumentId}</button>
-        <p>{RULES[alert.rule]} {number(alert.threshold, 4)} · {alert.state.toLowerCase()}</p>
-        {alert.trigger && <small>{number(alert.trigger.value)} INR · {alert.trigger.session} · {alert.trigger.source}</small>}
+        <p className="ve-tabular">{RULES[alert.rule]} {number(alert.threshold, 4)} · {alert.state.toLowerCase()}</p>
+        {alert.trigger && <small className="ve-tabular">{number(alert.trigger.value)} INR · {alert.trigger.session} · {alert.trigger.source}</small>}
       </div>
       <div className="x1-actions">
         <button type="button" className="x1-secondary" disabled={busy || (!list?.available && alert.state !== "ACTIVE")}

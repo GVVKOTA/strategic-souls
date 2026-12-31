@@ -21,11 +21,11 @@ export default async function LegalPage({
       <Link className="legal-brand" href="/">
         ◌ STRATEGIC SOULS <span>↗ Return to workspace</span>
       </Link>
-      <div className="eyebrow">TRUST CENTER · STRATEGIC SOULS X 3.0</div>
+      <div className="eyebrow">TRUST CENTER · STRATEGIC SOULS</div>
       <h1>{doc?.title ?? "Compliance & Platform Overview"}</h1>
       <p className="legal-intro">
         {doc?.intro ??
-          "This page summarizes Strategic Souls X 3.0 product boundaries, data sources, privacy controls, and operational safeguards. It does not certify regulatory approval."}
+          "This page summarizes Strategic Souls product boundaries, data sources, privacy controls, and operational safeguards. It does not certify regulatory approval."}
       </p>
       <p className="draft-label">{LEGAL_VERSION}</p>
       {doc ? (
@@ -90,9 +90,9 @@ export default async function LegalPage({
         <Link href="/contact">Help &amp; Contact</Link>
       </nav>
       <p className="legal-note">
-        Strategic Souls X 3.0 · Global Vertex Vectors · Educational research
-        only (18+) · No SEBI registration or brokerage execution claimed ·
-        Support: strategicsoulsgvv@gmail.com
+        Strategic Souls · Global Vertex Vectors · Educational research only
+        (18+) · No SEBI registration or brokerage execution claimed · Support:
+        strategicsoulsgvv@gmail.com
       </p>
     </main>
   );

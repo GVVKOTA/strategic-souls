@@ -21,6 +21,7 @@ export type GradedHorizonMetrics = {
   alpha: number | null;
   mfe: number;
   mae: number;
+  mfeMaeBasis: "OHLC" | "CLOSE_ONLY";
   gradedAt: string;
   splitAnomaly: boolean;
 };
@@ -90,11 +91,20 @@ export function computeHorizonOutcomes(input: {
     let maxVal = input.entryPrice;
     let minVal = input.entryPrice;
     let splitAnomaly = false;
+    let allOhlc = windowBars.length > 0;
 
     for (let i = 0; i < windowBars.length; i++) {
       const b = windowBars[i];
-      const hi = b.high !== null && b.high > 0 ? b.high : b.close;
-      const lo = b.low !== null && b.low > 0 ? b.low : b.close;
+      const hasBarOhlc =
+        b.high !== null &&
+        Number.isFinite(b.high) &&
+        b.high > 0 &&
+        b.low !== null &&
+        Number.isFinite(b.low) &&
+        b.low > 0;
+      if (!hasBarOhlc) allOhlc = false;
+      const hi = hasBarOhlc ? b.high! : b.close;
+      const lo = hasBarOhlc ? b.low! : b.close;
       if (hi > maxVal) maxVal = hi;
       if (lo < minVal) minVal = lo;
       if (i > 0 && windowBars[i - 1].close > 0) {
@@ -127,6 +137,7 @@ export function computeHorizonOutcomes(input: {
       alpha,
       mfe,
       mae,
+      mfeMaeBasis: allOhlc ? "OHLC" : "CLOSE_ONLY",
       gradedAt: exitBar.date,
       splitAnomaly,
     };
@@ -340,39 +351,55 @@ export async function runGraveyardAutoGraderCron(
   const regimesUpdated = await upsertMarketRegimeDaily(db, regimeRows);
   const regimeByDate = new Map(regimeRows.map((r) => [r.trade_date, r]));
 
-  // Fetch all scans needing grading (7D/30D/90D incomplete) or open committed theses needing invalidation checks
-  const pending = await db
-    .prepare(
-      `SELECT
-         s.id, s.user_id, s.symbol, s.scan_date, s.entry_price, s.benchmark_entry_close,
-         s.is_committed, s.invalidation_price, s.invalidation_rule, s.thesis_status, s.lifecycle_status,
-         o.graded_90d_at
-       FROM graveyard_scans s
-       LEFT JOIN graveyard_outcomes o ON o.scan_id = s.id
-       WHERE o.graded_90d_at IS NULL OR (s.is_committed = 1 AND s.thesis_status = 'OPEN')
-       ORDER BY s.scan_date ASC
-       LIMIT 500`,
-    )
-    .all<{
-      id: string;
-      user_id: string;
-      symbol: string;
-      scan_date: string;
-      entry_price: number;
-      benchmark_entry_close: number | null;
-      is_committed: number;
-      invalidation_price: number | null;
-      invalidation_rule: string | null;
-      thesis_status: string;
-      lifecycle_status: string;
-      graded_90d_at: string | null;
-    }>();
+  // Paginate across all pending scans via keyset cursor (up to 10 pages = 5,000 scans per cron run).
+  type PendingScanRow = {
+    id: string;
+    user_id: string;
+    symbol: string;
+    scan_date: string;
+    entry_price: number;
+    benchmark_entry_close: number | null;
+    is_committed: number;
+    invalidation_price: number | null;
+    invalidation_rule: string | null;
+    thesis_status: string;
+    lifecycle_status: string;
+    graded_90d_at: string | null;
+  };
+  const PAGE_SIZE = 500;
+  const MAX_PAGES = 10;
+  const pendingRows: PendingScanRow[] = [];
+  let cursorDate = "";
+  let cursorId = "";
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const pageRes = await db
+      .prepare(
+        `SELECT
+           s.id, s.user_id, s.symbol, s.scan_date, s.entry_price, s.benchmark_entry_close,
+           s.is_committed, s.invalidation_price, s.invalidation_rule, s.thesis_status, s.lifecycle_status,
+           o.graded_90d_at
+         FROM graveyard_scans s
+         LEFT JOIN graveyard_outcomes o ON o.scan_id = s.id
+         WHERE (o.graded_90d_at IS NULL OR (s.is_committed = 1 AND s.thesis_status = 'OPEN'))
+           AND (? = '' OR s.scan_date > ? OR (s.scan_date = ? AND s.id > ?))
+         ORDER BY s.scan_date ASC, s.id ASC
+         LIMIT ?`,
+      )
+      .bind(cursorDate, cursorDate, cursorDate, cursorId, PAGE_SIZE)
+      .all<PendingScanRow>();
+    const batch = pageRes.results ?? [];
+    pendingRows.push(...batch);
+    if (batch.length < PAGE_SIZE) break;
+    const last = batch[batch.length - 1];
+    cursorDate = last.scan_date;
+    cursorId = last.id;
+  }
 
   const touchedUsers = new Set<string>();
   let scansGraded = 0;
   let thesesInvalidated = 0;
 
-  for (const scan of pending.results ?? []) {
+  for (const scan of pendingRows) {
     const bars = universeBars.get(scan.symbol.toUpperCase());
     if (!bars || bars.length === 0) continue;
 

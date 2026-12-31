@@ -42,7 +42,7 @@ export async function GET() {
       buildCommit,
       workerVersionId,
       provenance: buildCommit && workerVersionId ? "IDENTIFIED" : "UNAVAILABLE",
-      dashboards: ["Global", "Strategy", "Community"],
+      dashboards: ["Global", "Strategy", "Workspace", "Community"],
       globalMarketTiles: 8,
       exchangeVenues: 24,
       classicPresets: 50,
@@ -55,8 +55,8 @@ export async function GET() {
       portfolioBackdropPresets: 8,
       indianStatesAndUts: 36,
       earthMapBasemap:
-        "NASA Blue Marble Next Generation & VIIRS Black Marble 3D Perspective Earth (Public Domain)",
-      auth: "Session authentication (email/password)",
+        "2D Vector Macro Map default with opt-in 3D Earth (NASA Blue Marble Next Generation & VIIRS Black Marble, Public Domain)",
+      auth: "Session authentication (email/password + optional Google OAuth PKCE)",
       capabilities: {
         publicOfficialReferences: true,
         indianApiConfigured: indianApi.configured,

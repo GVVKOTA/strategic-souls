@@ -1,5 +1,6 @@
 import { HttpError } from "../../middleware/security";
 import { isValidAvatarPresetId } from "../profile/avatars";
+import { HANDLE_REGEX, RESERVED_HANDLES } from "../profile/identity-engine";
 export type GroupRole = "OWNER" | "ADMIN" | "EDITOR" | "VIEWER";
 export const LEGACY_AVATARS = [
   "mint",
@@ -9,25 +10,6 @@ export const LEGACY_AVATARS = [
   "lavender",
 ] as const;
 export type Avatar = string;
-const RESERVED = new Set([
-  "admin",
-  "administrator",
-  "support",
-  "help",
-  "security",
-  "moderator",
-  "root",
-  "api",
-  "global",
-  "strategy",
-  "community",
-  "strategicsouls",
-  "strategic_souls",
-  "gvv",
-  "null",
-  "undefined",
-  "deleted",
-]);
 export function field(
   value: unknown,
   label: string,
@@ -49,11 +31,11 @@ export function field(
   return text;
 }
 export function bodyHandle(value: unknown): string {
-  const handle = field(value, "Handle", 25, 3).replace(/^@/, "").toLowerCase();
-  if (!/^[a-z][a-z0-9_]{2,23}$/.test(handle) || RESERVED.has(handle))
+  const handle = field(value, "Handle", 21, 3).replace(/^@/, "").toLowerCase();
+  if (!HANDLE_REGEX.test(handle) || RESERVED_HANDLES.has(handle))
     throw new HttpError(
       400,
-      "Choose a handle of 3–24 letters, numbers or underscores, starting with a letter. Reserved handles are unavailable.",
+      "Choose a handle of 3–20 lowercase letters, numbers or underscores, starting with a letter. Reserved handles are unavailable.",
     );
   return handle;
 }

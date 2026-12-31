@@ -648,16 +648,29 @@ body,
   left: 50%;
   bottom: calc(78px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
-  z-index: 140;
+  z-index: 215;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
   pointer-events: none;
   display: flex;
   justify-content: center;
   padding: 0 14px;
   max-width: 100vw;
 }
+.ss-go-host:popover-open {
+  position: fixed;
+  inset: auto auto calc(78px + env(safe-area-inset-bottom, 0px)) 50%;
+  transform: translateX(-50%);
+  margin: 0;
+}
 @media (min-width: 901px) {
   .ss-go-host {
     bottom: 28px;
+  }
+  .ss-go-host:popover-open {
+    inset: auto auto 28px 50%;
   }
 }
 .ss-go-pill {

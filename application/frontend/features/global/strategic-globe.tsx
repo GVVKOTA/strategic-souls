@@ -1138,7 +1138,7 @@ export default function StrategicGlobe({
               {exploreResults.matchedHazards.length > 0 && (
                 <>
                   <small className="x1-caption">
-                    Live Hazards (USGS / NASA)
+                    Recent Feed (USGS / NASA)
                   </small>
                   {exploreResults.matchedHazards.map((h) => (
                     <button
@@ -1999,10 +1999,10 @@ export default function StrategicGlobe({
               </dd>
             </div>
             <div>
-              <dt>Verified Event Layers</dt>
+              <dt>Official &amp; Public Event Layers</dt>
               <dd>
-                24 canonical exchange venues, live USGS M4.5+ earthquakes (7-day
-                GeoJSON), live NASA EONET open natural events, and 8 macro
+                24 canonical exchange venues, recent USGS M4.5+ earthquakes (7-day
+                GeoJSON), recent NASA EONET open natural events, and 8 macro
                 country profiles. Armed conflict pins display only when licensed
                 UCDP/ACLED tokens are configured.
               </dd>
@@ -2021,7 +2021,7 @@ export default function StrategicGlobe({
           <details className="x1-small-details" style={{ marginTop: 12 }}>
             <summary>
               Accessible text index ({EXCHANGES.length} exchanges ·{" "}
-              {hazards.length} live hazards)
+              {hazards.length} recent hazards)
             </summary>
             <div
               style={{

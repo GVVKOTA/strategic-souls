@@ -28,12 +28,15 @@ const CATEGORIES = [
 ] as const;
 function formatPublished(iso: string): string {
   try {
-    return new Intl.DateTimeFormat("en-IN", {
-      day: "numeric",
-      month: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(new Date(iso));
+    return (
+      new Intl.DateTimeFormat("en-IN", {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "Asia/Kolkata",
+      }).format(new Date(iso)) + " IST"
+    );
   } catch {
     return iso.slice(0, 10);
   }

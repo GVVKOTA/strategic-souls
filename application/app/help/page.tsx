@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Help & Quick-Start Guide · Strategic Souls",
   description:
-    "Quick-start guide and FAQ for Strategic Souls: Soul Scan, Classic vs Advanced Top-8 & Conviction Score, Daily IST Scan Quotas, Watchlists & Alerts, and EOD vs TradingView charts.",
+    "Quick-start guide and FAQ for Strategic Souls: Soul Scan, Classic vs Advanced Top-8 & Rule Alignment Score (educational), Daily IST Scan Quotas, Watchlists & Alerts, and EOD vs TradingView charts.",
   alternates: { canonical: "/help" },
 };
 
@@ -21,11 +21,11 @@ const GUIDE_SECTIONS = [
     ],
   },
   {
-    title: "2. Classic vs Advanced Top-8 & Conviction Score",
+    title: "2. Classic vs Advanced Top-8 & Rule Alignment Score",
     items: [
       "Classic Mode offers 50 curated, editable presets for rapid single-click Nifty 50 screening.",
       "Advanced Mode adds multi-condition Rules, natural-language AI Builder, and Draw (visual pattern similarity matching).",
-      "When a broad rule matches more than 8 stocks, Soul Scan surfaces the Top 8 ranked by Conviction Score (0–100) using a transparent 40/30/30 split: Rule Trigger Strength (40), Volume Confirmation (30, re-normalized honestly when volume is unavailable), and Range & Trend Alignment (30). You can expand or export all matches via CSV anytime.",
+      "When a broad rule matches more than 8 stocks, Soul Scan surfaces the Top 8 ranked by an educational Rule Alignment Score (0–100) using a transparent 40/30/30 split: Rule Trigger Alignment (40), Volume Confirmation (30, re-normalized honestly when volume is unavailable), and Range & Trend Alignment (30). You can expand or export all matches via CSV anytime.",
     ],
   },
   {
@@ -83,7 +83,8 @@ export default function HelpPage() {
       <h1>Strategic Souls Help &amp; Quick-Start Guide</h1>
       <p className="legal-intro">
         Everything you need to run deterministic Nifty 50 scans, interpret
-        Conviction Scores, manage Watchlists, and understand our data sources.
+        educational Rule Alignment scores, manage Watchlists, and understand our
+        data sources.
       </p>
 
       {GUIDE_SECTIONS.map((sec) => (

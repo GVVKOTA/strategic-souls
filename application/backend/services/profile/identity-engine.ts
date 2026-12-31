@@ -53,6 +53,7 @@ export type SebiSafePortfolioHolding = {
 
 export type SebiSafePortfolioShowcase = {
   mode: "ALLOCATION_ONLY" | "WEIGHTS_AND_NOTES";
+  weightBasis: "COST_BASIS";
   holdingCount: number;
   top3ConcentrationPct: number;
   sectorAllocation: Array<{ label: string; weightPct: number }>;
@@ -69,10 +70,44 @@ export const FOUNDING_SOUL_CAP = 1000;
 export const MAX_FOCUS_CHIPS = 5;
 export const MAX_DISPLAY_NAME_LEN = 32;
 export const MAX_BIO_LEN = 140;
-export const HANDLE_REGEX = /^[a-z0-9_]{3,20}$/;
+export const HANDLE_REGEX = /^[a-z][a-z0-9_]{2,19}$/;
+
+export const RESERVED_HANDLES: ReadonlySet<string> = new Set([
+  "admin",
+  "administrator",
+  "support",
+  "help",
+  "security",
+  "moderator",
+  "root",
+  "api",
+  "global",
+  "strategy",
+  "community",
+  "strategicsouls",
+  "strategic_souls",
+  "gvv",
+  "null",
+  "undefined",
+  "deleted",
+  "profile",
+  "profiles",
+  "settings",
+  "auth",
+  "login",
+  "register",
+  "scan",
+  "pulse",
+  "desk",
+  "graveyard",
+  "markets",
+  "watchlist",
+  "portfolio",
+  "notifications",
+]);
 
 export const SEBI_PORTFOLIO_SHOWCASE_DISCLAIMER =
-  "Self-reported educational ledger · Allocation weights only · Unverified, not investment advice or a model portfolio.";
+  "Self-reported educational ledger · Cost-basis allocation weights only (not live market value) · Unverified, not investment advice or a model portfolio.";
 
 export const BANNER_FILTER_GROUPS: readonly BannerFilterGroup[] = Object.freeze(
   ["Aurora", "Terminal Grid", "Macro Mesh", "Minimal Matte"],
@@ -163,7 +198,7 @@ export function normalizeStrictHandle(raw: unknown): string | null {
     // Keep raw string when malformed percent sequence is passed
   }
   cleaned = cleaned.trim().replace(/^@+/, "").toLowerCase();
-  if (!HANDLE_REGEX.test(cleaned)) return null;
+  if (!HANDLE_REGEX.test(cleaned) || RESERVED_HANDLES.has(cleaned)) return null;
   return cleaned;
 }
 
@@ -505,6 +540,7 @@ export function buildSebiSafePortfolioShowcase(input: {
   if (openPositive.length === 0 || totalBasis <= 0) {
     return {
       mode: input.mode,
+      weightBasis: "COST_BASIS",
       holdingCount: 0,
       top3ConcentrationPct: 0,
       sectorAllocation: [],
@@ -554,7 +590,7 @@ export function buildSebiSafePortfolioShowcase(input: {
   const topAsset = assetAllocation[0]?.label ?? "Multi-Asset";
   const tiltLabel =
     topAsset === "Indian Equities"
-      ? "Large-Cap Heavy"
+      ? "Indian Equities"
       : topAsset === "Commodities"
         ? "Commodity Tilt"
         : topAsset === "FX & Macro"
@@ -563,6 +599,7 @@ export function buildSebiSafePortfolioShowcase(input: {
   const notes = input.holdingNotes ?? {};
   const result: SebiSafePortfolioShowcase = {
     mode: input.mode,
+    weightBasis: "COST_BASIS",
     holdingCount: weighted.length,
     top3ConcentrationPct,
     sectorAllocation,

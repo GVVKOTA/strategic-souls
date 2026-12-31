@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   Download,
@@ -194,27 +194,63 @@ export default function GraveyardVault({
     }
   }, []);
 
+  const [receiptError, setReceiptError] = useState("");
+  const drawerCloseRef = useRef<HTMLButtonElement>(null);
+  const prevFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (drawerReceipt) {
+      if (!prevFocusRef.current && typeof document !== "undefined") {
+        prevFocusRef.current = document.activeElement as HTMLElement | null;
+      }
+      drawerCloseRef.current?.focus();
+    } else if (prevFocusRef.current) {
+      prevFocusRef.current.focus?.();
+      prevFocusRef.current = null;
+    }
+  }, [drawerReceipt]);
+
+  useEffect(() => {
+    if (!drawerReceipt) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setDrawerReceipt(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawerReceipt]);
+
   useEffect(() => {
     if (typeof window === "undefined" || unauthenticated) return;
     const scanId = new URLSearchParams(window.location.search).get("scan");
     if (!scanId) return;
-    let cancelled = false;
+    const ctrl = new AbortController();
     void fetch(
       `/api/graveyard/scans/${encodeURIComponent(scanId)}/receipt`,
-      { credentials: "same-origin" },
+      { credentials: "same-origin", signal: ctrl.signal },
     )
       .then(async (res) => {
         const json = (await res.json().catch(() => null)) as {
           ok?: boolean;
           receipt?: ReceiptPayload;
+          error?: string;
         } | null;
-        if (!cancelled && res.ok && json?.ok && json.receipt) {
+        if (ctrl.signal.aborted) return;
+        if (res.ok && json?.ok && json.receipt) {
           setDrawerReceipt(json.receipt);
+          setReceiptError("");
+        } else {
+          setReceiptError(json?.error || "Could not load the requested autopsy receipt.");
         }
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (ctrl.signal.aborted || (err as Error)?.name === "AbortError") return;
+        setReceiptError("Could not load the requested autopsy receipt.");
+      });
     return () => {
-      cancelled = true;
+      ctrl.abort();
     };
   }, [unauthenticated]);
 
@@ -523,6 +559,11 @@ export default function GraveyardVault({
                 </div>
               </div>
 
+              {receiptError && (
+                <p role="alert" style={{ margin: 0, color: "#f87171", fontSize: "0.84rem" }}>
+                  {receiptError}
+                </p>
+              )}
               {data.scans.length === 0 ? (
                 <div style={{ padding: "24px 8px", textAlign: "center" }}>
                   <p className="ge-muted" style={{ margin: "0 0 12px" }}>
@@ -554,7 +595,19 @@ export default function GraveyardVault({
                     </thead>
                     <tbody>
                       {data.scans.map((row) => (
-                        <tr key={row.id} onClick={() => void openReceipt(row.id)}>
+                        <tr
+                          key={row.id}
+                          tabIndex={0}
+                          role="button"
+                          aria-label={`Open autopsy receipt for ${row.symbol} on ${row.scan_date}`}
+                          onClick={() => void openReceipt(row.id)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              void openReceipt(row.id);
+                            }
+                          }}
+                        >
                           <td>
                             <strong>{row.symbol}</strong>
                             {row.setup_tag && (
@@ -601,7 +654,9 @@ export default function GraveyardVault({
               )}
             </div>
 
-            <p className="ge-disclaimer">{data.disclaimer}</p>
+            <p className="ge-disclaimer">
+              {data.disclaimer} · Max Pain (MAE) values reflect daily closes when OHLC bars are unavailable.
+            </p>
           </>
         ) : null}
       </div>
@@ -632,6 +687,7 @@ export default function GraveyardVault({
                 </p>
               </div>
               <button
+                ref={drawerCloseRef}
                 type="button"
                 className="ge-btn ge-close-btn"
                 aria-label="Close Autopsy Detail"

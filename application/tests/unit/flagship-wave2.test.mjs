@@ -719,8 +719,16 @@ test("Stage 3B Hotfix: Formula Lab -> Soul Scan reset, single-scan JSON client, 
     shellSrc,
     /const resolvedStrategyPanel:\s*StrategyPanel\s*=\s*nextStrategyPanel\s*\?\?\s*"scan";\s*if\s*\(next === "Strategy"\)\s*setStrategyPanel\(resolvedStrategyPanel\);/s,
   );
-  // Workspace -> Formula Lab hides redundant inner [Soul Scan | Formula Lab] toggle
-  assert.match(shellSrc, /panel="lab"\s+hidePanelSwitcher/s);
+  // Workspace -> Formula Lab hides redundant inner [Soul Scan | Formula Lab] toggle via single <Strategy /> mount
+  assert.match(
+    shellSrc,
+    /const effectiveStrategyPanel =\s*view === "Workspace" && workspaceSub === "LAB" \? "lab" : strategyPanel;/s,
+  );
+  assert.match(
+    shellSrc,
+    /hidePanelSwitcher=\{\s*view === "Workspace" && workspaceSub === "LAB"\s*\}/s,
+  );
+  assert.match(shellSrc, /panel=\{effectiveStrategyPanel\}/);
   assert.match(stratSrc, /\{!hidePanelSwitcher && \(/);
   // Sticky desktop builder + wider right Scan Results column for unclipped Top-8 table
   assert.match(stratSrc, /"ss-v3-strategy-card ss-v3-builder-card"/);

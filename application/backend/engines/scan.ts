@@ -100,7 +100,7 @@ export type ScanResultMetrics = {
   low20: number | null;
   rangePosPct: number | null;
   hasOhlc?: boolean;
-  barsEvaluated: number;
+  barsEvaluated: number | null;
 };
 export type ScanResult = {
   instrumentId: string;

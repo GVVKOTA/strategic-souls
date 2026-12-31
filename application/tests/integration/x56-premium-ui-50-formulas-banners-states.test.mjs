@@ -569,6 +569,7 @@ test("X5.6/X3.0 Phase 3 & 4: 30 visual banner presets (24 dark + 6 light) and 36
     bannerPresetId: "b04",
     bannerPosition: "top",
     stateCode: "Andhra Pradesh",
+    social: { discoverable: true },
   });
   assert.equal(saved.bannerPresetId, "b04");
   assert.equal(saved.bannerPosition, "top");

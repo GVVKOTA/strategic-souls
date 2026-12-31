@@ -339,7 +339,7 @@ async function readStoredProfileRecord(
           ? parsed.onMyDeskUpdatedAt
           : null,
       portfolioShowcaseMode: normalizeShowcaseMode(parsed.portfolioShowcaseMode),
-      showSoulPrintDna: parsed.showSoulPrintDna !== false,
+      showSoulPrintDna: parsed.showSoulPrintDna === true,
       pinnedSoulId:
         typeof parsed.pinnedSoulId === "string" ? parsed.pinnedSoulId : null,
       handleChangedAt:
@@ -594,8 +594,8 @@ async function readPhase3Identity(subject: string, fallback: StoredProfileRecord
     ),
     showSoulPrintDna:
       row !== null
-        ? row.show_soul_print_dna !== 0
-        : fallback?.showSoulPrintDna !== false,
+        ? row.show_soul_print_dna === 1
+        : fallback?.showSoulPrintDna === true,
     pinnedSoulId: row?.pinned_soul_id ?? fallback?.pinnedSoulId ?? null,
     handleChangedAt,
     handleCooldownDaysRemaining: cooldown.daysRemaining,
@@ -1130,13 +1130,13 @@ export async function mutatePrivateProfile(
         }
         throw err;
       }
-      // New Body ID creation defaults to a public discoverable researcher profile without altering legacy users' explicit choices.
+      // Privacy-first default: new Body IDs stay non-discoverable until explicitly opted in.
       if (!existingBody && rawHandle) {
         try {
           await db
             .prepare(
               `INSERT OR IGNORE INTO x2_social_preferences (subject, discoverable, messages, receipts, notifications, updated_at)
-               VALUES (?, 1, 'REQUESTS', 0, 1, ?)`,
+               VALUES (?, 0, 'REQUESTS', 0, 1, ?)`,
             )
             .bind(subject, now)
             .run();
@@ -1368,7 +1368,7 @@ export async function mutatePrivateProfile(
       const discoverable =
         typeof s.discoverable === "boolean"
           ? s.discoverable
-          : !!(currentSocial?.discoverable ?? 1);
+          : !!(currentSocial?.discoverable ?? 0);
       const messages =
         s.messages === "REQUESTS" ||
         s.messages === "GROUPS" ||

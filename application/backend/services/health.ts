@@ -305,10 +305,14 @@ export async function evaluateHealthReadiness(input: {
     dbOk && input.db && input.includeDiagnostics === true
       ? await inspectDiagnostics(input.db, heartbeats, input.marketData)
       : undefined;
+  const healthy =
+    dbOk &&
+    heartbeats?.ok !== false &&
+    input.marketData?.circuitOpen !== true;
   return {
     statusCode: dbOk ? 200 : 503,
     body: {
-      status: dbOk ? "ok" : "degraded",
+      status: healthy ? "ok" : "degraded",
       service: "strategic-souls",
       mode: "ready",
       checkedAtUtc,

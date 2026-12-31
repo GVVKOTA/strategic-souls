@@ -814,8 +814,23 @@ export async function completePasswordReset(
   if (!row || row.consumed_at !== null || row.expires_at <= nowMs) {
     throw new HttpError(400, "Reset token is invalid or has expired.");
   }
+  const targetUser = await db
+    .prepare("SELECT password_hash FROM auth_users WHERE id = ? LIMIT 1")
+    .bind(row.user_id)
+    .first<{ password_hash: string | null }>();
+  if (!targetUser || targetUser.password_hash === GOOGLE_OAUTH_SENTINEL) {
+    await db
+      .prepare("UPDATE v3_auth_tokens SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL")
+      .bind(nowIso, row.id)
+      .run()
+      .catch(() => {});
+    throw new HttpError(
+      400,
+      "This account uses Google Sign-In. Continue with Google instead of resetting a password.",
+    );
+  }
   const { hashHex, saltHex } = await hashPassword(validatedNew);
-  const [consumed] = await db.batch([
+  const [consumed, updatedUser] = await db.batch([
     db
       .prepare(
         `UPDATE v3_auth_tokens
@@ -828,9 +843,18 @@ export async function completePasswordReset(
         `UPDATE auth_users
          SET password_hash = ?, password_salt = ?, updated_at = ?
          WHERE id = ?
+           AND password_hash <> ?
            AND EXISTS (SELECT 1 FROM v3_auth_tokens WHERE id = ? AND consumed_at = ?)`,
       )
-      .bind(hashHex, saltHex, nowIso, row.user_id, row.id, nowIso),
+      .bind(
+        hashHex,
+        saltHex,
+        nowIso,
+        row.user_id,
+        GOOGLE_OAUTH_SENTINEL,
+        row.id,
+        nowIso,
+      ),
     db
       .prepare(
         `DELETE FROM auth_sessions
@@ -839,7 +863,7 @@ export async function completePasswordReset(
       )
       .bind(row.user_id, row.id, nowIso),
   ]);
-  if (!consumed.meta.changes) {
+  if (!consumed.meta.changes || !updatedUser.meta.changes) {
     throw new HttpError(400, "Reset token has already been used or expired.");
   }
   return { reset: true };

@@ -262,7 +262,7 @@ export default function SettingsProfileSection({
       discoverable !== profile.social.discoverable ||
       messagesSetting !== profile.social.messages ||
       portfolioShowcaseMode !== (profile.portfolioShowcaseMode ?? "PRIVATE") ||
-      showSoulPrintDna !== (profile.showSoulPrintDna !== false) ||
+      showSoulPrintDna !== (profile.showSoulPrintDna === true) ||
       !eqNotes
     );
   }, [
@@ -1011,8 +1011,8 @@ export default function SettingsProfileSection({
                 onChange={(e) => setShowSoulPrintDna(e.target.checked)}
               />
               <span>
-                Show 30-Day Soul Print barcode &amp; Researcher DNA on public
-                profile
+                Opt in to show 30-Day Soul Print barcode &amp; Researcher DNA on
+                your public profile (off by default)
               </span>
             </label>
           </div>

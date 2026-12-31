@@ -610,13 +610,6 @@ export function SocialWorkspace({
               ? { ...item, unread: authoritativeUnread }
               : item,
           );
-          const totalUnread = nextInbox.reduce(
-            (sum, t) => sum + Math.max(0, Number(t.unread || 0)),
-            0,
-          );
-          window.dispatchEvent(
-            new CustomEvent("ss-chat-unread-synced", { detail: totalUnread }),
-          );
           return {
             ...prev,
             inbox: nextInbox,
@@ -640,6 +633,17 @@ export function SocialWorkspace({
     },
     [],
   );
+  // Post-commit sync of total unread DM count to header badge (never dispatch inside a React state updater).
+  useEffect(() => {
+    if (!home) return;
+    const totalUnread = home.inbox.reduce(
+      (sum, t) => sum + Math.max(0, Number(t.unread || 0)),
+      0,
+    );
+    window.dispatchEvent(
+      new CustomEvent("ss-chat-unread-synced", { detail: totalUnread }),
+    );
+  }, [home]);
   async function startChatByHandle(
     handle: string,
   ): Promise<{ ok: boolean; error?: string }> {

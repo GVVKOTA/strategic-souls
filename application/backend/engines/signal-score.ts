@@ -29,8 +29,10 @@ export type SignalCautionTag =
   | "Below 50 EMA (Counter-trend)";
 
 export type SignalAnalysis = {
-  /** Composite Signal Strength Score (0–100 integer) */
-  score: number;
+  /** Data availability status: INSUFFICIENT when all numeric indicator inputs are missing */
+  status: "READY" | "INSUFFICIENT";
+  /** Composite Signal Alignment Score (0–100 integer, or null when indicator inputs are absent) */
+  score: number | null;
   breakdown: SignalScoreBreakdown;
   cautions: SignalCautionTag[];
   cleanTrendVolume: boolean;
@@ -241,12 +243,45 @@ export function computeSignalAnalysis(
   const volRatio = num(m.volRatio);
   const rsi14 = num(m.rsi14);
   const ema20 = num(m.ema20);
-  const ema50 = num(m.ema50) ?? num(m.sma50);
+  const ema50 = num(m.ema50);
   const distEma20 = num(m.distEma20Pct);
   const high20 = num(m.high20);
   const low20 = num(m.low20);
   const hasOhlc = m.hasOhlc === true;
   const f = formula.toLowerCase();
+
+  if (
+    close === null &&
+    changePct === null &&
+    volRatio === null &&
+    rsi14 === null &&
+    ema20 === null &&
+    ema50 === null &&
+    distEma20 === null &&
+    high20 === null &&
+    low20 === null
+  ) {
+    return {
+      status: "INSUFFICIENT",
+      score: null,
+      breakdown: {
+        triggerStrength: 0,
+        volumeConfirmation: null,
+        trendAlignment: 0,
+        overheadRoom: 0,
+        rangeTrendAlignment: 0,
+        volumeRenormalized: true,
+      },
+      cautions: [],
+      cleanTrendVolume: false,
+      summaryLine: "Insufficient verified indicator data",
+      whyRankedLine: "Insufficient indicator data",
+      resistanceRoomPct: null,
+      supportCushionPct: null,
+      hasOhlc,
+      rangeLabel: hasOhlc ? "20D Range" : "20D Close Range",
+    };
+  }
 
   // 1. 40% Rule Conviction & Indicator Extremity (0–40 pts)
   let triggerStrength = 22;
@@ -417,6 +452,7 @@ export function computeSignalAnalysis(
   }
 
   return {
+    status: "READY",
     score,
     breakdown: {
       triggerStrength,

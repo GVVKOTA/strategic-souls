@@ -10,7 +10,8 @@ import { NSE_SECTOR_INDICES } from "../../../backend/services/market-data/sector
 import { account, database, rate } from "../../../database/queries/repository";
 import { HttpError } from "../../../backend/middleware/security";
 export const dynamic = "force-dynamic";
-const headers = { "Cache-Control": "public, max-age=60, s-maxage=300", "X-Content-Type-Options": "nosniff" };
+const PUBLIC_HEADERS = { "Cache-Control": "public, max-age=60, s-maxage=300", "X-Content-Type-Options": "nosniff" };
+const PRIVATE_HEADERS = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
 const periods: Record<string, number> = { "1W": 7, "1M": 31, "3M": 93, "6M": 186, "1Y": 366 };
 async function catalog(subject: string) {
   const [registry, universe, watchlists] = await Promise.all([
@@ -68,13 +69,15 @@ export async function GET(request: Request): Promise<Response> {
     const user = await getAuthenticatedUser(request);
     const current = user ? await account(user.userId) : null;
     const subject = current?.adult_confirmed === 1 && current.consent_version === "2026-11-14-v4" ? user!.userId : "";
+    const hasSessionCookie = /\b__ss_session=/.test(request.headers.get("cookie") ?? "");
+    const responseHeaders = user || subject || hasSessionCookie ? PRIVATE_HEADERS : PUBLIC_HEADERS;
     if (subject) await rate(subject + ":cross-asset", 30, 60_000);
     else {
       const ip = (request.headers.get("cf-connecting-ip") ?? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "guest").slice(0, 48);
       await rate("guest-cmp:" + ip, 30, 60_000);
     }
     const readSubject = subject || "public-read";
-    if (params.get("catalog") === "1") return Response.json(await catalog(subject), { headers });
+    if (params.get("catalog") === "1") return Response.json(await catalog(subject), { headers: responseHeaders });
     const historyId = params.get("history")?.trim().toUpperCase();
     if (historyId) {
       if (!/^[A-Z0-9]+:[A-Z0-9&._-]{1,40}$/.test(historyId))
@@ -97,7 +100,7 @@ export async function GET(request: Request): Promise<Response> {
         requestedFrom: from, requestedTo: to, availableStartDate, truncatedStart,
         from: first.date, to: last.date, startPrice: first.close, endPrice: last.close,
         returnPct: (last.close / first.close - 1) * 100,
-      }, { headers });
+      }, { headers: responseHeaders });
     }
     const idA = (params.get("a") ?? "ECB:USDINR").trim().toUpperCase();
     const idB = (params.get("b") ?? "ECB:EURUSD").trim().toUpperCase();
@@ -137,11 +140,11 @@ export async function GET(request: Request): Promise<Response> {
     return Response.json({
       asOfUTC: new Date().toISOString(), period, frequency, requestedStart: start,
       instruments: [metadataA, metadataB], comparison, correlation,
-    }, { headers });
+    }, { headers: responseHeaders });
   } catch (error) {
     return Response.json(
       { error: error instanceof HttpError ? error.message : "Comparison and Correlation Lab data is temporarily unavailable." },
-      { status: error instanceof HttpError ? error.status : 503, headers },
+      { status: error instanceof HttpError ? error.status : 503, headers: PRIVATE_HEADERS },
     );
   }
 }

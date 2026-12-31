@@ -49,14 +49,13 @@ const FORMULA_LAB_TOOLS = [
 ] as const;
 function formatLabDataState(raw: string): string {
   const upper = raw.trim().toUpperCase();
-  if (upper === "PUBLISHED_EOD" || upper === "DAILY_OHLCV")
-    return "Daily close";
   if (
-    upper === "LIVE" ||
-    upper === "REAL_TIME" ||
-    upper === "VERIFIED_REAL_LIVE"
+    upper === "PUBLISHED_EOD" ||
+    upper === "DAILY_OHLCV" ||
+    upper === "EOD_SNAPSHOT"
   )
-    return "Live";
+    return "Daily close";
+  if (upper === "LIVE" || upper === "REAL_TIME") return "EOD snapshot";
   if (upper === "DELAYED" || upper === "VERIFIED_REAL_DELAYED")
     return "Delayed";
   if (upper === "STALE" || upper === "LAST_AVAILABLE") return "Cached close";

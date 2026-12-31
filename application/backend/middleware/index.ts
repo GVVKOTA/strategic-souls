@@ -13,7 +13,10 @@ import {
   runLiveSoulMemoryEvaluation,
 } from "../services/research/soul-memory";
 import { clearExpiredReports } from "../services/market-data/company-reports";
-import { maybeRunLockedBootstrapRefresh } from "../../src/lib/marketData";
+import {
+  getNifty50CacheStatus,
+  maybeRunLockedBootstrapRefresh,
+} from "../../src/lib/marketData";
 import { runGraveyardAutoGraderCron } from "../services/graveyard/autoGraderCron";
 import {
   autoPruneOldUnpinnedGraveyardScans,
@@ -43,7 +46,12 @@ function checkPublicReadRateLimit(request: Request, pathname: string): Response 
     pathname === "/api/globe/snapshot" ||
     pathname === "/api/strategy/universe" ||
     pathname === "/api/strategy/scan" ||
-    pathname === "/api/compare";
+    pathname === "/api/compare" ||
+    pathname === "/api/community/network" ||
+    pathname === "/api/community/public" ||
+    pathname === "/api/graveyard/overview" ||
+    pathname.startsWith("/api/graveyard/scans/") ||
+    pathname === "/api/health";
   if (!isRateLimitedRead) return null;
 
   const ip = (
@@ -56,9 +64,18 @@ function checkPublicReadRateLimit(request: Request, pathname: string): Response 
     for (const [k, v] of PUBLIC_RATE_BUCKETS) {
       if (v.expiresAt <= now) PUBLIC_RATE_BUCKETS.delete(k);
     }
-    if (PUBLIC_RATE_BUCKETS.size > 2500) PUBLIC_RATE_BUCKETS.clear();
+    if (PUBLIC_RATE_BUCKETS.size >= 2500) {
+      let evict = PUBLIC_RATE_BUCKETS.size - 2000;
+      for (const k of PUBLIC_RATE_BUCKETS.keys()) {
+        PUBLIC_RATE_BUCKETS.delete(k);
+        if (--evict <= 0) break;
+      }
+    }
   }
-  const key = `${ip}:${pathname}`;
+  const bucketScope = pathname.startsWith("/api/graveyard/scans/")
+    ? "/api/graveyard/scans/*"
+    : pathname;
+  const key = `${ip}:${bucketScope}`;
   const existing = PUBLIC_RATE_BUCKETS.get(key);
   if (!existing || existing.expiresAt <= now) {
     PUBLIC_RATE_BUCKETS.set(key, { count: 1, expiresAt: now + PUBLIC_RATE_WINDOW_MS });
@@ -120,6 +137,32 @@ const worker = {
       // 3 staggered waves keep each Worker invocation safely under the 50-subrequest limit.
       try {
         await refreshSharedHistory();
+        const cacheStatus = await getNifty50CacheStatus().catch(() => null);
+        const scheduledMinute = new Date(
+          typeof controller.scheduledTime === "number" && Number.isFinite(controller.scheduledTime)
+            ? controller.scheduledTime
+            : Date.now(),
+        ).getUTCMinutes();
+        const shouldFinalizePostEod =
+          scheduledMinute >= 25 ||
+          (cacheStatus !== null &&
+            cacheStatus.cachedTotal >= cacheStatus.totalUniverse &&
+            cacheStatus.laggingCount === 0 &&
+            cacheStatus.cachedFresh >= cacheStatus.totalUniverse);
+        if (!shouldFinalizePostEod) {
+          await recordSystemHeartbeat("shared_history_refresh", {
+            status: "OK",
+            startedAt,
+            succeededAt: new Date().toISOString(),
+            detail: {
+              wave: "warming",
+              scheduledMinute,
+              cachedTotal: cacheStatus?.cachedTotal ?? null,
+              totalUniverse: cacheStatus?.totalUniverse ?? 50,
+            },
+          });
+          return;
+        }
         const eodSummary = await runPostEodIndicatorsAndValidation(
           database(),
         ).catch(() => null);
@@ -312,10 +355,14 @@ const worker = {
     if (isApi) {
       secured.headers.set("Server-Timing", `app;dur=${durationMs}`);
       const existingCc = secured.headers.get("Cache-Control") ?? "";
+      const hasSessionCookie = /\b__ss_session=/.test(
+        request.headers.get("cookie") ?? "",
+      );
       const isPublicEdgeCached =
         request.method === "GET" &&
         secured.status === 200 &&
         /\bpublic\b/i.test(existingCc) &&
+        !(url.pathname.startsWith("/api/compare") && hasSessionCookie) &&
         !url.pathname.startsWith("/api/release") &&
         !url.pathname.startsWith("/api/health") &&
         !url.pathname.startsWith("/api/auth/") &&

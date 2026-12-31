@@ -26,8 +26,24 @@ export function triggerGoFeedback(
 }
 export default function GoFeedbackHost() {
   const [active, setActive] = useState<GoFeedbackDetail | null>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
   const lastMutationIdRef = useRef<string>("");
   const timerRef = useRef<number | null>(null);
+  useEffect(() => {
+    const el = hostRef.current as
+      | (HTMLDivElement & { showPopover?: () => void; hidePopover?: () => void })
+      | null;
+    if (!el) return;
+    try {
+      if (active) {
+        el.showPopover?.();
+      } else if (el.matches?.(":popover-open")) {
+        el.hidePopover?.();
+      }
+    } catch {
+      // Popover API unsupported or already in target state — falls back to z-index: 215
+    }
+  }, [active]);
   useEffect(() => {
     const onFeedback = (ev: Event) => {
       const detail = (ev as CustomEvent<GoFeedbackDetail>).detail;
@@ -52,6 +68,8 @@ export default function GoFeedbackHost() {
   }, []);
   return (
     <div
+      ref={hostRef}
+      popover="manual"
       className="ss-go-host"
       role="status"
       aria-live="polite"

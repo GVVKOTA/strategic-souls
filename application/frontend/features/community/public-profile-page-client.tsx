@@ -489,7 +489,7 @@ export default function PublicProfilePageClient({ profile }: Props) {
 
         <section className="p3-guest-claim-banner">
           <div>
-            <h2>Build your own verified Nifty 50 Research Dossier</h2>
+            <h2>Build your own Public Nifty 50 Research Dossier</h2>
             <p className="x1-caption" style={{ margin: "4px 0 0" }}>
               Deterministic Nifty 50 scans, 30-day Soul Print cadence, and
               SEBI-safe allocation weights. Educational research only.

@@ -6,7 +6,6 @@ import { database } from "../../../../database/queries/repository";
 import {
   EXCHANGES,
   GLOBAL_FINANCIAL_HUBS,
-  globalHubSession,
 } from "../../../../backend/services/market-data/exchanges";
 import { COUNTRY_PROFILES } from "../../../../backend/services/intelligence/news-and-disasters";
 import { GEOPOLITICS_MARKET_PATHWAYS } from "../../../../backend/services/market-data/sectors-and-ecosystem";
@@ -76,12 +75,10 @@ export async function GET(request: Request): Promise<Response> {
       return Response.json(
         {
           asOfUTC: new Date(nowMs).toISOString(),
+          sessionClockMode: "CLIENT_UTC",
           mode: "2d-vector-default",
           exchanges: EXCHANGES,
-          hubs: GLOBAL_FINANCIAL_HUBS.map((hub) => ({
-            ...hub,
-            session: globalHubSession(hub, nowMs),
-          })),
+          hubs: GLOBAL_FINANCIAL_HUBS,
           transmissionHubs: MACRO_TRANSMISSION_HUBS,
           chokepoints: SUPPLY_CHOKEPOINTS,
           handoffStages: HANDOFF_REPLAY_STAGES,

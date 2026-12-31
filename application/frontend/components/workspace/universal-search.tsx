@@ -123,19 +123,8 @@ export default function UniversalSearch({
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const resultsId = useId();
-  // Close dropdown on outside click
-  useEffect(() => {
-    const onDocClick = (ev: PointerEvent) => {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(ev.target as Node)
-      ) {
-        setFocused(false);
-      }
-    };
-    document.addEventListener("pointerdown", onDocClick);
-    return () => document.removeEventListener("pointerdown", onDocClick);
-  }, []);
+  // Outside-click dismissal is handled by the portal-aware pointerdown listener below
+  // so clicks inside `portalRef.current` are never swallowed before selection.
   // Load Smart Search History [11]
   useEffect(() => {
     let active = true;

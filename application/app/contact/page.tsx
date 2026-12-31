@@ -52,8 +52,8 @@ export default function ContactPage() {
       <section>
         <h2>Self-Service &amp; Guides</h2>
         <p>
-          Looking for answers on Soul Scan, Conviction Scores, daily IST scan
-          quotas, or Watchlists? Visit our{" "}
+          Looking for answers on Soul Scan, educational Rule Alignment scores,
+          daily IST scan quotas, or Watchlists? Visit our{" "}
           <Link href="/help" style={{ color: "#76C0FF" }}>
             Quick-Start Guide &amp; FAQ
           </Link>

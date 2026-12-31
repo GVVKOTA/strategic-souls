@@ -419,7 +419,7 @@ test("Track 1.4: New Google user creation (?welcome=1, accounts FK, sentinel pas
     .get(userRow.id).n;
   assert.equal(resetTokens, 0, "Google-only sentinel must not create password reset tokens");
 
-  // 3. Existing email/password user links cleanly when signing in with verified Google email (no ?welcome=1)
+  // 3a. Existing UNVERIFIED email/password user: Google OAuth link MUST neutralize pre-ATO password & revoke prior sessions (D-02)
   const regRes = await authAction.POST(
     new Request("https://strategic-souls.test/api/auth/register", {
       method: "POST",
@@ -438,6 +438,10 @@ test("Track 1.4: New Google user creation (?welcome=1, accounts FK, sentinel pas
     }),
   );
   assert.equal(regRes.status, 201);
+  const priorSessionCookie = getSetCookies(regRes.headers)
+    .find((c) => c.startsWith("__ss_session="))
+    ?.split(";")[0];
+  assert.ok(priorSessionCookie, "Pre-link registration creates a password session");
 
   mockProfile = {
     sub: "google-sub-linked-55",
@@ -465,10 +469,17 @@ test("Track 1.4: New Google user creation (?welcome=1, accounts FK, sentinel pas
     .get("existing@example.com");
   assert.equal(linkedRow.google_sub, "google-sub-linked-55");
   assert.equal(linkedRow.email_verified, 1);
-  assert.notEqual(linkedRow.password_hash, "__GOOGLE_OAUTH_ONLY__");
+  assert.equal(linkedRow.password_hash, "__GOOGLE_OAUTH_ONLY__");
+  assert.equal(linkedRow.password_salt, null);
 
-  // Existing password still works after Google linking
-  const pwStillWorks = await authAction.POST(
+  // Prior password session must be revoked and old password signin must fail (pre-ATO neutralized)
+  const priorSessionCheck = await authAction.GET(
+    new Request("https://strategic-souls.test/api/auth/session", {
+      headers: { cookie: priorSessionCookie },
+    }),
+  );
+  assert.equal((await priorSessionCheck.json()).authenticated, false);
+  const oldPwBlocked = await authAction.POST(
     new Request("https://strategic-souls.test/api/auth/signin", {
       method: "POST",
       headers: {
@@ -477,6 +488,67 @@ test("Track 1.4: New Google user creation (?welcome=1, accounts FK, sentinel pas
       },
       body: JSON.stringify({
         email: "existing@example.com",
+        password: "StrongPassword123",
+      }),
+    }),
+  );
+  assert.equal(oldPwBlocked.status, 400);
+
+  // 3b. Existing VERIFIED email/password user: Google OAuth link preserves existing password
+  const regVerifiedRes = await authAction.POST(
+    new Request("https://strategic-souls.test/api/auth/register", {
+      method: "POST",
+      headers: {
+        origin: "https://strategic-souls.test",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        email: "verified@example.com",
+        password: "StrongPassword123",
+        displayName: "Verified Email User",
+        adult: true,
+        privacy: true,
+        terms: true,
+      }),
+    }),
+  );
+  assert.equal(regVerifiedRes.status, 201);
+  h.sql
+    .prepare("UPDATE auth_users SET email_verified = 1 WHERE email = ?")
+    .run("verified@example.com");
+  mockProfile = {
+    sub: "google-sub-verified-77",
+    email: "verified@example.com",
+    email_verified: true,
+    name: "Verified Google Name",
+    picture: null,
+  };
+  const startV = await startRoute.GET(
+    new Request("https://strategic-souls.test/api/auth/google/start?next=/scan"),
+  );
+  const stateV = new URL(startV.headers.get("location")).searchParams.get("state");
+  const cookieV = getSetCookies(startV.headers)[0].split(";")[0];
+  const cbV = await cbRoute.GET(
+    new Request(
+      `https://strategic-souls.test/api/auth/google/callback?code=code_link_v&state=${stateV}`,
+      { headers: { cookie: cookieV } },
+    ),
+  );
+  assert.equal(cbV.status, 302);
+  const verifiedRow = h.sql
+    .prepare("SELECT * FROM auth_users WHERE email = ?")
+    .get("verified@example.com");
+  assert.equal(verifiedRow.google_sub, "google-sub-verified-77");
+  assert.notEqual(verifiedRow.password_hash, "__GOOGLE_OAUTH_ONLY__");
+  const pwStillWorks = await authAction.POST(
+    new Request("https://strategic-souls.test/api/auth/signin", {
+      method: "POST",
+      headers: {
+        origin: "https://strategic-souls.test",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        email: "verified@example.com",
         password: "StrongPassword123",
       }),
     }),

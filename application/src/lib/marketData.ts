@@ -1474,12 +1474,8 @@ function mcxContractToQuote(
 ): MarketQuote {
   const marketState = resolveExchangeSessionState(entry, nowMs);
   const marketTimeUTC = contract.lastTradedTimeUtc ?? fetchedAtIso;
-  const obsMs = Date.parse(marketTimeUTC);
-  const isLive =
-    marketState === "OPEN" &&
-    !stale &&
-    Number.isFinite(obsMs) &&
-    nowMs - obsMs <= 5 * 60_000;
+  // IndianAPI /commodities is a non-streaming snapshot feed (never real-time ticks).
+  const isLive = false;
   return {
     id: entry.id,
     symbol: entry.symbol,
@@ -2029,7 +2025,7 @@ export async function getMarketQuote(
         marketTimeUTC: fetchedAt,
         retrievedAtUTC: fetchedAt,
         marketState: sessionState,
-        isLive: sessionState === "OPEN",
+        isLive: false,
         cached: false,
         stale: false,
         sparkline: spark,

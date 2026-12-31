@@ -569,9 +569,10 @@ test("Phase 3 Security & Integration: /api/profile/[handle] & getPublicResearche
     assert.equal(pubAlloc.profile.portfolioShowcase.top3ConcentrationPct, 100);
     assert.equal(pubAlloc.profile.portfolioShowcase.sharedRadarCount, 1);
     assert.equal(pubAlloc.profile.portfolioShowcase.holdings, undefined);
+    assert.equal(pubAlloc.profile.portfolioShowcase.weightBasis, "COST_BASIS");
     assert.equal(
       pubAlloc.profile.portfolioShowcase.disclaimer,
-      "Self-reported educational ledger · Allocation weights only · Unverified, not investment advice or a model portfolio.",
+      "Self-reported educational ledger · Cost-basis allocation weights only (not live market value) · Unverified, not investment advice or a model portfolio.",
     );
     assert.deepEqual(
       collectForbiddenMatches(pubAlloc, forbiddenKeys, forbiddenSubstrings),

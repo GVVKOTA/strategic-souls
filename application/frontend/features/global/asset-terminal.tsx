@@ -172,36 +172,27 @@ function formatStatusSummary(
           true,
         ) + " IST"
       : null;
-    const retrievedMs = Date.parse(ownerQuote.retrievalTimestampUTC);
-    const liveFresh =
-      ownerQuote.isLive &&
-      ownerQuote.quality === "VERIFIED_REAL_LIVE" &&
-      ownerQuote.marketState === "OPEN" &&
-      Number.isFinite(retrievedMs) &&
-      clockMs - retrievedMs <= 60_000;
-    if (liveFresh) {
-      return timePart ? `Live · ${timePart}` : "Live";
-    }
-    if (ownerQuote.isLive && ownerQuote.quality === "VERIFIED_REAL_LIVE") {
-      return timePart ? `Stale · ${timePart}` : "Stale";
-    }
+    void clockMs;
     if (
       ownerQuote.quality === "MARKET_CLOSED_LAST" ||
       ownerQuote.marketState === "HOLIDAY" ||
       ownerQuote.marketState === "CLOSED"
     ) {
       const prefix =
-        ownerQuote.marketState === "HOLIDAY" ? "Holiday" : "Closed";
-      return timePart ? `${prefix} · ${timePart}` : prefix;
+        ownerQuote.marketState === "HOLIDAY" ? "Holiday" : "Last Close";
+      return timePart ? `${prefix} · As of ${timePart}` : prefix;
+    }
+    if ((ownerQuote.quality as string) === "PUBLISHED_EOD") {
+      return timePart ? `EOD Snapshot · As of ${timePart}` : "EOD Snapshot";
+    }
+    if (ownerQuote.quality === "REAL_BUT_STALE") {
+      return timePart ? `Cached EOD · As of ${timePart}` : "Cached EOD";
     }
     if (ownerQuote.quality === "VERIFIED_REAL_DELAYED") {
-      return timePart ? `Delayed · ${timePart}` : "Delayed";
+      return timePart ? `Delayed · As of ${timePart}` : "Delayed";
     }
     if (ownerQuote.quality === "VERIFIED_LAST_AVAILABLE") {
       return timePart ? `Cached close · ${timePart}` : "Cached close";
-    }
-    if (ownerQuote.quality === "REAL_BUT_STALE") {
-      return timePart ? `Stale · ${timePart}` : "Stale";
     }
   }
   if (!asset) return "Checking market data…";

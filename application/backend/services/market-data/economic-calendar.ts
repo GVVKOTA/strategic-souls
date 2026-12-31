@@ -4,7 +4,7 @@
  * explicit release status, and strict zero-fabrication rules:
  * - Consensus/Forecast is NEVER synthesized (stays null / em-dash unless licensed feed connected).
  * - Actual is NEVER invented prior to verified official agency release.
- * - Importance is editorial macro relevance, NOT a directional forecast.
+ * - Subjective HIGH/MEDIUM/LOW impact ratings are omitted from public API outputs.
  */
 export type EconomicCountry = "IN" | "US" | "EU" | "GLOBAL";
 export type EconomicCategory =
@@ -35,7 +35,6 @@ export type EconomicEvent = {
   scheduledDate: string; // YYYY-MM-DD in source timezone
   sourceTimezone: string;
   announcedDateOnly: boolean;
-  importance: EconomicImportance;
   status: EconomicEventStatus;
   actual: string | null;
   actualPublishedAtUTC: string | null;
@@ -551,7 +550,6 @@ export function getEconomicCalendarEvents(options: {
       scheduledDate: raw.date,
       sourceTimezone: src.timezone,
       announcedDateOnly,
-      importance: raw.importance,
       status,
       actual: null, // Strictly never fabricated; users click primarySourceUrl for official release PDF/HTML
       actualPublishedAtUTC: null,
@@ -575,7 +573,6 @@ export function getEconomicCalendarEvents(options: {
   }).format(new Date(nowMs));
   const weekEndMs = nowMs + 7 * 86_400_000;
   const countryFilter = (options.country ?? "ALL").toUpperCase();
-  const impFilter = (options.importance ?? "ALL").toUpperCase();
   const catFilter = (options.category ?? "ALL").toUpperCase();
   const range = options.range ?? "upcoming";
   const filtered = allEvents.filter((ev) => {
@@ -586,7 +583,6 @@ export function getEconomicCalendarEvents(options: {
         return false;
       }
     }
-    if (impFilter !== "ALL" && ev.importance !== impFilter) return false;
     if (catFilter !== "ALL" && ev.category !== catFilter) return false;
     const evMs = ev.scheduledAtUTC
       ? Date.parse(ev.scheduledAtUTC)
@@ -620,7 +616,7 @@ export function getEconomicCalendarEvents(options: {
     events: filtered,
     sources: OFFICIAL_CALENDAR_SOURCES,
     disclosure:
-      "Official statutory release dates from RBI, MoSPI, Federal Reserve FOMC, BLS, BEA, EIA, and ECB. Importance reflects editorial relevance, not market direction. Consensus estimates and live actuals remain em-dash (unavailable) unless backed by a licensed feed — click the official agency link for published values.",
+      "Official statutory release dates from RBI, MoSPI, Federal Reserve FOMC, BLS, BEA, EIA, and ECB. Consensus estimates and live actuals remain em-dash (unavailable) unless backed by a licensed feed — click the official agency link for published values.",
   };
 }
 /** Generates a standards-compliant RFC-5545 .ics calendar payload for one EconomicEvent. */
@@ -771,7 +767,7 @@ export async function refreshEconomicCalendarInD1(
           ev.scheduledDate,
           ev.sourceTimezone,
           ev.announcedDateOnly ? 1 : 0,
-          ev.importance,
+          "UNCLASSIFIED",
           ev.status,
           ev.previous,
           ev.revisionNote,
@@ -806,7 +802,6 @@ function filterEconomicEvents(
   }).format(new Date(nowMs));
   const weekEndMs = nowMs + 7 * 86_400_000;
   const countryFilter = (options.country ?? "ALL").toUpperCase();
-  const impFilter = (options.importance ?? "ALL").toUpperCase();
   const catFilter = (options.category ?? "ALL").toUpperCase();
   const range = options.range ?? "upcoming";
   return [...allEvents]
@@ -823,7 +818,6 @@ function filterEconomicEvents(
           return false;
         }
       }
-      if (impFilter !== "ALL" && ev.importance !== impFilter) return false;
       if (catFilter !== "ALL" && ev.category !== catFilter) return false;
       const evMs = ev.scheduledAtUTC
         ? Date.parse(ev.scheduledAtUTC)
@@ -917,7 +911,6 @@ export async function getEconomicCalendarEventsFromD1(
             scheduledDate: String(r.scheduled_date ?? ""),
             sourceTimezone: String(r.source_timezone ?? "UTC"),
             announcedDateOnly,
-            importance: String(r.importance ?? "MEDIUM") as EconomicImportance,
             status,
             actual: null,
             actualPublishedAtUTC: null,

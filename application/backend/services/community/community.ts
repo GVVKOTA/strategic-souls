@@ -3,6 +3,7 @@ import { HttpError } from '../../middleware/security';
 import { compileFormula } from '../../engines/scan';
 import { avatar, bodyHandle, canAdmin, canWrite, COMMUNITY_LIMITS, field, id, assignableRole, revisionNumber, type GroupRole } from './community-model';
 import { DEFAULT_PUBLIC_AVATAR_IDENTITY, loadPublicAvatarIdentityMap, type PublicAvatarIdentity } from '../profile/public-profile';
+import { checkHandleCooldown } from '../profile/identity-engine';
 const CONSENT_VERSION = '2026-11-14-v4';
 type ProfileRow = { subject: string; handle: string; display_name: string; bio: string; avatar: string; created_at: string; updated_at: string };
 type MemberRow = { group_id: string; role: GroupRole; owner_subject: string; name: string; description: string; created_at: string };
@@ -124,6 +125,20 @@ async function saveProfile(subject: string, input: Record<string, unknown>): Pro
     if (input.adult !== true || input.privacy !== true || input.terms !== true) throw new HttpError(403, 'Confirm age 18+, privacy and terms separately before creating a Body.');
     await db.prepare('INSERT INTO accounts (subject,alias,consent_at,consent_version,adult_confirmed,last_active) VALUES (?,?,?,?,1,?) ON CONFLICT(subject) DO UPDATE SET consent_at=excluded.consent_at,consent_version=excluded.consent_version,adult_confirmed=1,last_active=excluded.last_active').bind(subject, displayName, now, CONSENT_VERSION, now).run();
   }
+  const isHandleChange = Boolean(existingBody && existingBody.handle !== handle);
+  if (isHandleChange) {
+    let lastChangedAt: string | null = null;
+    try {
+      const p3 = await db.prepare('SELECT handle_changed_at FROM phase3_profile_identity WHERE subject=? LIMIT 1').bind(subject).first<{ handle_changed_at: string | null }>();
+      lastChangedAt = p3?.handle_changed_at ?? null;
+    } catch {
+      /* Optional in X1-only fixtures prior to 0029 migration. */
+    }
+    const cooldown = checkHandleCooldown(lastChangedAt);
+    if (!cooldown.allowed) {
+      throw new HttpError(429, `You can change your @handle once every 14 days. Try again in ${cooldown.daysRemaining} day${cooldown.daysRemaining === 1 ? '' : 's'}.`);
+    }
+  }
   try {
     await db.prepare('INSERT INTO x1_bodies (subject,handle,display_name,bio,avatar,created_at,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(subject) DO UPDATE SET handle=excluded.handle,display_name=excluded.display_name,bio=excluded.bio,avatar=excluded.avatar,updated_at=excluded.updated_at').bind(subject, handle, displayName, bio, colour, now, now).run();
     await db.prepare('UPDATE accounts SET alias=?, last_active=? WHERE subject=?').bind(displayName, now, subject).run();
@@ -131,10 +146,15 @@ async function saveProfile(subject: string, input: Record<string, unknown>): Pro
     if (/UNIQUE constraint failed: x1_bodies.handle|x1_body_handle_unique/.test(String(error))) throw new HttpError(409, 'That handle is already in use.');
     throw error;
   }
-  if (existingBody && existingBody.handle !== handle) {
+  if (isHandleChange) {
     await Promise.all([
       db.prepare('UPDATE x51_web_souls SET author_handle=? WHERE author_subject=?').bind(handle, subject).run().catch(() => {}),
       db.prepare('UPDATE x51_web_soul_comments SET author_handle=? WHERE author_subject=?').bind(handle, subject).run().catch(() => {}),
+      db.prepare(
+        `INSERT INTO phase3_profile_identity (subject, handle_changed_at, show_soul_print_dna, updated_at)
+         VALUES (?, ?, 0, ?)
+         ON CONFLICT(subject) DO UPDATE SET handle_changed_at=excluded.handle_changed_at, updated_at=excluded.updated_at`,
+      ).bind(subject, now, now).run().catch(() => {}),
     ]);
   }
   if (typeof input.discoverable === 'boolean') {
@@ -149,11 +169,11 @@ async function saveProfile(subject: string, input: Record<string, unknown>): Pro
       /* Optional in X1-only schema fixtures without x2_social_preferences. */
     }
   } else if (!existingBody) {
-    // New Body ID creation defaults to a public discoverable researcher profile without modifying legacy users.
+    // Privacy-first default: new Body profiles stay non-discoverable until explicitly opted in.
     try {
       await db
         .prepare(
-          "INSERT OR IGNORE INTO x2_social_preferences (subject,discoverable,messages,receipts,notifications,updated_at) VALUES (?,1,'REQUESTS',0,1,?)",
+          "INSERT OR IGNORE INTO x2_social_preferences (subject,discoverable,messages,receipts,notifications,updated_at) VALUES (?,0,'REQUESTS',0,1,?)",
         )
         .bind(subject, now)
         .run();

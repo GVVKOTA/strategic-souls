@@ -441,10 +441,10 @@ export default function Global({
         quotes.get(symU) ??
         (symU === "NSE:TATAMOTORS" ? quotes.get("NSE:TMPV") : undefined);
       const validQuality =
-        q?.quality === "VERIFIED_REAL_LIVE" ||
         q?.quality === "VERIFIED_REAL_DELAYED" ||
         q?.quality === "MARKET_CLOSED_LAST" ||
-        q?.quality === "PUBLISHED_EOD";
+        q?.quality === "PUBLISHED_EOD" ||
+        q?.quality === "REAL_BUT_STALE";
       const price =
         q &&
         typeof q.value === "number" &&
@@ -731,7 +731,12 @@ export default function Global({
           setActiveTheses(json.active_theses_by_symbol);
         }
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (ctrl.signal.aborted || (err as Error)?.name === "AbortError") return;
+        setScopedQuoteError((prev) =>
+          prev || "Could not load active thesis markers from Graveyard.",
+        );
+      });
     return () => ctrl.abort();
   }, [authenticated]);
   const visibleTheses = authenticated ? activeTheses : {};
@@ -1128,7 +1133,7 @@ export default function Global({
                     {(activeList?.payload.items?.length ?? 0) > 0 && (
                       <div
                         className="ve-watchlist-quick-list"
-                        aria-label="Tracked watchlist live prices"
+                        aria-label="Tracked watchlist EOD marks"
                       >
                         {(activeList?.payload.items ?? [])
                           .slice(0, 5)
@@ -1938,7 +1943,7 @@ export default function Global({
                 authenticated={authenticated}
                 holdingsVersionKey={`${portfolio.id}:${portfolio.summary.holdings.map((h) => `${h.symbol}:${h.quantity}:${h.basis}`).join("|")}`}
               />
-              <Panel title="Live & completed-session valuation">
+              <Panel title="EOD & completed-session valuation">
                 {scopedQuoteError && <p role="status">{scopedQuoteError}</p>}
                 <p className="x1-caption">
                   {marks.size} of {openHoldings.length} holdings marked
@@ -2013,7 +2018,7 @@ export default function Global({
                 )}
                 <p className="x1-caption">
                   Moving average cost includes trade fees. Returns use
-                  same-currency cash flows and latest live or closing marks.
+                  same-currency cash flows and latest EOD or closing marks.
                 </p>
                 <dl className="x1-data-grid">
                   <div className="x1-data-card">
@@ -2729,12 +2734,12 @@ export default function Global({
 const gaps: Record<string, { reason: string; source: string }> = {
   Markets: {
     reason:
-      "Use the NSE Starter Universe table above or search any NSE/BSE ticker in the top bar for live quotes and history.",
+      "Use the NSE Starter Universe table above or search any NSE/BSE ticker in the top bar for EOD quotes and daily history.",
     source: "https://www.nseindia.com/",
   },
   Sectors: {
     reason:
-      "Use the Sector Heatmap in the Global drawer for live NSE sectoral index averages and constituent moves.",
+      "Use the Sector Heatmap in the Global drawer for NSE EOD sectoral averages and constituent moves.",
     source: "https://www.nseindia.com/products-services/indices-sectoral",
   },
   Capital: {

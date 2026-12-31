@@ -237,8 +237,8 @@ async function loadPhase3IdentityRow(subject: string): Promise<{
     ),
     showSoulPrintDna:
       p3Row !== null
-        ? p3Row.show_soul_print_dna !== 0
-        : parsed.showSoulPrintDna !== false,
+        ? p3Row.show_soul_print_dna === 1
+        : parsed.showSoulPrintDna === true,
     pinnedSoulId:
       p3Row?.pinned_soul_id ??
       (typeof parsed.pinnedSoulId === "string" ? parsed.pinnedSoulId : null),
@@ -571,7 +571,7 @@ export async function getCanonicalPublicProfile(
     : null;
   const terminalBadges = deriveTerminalBadges({
     foundingSoulNumber: p3.foundingSoulNumber,
-    scanCount: scanMeta.scanCount,
+    scanCount: p3.showSoulPrintDna || isMe ? scanMeta.scanCount : 0,
     publishedSouls: isMe ? counts.publishedSouls : feed.posts.length,
     activeDays30,
   });

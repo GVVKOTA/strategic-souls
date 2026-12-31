@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Download,
   ExternalLink,
@@ -131,7 +131,11 @@ function fmtSigned(v: number | null): string {
 
 function verdictMeta(badge: EchoResponse["verdict_badge"]) {
   if (badge === "PROVEN_EDGE") {
-    return { label: "PROVEN EDGE", cls: "ge-badge-edge", tone: "edge" as const };
+    return {
+      label: "HISTORICAL POSITIVE DRIFT",
+      cls: "ge-badge-edge",
+      tone: "edge" as const,
+    };
   }
   if (badge === "REPEAT_TRAP") {
     return { label: "REPEAT TRAP", cls: "ge-badge-trap", tone: "trap" as const };
@@ -176,6 +180,45 @@ export default function GraveyardEchoPanel({
   // Ghost Twin Autopsy Drawer
   const [drawerReceipt, setDrawerReceipt] = useState<ReceiptPayload | null>(null);
   const [drawerLoading, setDrawerLoading] = useState(false);
+  const drawerReqIdRef = useRef(0);
+  const commitCloseRef = useRef<HTMLButtonElement>(null);
+  const drawerCloseRef = useRef<HTMLButtonElement>(null);
+  const prevFocusRef = useRef<HTMLElement | null>(null);
+  const drawerOpen = drawerLoading || Boolean(drawerReceipt);
+
+  const closeDrawer = useCallback(() => {
+    drawerReqIdRef.current += 1;
+    setDrawerLoading(false);
+    setDrawerReceipt(null);
+  }, []);
+
+  useEffect(() => {
+    const anyOpen = commitOpen || drawerOpen;
+    if (anyOpen && !prevFocusRef.current && typeof document !== "undefined") {
+      prevFocusRef.current = document.activeElement as HTMLElement | null;
+    }
+    if (commitOpen) {
+      commitCloseRef.current?.focus();
+    } else if (drawerOpen) {
+      drawerCloseRef.current?.focus();
+    } else if (prevFocusRef.current) {
+      prevFocusRef.current.focus?.();
+      prevFocusRef.current = null;
+    }
+  }, [commitOpen, drawerOpen]);
+
+  useEffect(() => {
+    if (!commitOpen && !drawerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        if (commitOpen) setCommitOpen(false);
+        else if (drawerOpen) closeDrawer();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [commitOpen, drawerOpen, closeDrawer]);
 
   const runEcho = useCallback(
     async (targetSymbol?: string) => {
@@ -214,6 +257,7 @@ export default function GraveyardEchoPanel({
   );
 
   const openTwinReceipt = async (scanId: string) => {
+    const reqId = ++drawerReqIdRef.current;
     setDrawerLoading(true);
     try {
       const res = await fetch(`/api/graveyard/scans/${encodeURIComponent(scanId)}/receipt`, {
@@ -223,11 +267,13 @@ export default function GraveyardEchoPanel({
         ok?: boolean;
         receipt?: ReceiptPayload;
       } | null;
-      if (res.ok && json?.ok && json.receipt) {
+      if (drawerReqIdRef.current === reqId && res.ok && json?.ok && json.receipt) {
         setDrawerReceipt(json.receipt);
       }
     } finally {
-      setDrawerLoading(false);
+      if (drawerReqIdRef.current === reqId) {
+        setDrawerLoading(false);
+      }
     }
   };
 
@@ -368,7 +414,7 @@ export default function GraveyardEchoPanel({
           <div>
             <strong>Sign in to unlock your personal Graveyard Echo</strong>
             <p className="ge-subtitle">
-              Graveyard Echo compares live Nifty 50 technical DNA exclusively against
+              Graveyard Echo compares EOD Nifty 50 technical DNA exclusively against
               your private scan history and committed theses.
             </p>
           </div>
@@ -717,7 +763,8 @@ export default function GraveyardEchoPanel({
       )}
 
       <p className="ge-disclaimer">
-        Historical self-audit analytics based on your past scans. Not investment
+        Historical self-audit analytics based on your past scans (MFE/MAE max-pain
+        figures use daily closes when OHLC bars are unavailable). Not investment
         advice or a SEBI-registered advisory service.
       </p>
 
@@ -732,7 +779,15 @@ export default function GraveyardEchoPanel({
 
       {/* Commit Thesis 2-Step Modal */}
       {commitOpen && echo && (
-        <div className="ge-overlay" role="dialog" aria-modal="true" aria-label="Commit Research Thesis">
+        <div
+          className="ge-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Commit Research Thesis"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !commitBusy) setCommitOpen(false);
+          }}
+        >
           <div className="ge-modal" style={{ maxWidth: 500 }}>
             <div className="ge-modal-header">
               <div>
@@ -743,6 +798,7 @@ export default function GraveyardEchoPanel({
                 </p>
               </div>
               <button
+                ref={commitCloseRef}
                 type="button"
                 className="ge-btn ge-close-btn"
                 aria-label="Close Commit Thesis modal"
@@ -840,14 +896,14 @@ export default function GraveyardEchoPanel({
       )}
 
       {/* Ghost Twin Autopsy Detail Drawer */}
-      {(drawerLoading || drawerReceipt) && (
+      {drawerOpen && (
         <div
           className="ge-drawer-overlay"
           role="dialog"
           aria-modal="true"
           aria-label="Ghost Twin Autopsy Detail"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setDrawerReceipt(null);
+            if (e.target === e.currentTarget) closeDrawer();
           }}
         >
           <div className="ge-drawer">
@@ -860,10 +916,11 @@ export default function GraveyardEchoPanel({
                 </h3>
               </div>
               <button
+                ref={drawerCloseRef}
                 type="button"
                 className="ge-btn ge-close-btn"
                 aria-label="Close Ghost Twin Autopsy Drawer"
-                onClick={() => setDrawerReceipt(null)}
+                onClick={closeDrawer}
               >
                 <X size={16} />
               </button>

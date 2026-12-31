@@ -93,7 +93,7 @@ test("founder-approved GVV image and clean Strategic Souls identity use the supp
   assert.match(html, /class="x2-eclipse-approved-logo" src="\/gvv-approved.jpg"/);
   assert.match(
     html,
-    /<h1 class="x1-eclipse-title">STRATEGIC SOULS<\/h1>/,
+    /<div class="x1-eclipse-title" role="presentation">STRATEGIC SOULS<\/div>/,
   );
   assert.doesNotMatch(html, /\bX2\b/);
   assert.match(

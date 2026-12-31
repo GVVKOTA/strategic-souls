@@ -14,6 +14,7 @@ import {
   BarChart2,
   Bookmark,
   Eye,
+  Flag,
   Heart,
   MessageSquare,
   Pencil,
@@ -248,6 +249,17 @@ export default function ResearchNetworkShell({
   >([]);
   const [niftyUniverseCount, setNiftyUniverseCount] = useState<number>(0);
   const [niftySetupsLoading, setNiftySetupsLoading] = useState(true);
+  const [niftySetupsError, setNiftySetupsError] = useState<string | null>(null);
+  const [reportTarget, setReportTarget] = useState<{
+    kind: "soul" | "comment";
+    id: string;
+    label: string;
+  } | null>(null);
+  const [reportCategory, setReportCategory] = useState<string>(
+    "Misleading claim or investment advice",
+  );
+  const [reportDetails, setReportDetails] = useState<string>("");
+  const [reportSubmitting, setReportSubmitting] = useState(false);
   useEffect(() => {
     const ctrl = new AbortController();
     void api<{
@@ -269,9 +281,13 @@ export default function ResearchNetworkShell({
           setNiftyUniverseCount(
             res.featured.universeCount ?? valid[0]?.eligible ?? 0,
           );
+          setNiftySetupsError(null);
         }
       })
-      .catch(() => {})
+      .catch((err) => {
+        if (ctrl.signal.aborted || (err as Error)?.name === "AbortError") return;
+        setNiftySetupsError("Daily EOD scan highlights are temporarily unavailable.");
+      })
       .finally(() => {
         if (!ctrl.signal.aborted) setNiftySetupsLoading(false);
       });
@@ -281,6 +297,44 @@ export default function ResearchNetworkShell({
         window.clearTimeout(tabTransitionTimer.current);
     };
   }, []);
+  const submitReport = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    if (!reportTarget) return;
+    if (!authenticated) {
+      onRequireAuth?.();
+      return;
+    }
+    const details = reportDetails.trim();
+    const reason = details
+      ? `${reportCategory}: ${details}`.slice(0, 300)
+      : reportCategory;
+    setReportSubmitting(true);
+    try {
+      if (reportTarget.kind === "soul") {
+        await api("/api/community/network", {
+          action: "report-soul",
+          postId: reportTarget.id,
+          reason,
+        });
+      } else {
+        await api("/api/community/network", {
+          action: "report-comment",
+          commentId: reportTarget.id,
+          reason,
+        });
+      }
+      notify("Report submitted for moderation review.");
+      setReportTarget(null);
+      setReportDetails("");
+    } catch (err) {
+      notify(
+        err instanceof Error ? err.message : "Could not submit report.",
+        true,
+      );
+    } finally {
+      setReportSubmitting(false);
+    }
+  };
   const [chatUnreadCount, setChatUnreadCount] = useState(0);
   const [chatView, setChatView] = useState<SocialView>("Messages");
   const [pendingThreadId, setPendingThreadId] = useState("");
@@ -1628,7 +1682,7 @@ export default function ResearchNetworkShell({
                         )
                       ) : (
                         <>
-                          Share a verified Nifty 50 setup directly with{" "}
+                          Share a Nifty 50 EOD setup directly with{" "}
                           <strong>Publish a Setup</strong> above.
                         </>
                       )}
@@ -1835,6 +1889,31 @@ export default function ResearchNetworkShell({
                             <Share2 size={14} />
                             <span>{post.shareCount}</span>
                           </button>
+                          {!post.isMine && (
+                            <button
+                              type="button"
+                              className="ss-v3-post-stat-btn"
+                              aria-label={`Report ${post.title}`}
+                              onClick={() => {
+                                if (!authenticated) {
+                                  onRequireAuth?.();
+                                  return;
+                                }
+                                setReportCategory(
+                                  "Misleading claim or investment advice",
+                                );
+                                setReportDetails("");
+                                setReportTarget({
+                                  kind: "soul",
+                                  id: post.id,
+                                  label: post.title,
+                                });
+                              }}
+                            >
+                              <Flag size={13} aria-hidden="true" />
+                              <span>Report</span>
+                            </button>
+                          )}
                           {post.isMine && (
                             <>
                               <button
@@ -1950,9 +2029,14 @@ export default function ResearchNetworkShell({
                   <span className="x51-pill x51-pill-green">1D</span>
                 </div>
                 <p className="x1-caption" style={{ margin: "2px 0 10px" }}>
-                  Live daily Nifty 50 scan triggers — tap any signal to open in
+                  EOD daily Nifty 50 scan triggers — tap any rule to open in
                   Soul Scan.
                 </p>
+                {niftySetupsError && (
+                  <p className="x1-caption" role="status">
+                    {niftySetupsError}
+                  </p>
+                )}
                 {niftySetupsLoading ? (
                   <div className="ve-nifty-signals-list">
                     <div
@@ -2333,6 +2417,27 @@ export default function ResearchNetworkShell({
                       </strong>
                     </button>
                     <span className="x1-caption">{moment(c.createdAt)}</span>
+                    <button
+                      type="button"
+                      className="x1-text-button"
+                      style={{ marginLeft: "auto", fontSize: "0.75rem" }}
+                      aria-label={`Report comment by @${c.authorHandle}`}
+                      onClick={() => {
+                        if (!authenticated) {
+                          onRequireAuth?.();
+                          return;
+                        }
+                        setReportCategory("Spam or abusive content");
+                        setReportDetails("");
+                        setReportTarget({
+                          kind: "comment",
+                          id: c.id,
+                          label: `comment by @${c.authorHandle}`,
+                        });
+                      }}
+                    >
+                      <Flag size={12} aria-hidden="true" /> Report
+                    </button>
                   </div>
                   <p style={{ margin: 0, fontSize: "0.88rem" }}>{c.text}</p>
                 </div>
@@ -2361,6 +2466,74 @@ export default function ResearchNetworkShell({
                 {actionBusy === "comment" ? "Posting…" : "Post Comment"}
               </span>
             </button>
+          </form>
+        </Modal>
+      )}
+      {reportTarget && (
+        <Modal
+          title={
+            reportTarget.kind === "soul"
+              ? "Report published Soul"
+              : "Report comment"
+          }
+          onClose={() => {
+            if (!reportSubmitting) setReportTarget(null);
+          }}
+        >
+          <p className="x1-caption" style={{ marginTop: 0 }}>
+            Reporting: <strong>{reportTarget.label}</strong>
+          </p>
+          <form className="x1-form" onSubmit={(ev) => void submitReport(ev)}>
+            <label>
+              Reason
+              <select
+                value={reportCategory}
+                onChange={(e) => setReportCategory(e.target.value)}
+              >
+                <option value="Misleading claim or investment advice">
+                  Misleading claim or investment advice
+                </option>
+                <option value="Spam or repetitive promotion">
+                  Spam or repetitive promotion
+                </option>
+                <option value="Spam or abusive content">
+                  Abusive or off-topic content
+                </option>
+                <option value="Other policy concern">
+                  Other policy concern
+                </option>
+              </select>
+            </label>
+            <label>
+              Additional details
+              <textarea
+                rows={3}
+                maxLength={220}
+                value={reportDetails}
+                onChange={(e) => setReportDetails(e.target.value)}
+                placeholder="Briefly describe what needs review…"
+              />
+            </label>
+            <div className="x1-actions">
+              <button
+                type="button"
+                className="x1-secondary"
+                disabled={reportSubmitting}
+                onClick={() => setReportTarget(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="x54-btn-primary"
+                disabled={reportSubmitting}
+              >
+                <Flag size={14} aria-hidden="true" />
+                <span>
+                  {reportSubmitting ? "Submitting…" : "Submit report"}
+                </span>
+              </button>
+            </div>
           </form>
         </Modal>
       )}

@@ -88,7 +88,7 @@ export async function loadLatestEodIndicatorsFromD1(
   try {
     const datesRes = await db
       .prepare(
-        "SELECT DISTINCT trade_date FROM eod_indicators ORDER BY trade_date DESC LIMIT 2",
+        "SELECT DISTINCT trade_date FROM eod_indicators ORDER BY trade_date DESC LIMIT 6",
       )
       .bind()
       .all<{ trade_date: string }>();
@@ -101,7 +101,8 @@ export async function loadLatestEodIndicatorsFromD1(
     const latestDate = dates[0];
     const latestRes = await db
       .prepare(
-        `SELECT symbol, trade_date, sector, close, ema20, ema50, ema200, rsi14,
+        `SELECT symbol, trade_date, sector, close, prev_close, change_pct, volume,
+                ohlc_complete, ema20, ema50, ema200, rsi14,
                 atr14, atr_pct, vol_ratio_20d, dist_52w_high_pct, rs_5d_vs_nifty,
                 rs_20d_vs_nifty, updated_at
          FROM eod_indicators
@@ -112,17 +113,19 @@ export async function loadLatestEodIndicatorsFromD1(
       .all<Record<string, unknown>>();
     const latestRows = (latestRes.results ?? []).map(mapIndicatorRow);
 
+    // True 5-session lookback: require at least 6 distinct trading dates (t and t-5).
     let priorRows: EodIndicatorRow[] = [];
-    if (dates.length > 1) {
+    if (dates.length >= 6) {
       const priorRes = await db
         .prepare(
-          `SELECT symbol, trade_date, sector, close, ema20, ema50, ema200, rsi14,
+          `SELECT symbol, trade_date, sector, close, prev_close, change_pct, volume,
+                  ohlc_complete, ema20, ema50, ema200, rsi14,
                   atr14, atr_pct, vol_ratio_20d, dist_52w_high_pct, rs_5d_vs_nifty,
                   rs_20d_vs_nifty, updated_at
            FROM eod_indicators
            WHERE trade_date = ?`,
         )
-        .bind(dates[1])
+        .bind(dates[5])
         .all<Record<string, unknown>>();
       priorRows = (priorRes.results ?? []).map(mapIndicatorRow);
     }
@@ -241,7 +244,7 @@ export async function recordGraveyardDnaVector(
     scanDate: string;
     regimeState: MarketRegimeState | string;
     vector: SixFactorDnaVector;
-    alignmentScore: number;
+    alignmentScore: number | null;
     ret5d?: number | null;
     ret10d?: number | null;
     ret20d?: number | null;
@@ -337,12 +340,12 @@ export async function getUserGraveyardForensics(
       scanDate: String(r.scan_date ?? ""),
       regimeState: String(r.regime_state ?? "CHOP"),
       vector: {
-        emaSlope: Number(r.ema_slope ?? 0),
-        rsiZScore: Number(r.rsi_zscore ?? 0),
-        relativeVolume: Number(r.relative_volume ?? 1),
-        atrPct: Number(r.atr_pct ?? 1.8),
-        dist52wHighPct: Number(r.dist_52w_high_pct ?? -10),
-        sectorRs: Number(r.sector_rs ?? 0),
+        emaSlope: numOrNull(r.ema_slope),
+        rsiZScore: numOrNull(r.rsi_zscore),
+        relativeVolume: numOrNull(r.relative_volume),
+        atrPct: numOrNull(r.atr_pct),
+        dist52wHighPct: numOrNull(r.dist_52w_high_pct),
+        sectorRs: numOrNull(r.sector_rs),
       },
       ret5d: numOrNull(r.ret_5d),
       ret10d: numOrNull(r.ret_10d),
@@ -509,6 +512,46 @@ export async function saveSoulInvalidationGate(
 ): Promise<SoulInvalidationGateRecord> {
   const id = `gate_${crypto.randomUUID().replaceAll("-", "").slice(0, 18)}`;
   const nowIso = input.nowIso ?? new Date().toISOString();
+  const existing = await db
+    .prepare(
+      `SELECT id, post_id, symbol, gate_kind, threshold_price, status,
+              invalidated_date, breach_close, breach_reference
+       FROM soul_invalidation_gates
+       WHERE post_id = ?
+       LIMIT 1`,
+    )
+    .bind(input.postId)
+    .first<Record<string, unknown>>()
+    .catch(() => null);
+  if (existing && String(existing.status) === "INVALIDATED") {
+    const invDate = existing.invalidated_date
+      ? String(existing.invalidated_date)
+      : null;
+    return {
+      id: String(existing.id),
+      postId: String(existing.post_id),
+      symbol: String(existing.symbol),
+      gateKind:
+        String(existing.gate_kind) === "CLOSE_BELOW_EMA50"
+          ? "CLOSE_BELOW_EMA50"
+          : "CLOSE_BELOW_PRICE",
+      thresholdPrice:
+        existing.threshold_price !== null && existing.threshold_price !== undefined
+          ? Number(existing.threshold_price)
+          : null,
+      status: "INVALIDATED",
+      invalidatedDate: invDate,
+      breachClose:
+        existing.breach_close !== null && existing.breach_close !== undefined
+          ? Number(existing.breach_close)
+          : null,
+      breachReference:
+        existing.breach_reference !== null && existing.breach_reference !== undefined
+          ? Number(existing.breach_reference)
+          : null,
+      badgeLabel: invDate ? `INVALIDATED · ${invDate}` : null,
+    };
+  }
   await db
     .prepare(
       `INSERT INTO soul_invalidation_gates (
@@ -517,11 +560,9 @@ export async function saveSoulInvalidationGate(
          graveyard_scan_id, created_at, evaluated_at
        ) VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', NULL, NULL, NULL, NULL, ?, NULL)
        ON CONFLICT(post_id) DO UPDATE SET
-         symbol = excluded.symbol,
-         gate_kind = excluded.gate_kind,
-         threshold_price = excluded.threshold_price,
-         status = 'ACTIVE',
-         invalidated_date = NULL`,
+         symbol = CASE WHEN soul_invalidation_gates.status = 'INVALIDATED' THEN soul_invalidation_gates.symbol ELSE excluded.symbol END,
+         gate_kind = CASE WHEN soul_invalidation_gates.status = 'INVALIDATED' THEN soul_invalidation_gates.gate_kind ELSE excluded.gate_kind END,
+         threshold_price = CASE WHEN soul_invalidation_gates.status = 'INVALIDATED' THEN soul_invalidation_gates.threshold_price ELSE excluded.threshold_price END`,
     )
     .bind(
       id,

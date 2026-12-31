@@ -18,7 +18,6 @@ import {
 export const OAUTH_STATE_COOKIE_NAME = "ss_oauth_state";
 export const OAUTH_CALLBACK_PATH = "/api/auth/google/callback";
 export const OAUTH_STATE_TTL_SECONDS = 600;
-const CONSENT_VERSION = "2026-11-14-v4";
 
 const GOOGLE_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
@@ -306,38 +305,122 @@ async function upsertGoogleAccount(info: {
     return { userId: bySub.id, displayName: bySub.display_name, isNewUser: false };
   }
 
-  // 2. Existing verified email account -> safe link because Google strictly confirmed email_verified === true
-  const byEmail = await db
-    .prepare(
-      "SELECT id, display_name, google_sub, avatar_url FROM auth_users WHERE LOWER(email) = ? LIMIT 1",
-    )
-    .bind(info.email)
-    .first<{
-      id: string;
-      display_name: string;
-      google_sub: string | null;
-      avatar_url: string | null;
-    }>();
+  // 2. Existing email account -> check email_verified to prevent pre-account-takeover
+  let byEmail: {
+    id: string;
+    display_name: string;
+    google_sub: string | null;
+    avatar_url: string | null;
+    email_verified?: number | null;
+  } | null = null;
+  try {
+    byEmail = await db
+      .prepare(
+        "SELECT id, display_name, google_sub, avatar_url, email_verified FROM auth_users WHERE LOWER(email) = ? LIMIT 1",
+      )
+      .bind(info.email)
+      .first<{
+        id: string;
+        display_name: string;
+        google_sub: string | null;
+        avatar_url: string | null;
+        email_verified: number | null;
+      }>();
+  } catch {
+    byEmail = await db
+      .prepare(
+        "SELECT id, display_name, google_sub, avatar_url FROM auth_users WHERE LOWER(email) = ? LIMIT 1",
+      )
+      .bind(info.email)
+      .first<{
+        id: string;
+        display_name: string;
+        google_sub: string | null;
+        avatar_url: string | null;
+      }>();
+  }
 
   if (byEmail) {
     // Fail closed if this email is already bound to a different Google subject (prevents recycled-email hijacking)
     if (byEmail.google_sub && byEmail.google_sub !== info.sub) {
       throw new Error("google_sub_mismatch");
     }
-    try {
-      await db
-        .prepare(
-          "UPDATE auth_users SET google_sub = ?, email_verified = 1, avatar_url = COALESCE(avatar_url, ?), updated_at = ? WHERE id = ?",
-        )
-        .bind(info.sub, info.avatarUrl, now, byEmail.id)
-        .run();
-    } catch {
-      await db
-        .prepare(
-          "UPDATE auth_users SET google_sub = ?, updated_at = ? WHERE id = ?",
-        )
-        .bind(info.sub, now, byEmail.id)
-        .run();
+    const wasEmailVerified = Number(byEmail.email_verified ?? 0) === 1;
+    if (!wasEmailVerified) {
+      // Pre-account-takeover guard: unverified email/password row cannot retain attacker credentials or sessions.
+      try {
+        await db.batch([
+          db
+            .prepare(
+              `UPDATE auth_users
+               SET google_sub = ?,
+                   email_verified = 1,
+                   auth_provider = 'google',
+                   password_hash = ?,
+                   password_salt = NULL,
+                   avatar_url = COALESCE(avatar_url, ?),
+                   updated_at = ?
+               WHERE id = ?`,
+            )
+            .bind(
+              info.sub,
+              GOOGLE_OAUTH_SENTINEL,
+              info.avatarUrl,
+              now,
+              byEmail.id,
+            ),
+          db
+            .prepare("DELETE FROM auth_sessions WHERE user_id = ?")
+            .bind(byEmail.id),
+        ]);
+      } catch {
+        await db.batch([
+          db
+            .prepare(
+              `UPDATE auth_users
+               SET google_sub = ?,
+                   auth_provider = 'google',
+                   password_hash = ?,
+                   password_salt = NULL,
+                   updated_at = ?
+               WHERE id = ?`,
+            )
+            .bind(info.sub, GOOGLE_OAUTH_SENTINEL, now, byEmail.id),
+          db
+            .prepare("DELETE FROM auth_sessions WHERE user_id = ?")
+            .bind(byEmail.id),
+        ]);
+      }
+      await Promise.all([
+        db
+          .prepare("DELETE FROM v3_session_meta WHERE user_id = ?")
+          .bind(byEmail.id)
+          .run()
+          .catch(() => {}),
+        db
+          .prepare(
+            "DELETE FROM v3_auth_tokens WHERE user_id = ? AND purpose IN ('PASSWORD_RESET', 'EMAIL_VERIFY')",
+          )
+          .bind(byEmail.id)
+          .run()
+          .catch(() => {}),
+      ]);
+    } else {
+      try {
+        await db
+          .prepare(
+            "UPDATE auth_users SET google_sub = ?, email_verified = 1, avatar_url = COALESCE(avatar_url, ?), updated_at = ? WHERE id = ?",
+          )
+          .bind(info.sub, info.avatarUrl, now, byEmail.id)
+          .run();
+      } catch {
+        await db
+          .prepare(
+            "UPDATE auth_users SET google_sub = ?, updated_at = ? WHERE id = ?",
+          )
+          .bind(info.sub, now, byEmail.id)
+          .run();
+      }
     }
     await ensureConsentAccountRow(db, byEmail.id, byEmail.display_name, now);
     return {
@@ -410,13 +493,14 @@ async function ensureConsentAccountRow(
   displayName: string,
   nowIso: string,
 ): Promise<void> {
+  // Create account FK row without auto-confirming 18+/Privacy/Terms consent; explicit attestation is required.
   await db
     .prepare(
       `INSERT INTO accounts (subject, alias, consent_at, consent_version, adult_confirmed, last_active)
-       VALUES (?, ?, ?, ?, 1, ?)
+       VALUES (?, ?, '', '', 0, ?)
        ON CONFLICT(subject) DO UPDATE SET last_active = excluded.last_active`,
     )
-    .bind(userId, displayName, nowIso, CONSENT_VERSION, nowIso)
+    .bind(userId, displayName, nowIso)
     .run();
 }
 

@@ -171,13 +171,14 @@ export async function GET(request: Request): Promise<Response> {
           state: hasHistory
             ? history?.stale
               ? "STALE"
-              : quote?.isLive
-                ? "LIVE"
-                : "DELAYED"
+              : "PUBLISHED_EOD"
             : quote
               ? "DELAYED"
               : "UNAVAILABLE",
-          asOf: quote?.marketTimeUTC ?? retrievedAt,
+          asOf:
+            quote?.marketTimeUTC ??
+            history?.bars.at(-1)?.timestampUTC ??
+            retrievedAt,
           retrievedAt,
           unit: resolved.unit,
           currency: resolved.currency,

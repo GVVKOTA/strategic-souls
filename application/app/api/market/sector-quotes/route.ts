@@ -183,21 +183,17 @@ export async function GET(request: Request) {
         q.marketState === "CLOSED" || q.marketState === "HOLIDAY";
       const recentCompleted = isRecentCompletedSession(q.marketTimeUTC, nowMs);
       const quality =
-        q.stale && !(recentCompleted && (marketClosed || !q.isLive))
+        q.stale && !(recentCompleted && marketClosed)
           ? "STALE"
-          : q.isLive
-            ? "LIVE"
-            : marketClosed
-              ? "CLOSED"
-              : "DAILY_CLOSE";
+          : marketClosed
+            ? "CLOSED"
+            : "DAILY_CLOSE";
       const qualityLabel =
-        quality === "LIVE"
-          ? "Live"
-          : quality === "DAILY_CLOSE"
-            ? "Daily close"
-            : quality === "CLOSED"
-              ? "Last close"
-              : "Stale";
+        quality === "DAILY_CLOSE"
+          ? "Daily close"
+          : quality === "CLOSED"
+            ? "Last close"
+            : "Stale";
       return [
         {
           id: q.id,
@@ -208,9 +204,9 @@ export async function GET(request: Request) {
           timestamp: q.marketTimeUTC,
           quality,
           qualityLabel,
-          isLive: q.isLive,
+          isLive: false,
           marketState: q.marketState,
-          latestDate: q.marketTimeUTC.slice(0, 10),
+          latestDate: q.marketTimeUTC ? q.marketTimeUTC.slice(0, 10) : null,
           referenceDate: q.previousClose !== null ? "prev-close" : null,
           volume: q.volume,
           change: q.change,

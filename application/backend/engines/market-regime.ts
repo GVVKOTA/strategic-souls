@@ -17,6 +17,7 @@ export type MarketRegimeSnapshot = {
   readonly medianAtrPct: number | null;
   readonly atrExpansionRatio: number | null;
   readonly breadthThrust5d: number | null;
+  readonly volatilityProxyMode?: "OHLC_ATR14" | "CLOSE_RANGE_PROXY" | "MIXED_PROXY";
   readonly universeCount: number;
   readonly summaryText: string;
 };
@@ -34,7 +35,7 @@ export type RotationSectorNode = {
   readonly quadrantLabel: string;
   readonly breadthThrust5d: number;
   readonly rs20dVsNifty: number;
-  readonly pctAboveEma20: number;
+  readonly pctAboveEma20: number | null;
   readonly stockCount: number;
   readonly leaders: readonly string[];
 };
@@ -118,15 +119,57 @@ export function computeMarketRegimeFromIndicators(
     }
   }
 
+  const ema20TotalCheck = ema20Total;
+  const ema50TotalCheck = ema50Total;
   const pctAboveEma20 =
-    ema20Total > 0 ? round2((ema20Above / ema20Total) * 100) : null;
+    ema20TotalCheck > 0 ? round2((ema20Above / ema20TotalCheck) * 100) : null;
   const pctAboveEma50 =
-    ema50Total > 0 ? round2((ema50Above / ema50Total) * 100) : null;
+    ema50TotalCheck > 0 ? round2((ema50Above / ema50TotalCheck) * 100) : null;
   const medianAtrPctRaw = median(atrPcts);
   const medianAtrPct =
     medianAtrPctRaw !== null ? round2(medianAtrPctRaw) : null;
 
-  // Prior ATR% and prior % > EMA20 for expansion & 5D breadth thrust
+  const tradeDate =
+    valid.reduce(
+      (latest, r) => (r.tradeDate > latest ? r.tradeDate : latest),
+      valid[0].tradeDate,
+    ) || null;
+  const allCloseOnly = valid.every((r) => !r.ohlcComplete);
+  const anyCloseOnly = valid.some((r) => !r.ohlcComplete);
+  const volatilityProxyMode = allCloseOnly
+    ? ("CLOSE_RANGE_PROXY" as const)
+    : anyCloseOnly
+      ? ("MIXED_PROXY" as const)
+      : ("OHLC_ATR14" as const);
+  const isCloseRangeProxy = anyCloseOnly;
+
+  // Never substitute silent defaults (50 / 1.8) when core EMA20, EMA50, or volatility inputs are absent.
+  if (
+    pctAboveEma20 === null ||
+    pctAboveEma50 === null ||
+    medianAtrPct === null ||
+    ema20TotalCheck < 10 ||
+    ema50TotalCheck < 10 ||
+    atrPcts.length < 10
+  ) {
+    return {
+      status: "INSUFFICIENT",
+      tradeDate,
+      regimeState: null,
+      badgeLabel: "Regime · Insufficient EOD data",
+      pctAboveEma20,
+      pctAboveEma50,
+      medianAtrPct,
+      atrExpansionRatio: null,
+      breadthThrust5d: null,
+      volatilityProxyMode,
+      universeCount: valid.length,
+      summaryText:
+        "Insufficient EOD indicator history (EMA20, EMA50, and 14D range) in D1 to classify the Nifty 50 regime.",
+    };
+  }
+
+  // Prior ATR% and prior % > EMA20 from a true 5-session lookback snapshot (never synthesized from 1-day RS)
   const priorValid = priorRows.filter(
     (r): r is EodIndicatorRow & { close: number } =>
       typeof r.close === "number" && Number.isFinite(r.close) && r.close > 0,
@@ -142,7 +185,7 @@ export function computeMarketRegimeFromIndicators(
       : null;
 
   let breadthThrust5d: number | null = null;
-  if (priorValid.length >= 10 && pctAboveEma20 !== null) {
+  if (priorValid.length >= 10) {
     let pEma20Total = 0;
     let pEma20Above = 0;
     for (const r of priorValid) {
@@ -151,43 +194,50 @@ export function computeMarketRegimeFromIndicators(
         if (r.close > r.ema20) pEma20Above += 1;
       }
     }
-    if (pEma20Total > 0) {
+    if (pEma20Total >= 10) {
       breadthThrust5d = round2(pctAboveEma20 - (pEma20Above / pEma20Total) * 100);
     }
-  } else if (rs5dVals.length > 0 && pctAboveEma20 !== null) {
-    // When only single-day snapshot exists, derive net 5D breadth balance honestly from rs5dVsNifty
-    const adv = rs5dVals.filter((v) => v > 0).length;
-    breadthThrust5d = round2(((adv / rs5dVals.length) - 0.5) * 100);
   }
 
-  const b20 = pctAboveEma20 ?? 50;
-  const b50 = pctAboveEma50 ?? 50;
-  const atr = medianAtrPct ?? 1.8;
-  const atrExp = atrExpansionRatio ?? 1.0;
-  const thrust = breadthThrust5d ?? 0;
+  const b20 = pctAboveEma20;
+  const b50 = pctAboveEma50;
+  const atr = medianAtrPct;
+  const atrExp = atrExpansionRatio;
+  const thrust = breadthThrust5d;
 
   let regimeState: MarketRegimeState = "CHOP";
-  if (b50 < 35 || (b20 < 28 && atr >= 2.4) || (atr >= 3.2 && atrExp >= 1.25)) {
+  if (
+    b50 < 35 ||
+    (b20 < 28 && atr >= 2.4) ||
+    (atr >= 3.2 && atrExp !== null && atrExp >= 1.25)
+  ) {
     regimeState = "STRESS";
-  } else if (b20 >= 62 && b50 >= 60 && thrust >= -2 && atr < 3.0) {
+  } else if (
+    b20 >= 62 &&
+    b50 >= 60 &&
+    (thrust === null || thrust >= -2) &&
+    atr < 3.0
+  ) {
     regimeState = "EXPANSION";
-  } else if (b50 >= 48 && (b20 >= 42 || thrust > 4)) {
+  } else if (b50 >= 48 && (b20 >= 42 || (thrust !== null && thrust > 4))) {
     regimeState = "ROTATION";
   } else {
     regimeState = "CHOP";
   }
 
-  const tradeDate =
-    valid.reduce(
-      (latest, r) => (r.tradeDate > latest ? r.tradeDate : latest),
-      valid[0].tradeDate,
-    ) || null;
+  const volLabel = isCloseRangeProxy
+    ? `median 14D close-range proxy ${atr.toFixed(2)}%`
+    : `median ATR ${atr.toFixed(2)}%`;
+  const thrustSuffix =
+    thrust !== null
+      ? `, 5D breadth thrust ${thrust >= 0 ? "+" : ""}${thrust.toFixed(1)}%`
+      : "";
 
   const summaryByState: Record<MarketRegimeState, string> = {
-    EXPANSION: `Broad Nifty 50 participation (${b20.toFixed(0)}% > EMA20, ${b50.toFixed(0)}% > EMA50, median ATR ${atr.toFixed(2)}%).`,
-    ROTATION: `Selective sector leadership (${b50.toFixed(0)}% > EMA50, ${b20.toFixed(0)}% > EMA20, 5D breadth thrust ${thrust >= 0 ? "+" : ""}${thrust.toFixed(1)}%).`,
-    CHOP: `Mixed rangebound breadth (${b20.toFixed(0)}% > EMA20, ${b50.toFixed(0)}% > EMA50, median ATR ${atr.toFixed(2)}%).`,
-    STRESS: `Elevated volatility & contracted breadth (${b50.toFixed(0)}% > EMA50, median ATR ${atr.toFixed(2)}%).`,
+    EXPANSION: `Broad Nifty 50 participation (${b20.toFixed(0)}% > EMA20, ${b50.toFixed(0)}% > EMA50, ${volLabel}).`,
+    ROTATION: `Selective sector leadership (${b50.toFixed(0)}% > EMA50, ${b20.toFixed(0)}% > EMA20${thrustSuffix}).`,
+    CHOP: `Mixed rangebound breadth (${b20.toFixed(0)}% > EMA20, ${b50.toFixed(0)}% > EMA50, ${volLabel}).`,
+    STRESS: `Elevated volatility & contracted breadth (${b50.toFixed(0)}% > EMA50, ${volLabel}).`,
   };
 
   return {
@@ -200,6 +250,7 @@ export function computeMarketRegimeFromIndicators(
     medianAtrPct,
     atrExpansionRatio,
     breadthThrust5d,
+    volatilityProxyMode,
     universeCount: valid.length,
     summaryText: summaryByState[regimeState],
   };
@@ -288,14 +339,14 @@ export function computeSilentMoneyRotationMatrix(
     const ema20Rows = rows.filter(
       (r) => r.ema20 !== null && Number.isFinite(r.ema20),
     );
-    const breadthThrust5d =
-      rs5.length > 0
-        ? round2(rs5.reduce((a, b) => a + b, 0) / rs5.length)
-        : 0;
-    const rs20dVsNifty =
-      rs20.length > 0
-        ? round2(rs20.reduce((a, b) => a + b, 0) / rs20.length)
-        : 0;
+    // Skip sectors lacking genuine 5D/20D relative-strength history instead of fabricating 0%.
+    if (rs5.length === 0 || rs20.length === 0) continue;
+    const breadthThrust5d = round2(
+      rs5.reduce((a, b) => a + b, 0) / rs5.length,
+    );
+    const rs20dVsNifty = round2(
+      rs20.reduce((a, b) => a + b, 0) / rs20.length,
+    );
     const pctAboveEma20 =
       ema20Rows.length > 0
         ? round2(
@@ -303,7 +354,7 @@ export function computeSilentMoneyRotationMatrix(
               ema20Rows.length) *
               100,
           )
-        : 0;
+        : null;
 
     let quadrant: RotationQuadrant;
     if (rs20dVsNifty >= 0 && breadthThrust5d >= 0) {

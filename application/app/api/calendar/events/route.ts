@@ -87,7 +87,6 @@ export async function GET(request: Request): Promise<Response> {
         const data = await getEconomicCalendarEventsFromD1(db, {
           range,
           country: params.get("country") ?? "ALL",
-          importance: params.get("importance") ?? "ALL",
           category: params.get("category") ?? "ALL",
         });
         const reminderIds = user

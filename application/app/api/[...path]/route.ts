@@ -28,6 +28,55 @@ import {
   communityPrivacyStatements,
 } from "../../../backend/services/community/community";
 import { exportSocial, socialEraseStatements } from "../../../backend/services/community/social";
+const EXPORT_ROW_CAP = 1000;
+async function safeSelectAll(
+  db: D1Database,
+  sql: string,
+  ...params: unknown[]
+): Promise<unknown[]> {
+  try {
+    const res = await db.prepare(sql).bind(...params).all();
+    return res.results ?? [];
+  } catch (err) {
+    if (/no such table|no such column/i.test(String(err))) return [];
+    throw err;
+  }
+}
+async function boundedSelectAll(
+  db: D1Database,
+  label: string,
+  sqlWithoutLimit: string,
+  ...params: unknown[]
+): Promise<unknown[]> {
+  const rows = await safeSelectAll(
+    db,
+    `${sqlWithoutLimit} LIMIT ${EXPORT_ROW_CAP + 1}`,
+    ...params,
+  );
+  if (rows.length > EXPORT_ROW_CAP) {
+    throw new HttpError(
+      413,
+      `${label} export exceeds the bounded application export (${EXPORT_ROW_CAP} rows); a complete owner export is required.`,
+    );
+  }
+  return rows;
+}
+async function sha256HexShort32(raw: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(raw),
+  );
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("")
+    .slice(0, 32);
+}
+async function listExistingTables(db: D1Database): Promise<Set<string>> {
+  const res = await db
+    .prepare("SELECT name FROM sqlite_master WHERE type='table'")
+    .all<{ name: string }>();
+  return new Set((res.results ?? []).map((r) => String(r.name)));
+}
 export const dynamic = "force-dynamic";
 const VERSION = "2026-11-14-v4";
 const json = (data: unknown, status = 200) =>
@@ -325,6 +374,7 @@ async function handle(request: Request): Promise<Response> {
     if (path === "export" && request.method === "GET") {
       // These owner-scoped reads are independent. Avoid one network roundtrip
       // chain across every feature; any failed component still rejects export.
+      const db = database();
       const [
         notebooks,
         workspace,
@@ -334,6 +384,33 @@ async function handle(request: Request): Promise<Response> {
         chartLayouts,
         legacySyntheticArchive,
         requests,
+        phase3Identity,
+        phase3FoundingSoul,
+        graveyardScans,
+        graveyardOutcomes,
+        graveyardProfile,
+        graveyardDnaVectors,
+        soulInvalidationGates,
+        webSouls,
+        webSoulComments,
+        webSoulSaves,
+        postLikes,
+        follows,
+        contactSubmissions,
+        pollVotes,
+        searchHistory,
+        watchRegions,
+        profileMetadata,
+        formulaPins,
+        sessionsMeta,
+        emailVerification,
+        priceAlerts,
+        accountNotices,
+        ledgerCorrections,
+        marketScanJobs,
+        scanLineage,
+        soulMemoryObservations,
+        soulMemoryDailyState,
       ] = await Promise.all([
         notebookArchive(subject),
         records(subject),
@@ -342,12 +419,168 @@ async function handle(request: Request): Promise<Response> {
         exportSocial(subject),
         chartExport(subject),
         history(subject),
-        database()
+        db
           .prepare(
             "SELECT id,category,message,created_at FROM support_requests WHERE subject=?",
           )
           .bind(subject)
           .all(),
+        safeSelectAll(
+          db,
+          "SELECT * FROM phase3_profile_identity WHERE subject=?",
+          subject,
+        ),
+        safeSelectAll(
+          db,
+          "SELECT * FROM phase3_founding_souls WHERE subject=?",
+          subject,
+        ),
+        boundedSelectAll(
+          db,
+          "Graveyard scans",
+          "SELECT * FROM graveyard_scans WHERE user_id=? ORDER BY created_at DESC",
+          subject,
+        ),
+        boundedSelectAll(
+          db,
+          "Graveyard outcomes",
+          "SELECT * FROM graveyard_outcomes WHERE user_id=?",
+          subject,
+        ),
+        safeSelectAll(
+          db,
+          "SELECT * FROM user_graveyard_profile WHERE user_id=?",
+          subject,
+        ),
+        boundedSelectAll(
+          db,
+          "Graveyard DNA vectors",
+          "SELECT * FROM graveyard_dna_vectors WHERE user_id=? ORDER BY created_at DESC",
+          subject,
+        ),
+        boundedSelectAll(
+          db,
+          "Soul invalidation gates",
+          "SELECT * FROM soul_invalidation_gates WHERE author_subject=?",
+          subject,
+        ),
+        boundedSelectAll(
+          db,
+          "Published Web Souls",
+          "SELECT * FROM x51_web_souls WHERE author_subject=? ORDER BY created_at DESC",
+          subject,
+        ),
+        boundedSelectAll(
+          db,
+          "Web Soul comments",
+          "SELECT * FROM x51_web_soul_comments WHERE author_subject=? ORDER BY created_at DESC",
+          subject,
+        ),
+        boundedSelectAll(
+          db,
+          "Saved Web Souls",
+          "SELECT post_id,created_at FROM x51_web_soul_saves WHERE subject=? ORDER BY created_at DESC",
+          subject,
+        ),
+        boundedSelectAll(
+          db,
+          "Web Soul likes",
+          "SELECT post_id,created_at FROM v3_post_likes WHERE subject=? ORDER BY created_at DESC",
+          subject,
+        ),
+        boundedSelectAll(
+          db,
+          "Follow graph",
+          "SELECT * FROM x51_follows WHERE follower_subject=? OR target_subject=?",
+          subject,
+          subject,
+        ),
+        boundedSelectAll(
+          db,
+          "Contact submissions",
+          "SELECT id,category,name,email,message,created_at FROM contact_submissions WHERE subject=? ORDER BY created_at DESC",
+          subject,
+        ),
+        boundedSelectAll(
+          db,
+          "Poll votes",
+          "SELECT poll_id,choice,created_at,updated_at FROM x52_market_poll_votes WHERE subject=?",
+          subject,
+        ),
+        safeSelectAll(
+          db,
+          "SELECT * FROM x52_search_history WHERE subject=?",
+          subject,
+        ),
+        safeSelectAll(
+          db,
+          "SELECT * FROM x52_watch_regions WHERE subject=?",
+          subject,
+        ),
+        safeSelectAll(
+          db,
+          "SELECT * FROM x56_profile_metadata WHERE subject=?",
+          subject,
+        ),
+        boundedSelectAll(
+          db,
+          "Formula pins",
+          "SELECT formula_id,created_at FROM v3_formula_pins WHERE subject=?",
+          subject,
+        ),
+        boundedSelectAll(
+          db,
+          "Session metadata",
+          "SELECT device_label,created_at,last_seen_at FROM v3_session_meta WHERE user_id=?",
+          subject,
+        ),
+        safeSelectAll(
+          db,
+          "SELECT verified_email,verified_at,updated_at FROM v3_user_email_verification WHERE user_id=?",
+          subject,
+        ),
+        boundedSelectAll(
+          db,
+          "Price alerts",
+          "SELECT * FROM x1_price_alerts WHERE subject=?",
+          subject,
+        ),
+        boundedSelectAll(
+          db,
+          "Account notices",
+          "SELECT * FROM x1_account_notices WHERE subject=?",
+          subject,
+        ),
+        boundedSelectAll(
+          db,
+          "Ledger corrections",
+          "SELECT * FROM x1_ledger_corrections WHERE subject=?",
+          subject,
+        ),
+        boundedSelectAll(
+          db,
+          "Market scan jobs",
+          "SELECT * FROM x78_market_scan_jobs WHERE subject=?",
+          subject,
+        ),
+        boundedSelectAll(
+          db,
+          "Scan lineage",
+          "SELECT * FROM x9_scan_lineage WHERE subject=?",
+          subject,
+        ),
+        boundedSelectAll(
+          db,
+          "Soul Memory observations",
+          "SELECT * FROM x9_soul_memory_observations WHERE subject=?",
+          subject,
+        ),
+        boundedSelectAll(
+          db,
+          "Soul Memory daily state",
+          "SELECT * FROM x9_soul_memory_daily_state WHERE subject=?",
+          subject,
+        ),
       ]);
       return json({
         account: current,
@@ -359,6 +592,37 @@ async function handle(request: Request): Promise<Response> {
         chartLayouts,
         legacySyntheticArchive,
         requests: requests.results,
+        phase3Identity,
+        phase3FoundingSoul,
+        graveyard: {
+          profile: graveyardProfile,
+          scans: graveyardScans,
+          outcomes: graveyardOutcomes,
+          dnaVectors: graveyardDnaVectors,
+        },
+        soulInvalidationGates,
+        webSouls,
+        webSoulComments,
+        webSoulSaves,
+        postLikes,
+        follows,
+        contactSubmissions,
+        pollVotes,
+        searchHistory,
+        watchRegions,
+        profileMetadata,
+        formulaPins,
+        sessionsMeta,
+        emailVerification,
+        priceAlerts,
+        accountNotices,
+        ledgerCorrections,
+        marketScanJobs,
+        soulMemory: {
+          lineage: scanLineage,
+          observations: soulMemoryObservations,
+          dailyState: soulMemoryDailyState,
+        },
         notice:
           "Legacy synthetic archive is not market evidence. Export is private user data, not a research report.",
       });
@@ -393,7 +657,86 @@ async function handle(request: Request): Promise<Response> {
           400,
           "This account participates in private conversations. Deleting this account also removes the paired conversations and participant copies. Confirm shared-conversation deletion separately, or export before continuing.",
         );
+      // Discover existing optional tables before the single atomic batch so erasure is all-or-nothing.
+      const existingTables = await listExistingTables(db);
+      const actorHashKey = await sha256HexShort32(`u:${subject}`);
+      const hasWebSouls = existingTables.has("x51_web_souls");
+      const hasGraveyardScans = existingTables.has("graveyard_scans");
+      const extendedDeleteDefs: Array<[string, string, unknown[]]> = [
+        ["soul_invalidation_gates", "DELETE FROM soul_invalidation_gates WHERE author_subject=?", [subject]],
+        ["graveyard_dna_vectors", "DELETE FROM graveyard_dna_vectors WHERE user_id=?", [subject]],
+        [
+          "graveyard_outcomes",
+          hasGraveyardScans
+            ? "DELETE FROM graveyard_outcomes WHERE user_id=? OR scan_id IN (SELECT id FROM graveyard_scans WHERE user_id=?)"
+            : "DELETE FROM graveyard_outcomes WHERE user_id=?",
+          hasGraveyardScans ? [subject, subject] : [subject],
+        ],
+        ["graveyard_scans", "DELETE FROM graveyard_scans WHERE user_id=?", [subject]],
+        ["user_graveyard_profile", "DELETE FROM user_graveyard_profile WHERE user_id=?", [subject]],
+        ["phase3_profile_identity", "DELETE FROM phase3_profile_identity WHERE subject=?", [subject]],
+        ["phase3_founding_souls", "DELETE FROM phase3_founding_souls WHERE subject=?", [subject]],
+        ["contact_submissions", "DELETE FROM contact_submissions WHERE subject=?", [subject]],
+        [
+          "v3_post_likes",
+          hasWebSouls
+            ? "DELETE FROM v3_post_likes WHERE subject=? OR post_id IN (SELECT id FROM x51_web_souls WHERE author_subject=?)"
+            : "DELETE FROM v3_post_likes WHERE subject=?",
+          hasWebSouls ? [subject, subject] : [subject],
+        ],
+        [
+          "v3_post_views",
+          hasWebSouls
+            ? "DELETE FROM v3_post_views WHERE viewer_key=? OR post_id IN (SELECT id FROM x51_web_souls WHERE author_subject=?)"
+            : "DELETE FROM v3_post_views WHERE viewer_key=?",
+          hasWebSouls ? [actorHashKey, subject] : [actorHashKey],
+        ],
+        [
+          "v3_post_shares",
+          hasWebSouls
+            ? "DELETE FROM v3_post_shares WHERE actor_key=? OR post_id IN (SELECT id FROM x51_web_souls WHERE author_subject=?)"
+            : "DELETE FROM v3_post_shares WHERE actor_key=?",
+          hasWebSouls ? [actorHashKey, subject] : [actorHashKey],
+        ],
+        ["v3_formula_pins", "DELETE FROM v3_formula_pins WHERE subject=?", [subject]],
+        ["v3_auth_tokens", "DELETE FROM v3_auth_tokens WHERE user_id=?", [subject]],
+        ["v3_session_meta", "DELETE FROM v3_session_meta WHERE user_id=?", [subject]],
+        ["v3_user_email_verification", "DELETE FROM v3_user_email_verification WHERE user_id=?", [subject]],
+        [
+          "x51_web_soul_saves",
+          hasWebSouls
+            ? "DELETE FROM x51_web_soul_saves WHERE subject=? OR post_id IN (SELECT id FROM x51_web_souls WHERE author_subject=?)"
+            : "DELETE FROM x51_web_soul_saves WHERE subject=?",
+          hasWebSouls ? [subject, subject] : [subject],
+        ],
+        [
+          "x51_web_soul_comments",
+          hasWebSouls
+            ? "DELETE FROM x51_web_soul_comments WHERE author_subject=? OR post_id IN (SELECT id FROM x51_web_souls WHERE author_subject=?)"
+            : "DELETE FROM x51_web_soul_comments WHERE author_subject=?",
+          hasWebSouls ? [subject, subject] : [subject],
+        ],
+        ["x51_web_souls", "DELETE FROM x51_web_souls WHERE author_subject=?", [subject]],
+        ["x51_follows", "DELETE FROM x51_follows WHERE follower_subject=? OR target_subject=?", [subject, subject]],
+        ["x51_scan_reservations", "DELETE FROM x51_scan_reservations WHERE subject=?", [subject]],
+        ["x52_market_poll_votes", "DELETE FROM x52_market_poll_votes WHERE subject=?", [subject]],
+        ["x52_group_pins", "DELETE FROM x52_group_pins WHERE pinned_by=?", [subject]],
+        ["x52_search_history", "DELETE FROM x52_search_history WHERE subject=?", [subject]],
+        ["x52_watch_regions", "DELETE FROM x52_watch_regions WHERE subject=?", [subject]],
+        ["x56_profile_metadata", "DELETE FROM x56_profile_metadata WHERE subject=?", [subject]],
+        ["x78_market_scan_jobs", "DELETE FROM x78_market_scan_jobs WHERE subject=?", [subject]],
+        ["x1_price_alerts", "DELETE FROM x1_price_alerts WHERE subject=?", [subject]],
+        ["x1_account_notices", "DELETE FROM x1_account_notices WHERE subject=?", [subject]],
+        ["x1_ledger_corrections", "DELETE FROM x1_ledger_corrections WHERE subject=?", [subject]],
+        ["x9_scan_lineage", "DELETE FROM x9_scan_lineage WHERE subject=?", [subject]],
+        ["x9_soul_memory_observations", "DELETE FROM x9_soul_memory_observations WHERE subject=?", [subject]],
+        ["x9_soul_memory_daily_state", "DELETE FROM x9_soul_memory_daily_state WHERE subject=?", [subject]],
+      ];
+      const extendedStatements = extendedDeleteDefs
+        .filter(([table]) => existingTables.has(table))
+        .map(([, sql, params]) => db.prepare(sql).bind(...params));
       await db.batch([
+        ...extendedStatements,
         ...socialEraseStatements(subject),
         db
           .prepare("DELETE FROM x2_chart_layouts WHERE subject=?")

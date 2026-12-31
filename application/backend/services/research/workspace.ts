@@ -784,7 +784,7 @@ export function compactScanResultsForStorage(
             ? { metrics: compactMetricsForStorage(r.metrics) }
             : {}),
         } as ScanResult,
-        score: analysis.score,
+        score: analysis.score ?? -1,
         changePct: r.metrics?.changePct ?? -999,
       };
     })

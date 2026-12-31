@@ -3,6 +3,9 @@ declare namespace Cloudflare {
     DB?: D1Database;
     CF_VERSION_METADATA?: WorkerVersionMetadata;
     BUCKET?: R2Bucket;
+    MEDIA_BUCKET?: R2Bucket;
+    CF_ZONE_ID?: string;
+    CF_CACHE_PURGE_TOKEN?: string;
     /** Sole exchange market-data API secret (IndianAPI, server-only). */
     INDIA_API_KEY?: string;
     /** IndianAPI plan hostname (default: stock.indianapi.in). */

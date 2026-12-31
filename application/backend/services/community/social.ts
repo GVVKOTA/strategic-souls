@@ -966,7 +966,7 @@ export async function mutateSocial(
     const [remainingThread, remainingNotifs] = await Promise.all([
       db
         .prepare(
-          "SELECT count(*) AS n FROM x2_messages x WHERE x.conversation_id=? AND x.sender<>? AND x.created_at>COALESCE((SELECT v.read_at FROM x2_conversation_views v WHERE v.conversation_id=? AND v.subject=?),'')",
+          "SELECT count(*) AS n FROM x2_messages x WHERE x.conversation_id=? AND x.sender<>? AND x.retracted_at IS NULL AND x.created_at>COALESCE((SELECT v.read_at FROM x2_conversation_views v WHERE v.conversation_id=? AND v.subject=?),'')",
         )
         .bind(c.id, subject, c.id, subject)
         .first<{ n: number }>(),

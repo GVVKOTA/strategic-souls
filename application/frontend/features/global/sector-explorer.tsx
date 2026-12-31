@@ -256,6 +256,7 @@ export default function SectorExplorer({
       window.clearInterval(timer);
     };
   }, [data?.asOf]);
+  const [rotationError, setRotationError] = useState<string | null>(null);
   useEffect(() => {
     const ctrl = new AbortController();
     void api<{ rotationMatrix?: SilentMoneyRotationMatrix | null }>(
@@ -266,9 +267,15 @@ export default function SectorExplorer({
       .then((res) => {
         if (!ctrl.signal.aborted && res.rotationMatrix) {
           setRotationMatrix(res.rotationMatrix);
+          setRotationError(null);
         }
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (ctrl.signal.aborted || (err as Error)?.name === "AbortError") return;
+        setRotationError(
+          "Sector rotation matrix is temporarily unavailable. Refresh to retry.",
+        );
+      });
     return () => ctrl.abort();
   }, []);
   useEffect(() => {
@@ -417,7 +424,9 @@ export default function SectorExplorer({
     );
   const activeQuotes =
     groups === industryGroups ? industryQuotes : sectorQuotes;
-  const hasLiveQuotes = activeQuotes.some(({ quality }) => quality === "LIVE");
+  const hasDailyCloseQuotes = activeQuotes.some(
+    ({ quality }) => quality === "DAILY_CLOSE",
+  );
   const hasDelayedQuotes = activeQuotes.some(
     ({ quality }) => quality === "DELAYED",
   );
@@ -426,8 +435,8 @@ export default function SectorExplorer({
     .map(({ latestDate }) => latestDate ?? "")
     .sort()
     .at(-1);
-  const feedStatusText = hasLiveQuotes
-    ? "Live NSE quotes"
+  const feedStatusText = hasDailyCloseQuotes
+    ? "NSE EOD quotes"
     : hasDelayedQuotes
       ? "Delayed NSE quotes"
       : "Last cached session";
@@ -443,7 +452,7 @@ export default function SectorExplorer({
             <span className="p5-kicker">
               Silent Money Rotation Matrix · 5D Thrust vs 20D RS (Nifty 50)
             </span>
-            <h3 className="p5-title">Institutional Sector Rotation Quadrants</h3>
+            <h3 className="p5-title">Sector Rotation Quadrants</h3>
           </div>
           {rotationMatrix?.tradeDate && (
             <span className="p5-pill is-muted ve-tabular">
@@ -452,8 +461,9 @@ export default function SectorExplorer({
           )}
         </div>
         {!rotationMatrix || rotationMatrix.status !== "READY" ? (
-          <p className="x1-caption" style={{ margin: "6px 0 0" }}>
-            {rotationMatrix?.note ??
+          <p className="x1-caption" role={rotationError ? "alert" : undefined} style={{ margin: "6px 0 0" }}>
+            {rotationError ??
+              rotationMatrix?.note ??
               "Loading sector breadth thrust and relative strength from D1 EOD indicators…"}
           </p>
         ) : (

@@ -10,7 +10,7 @@ import { NIFTY_50_BY_ID } from "../../src/lib/nifty50-universe";
 import { registryInstrument } from "../services/market-data/instrument-registry";
 
 export const PORTFOLIO_RISK_DISCLAIMER =
-  "Educational historical sensitivity & correlation study from D1 EOD closes · Not investment advice, risk guarantee, or portfolio recommendation.";
+  "Educational correlation study from D1 EOD closes & illustrative static macro scenario assumptions (not empirical regression betas) · Not investment advice, risk guarantee, or portfolio recommendation.";
 
 export type PortfolioHoldingWeightInput = {
   readonly symbol: string;
@@ -64,6 +64,7 @@ export type MacroStressScenarioReport = {
   readonly id: MacroStressScenarioId;
   readonly label: string;
   readonly shockBadge: string;
+  readonly assumptionBasis: "ILLUSTRATIVE_STATIC_SCENARIO";
   readonly portfolioImpactPct: number;
   readonly cushionCount: number;
   readonly amplifyCount: number;
@@ -289,41 +290,41 @@ function holdingSensitivityForScenario(
       return {
         sector,
         sensitivityPct: 4.8,
-        rationale: "Upstream crude realizations historically benefit from higher Brent.",
+        rationale: "Illustrative scenario assumption (not empirical regression): upstream crude exposure modeled as positively sensitive to higher Brent.",
       };
     }
     if (key === "NSE:RELIANCE") {
       return {
         sector,
         sensitivityPct: 1.6,
-        rationale: "Integrated O2C & upstream hedges partially cushion crude spikes.",
+        rationale: "Illustrative scenario assumption: integrated O2C & upstream business modeled as partial cushion during crude spikes.",
       };
     }
     if (key === "NSE:ASIANPAINT" || key === "NSE:INDIGO") {
       return {
         sector,
         sensitivityPct: -4.2,
-        rationale: "Direct crude/ATF feedstock cost sensitivity amplifies downside.",
+        rationale: "Illustrative scenario assumption: crude/ATF feedstock cost sensitivity modeled as downside amplifier.",
       };
     }
     if (s.includes("auto") || s.includes("materials") || s.includes("consumer")) {
       return {
         sector,
         sensitivityPct: -1.8,
-        rationale: "Input/freight inflation historically compresses domestic margins.",
+        rationale: "Illustrative scenario assumption: input/freight cost pressure modeled as domestic margin headwind.",
       };
     }
     if (s.includes("information technology") || s.includes("pharma")) {
       return {
         sector,
         sensitivityPct: 0.4,
-        rationale: "Export revenue mix historically cushions domestic crude shocks.",
+        rationale: "Illustrative scenario assumption: export revenue mix modeled as low direct crude sensitivity.",
       };
     }
     return {
       sector,
       sensitivityPct: -1.2,
-      rationale: "Macro current-account & inflation sensitivity.",
+      rationale: "Illustrative scenario assumption: broad macro current-account & inflation sensitivity.",
     };
   }
 
@@ -332,34 +333,34 @@ function holdingSensitivityForScenario(
       return {
         sector,
         sensitivityPct: 2.9,
-        rationale: "USD-denominated export billings historically cushion INR depreciation.",
+        rationale: "Illustrative scenario assumption: USD-denominated export billings modeled as partial cushion on INR depreciation.",
       };
     }
     if (s.includes("pharma") || key === "MCX:GOLD" || key === "MCX:SILVER") {
       return {
         sector,
         sensitivityPct: 2.1,
-        rationale: "US export/dollar-linked pricing provides historical currency cushion.",
+        rationale: "Illustrative scenario assumption: export/dollar-linked pricing modeled as currency cushion.",
       };
     }
     if (key === "NSE:INDIGO" || key === "NSE:ASIANPAINT") {
       return {
         sector,
         sensitivityPct: -2.6,
-        rationale: "Imported fuel/lease and raw-material costs amplify INR weakness.",
+        rationale: "Illustrative scenario assumption: imported fuel/lease and raw-material costs modeled as INR weakness headwind.",
       };
     }
     if (s.includes("financial") || s.includes("bank")) {
       return {
         sector,
         sensitivityPct: -1.6,
-        rationale: "FII outflow & domestic liquidity sensitivity during rupee pressure.",
+        rationale: "Illustrative scenario assumption: foreign-flow & domestic liquidity sensitivity modeled under rupee pressure.",
       };
     }
     return {
       sector,
       sensitivityPct: -0.6,
-      rationale: "Mixed domestic cost vs export offset.",
+      rationale: "Illustrative scenario assumption: mixed domestic cost vs export offset.",
     };
   }
 
@@ -368,34 +369,34 @@ function holdingSensitivityForScenario(
       return {
         sector,
         sensitivityPct: -3.2,
-        rationale: "Long-duration tech multiples historically compress on US yield spikes.",
+        rationale: "Illustrative scenario assumption: long-duration equity multiples modeled as sensitive to higher US yields.",
       };
     }
     if (s.includes("financial") || s.includes("bank")) {
       return {
         sector,
         sensitivityPct: -2.1,
-        rationale: "Global rate repricing weighs on FII bank flows.",
+        rationale: "Illustrative scenario assumption: global rate repricing modeled as foreign-flow headwind.",
       };
     }
     if (s.includes("consumer staples") || s.includes("utilities") || s.includes("pharma")) {
       return {
         sector,
         sensitivityPct: 0.6,
-        rationale: "Defensive domestic cash flows historically cushion rate shocks.",
+        rationale: "Illustrative scenario assumption: defensive domestic cash-flow sectors modeled as lower rate sensitivity.",
       };
     }
     if (s.includes("metal")) {
       return {
         sector,
         sensitivityPct: -1.9,
-        rationale: "Stronger USD & global growth tightening pressure LME metals.",
+        rationale: "Illustrative scenario assumption: stronger USD & global growth tightening modeled as metals headwind.",
       };
     }
     return {
       sector,
       sensitivityPct: -1.3,
-      rationale: "Equity discount-rate sensitivity.",
+      rationale: "Illustrative scenario assumption: broad equity discount-rate sensitivity.",
     };
   }
 
@@ -404,27 +405,27 @@ function holdingSensitivityForScenario(
     return {
       sector,
       sensitivityPct: -2.6,
-      rationale: "Historically lower beta (~0.5–0.6×) cushions broad index drawdowns.",
+      rationale: "Illustrative scenario assumption (static defensive tier, not computed empirical beta): modeled with muted index drawdown sensitivity.",
     };
   }
   if (key === "MCX:GOLD") {
     return {
       sector,
       sensitivityPct: 1.5,
-      rationale: "Safe-haven bullion historically cushions equity drawdown regimes.",
+      rationale: "Illustrative scenario assumption: bullion modeled as defensive offset during equity drawdowns.",
     };
   }
   if (s.includes("metal") || s.includes("financial") || s.includes("conglomerate") || key === "NSE:INDIGO") {
     return {
       sector,
       sensitivityPct: -6.4,
-      rationale: "Higher historical beta (~1.2–1.3×) amplifies broad Nifty drawdowns.",
+      rationale: "Illustrative scenario assumption (static cyclical tier, not computed empirical beta): modeled with amplified broad-index drawdown sensitivity.",
     };
   }
   return {
     sector,
     sensitivityPct: -4.8,
-    rationale: "Tracks benchmark Nifty 50 drawdown (~1.0× beta).",
+    rationale: "Illustrative scenario assumption (static benchmark tier, not computed empirical beta): modeled near broad Nifty 50 drawdown.",
   };
 }
 
@@ -445,7 +446,8 @@ const STRESS_SCENARIO_DEFS: readonly {
 
 /**
  * Computes educational 1-tap Macro Stress Sliders for private My Portfolio.
- * Highlights which holdings historically CUSHION vs AMPLIFY each macro shock.
+ * Uses illustrative static sector assumptions (not empirical regression betas)
+ * to highlight which holdings may CUSHION vs AMPLIFY each macro shock.
  */
 export function computeMacroStressScenarios(
   holdings: readonly PortfolioHoldingWeightInput[],
@@ -466,6 +468,7 @@ export function computeMacroStressScenarios(
       id: def.id,
       label: def.label,
       shockBadge: def.shockBadge,
+      assumptionBasis: "ILLUSTRATIVE_STATIC_SCENARIO" as const,
       portfolioImpactPct: 0,
       cushionCount: 0,
       amplifyCount: 0,
@@ -513,6 +516,7 @@ export function computeMacroStressScenarios(
       id: def.id,
       label: def.label,
       shockBadge: def.shockBadge,
+      assumptionBasis: "ILLUSTRATIVE_STATIC_SCENARIO" as const,
       portfolioImpactPct: round2(weightedImpact),
       cushionCount,
       amplifyCount,

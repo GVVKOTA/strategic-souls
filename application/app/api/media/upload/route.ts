@@ -125,7 +125,7 @@ export async function POST(request: Request): Promise<Response> {
       );
     }
     const runtimeEnv = env as unknown as Record<string, unknown>;
-    const bucket = runtimeEnv.MEDIA_BUCKET as
+    const bucket = (runtimeEnv.MEDIA_BUCKET ?? runtimeEnv.BUCKET) as
       | { put?: (key: string, value: Uint8Array, opts?: unknown) => Promise<unknown> }
       | undefined;
     if (!bucket || typeof bucket.put !== "function") {

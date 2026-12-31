@@ -253,6 +253,7 @@ export default function Strategy({
   const [phase5BiasMirror, setPhase5BiasMirror] =
     useState<RegimeBiasMirrorReceipt | null>(null);
   const [phase5FastMs, setPhase5FastMs] = useState<number | null>(null);
+  const [phase5Error, setPhase5Error] = useState<string | null>(null);
   const [sectorFilter, setSectorFilter] = useState<string | null>(() =>
     normalizeSectorFilterKey(initialSectorFilter),
   );
@@ -263,9 +264,15 @@ export default function Strategy({
       timeoutMs: 12_000,
     })
       .then((res) => {
-        if (!ctrl.signal.aborted && res.regime) setMarketRegime(res.regime);
+        if (!ctrl.signal.aborted && res.regime) {
+          setMarketRegime(res.regime);
+          setPhase5Error(null);
+        }
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (ctrl.signal.aborted || (err as Error)?.name === "AbortError") return;
+        setPhase5Error("Market regime context is temporarily unavailable.");
+      });
     if (authenticated) {
       void api<{
         regime?: MarketRegimeSnapshot | null;
@@ -282,8 +289,15 @@ export default function Strategy({
           if (Array.isArray(res.ghostTwins)) {
             setPhase5GhostTwins(res.ghostTwins);
           }
+          setPhase5Error(null);
         })
-        .catch(() => {});
+        .catch((err) => {
+          if (ctrl.signal.aborted || (err as Error)?.name === "AbortError")
+            return;
+          setPhase5Error(
+            "Private forensic context could not be loaded. Run a scan or refresh to retry.",
+          );
+        });
     }
     return () => ctrl.abort();
   }, [authenticated]);
@@ -483,7 +497,7 @@ export default function Strategy({
     initialUniversePreset,
     initialClassic.formula,
   ]);
-  // Fetch live Nifty 50 match counts for One-Tap Daily Featured Scans
+  // Fetch EOD Nifty 50 match counts for One-Tap Daily Featured Scans
   useEffect(() => {
     const ctrl = new AbortController();
     void api<{
@@ -507,7 +521,12 @@ export default function Strategy({
           setFeaturedScans(res.featured.items);
         }
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (ctrl.signal.aborted || (err as Error)?.name === "AbortError") return;
+        setPhase5Error((prev) =>
+          prev || "Daily featured scan counts are temporarily unavailable.",
+        );
+      });
     return () => ctrl.abort();
   }, []);
   // Persist current Strategy draft across reloads and guest sign-in handoff
@@ -671,7 +690,15 @@ export default function Strategy({
           }
         }
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (!alive || ctrl.signal.aborted || (err as Error)?.name === "AbortError")
+          return;
+        setScanError(
+          err instanceof Error
+            ? err.message
+            : "Could not check pending scan job status.",
+        );
+      });
     return () => {
       alive = false;
       ctrl.abort();
@@ -1409,7 +1436,7 @@ export default function Strategy({
       setScanErrorRetryable(false);
       setScanError(
         discoverQuery.trim()
-          ? "Click Build to compile your Discover query into a verified rule before running."
+          ? "Click Build to compile your Discover query into a runnable rule before running."
           : "Enter a setup description and click Build first.",
       );
       return;
@@ -2454,7 +2481,7 @@ export default function Strategy({
                       style={{ marginTop: 8 }}
                     >
                       Requires OHLC data — IndianAPI daily history provides
-                      Close + Volume only. Select a Close/Volume rule for live
+                      Close + Volume only. Select a Close/Volume rule for EOD
                       scans on the current plan.
                     </div>
                   )}
@@ -2570,7 +2597,7 @@ export default function Strategy({
                                 discoverQueryTrimmed &&
                               !discoverBlueprint.supported
                               ? "Rephrase your query using supported indicators and click Build to generate a runnable rule."
-                              : "Click Build to compile this description into a verified rule before running."
+                              : "Click Build to compile this description into a runnable rule before running."
                             : "Describe your setup or pick an example above, then click Build."}
                         </p>
                       )}
@@ -2602,7 +2629,7 @@ export default function Strategy({
                                   Requires OHLC data — IndianAPI daily history
                                   provides Close + Volume only, so OHLC
                                   indicators (ATR, ADX, High/Low breakouts,
-                                  Stochastic) evaluate as unavailable on live
+                                  Stochastic) evaluate as unavailable on EOD
                                   Nifty 50 scans.
                                 </div>
                               )}
@@ -3484,7 +3511,7 @@ export default function Strategy({
                                   }
                                 >
                                   <option value="score_desc">
-                                    Sort: Conviction Score
+                                    Sort: Rule Alignment (educational)
                                   </option>
                                   <option value="move_desc">
                                     Sort: 1D Move %
@@ -3722,16 +3749,19 @@ export default function Strategy({
                                       typeof m?.low20 === "number" &&
                                       typeof m?.high20 === "number" &&
                                       typeof m?.rangePosPct === "number";
+                                    const scoreVal = analysis.score ?? 0;
                                     const scoreTone =
-                                      analysis.score >= 75
+                                      scoreVal >= 75
                                         ? "is-strong"
-                                        : analysis.score >= 55
+                                        : scoreVal >= 55
                                           ? "is-mid"
                                           : "is-cautious";
-                                    const breakdownTooltip = analysis.breakdown
-                                      .volumeRenormalized
-                                      ? `Signal Strength ${analysis.score}/100 (re-normalized) · Rule ${analysis.breakdown.triggerStrength}/40 · Vol: N/A · Range & Trend ${analysis.breakdown.rangeTrendAlignment}/30`
-                                      : `Signal Strength ${analysis.score}/100 · Rule ${analysis.breakdown.triggerStrength}/40 · Volume ${analysis.breakdown.volumeConfirmation}/30 · Range & Trend ${analysis.breakdown.rangeTrendAlignment}/30`;
+                                    const breakdownTooltip =
+                                      analysis.score === null
+                                        ? "Insufficient verified indicator data"
+                                        : analysis.breakdown.volumeRenormalized
+                                          ? `Rule Alignment ${analysis.score}/100 (educational, re-normalized) · Rule ${analysis.breakdown.triggerStrength}/40 · Vol: N/A · Range & Trend ${analysis.breakdown.rangeTrendAlignment}/30`
+                                          : `Rule Alignment ${analysis.score}/100 (educational) · Rule ${analysis.breakdown.triggerStrength}/40 · Volume ${analysis.breakdown.volumeConfirmation}/30 · Range & Trend ${analysis.breakdown.rangeTrendAlignment}/30`;
                                     return (
                                       <tr
                                         key={`tbl-${item.instrumentId}`}
@@ -3786,7 +3816,7 @@ export default function Strategy({
                                             }
                                           >
                                             <span className="ve-conviction-val">
-                                              {analysis.score}/100
+                                              {analysis.score !== null ? `${analysis.score}/100` : "Insufficient data"}
                                             </span>
                                             <span
                                               className="ve-conviction-track"
@@ -3795,7 +3825,7 @@ export default function Strategy({
                                               <span
                                                 className={`ve-conviction-fill ${scoreTone}`}
                                                 style={{
-                                                  width: `${Math.max(6, Math.min(100, analysis.score))}%`,
+                                                  width: `${analysis.score !== null ? Math.max(6, Math.min(100, analysis.score)) : 0}%`,
                                                 }}
                                               />
                                             </span>
@@ -3977,16 +4007,19 @@ export default function Strategy({
                                   typeof m?.low20 === "number" &&
                                   typeof m?.high20 === "number" &&
                                   typeof m?.rangePosPct === "number";
+                                const scoreVal = analysis.score ?? 0;
                                 const scoreTone =
-                                  analysis.score >= 75
+                                  scoreVal >= 75
                                     ? "is-strong"
-                                    : analysis.score >= 55
+                                    : scoreVal >= 55
                                       ? "is-mid"
                                       : "is-cautious";
-                                const breakdownTooltip = analysis.breakdown
-                                  .volumeRenormalized
-                                  ? `Signal Strength ${analysis.score}/100 (re-normalized) · Rule ${analysis.breakdown.triggerStrength}/40 · Vol: N/A · Range & Trend ${analysis.breakdown.rangeTrendAlignment}/30`
-                                  : `Signal Strength ${analysis.score}/100 · Rule ${analysis.breakdown.triggerStrength}/40 · Volume ${analysis.breakdown.volumeConfirmation}/30 · Range & Trend ${analysis.breakdown.rangeTrendAlignment}/30`;
+                                const breakdownTooltip =
+                                  analysis.score === null
+                                    ? "Insufficient verified indicator data"
+                                    : analysis.breakdown.volumeRenormalized
+                                      ? `Rule Alignment ${analysis.score}/100 (educational, re-normalized) · Rule ${analysis.breakdown.triggerStrength}/40 · Vol: N/A · Range & Trend ${analysis.breakdown.rangeTrendAlignment}/30`
+                                      : `Rule Alignment ${analysis.score}/100 (educational) · Rule ${analysis.breakdown.triggerStrength}/40 · Volume ${analysis.breakdown.volumeConfirmation}/30 · Range & Trend ${analysis.breakdown.rangeTrendAlignment}/30`;
                                 return (
                                   <article
                                     key={item.instrumentId}
@@ -4063,7 +4096,7 @@ export default function Strategy({
                                         }
                                       >
                                         <span className="ve-conviction-val">
-                                          {analysis.score}/100
+                                          {analysis.score !== null ? `${analysis.score}/100` : "Insufficient data"}
                                         </span>
                                         <span
                                           className="ve-conviction-track"
@@ -4072,7 +4105,7 @@ export default function Strategy({
                                           <span
                                             className={`ve-conviction-fill ${scoreTone}`}
                                             style={{
-                                              width: `${Math.max(6, Math.min(100, analysis.score))}%`,
+                                              width: `${analysis.score !== null ? Math.max(6, Math.min(100, analysis.score)) : 0}%`,
                                             }}
                                           />
                                         </span>
@@ -4082,7 +4115,7 @@ export default function Strategy({
                                       <div
                                         className="ve-score-breakdown"
                                         role="region"
-                                        aria-label="Signal strength score breakdown"
+                                        aria-label="Rule alignment score breakdown"
                                       >
                                         <span>
                                           Rule{" "}
@@ -4518,20 +4551,27 @@ export default function Strategy({
                                   <strong>{item.symbol.replace(/^NSE:/, "")}</strong>
                                   <span className="p5-stress-meta">
                                     {item.sector} ·{" "}
-                                    {item.score >= 70
-                                      ? "High Alignment"
-                                      : item.score >= 45
-                                        ? "Moderate"
-                                        : "Developing"}
+                                    {item.score === null
+                                      ? "Insufficient data"
+                                      : item.score >= 70
+                                        ? "High Alignment"
+                                        : item.score >= 45
+                                          ? "Moderate"
+                                          : "Developing"}
                                   </span>
                                 </div>
                                 <strong className="ve-tabular">
-                                  {item.score}/100
+                                  {item.score !== null ? `${item.score}/100` : "—"}
                                 </strong>
                               </div>
                             ))}
                           </div>
                         </div>
+                      )}
+                      {phase5Error && (
+                        <p className="x1-caption" role="status" style={{ margin: "6px 0" }}>
+                          {phase5Error}
+                        </p>
                       )}
                       {authenticated && (
                         <div className="p5-card">

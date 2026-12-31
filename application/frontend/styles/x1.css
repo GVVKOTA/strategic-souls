@@ -1870,7 +1870,8 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  z-index: 150;
+  z-index: 220;
+  margin: 0;
   background: var(--x1-surface-3);
   border: 1px solid var(--x1-divider-strong);
   border-radius: 8px;
@@ -1879,6 +1880,12 @@
   box-shadow: 0 12px 45px rgb(var(--x1-shadow-rgb) / 0.35);
   color: var(--x1-text-primary);
   font-size: 12px;
+}
+.x1-toast:popover-open {
+  position: fixed;
+  inset: auto auto 30px calc(50% + 100px);
+  transform: translateX(-50%);
+  margin: 0;
 }
 .x1-toast-error {
   background: var(--x1-surface-3);
@@ -2676,6 +2683,9 @@
     padding: 12px 14px;
     font-size: 12px;
   }
+  .x1-toast:popover-open {
+    inset: auto auto calc(82px + env(safe-area-inset-bottom)) 50%;
+  }
   .x1-toast button {
     min-height: 44px;
   }
@@ -2701,7 +2711,7 @@
     font-size: 18px;
   }
 }
-@media (max-width: 359px) {
+@media (max-width: 360px) {
   .x1-main {
     padding-left: 14px;
     padding-right: 14px;

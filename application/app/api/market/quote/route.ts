@@ -3,13 +3,18 @@ import { DEFAULT_EIGHT_CARD_IDS } from "../../../../backend/services/market-data
 import {
   canAccessExchangeMarketData,
   getMarketQuotes,
+  isPublicExchangeRedistributionEnabled,
   resolveMarketSymbol,
   type MarketQuote,
 } from "../../../../src/lib/marketData";
 
 export const dynamic = "force-dynamic";
-const HEADERS = {
+const PUBLIC_HEADERS = {
   "Cache-Control": "public, max-age=60, s-maxage=300",
+  "X-Content-Type-Options": "nosniff",
+};
+const PRIVATE_HEADERS = {
+  "Cache-Control": "private, no-store",
   "X-Content-Type-Options": "nosniff",
 };
 
@@ -39,16 +44,16 @@ function toQuoteDto(q: MarketQuote) {
     expiry: q.expiry ?? null,
     exchangeTimestampUTC: q.marketTimeUTC,
     retrievalTimestampUTC: q.retrievedAtUTC,
-    latestDate: q.marketTimeUTC.slice(0, 10),
+    latestDate: q.marketTimeUTC ? q.marketTimeUTC.slice(0, 10) : null,
     marketState: q.marketState,
-    isLive: q.isLive,
+    isLive: false,
     cached: q.cached,
     stale: q.stale,
-    quality: q.isLive
-      ? "VERIFIED_REAL_LIVE"
-      : q.marketState === "CLOSED" || q.stale
+    quality: q.stale
+      ? "REAL_BUT_STALE"
+      : q.marketState === "CLOSED" || q.marketState === "HOLIDAY"
         ? "MARKET_CLOSED_LAST"
-        : "VERIFIED_REAL_DELAYED",
+        : "PUBLISHED_EOD",
     sourceMode: "INDIANAPI_PRIVATE",
     provider: q.source,
     attribution: { label: q.source, url: "https://indianapi.in/" },
@@ -56,9 +61,7 @@ function toQuoteDto(q: MarketQuote) {
     lineage: q.lineage,
     freshnessReason: q.stale
       ? "Last cached IndianAPI close."
-      : q.isLive
-        ? "Live IndianAPI quote."
-        : "Latest IndianAPI quote.",
+      : "Cached IndianAPI EOD snapshot.",
   };
 }
 
@@ -74,11 +77,15 @@ export async function GET(request: Request): Promise<Response> {
     if (ids.length > 100) {
       return Response.json(
         { error: "Request at most 100 instruments per quote query." },
-        { status: 400, headers: HEADERS },
+        { status: 400, headers: PRIVATE_HEADERS },
       );
     }
 
     const user = await getAuthenticatedUser(request).catch(() => null);
+    const hasSessionCookie = /\b__ss_session=/.test(request.headers.get("cookie") ?? "");
+    const publicCacheable =
+      isPublicExchangeRedistributionEnabled() && !user && !hasSessionCookie;
+    const responseHeaders = publicCacheable ? PUBLIC_HEADERS : PRIVATE_HEADERS;
     if (!canAccessExchangeMarketData(Boolean(user)).allowed) {
       return Response.json(
         {
@@ -88,7 +95,7 @@ export async function GET(request: Request): Promise<Response> {
           message: "Sign in to view IndianAPI exchange quotes (public exchange redistribution is disabled).",
           quotes: [],
         },
-        { status: 200, headers: HEADERS },
+        { status: 200, headers: PRIVATE_HEADERS },
       );
     }
 
@@ -112,7 +119,7 @@ export async function GET(request: Request): Promise<Response> {
         source: "IndianAPI",
         quotes,
       },
-      { status: 200, headers: HEADERS },
+      { status: 200, headers: responseHeaders },
     );
   } catch {
     return Response.json(
@@ -120,7 +127,7 @@ export async function GET(request: Request): Promise<Response> {
         error: "Market quote service temporarily unavailable.",
         serverTimestampUTC: new Date().toISOString(),
       },
-      { status: 503, headers: HEADERS },
+      { status: 503, headers: PRIVATE_HEADERS },
     );
   }
 }

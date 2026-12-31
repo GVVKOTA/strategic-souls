@@ -1,6 +1,6 @@
 /**
  * Strategic Souls — Phase 5.2 & 5.3 Deterministic Forensic Engine.
- * - Precomputed `eod_indicators` fast scan path (<20ms) + Nearest Misses (top-3 closest symbols)
+ * - Precomputed `eod_indicators` fast scan path + Nearest Misses (top-3 closest symbols)
  * - 6-Factor Market DNA Vector (EMA slope, RSI z-score, Rel Vol, ATR%, 52W High dist, Sector RS)
  * - Ghost Twins (pure TypeScript cosine + weighted Euclidean similarity strictly on user's private Graveyard)
  * - Top-8 Educational Setup Alignment Score (zero Buy/Sell, permanent educational framing)
@@ -13,12 +13,12 @@ export const SOUL_SCAN_EDUCATIONAL_DISCLAIMER =
   "Educational forensic metrics from historical EOD data only · Not investment advice or trade recommendations.";
 
 export type SixFactorDnaVector = {
-  readonly emaSlope: number; // (ema20 - ema50) / ema50 * 100
-  readonly rsiZScore: number; // (rsi14 - 50) / 15
-  readonly relativeVolume: number; // volRatio20d (clamped [0, 5])
-  readonly atrPct: number; // atrPct (clamped [0, 12])
-  readonly dist52wHighPct: number; // negative % from 52W high (clamped [-60, 0])
-  readonly sectorRs: number; // rs20dVsNifty (clamped [-25, 25])
+  readonly emaSlope: number | null; // (ema20 - ema50) / ema50 * 100
+  readonly rsiZScore: number | null; // (rsi14 - 50) / 15
+  readonly relativeVolume: number | null; // volRatio20d (clamped [0, 5])
+  readonly atrPct: number | null; // atrPct (clamped [0, 12])
+  readonly dist52wHighPct: number | null; // negative % from 52W high (clamped [-60, 0])
+  readonly sectorRs: number | null; // rs20dVsNifty (clamped [-25, 25])
 };
 
 export type HistoricalDnaRecord = {
@@ -49,7 +49,8 @@ export type GhostTwinMatch = {
 };
 
 export type SetupAlignmentResult = {
-  readonly score: number; // 0-100 transparent educational alignment
+  readonly score: number | null; // 0-100 transparent educational alignment; null if no DNA inputs available
+  readonly status: "READY" | "INSUFFICIENT";
   readonly regimeState: MarketRegimeState | null;
   readonly factors: readonly {
     readonly key: string;
@@ -106,27 +107,27 @@ export function buildSixFactorDnaVector(
     Number.isFinite(row.ema50) &&
     row.ema50 > 0
       ? round2(clamp(((row.ema20 - row.ema50) / row.ema50) * 100, -25, 25))
-      : 0;
+      : null;
   const rsiZScore =
     row.rsi14 !== null && Number.isFinite(row.rsi14)
       ? round2(clamp((row.rsi14 - 50) / 15, -3.5, 3.5))
-      : 0;
+      : null;
   const relativeVolume =
     row.volRatio20d !== null && Number.isFinite(row.volRatio20d)
       ? round2(clamp(row.volRatio20d, 0, 5))
-      : 1;
+      : null;
   const atrPct =
     row.atrPct !== null && Number.isFinite(row.atrPct)
       ? round2(clamp(row.atrPct, 0, 12))
-      : 1.8;
+      : null;
   const dist52wHighPct =
     row.dist52wHighPct !== null && Number.isFinite(row.dist52wHighPct)
       ? round2(clamp(row.dist52wHighPct, -60, 0))
-      : -10;
+      : null;
   const sectorRs =
     row.rs20dVsNifty !== null && Number.isFinite(row.rs20dVsNifty)
       ? round2(clamp(row.rs20dVsNifty, -25, 25))
-      : 0;
+      : null;
 
   return {
     emaSlope,
@@ -155,22 +156,44 @@ export function computeDnaSimilarity(
   similarityPct: number;
   cosineSimilarity: number;
   euclideanDistance: number;
+  comparableFactors: number;
 } {
   let dot = 0;
   let normA = 0;
   let normB = 0;
   let sqDist = 0;
   let weightSum = 0;
+  let comparableFactors = 0;
 
   for (const [key, scale, weight] of FACTOR_SCALES) {
-    const va = (a[key] / scale) * Math.sqrt(weight);
-    const vb = (b[key] / scale) * Math.sqrt(weight);
+    const rawA = a[key];
+    const rawB = b[key];
+    if (
+      rawA === null ||
+      rawB === null ||
+      !Number.isFinite(rawA) ||
+      !Number.isFinite(rawB)
+    ) {
+      continue;
+    }
+    const va = (rawA / scale) * Math.sqrt(weight);
+    const vb = (rawB / scale) * Math.sqrt(weight);
     dot += va * vb;
     normA += va * va;
     normB += vb * vb;
-    const diff = (a[key] - b[key]) / scale;
+    const diff = (rawA - rawB) / scale;
     sqDist += weight * diff * diff;
     weightSum += weight;
+    comparableFactors += 1;
+  }
+
+  if (weightSum <= 0 || comparableFactors === 0) {
+    return {
+      similarityPct: 0,
+      cosineSimilarity: 0,
+      euclideanDistance: 0,
+      comparableFactors: 0,
+    };
   }
 
   const cosine =
@@ -185,6 +208,7 @@ export function computeDnaSimilarity(
     similarityPct: round2(blended),
     cosineSimilarity: round2(cosine),
     euclideanDistance: round2(euclid),
+    comparableFactors,
   };
 }
 
@@ -207,6 +231,7 @@ export function findGhostTwins(
   for (const rec of privateHistory) {
     if (options.excludeScanId && rec.scanId === options.excludeScanId) continue;
     const sim = computeDnaSimilarity(queryVector, rec.vector);
+    if (sim.comparableFactors === 0) continue;
     // Modest +4 bonus if recorded in the same macro regime (capped at 100)
     const regimeBonus =
       options.currentRegime && rec.regimeState === options.currentRegime ? 4 : 0;
@@ -242,19 +267,33 @@ export function computeSetupAlignmentScore(
   vector: SixFactorDnaVector,
   regimeState: MarketRegimeState | null,
 ): SetupAlignmentResult {
-  const trendScore = clamp(50 + vector.emaSlope * 6, 0, 100);
+  const trendScore =
+    vector.emaSlope !== null ? clamp(50 + vector.emaSlope * 6, 0, 100) : null;
   // Balanced RSI (50-65) scores higher than severely stretched RSI (>78)
-  const rsiRaw = 50 + vector.rsiZScore * 15;
+  const rsiRaw =
+    vector.rsiZScore !== null ? 50 + vector.rsiZScore * 15 : null;
   const momentumScore =
-    rsiRaw >= 48 && rsiRaw <= 68
-      ? 85
-      : rsiRaw > 68
-        ? clamp(85 - (rsiRaw - 68) * 3.5, 20, 85)
-        : clamp(40 + (rsiRaw - 30) * 1.5, 15, 75);
-  const volumeScore = clamp(40 + (vector.relativeVolume - 0.8) * 32, 15, 100);
-  const volDiscipline = clamp(100 - Math.max(0, vector.atrPct - 2.2) * 14, 20, 95);
-  const proximityScore = clamp(100 + vector.dist52wHighPct * 2.2, 15, 100);
-  const rsScore = clamp(50 + vector.sectorRs * 4.2, 10, 100);
+    rsiRaw === null
+      ? null
+      : rsiRaw >= 48 && rsiRaw <= 68
+        ? 85
+        : rsiRaw > 68
+          ? clamp(85 - (rsiRaw - 68) * 3.5, 20, 85)
+          : clamp(40 + (rsiRaw - 30) * 1.5, 15, 75);
+  const volumeScore =
+    vector.relativeVolume !== null
+      ? clamp(40 + (vector.relativeVolume - 0.8) * 32, 15, 100)
+      : null;
+  const volDiscipline =
+    vector.atrPct !== null
+      ? clamp(100 - Math.max(0, vector.atrPct - 2.2) * 14, 20, 95)
+      : null;
+  const proximityScore =
+    vector.dist52wHighPct !== null
+      ? clamp(100 + vector.dist52wHighPct * 2.2, 15, 100)
+      : null;
+  const rsScore =
+    vector.sectorRs !== null ? clamp(50 + vector.sectorRs * 4.2, 10, 100) : null;
   const regimeFactor =
     regimeState === "EXPANSION"
       ? 85
@@ -264,56 +303,105 @@ export function computeSetupAlignmentScore(
           ? 48
           : regimeState === "STRESS"
             ? 28
-            : 55;
+            : null;
 
+  const components: Array<{ score: number | null; weight: number }> = [
+    { score: trendScore, weight: 0.22 },
+    { score: rsScore, weight: 0.2 },
+    { score: volumeScore, weight: 0.16 },
+    { score: momentumScore, weight: 0.14 },
+    { score: proximityScore, weight: 0.12 },
+    { score: volDiscipline, weight: 0.08 },
+    { score: regimeFactor, weight: 0.08 },
+  ];
+  const dnaPresentCount = components
+    .slice(0, 6)
+    .filter((c) => c.score !== null).length;
+  const totalWeight = components.reduce(
+    (sum, c) => (c.score !== null ? sum + c.weight : sum),
+    0,
+  );
+  const normalizedScale = totalWeight > 0 ? 1 / totalWeight : 0;
   const weighted =
-    trendScore * 0.22 +
-    rsScore * 0.2 +
-    volumeScore * 0.16 +
-    momentumScore * 0.14 +
-    proximityScore * 0.12 +
-    volDiscipline * 0.08 +
-    regimeFactor * 0.08;
+    dnaPresentCount > 0 && totalWeight > 0
+      ? components.reduce(
+          (sum, c) =>
+            c.score !== null ? sum + c.score * c.weight * normalizedScale : sum,
+          0,
+        )
+      : null;
 
   return {
-    score: Math.round(clamp(weighted, 0, 100)),
+    score: weighted !== null ? Math.round(clamp(weighted, 0, 100)) : null,
+    status: weighted !== null ? "READY" : "INSUFFICIENT",
     regimeState,
     factors: [
       {
         key: "emaSlope",
         label: "EMA20/50 Slope",
-        valueLabel: `${vector.emaSlope >= 0 ? "+" : ""}${vector.emaSlope.toFixed(1)}%`,
-        contribution: Math.round(trendScore * 0.22),
+        valueLabel:
+          vector.emaSlope !== null
+            ? `${vector.emaSlope >= 0 ? "+" : ""}${vector.emaSlope.toFixed(1)}%`
+            : "N/A",
+        contribution:
+          trendScore !== null && normalizedScale > 0
+            ? Math.round(trendScore * 0.22 * normalizedScale)
+            : 0,
       },
       {
         key: "sectorRs",
         label: "20D RS vs Nifty",
-        valueLabel: `${vector.sectorRs >= 0 ? "+" : ""}${vector.sectorRs.toFixed(1)}%`,
-        contribution: Math.round(rsScore * 0.2),
+        valueLabel:
+          vector.sectorRs !== null
+            ? `${vector.sectorRs >= 0 ? "+" : ""}${vector.sectorRs.toFixed(1)}%`
+            : "N/A",
+        contribution:
+          rsScore !== null && normalizedScale > 0
+            ? Math.round(rsScore * 0.2 * normalizedScale)
+            : 0,
       },
       {
         key: "relativeVolume",
         label: "Rel Volume (20D)",
-        valueLabel: `${vector.relativeVolume.toFixed(2)}×`,
-        contribution: Math.round(volumeScore * 0.16),
+        valueLabel:
+          vector.relativeVolume !== null
+            ? `${vector.relativeVolume.toFixed(2)}×`
+            : "N/A",
+        contribution:
+          volumeScore !== null && normalizedScale > 0
+            ? Math.round(volumeScore * 0.16 * normalizedScale)
+            : 0,
       },
       {
         key: "rsiZScore",
         label: "RSI Discipline",
-        valueLabel: `${Math.round(rsiRaw)}`,
-        contribution: Math.round(momentumScore * 0.14),
+        valueLabel: rsiRaw !== null ? `${Math.round(rsiRaw)}` : "N/A",
+        contribution:
+          momentumScore !== null && normalizedScale > 0
+            ? Math.round(momentumScore * 0.14 * normalizedScale)
+            : 0,
       },
       {
         key: "dist52wHighPct",
         label: "52W High Proximity",
-        valueLabel: `${vector.dist52wHighPct.toFixed(1)}%`,
-        contribution: Math.round(proximityScore * 0.12),
+        valueLabel:
+          vector.dist52wHighPct !== null
+            ? `${vector.dist52wHighPct.toFixed(1)}%`
+            : "N/A",
+        contribution:
+          proximityScore !== null && normalizedScale > 0
+            ? Math.round(proximityScore * 0.12 * normalizedScale)
+            : 0,
       },
       {
         key: "atrPct",
         label: "ATR% Volatility",
-        valueLabel: `${vector.atrPct.toFixed(2)}%`,
-        contribution: Math.round(volDiscipline * 0.08),
+        valueLabel:
+          vector.atrPct !== null ? `${vector.atrPct.toFixed(2)}%` : "N/A",
+        contribution:
+          volDiscipline !== null && normalizedScale > 0
+            ? Math.round(volDiscipline * 0.08 * normalizedScale)
+            : 0,
       },
     ],
     disclaimer: SOUL_SCAN_EDUCATIONAL_DISCLAIMER,
@@ -514,7 +602,7 @@ export function computeNearestMissesFromIndicators(
 }
 
 /**
- * Sub-20ms fast evaluator for common precomputed `eod_indicators` rules.
+ * Precomputed `eod_indicators` fast-path evaluator for common rules.
  * Returns null if the formula requires full historical bar AST evaluation (fallback to `scan.ts`).
  */
 export function tryEvaluateFastIndicatorScan(

@@ -106,6 +106,7 @@ export default function X1Workspace() {
         Community: false,
       },
     ),
+    [visitedLab, setVisitedLab] = useState(false),
     [settingsSection, setSettingsSection] = useState<SettingsSection | null>(
       null,
     ),
@@ -364,16 +365,21 @@ export default function X1Workspace() {
     const url = new URL(window.location.href);
     url.searchParams.set("view", "strategy");
     url.searchParams.set("panel", panel);
+    url.searchParams.delete("section");
     if (url.href !== window.location.href)
       window.history.pushState(null, "", url);
+    setView("Strategy");
     setStrategyPanel(panel);
     window.scrollTo({ top: 0, behavior: "instant" });
   }, []);
   useEffect(() => {
     queueMicrotask(() => {
       setVisitedViews((prev) => (prev[view] ? prev : { ...prev, [view]: true }));
+      if (view === "Workspace" && workspaceSub === "LAB") {
+        setVisitedLab(true);
+      }
     });
-  }, [view]);
+  }, [view, workspaceSub]);
   useEffect(() => {
     return scheduleIdlePrefetch(() => {
       prefetchOnce("chunk:strategy", () => import("./strategy"));
@@ -1087,6 +1093,7 @@ export default function X1Workspace() {
         Workspace: false,
         Community: false,
       });
+      setVisitedLab(false);
       if (
         typeof navigator !== "undefined" &&
         navigator.serviceWorker?.controller
@@ -1154,6 +1161,30 @@ export default function X1Workspace() {
   useEffect(() => {
     document.documentElement.dataset.motion = motionPref;
   }, [motionPref]);
+  // Top-layer Popover API promotion so toasts render visibly above native <dialog> modals.
+  const toastRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = toastRef.current as
+      | (HTMLDivElement & { showPopover?: () => void; hidePopover?: () => void })
+      | null;
+    if (!el) return;
+    try {
+      if (message) {
+        el.showPopover?.();
+      }
+    } catch {
+      // Fallback to z-index: 220 when Popover API is unavailable
+    }
+  }, [message]);
+  const showGlobalPane =
+    view === "Global" || (view === "Workspace" && workspaceSub !== "LAB");
+  const showStrategyPane =
+    view === "Strategy" || (view === "Workspace" && workspaceSub === "LAB");
+  const visitedStrategyAny = visitedViews.Strategy || visitedLab;
+  const effectiveGlobalView: GlobalView =
+    view === "Workspace" && workspaceSub !== "LAB" ? workspaceSub : globalView;
+  const effectiveStrategyPanel =
+    view === "Workspace" && workspaceSub === "LAB" ? "lab" : strategyPanel;
   return (
     <div
       className={"x1-app" + (mobileChatActive ? " is-mobile-chat-active" : "")}
@@ -1748,8 +1779,8 @@ export default function X1Workspace() {
               )}
               <div
                 className="ve-tab-pane"
-                hidden={view !== "Global"}
-                aria-hidden={view !== "Global"}
+                hidden={!showGlobalPane}
+                aria-hidden={!showGlobalPane}
               >
                 <Global
                   data={data}
@@ -1770,7 +1801,7 @@ export default function X1Workspace() {
                   }}
                   refreshData={refreshData}
                   refreshing={refreshing}
-                  globalView={globalView}
+                  globalView={effectiveGlobalView}
                   onGlobalViewChange={selectGlobalView}
                   intelligenceSubView={intelligenceSubView}
                   onIntelligenceSubViewChange={(sub) =>
@@ -1784,92 +1815,23 @@ export default function X1Workspace() {
                   selectedEvent={deepLink.event}
                 />
               </div>
-              {visitedViews.Workspace && (
+              {visitedStrategyAny && (
                 <div
                   className="ve-tab-pane"
-                  hidden={view !== "Workspace"}
-                  aria-hidden={view !== "Workspace"}
+                  hidden={!showStrategyPane}
+                  aria-hidden={!showStrategyPane}
                 >
                   <Suspense
                     fallback={
                       <WorkspaceSkeleton
                         label={
-                          workspaceSub === "LAB"
-                            ? "Loading Formula Lab…"
-                            : TAB_LOADING_LABELS.Workspace
-                        }
-                        kind={workspaceSub === "LAB" ? "lab" : "workspace"}
-                      />
-                    }
-                  >
-                    {workspaceSub === "LAB" ? (
-                      <Strategy
-                        key="workspace-formula-lab"
-                        workspace={workspace}
-                        sessionPending={authenticated === null}
-                        authenticated={isSignedIn && accepted === true}
-                        onRequireAuth={() => setAuthModal("signin")}
-                        reload={reload}
-                        notify={notify}
-                        openAsset={setAsset}
-                        initialFormula=""
-                        panel="lab"
-                        hidePanelSwitcher
-                        onPanelChange={selectStrategyPanel}
-                        onOpenWatchlist={() => selectWorkspaceSub("WATCHLISTS")}
-                      />
-                    ) : (
-                      <Global
-                        data={data}
-                        workspace={workspace}
-                        authenticated={isSignedIn && accepted === true}
-                        onRequireAuth={() => setAuthModal("signin")}
-                        reload={reload}
-                        notify={notify}
-                        analyze={analyze}
-                        openAsset={(id, panel) => {
-                          setAssetEventContext(null);
-                          setAssetAlerts(panel === "alerts" ? id : "");
-                          setAsset(id);
-                        }}
-                        openEventChart={(ctx) => {
-                          setAssetEventContext(ctx);
-                          setAsset(ctx.instrumentId);
-                        }}
-                        refreshData={refreshData}
-                        refreshing={refreshing}
-                        globalView={workspaceSub}
-                        onGlobalViewChange={selectGlobalView}
-                        intelligenceSubView={intelligenceSubView}
-                        onIntelligenceSubViewChange={(sub) =>
-                          selectGlobalView("INTELLIGENCE", sub)
-                        }
-                        onNavigate={navigate}
-                        earthQuality={earthQualityPref}
-                        portfolioBackdrop={authUser?.portfolioBackdrop}
-                        onProfileSynced={handleProfileSynced}
-                        selectedAlert={selectedAlert}
-                        selectedEvent={deepLink.event}
-                      />
-                    )}
-                  </Suspense>
-                </div>
-              )}
-              {visitedViews.Strategy && (
-                <div
-                  className="ve-tab-pane"
-                  hidden={view !== "Strategy"}
-                  aria-hidden={view !== "Strategy"}
-                >
-                  <Suspense
-                    fallback={
-                      <WorkspaceSkeleton
-                        label={
-                          strategyPanel === "lab"
+                          effectiveStrategyPanel === "lab"
                             ? "Loading Formula Lab…"
                             : TAB_LOADING_LABELS.Strategy
                         }
-                        kind={strategyPanel === "lab" ? "lab" : "workspace"}
+                        kind={
+                          effectiveStrategyPanel === "lab" ? "lab" : "workspace"
+                        }
                       />
                     }
                   >
@@ -1897,6 +1859,9 @@ export default function X1Workspace() {
                       initialUniversePreset={initialUniversePreset}
                       initialWatchlistId={initialScanWatchlist}
                       initialSectorFilter={initialSectorFilter}
+                      hidePanelSwitcher={
+                        view === "Workspace" && workspaceSub === "LAB"
+                      }
                       onSectorFilterChange={(next) => {
                         setInitialSectorFilter(next ?? "");
                         const url = new URL(window.location.href);
@@ -1907,7 +1872,7 @@ export default function X1Workspace() {
                         }
                         window.history.replaceState(null, "", url);
                       }}
-                      panel={strategyPanel}
+                      panel={effectiveStrategyPanel}
                       onPanelChange={selectStrategyPanel}
                       soulScanSub={soulScanSub}
                       onSoulScanSubChange={setSoulScanSub}
@@ -1986,6 +1951,10 @@ export default function X1Workspace() {
           {authenticated === false &&
             !sessionError &&
             !(
+              (view === "Workspace" &&
+                (workspaceSub === "PORTFOLIO" ||
+                  workspaceSub === "PRICE_ALERTS" ||
+                  workspaceSub === "WATCHLISTS")) ||
               (view === "Global" &&
                 (globalView === "PORTFOLIO" ||
                   globalView === "PRICE_ALERTS" ||
@@ -2063,6 +2032,8 @@ export default function X1Workspace() {
       <GoFeedbackHost />
       {message && (
         <div
+          ref={toastRef}
+          popover="manual"
           className={"x1-toast " + (message.error ? "x1-toast-error" : "")}
           role={message.error ? "alert" : "status"}
         >
@@ -2180,7 +2151,7 @@ export default function X1Workspace() {
                 }}
                 onOpenPriceAlerts={() => {
                   closeSettings(true);
-                  if (navigate("Global")) selectGlobalView("PRICE_ALERTS");
+                  selectGlobalView("PRICE_ALERTS");
                 }}
               />
             </Suspense>
@@ -2299,9 +2270,10 @@ export default function X1Workspace() {
               <div>
                 <dt>Strategic Globe</dt>
                 <dd>
-                  Enlarged, multi-level zoomable natural-color 3D Earth (NASA
-                  Blue/Black Marble) with 24 exchange venues, USGS M4.5+
-                  earthquakes, NASA EONET natural events, and country profiles.
+                  Fast 2D vector macro map by default with an opt-in 3D Earth
+                  mode (NASA Blue/Black Marble), featuring 24 exchange venues,
+                  recent USGS M4.5+ earthquakes, NASA EONET natural events, and
+                  country profiles.
                 </dd>
               </div>
               <div>

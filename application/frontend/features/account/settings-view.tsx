@@ -140,7 +140,7 @@ const SETTINGS_GROUPS: readonly {
       {
         id: "help",
         label: "Help & Support",
-        desc: "Verified support email & workspace glossary",
+        desc: "Direct support email & workspace glossary",
         icon: HelpCircle,
       },
       {
@@ -191,7 +191,7 @@ function buildSeedProfile(
     onMyDesk: initialUser.onMyDesk ?? [],
     onMyDeskUpdatedAt: null,
     portfolioShowcaseMode: initialUser.portfolioShowcaseMode ?? "PRIVATE",
-    showSoulPrintDna: initialUser.showSoulPrintDna !== false,
+    showSoulPrintDna: initialUser.showSoulPrintDna === true,
     pinnedSoulId: null,
     handleChangedAt: null,
     handleCooldownDaysRemaining: initialUser.handleCooldownDaysRemaining ?? 0,
@@ -222,7 +222,7 @@ function buildSeedProfile(
     legacyPrivateProfile: Boolean(initialUser.legacyPrivateProfile),
     preferences: initialUser.preferences ?? { ...SEED_UI_PREFERENCES },
     social: {
-      discoverable: initialUser.discoverable !== false,
+      discoverable: initialUser.discoverable === true,
       messages: "REQUESTS",
       receipts: false,
       notifications: true,
@@ -277,7 +277,7 @@ export default function SettingsView({
     seed?.onMyDesk ?? [],
   );
   const [discoverable, setDiscoverable] = useState(
-    seed?.social.discoverable ?? true,
+    seed?.social.discoverable ?? false,
   );
   const [messagesSetting, setMessagesSetting] = useState<
     "REQUESTS" | "GROUPS" | "NONE"
@@ -285,7 +285,7 @@ export default function SettingsView({
   const [portfolioShowcaseMode, setPortfolioShowcaseMode] =
     useState<PortfolioShowcaseMode>(seed?.portfolioShowcaseMode ?? "PRIVATE");
   const [showSoulPrintDna, setShowSoulPrintDna] = useState(
-    seed?.showSoulPrintDna !== false,
+    seed?.showSoulPrintDna === true,
   );
   const [holdingNotes, setHoldingNotes] = useState<
     Record<string, HoldingNoteEntry>
@@ -310,7 +310,7 @@ export default function SettingsView({
     setDiscoverable(p.social.discoverable);
     setMessagesSetting(p.social.messages);
     setPortfolioShowcaseMode(p.portfolioShowcaseMode ?? "PRIVATE");
-    setShowSoulPrintDna(p.showSoulPrintDna !== false);
+    setShowSoulPrintDna(p.showSoulPrintDna === true);
     setHoldingNotes(p.holdingNotes ?? {});
   }, []);
 

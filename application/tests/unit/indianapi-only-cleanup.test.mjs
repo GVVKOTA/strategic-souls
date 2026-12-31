@@ -414,22 +414,15 @@ test("Section 4/5A Honest Close-Only Degradation: zero OHLC synthesis, OHLC rule
 
   // Volume-absent signal score re-normalizes weights cleanly with zero NaN
   const analysis = score.computeSignalAnalysis({
-    instrumentId: "NSE:TCS",
-    status: "PASS",
-    metrics: {
-      close: 3756,
-      sma20: 3680,
-      ema20: 3695,
-      rsi14: 61,
-      volRatio: null,
-      volume: null,
-      high20: 3756,
-      low20: 3580,
-      rangePosPct: 100,
-      change1dPct: 0.4,
-      hasOhlc: false,
-      barsEvaluated: 65,
-    },
+    close: 3756,
+    ema20: 3695,
+    rsi14: 61,
+    volRatio: null,
+    high20: 3756,
+    low20: 3580,
+    rangePosPct: 100,
+    changePct: 0.4,
+    hasOhlc: false,
   });
   assert.ok(
     Number.isFinite(analysis.score) &&
