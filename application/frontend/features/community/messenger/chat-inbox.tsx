@@ -174,6 +174,9 @@ export default function ChatInbox({
               >
                 <AvatarBadge
                   avatarId={c.avatar}
+                  avatarMode={c.avatarMode}
+                  avatarMonogram={c.avatarMonogram}
+                  accentTint={c.accentTint}
                   displayName={c.displayName}
                   size={46}
                 />

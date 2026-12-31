@@ -91,7 +91,8 @@ test("Section 1: TradingView nonInteractive lock, full-card overlay button, and 
     "utf8",
   );
   assert.match(gridSrc, /className="ve-tv-mcard-overlay"/);
-  assert.match(gridSrc, /nonInteractive/);
+  assert.doesNotMatch(gridSrc, /<TradingViewEmbed/);
+  assert.match(gridSrc, /InlineSparklineSvg/);
   assert.doesNotMatch(
     gridSrc,
     /<button[^>]*ve-tv-mcard-open/,

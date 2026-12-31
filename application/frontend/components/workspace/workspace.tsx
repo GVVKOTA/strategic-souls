@@ -50,6 +50,13 @@ import AuthPanel, {
 import BuryYourPastModal from "../../features/graveyard/bury-your-past-modal";
 import { api, Modal, WorkspaceSkeleton, type WorkspaceState } from "./shared";
 import {
+  clearPrivateSwrCache,
+  fetchWithSWR,
+  prefetchOnce,
+  scheduleIdlePrefetch,
+  setCachedSWR,
+} from "../../lib/tab-swr-cache";
+import {
   GLOBAL_SUB_TABS,
   SOUL_SCAN_SUB_TABS,
   WORKSPACE_SUB_TABS,
@@ -63,6 +70,12 @@ import {
 } from "./global-menu";
 type View = "Global" | "Strategy" | "Workspace" | "Community";
 type StrategyPanel = "scan" | "lab";
+const TAB_LOADING_LABELS: Readonly<Record<View, string>> = Object.freeze({
+  Global: "Loading Overview…",
+  Strategy: "Loading Soul Scan…",
+  Workspace: "Loading Workspace…",
+  Community: "Loading Community…",
+});
 const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   "profile",
   "appearance",
@@ -85,6 +98,14 @@ const GLOBAL_THOUGHTS = [
 ];
 export default function X1Workspace() {
   const [view, setView] = useState<View>("Global"),
+    [visitedViews, setVisitedViews] = useState<Readonly<Record<View, boolean>>>(
+      {
+        Global: true,
+        Strategy: false,
+        Workspace: false,
+        Community: false,
+      },
+    ),
     [settingsSection, setSettingsSection] = useState<SettingsSection | null>(
       null,
     ),
@@ -160,6 +181,7 @@ export default function X1Workspace() {
     } | null>(null),
     [initialFormula, setInitialFormula] = useState(""),
     [initialInstrument, setInitialInstrument] = useState(""),
+    [initialSectorFilter, setInitialSectorFilter] = useState(""),
     [initialUniversePreset, setInitialUniversePreset] = useState<
       ScanUniversePreset | undefined
     >(undefined),
@@ -347,6 +369,47 @@ export default function X1Workspace() {
     setStrategyPanel(panel);
     window.scrollTo({ top: 0, behavior: "instant" });
   }, []);
+  useEffect(() => {
+    queueMicrotask(() => {
+      setVisitedViews((prev) => (prev[view] ? prev : { ...prev, [view]: true }));
+    });
+  }, [view]);
+  useEffect(() => {
+    return scheduleIdlePrefetch(() => {
+      prefetchOnce("chunk:strategy", () => import("./strategy"));
+      prefetchOnce("chunk:community", () =>
+        import("../../features/community/research-network-shell"),
+      );
+      prefetchOnce("chunk:settings", () =>
+        import("../../features/account/settings-view"),
+      );
+      void fetchWithSWR(
+        "overview:pulse:v1",
+        async () => {
+          const res = await api<{
+            featured?: { items?: unknown[]; syncHealth?: unknown };
+          }>("/api/pulse");
+          return {
+            items: Array.isArray(res.featured?.items)
+              ? res.featured.items.slice(0, 3)
+              : [],
+            syncHealth: res.featured?.syncHealth ?? null,
+          };
+        },
+        { staleAfterMs: 120_000, isPrivate: false },
+      ).catch(() => {});
+      void fetchWithSWR(
+        "presets:classic50:v1",
+        () => api("/api/scan/presets"),
+        { staleAfterMs: 300_000, isPrivate: false },
+      ).catch(() => {});
+      void fetchWithSWR(
+        "globe:snapshot:v1",
+        () => api("/api/globe/snapshot"),
+        { staleAfterMs: 120_000, isPrivate: false },
+      ).catch(() => {});
+    }, 500);
+  }, []);
   // Reset window and workspace scroll containers to top on every route, tab, and sub-tab change.
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -515,6 +578,13 @@ export default function X1Workspace() {
         target = params.get("view")?.toLowerCase(),
         sec = params.get("section")?.toLowerCase();
       const settings = params.get("settings");
+      const authParam = params.get("auth")?.toLowerCase();
+      if (authParam === "register" || authParam === "signin") {
+        setAuthModal(authParam);
+        const cleaned = new URL(window.location.href);
+        cleaned.searchParams.delete("auth");
+        window.history.replaceState(null, "", cleaned);
+      }
       const isSettingsLocation = target === "settings" || settings !== null;
       const wasSettingsLocation = settingsLocationOpen.current;
       settingsLocationOpen.current = isSettingsLocation;
@@ -558,6 +628,12 @@ export default function X1Workspace() {
       });
       const alert = params.get("alert") ?? "";
       setSelectedAlert(/^[0-9a-f-]{36}$/i.test(alert) ? alert : "");
+      const urlSector = (params.get("sector") ?? "").trim().toLowerCase();
+      if (urlSector && /^[a-z0-9-]{1,32}$/.test(urlSector)) {
+        setInitialSectorFilter(urlSector);
+      } else if (target === "strategy" && !urlSector) {
+        setInitialSectorFilter("");
+      }
       if (event) {
         setMessage(null);
         setAsset("");
@@ -775,12 +851,19 @@ export default function X1Workspace() {
     setSettingsOpen(false);
   }, []);
   const handleProfileSynced = useCallback((profile: UserProfileSnapshot) => {
+    setCachedSWR("profile:self:v1", profile, {
+      staleAfterMs: 300_000,
+      isPrivate: true,
+    });
     setAuthUser((prev) =>
       prev
         ? {
             ...prev,
             displayName: profile.displayName,
             avatarId: profile.avatarId,
+            avatarMode: profile.avatarMode,
+            avatarMonogram: profile.avatarMonogram,
+            accentTint: profile.accentTint,
             handle: profile.handle,
             bio: profile.bio,
             discoverable: profile.social.discoverable,
@@ -791,6 +874,13 @@ export default function X1Workspace() {
             bannerPresetId: profile.bannerPresetId,
             portfolioBackdrop: profile.portfolioBackdrop,
             defaultPostAudience: profile.defaultPostAudience,
+            deskStatus: profile.deskStatus,
+            onMyDesk: profile.onMyDesk,
+            portfolioShowcaseMode: profile.portfolioShowcaseMode,
+            showSoulPrintDna: profile.showSoulPrintDna,
+            foundingSoulNumber: profile.foundingSoulNumber,
+            researchInterests: profile.researchInterests,
+            handleCooldownDaysRemaining: profile.handleCooldownDaysRemaining,
             counts: profile.counts,
             preferences: profile.preferences,
           }
@@ -959,13 +1049,22 @@ export default function X1Workspace() {
       | "ECB_DAILY"
       | "CUSTOM_CSV",
     watchlistId?: string,
+    sectorFilter?: string,
   ) => {
+    const cleanSector = (sectorFilter ?? "").trim().toLowerCase();
     setInitialScanWatchlist(watchlistId ?? "");
     setInitialInstrument(instrumentId);
     setInitialFormula(formula);
     setInitialUniversePreset(universePreset);
+    setInitialSectorFilter(cleanSector);
     setStrategyPanel("scan");
     navigate("Strategy", "scan");
+    if (cleanSector) {
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.set("view", "strategy");
+      nextUrl.searchParams.set("sector", cleanSector);
+      window.history.replaceState(null, "", nextUrl);
+    }
     setAsset("");
   };
   async function handleSignOut() {
@@ -981,6 +1080,13 @@ export default function X1Workspace() {
       setFollowRequests([]);
       setAccepted(null);
       setWorkspace(null);
+      clearPrivateSwrCache();
+      setVisitedViews({
+        Global: true,
+        Strategy: false,
+        Workspace: false,
+        Community: false,
+      });
       if (
         typeof navigator !== "undefined" &&
         navigator.serviceWorker?.controller
@@ -1272,15 +1378,21 @@ export default function X1Workspace() {
                                 : item.actorHandle
                                   ? `@${item.actorHandle}`
                                   : eventLabel;
-                              const cleanPreview = item.preview?.trim() ?? "";
-                              const snippet =
-                                cleanPreview && cleanPreview !== eventLabel
-                                  ? cleanPreview
+                              const rawPreview = item.preview?.trim() ?? "";
+                              const cleanPreview =
+                                rawPreview &&
+                                rawPreview.toLowerCase() !==
+                                  eventLabel.toLowerCase() &&
+                                rawPreview.toLowerCase() !==
+                                  actorLine.toLowerCase()
+                                  ? rawPreview
                                   : "";
                               const metaLine = hasActor
-                                ? relTime
+                                ? relTime &&
+                                  actorLine.toLowerCase() !==
+                                    eventLabel.toLowerCase()
                                   ? `${relTime} · ${eventLabel}`
-                                  : eventLabel
+                                  : relTime || eventLabel
                                 : relTime;
                               return (
                                 <button
@@ -1311,42 +1423,21 @@ export default function X1Workspace() {
                                       style={{
                                         display: "flex",
                                         flexDirection: "column",
-                                        gap: 2,
+                                        gap: 3,
                                         minWidth: 0,
+                                        flex: "1 1 auto",
                                       }}
                                     >
-                                      <span
-                                        style={{
-                                          fontWeight: 600,
-                                          fontSize: "0.86rem",
-                                          color: "#F0EFEA",
-                                          overflow: "hidden",
-                                          textOverflow: "ellipsis",
-                                          whiteSpace: "nowrap",
-                                        }}
-                                      >
+                                      <span className="ve-notice-title">
                                         {actorLine}
                                       </span>
-                                      {snippet && (
-                                        <span
-                                          style={{
-                                            fontSize: "0.8rem",
-                                            color: "#9BA3AE",
-                                            overflow: "hidden",
-                                            textOverflow: "ellipsis",
-                                            whiteSpace: "nowrap",
-                                          }}
-                                        >
-                                          {snippet}
+                                      {cleanPreview && (
+                                        <span className="ve-notice-snippet">
+                                          {cleanPreview}
                                         </span>
                                       )}
                                       {metaLine && (
-                                        <span
-                                          style={{
-                                            fontSize: "0.75rem",
-                                            color: "#7C8694",
-                                          }}
-                                        >
+                                        <span className="ve-notice-meta ve-tabular">
                                           {metaLine}
                                         </span>
                                       )}
@@ -1396,6 +1487,9 @@ export default function X1Workspace() {
                 >
                   <AvatarBadge
                     avatarId={authUser?.avatarId}
+                    avatarMode={authUser?.avatarMode}
+                    avatarMonogram={authUser?.avatarMonogram}
+                    accentTint={authUser?.accentTint}
                     size={36}
                     ring
                     alt=""
@@ -1427,6 +1521,11 @@ export default function X1Workspace() {
                 displayName={authUser?.displayName}
                 handle={authUser?.handle}
                 avatarId={authUser?.avatarId}
+                avatarMode={authUser?.avatarMode}
+                avatarMonogram={authUser?.avatarMonogram}
+                accentTint={authUser?.accentTint}
+                portfolioShowcaseMode={authUser?.portfolioShowcaseMode}
+                discoverable={authUser?.discoverable}
                 genderSymbol={authUser?.genderSymbol}
                 instagramHandle={authUser?.instagramHandle}
                 counts={authUser?.counts}
@@ -1553,22 +1652,7 @@ export default function X1Workspace() {
             </section>
           )}
           <WorkspaceErrorBoundary sectionLabel={view}>
-          <Suspense
-            fallback={
-              <WorkspaceSkeleton
-                label={`Opening ${view} workspace…`}
-                kind={
-                  view === "Community"
-                    ? "community"
-                    : view === "Strategy" && strategyPanel === "lab"
-                      ? "lab"
-                      : "workspace"
-                }
-              />
-            }
-          >
             <div
-              key={view}
               className={"x1-dashboard x1-dashboard-" + view.toLowerCase()}
             >
               {view === "Global" && (
@@ -1662,7 +1746,11 @@ export default function X1Workspace() {
                   })}
                 </nav>
               )}
-              {view === "Global" ? (
+              <div
+                className="ve-tab-pane"
+                hidden={view !== "Global"}
+                aria-hidden={view !== "Global"}
+              >
                 <Global
                   data={data}
                   workspace={workspace}
@@ -1695,137 +1783,205 @@ export default function X1Workspace() {
                   selectedAlert={selectedAlert}
                   selectedEvent={deepLink.event}
                 />
-              ) : view === "Workspace" ? (
-                workspaceSub === "LAB" ? (
-                  <Strategy
-                    key="workspace-formula-lab"
-                    workspace={workspace}
-                    sessionPending={authenticated === null}
-                    authenticated={isSignedIn && accepted === true}
-                    onRequireAuth={() => setAuthModal("signin")}
-                    reload={reload}
-                    notify={notify}
-                    openAsset={setAsset}
-                    initialFormula=""
-                    panel="lab"
-                    hidePanelSwitcher
-                    onPanelChange={selectStrategyPanel}
-                    onOpenWatchlist={() => selectWorkspaceSub("WATCHLISTS")}
-                  />
-                ) : (
-                  <Global
-                    data={data}
-                    workspace={workspace}
-                    authenticated={isSignedIn && accepted === true}
-                    onRequireAuth={() => setAuthModal("signin")}
-                    reload={reload}
-                    notify={notify}
-                    analyze={analyze}
-                    openAsset={(id, panel) => {
-                      setAssetEventContext(null);
-                      setAssetAlerts(panel === "alerts" ? id : "");
-                      setAsset(id);
-                    }}
-                    openEventChart={(ctx) => {
-                      setAssetEventContext(ctx);
-                      setAsset(ctx.instrumentId);
-                    }}
-                    refreshData={refreshData}
-                    refreshing={refreshing}
-                    globalView={workspaceSub}
-                    onGlobalViewChange={selectGlobalView}
-                    intelligenceSubView={intelligenceSubView}
-                    onIntelligenceSubViewChange={(sub) =>
-                      selectGlobalView("INTELLIGENCE", sub)
+              </div>
+              {visitedViews.Workspace && (
+                <div
+                  className="ve-tab-pane"
+                  hidden={view !== "Workspace"}
+                  aria-hidden={view !== "Workspace"}
+                >
+                  <Suspense
+                    fallback={
+                      <WorkspaceSkeleton
+                        label={
+                          workspaceSub === "LAB"
+                            ? "Loading Formula Lab…"
+                            : TAB_LOADING_LABELS.Workspace
+                        }
+                        kind={workspaceSub === "LAB" ? "lab" : "workspace"}
+                      />
                     }
-                    onNavigate={navigate}
-                    earthQuality={earthQualityPref}
-                    portfolioBackdrop={authUser?.portfolioBackdrop}
-                    onProfileSynced={handleProfileSynced}
-                    selectedAlert={selectedAlert}
-                    selectedEvent={deepLink.event}
-                  />
-                )
-              ) : view === "Strategy" ? (
-                <Strategy
-                  key={
-                    "strategy-" +
-                    initialFormula +
-                    "-" +
-                    initialInstrument +
-                    "-" +
-                    (initialUniversePreset ?? "") +
-                    initialScanWatchlist
-                  }
-                  workspace={workspace}
-                  sessionPending={authenticated === null}
-                  authenticated={isSignedIn && accepted === true}
-                  onRequireAuth={() => setAuthModal("signin")}
-                  reload={reload}
-                  notify={notify}
-                  openAsset={setAsset}
-                  initialFormula={initialFormula}
-                  initialInstrument={initialInstrument}
-                  initialUniversePreset={initialUniversePreset}
-                  initialWatchlistId={initialScanWatchlist}
-                  panel={strategyPanel}
-                  onPanelChange={selectStrategyPanel}
-                  soulScanSub={soulScanSub}
-                  onSoulScanSubChange={setSoulScanSub}
-                  initialRunId={deepLink.scan}
-                  onOpenCommunityWeb={() => {
-                    setCommunityTab("web");
-                    setCommunitySavedOnly(false);
-                    setCommunityTabNonce((n) => n + 1);
-                    navigate("Community");
-                  }}
-                  onOpenWatchlist={() => selectWorkspaceSub("WATCHLISTS")}
-                />
-              ) : (
-                <CommunityNetwork
-                  authenticated={isSignedIn && accepted === true}
-                  onRequireAuth={() => setAuthModal("signin")}
-                  notify={notify}
-                  sharedFormula=""
-                  searchQuery={communitySearch}
-                  currentUser={authUser}
-                  profileRevision={profileRevision}
-                  initialTab={communityTab}
-                  initialProfileHandle={initialProfileHandle}
-                  initialThread={deepLink.thread}
-                  initialRoom={deepLink.room}
-                  initialPost={deepLink.post}
-                  initialAnchor={deepLink.anchor}
-                  onOpenNotification={(id) => void openNotification(id)}
-                  savedOnlyRequested={communitySavedOnly}
-                  onSavedOnlyChange={(nextSaved) => {
-                    setCommunitySavedOnly(nextSaved);
-                    const url = new URL(window.location.href);
-                    if (nextSaved) {
-                      url.searchParams.set("view", "community");
-                      url.searchParams.set("tab", "souls");
-                      url.searchParams.set("saved", "1");
-                    } else {
-                      url.searchParams.delete("saved");
+                  >
+                    {workspaceSub === "LAB" ? (
+                      <Strategy
+                        key="workspace-formula-lab"
+                        workspace={workspace}
+                        sessionPending={authenticated === null}
+                        authenticated={isSignedIn && accepted === true}
+                        onRequireAuth={() => setAuthModal("signin")}
+                        reload={reload}
+                        notify={notify}
+                        openAsset={setAsset}
+                        initialFormula=""
+                        panel="lab"
+                        hidePanelSwitcher
+                        onPanelChange={selectStrategyPanel}
+                        onOpenWatchlist={() => selectWorkspaceSub("WATCHLISTS")}
+                      />
+                    ) : (
+                      <Global
+                        data={data}
+                        workspace={workspace}
+                        authenticated={isSignedIn && accepted === true}
+                        onRequireAuth={() => setAuthModal("signin")}
+                        reload={reload}
+                        notify={notify}
+                        analyze={analyze}
+                        openAsset={(id, panel) => {
+                          setAssetEventContext(null);
+                          setAssetAlerts(panel === "alerts" ? id : "");
+                          setAsset(id);
+                        }}
+                        openEventChart={(ctx) => {
+                          setAssetEventContext(ctx);
+                          setAsset(ctx.instrumentId);
+                        }}
+                        refreshData={refreshData}
+                        refreshing={refreshing}
+                        globalView={workspaceSub}
+                        onGlobalViewChange={selectGlobalView}
+                        intelligenceSubView={intelligenceSubView}
+                        onIntelligenceSubViewChange={(sub) =>
+                          selectGlobalView("INTELLIGENCE", sub)
+                        }
+                        onNavigate={navigate}
+                        earthQuality={earthQualityPref}
+                        portfolioBackdrop={authUser?.portfolioBackdrop}
+                        onProfileSynced={handleProfileSynced}
+                        selectedAlert={selectedAlert}
+                        selectedEvent={deepLink.event}
+                      />
+                    )}
+                  </Suspense>
+                </div>
+              )}
+              {visitedViews.Strategy && (
+                <div
+                  className="ve-tab-pane"
+                  hidden={view !== "Strategy"}
+                  aria-hidden={view !== "Strategy"}
+                >
+                  <Suspense
+                    fallback={
+                      <WorkspaceSkeleton
+                        label={
+                          strategyPanel === "lab"
+                            ? "Loading Formula Lab…"
+                            : TAB_LOADING_LABELS.Strategy
+                        }
+                        kind={strategyPanel === "lab" ? "lab" : "workspace"}
+                      />
                     }
-                    window.history.replaceState(null, "", url);
-                  }}
-                  tabNonce={communityTabNonce}
-                  onOpenSettings={openSettings}
-                  onOpenAsset={setAsset}
-                  onCopyToStrategy={(formula) => {
-                    setInitialFormula(formula);
-                    setStrategyPanel("scan");
-                    navigate("Strategy", "scan");
-                  }}
-                  onClearSearch={() => setCommunitySearch("")}
-                  onMobileChatActive={setMobileChatActive}
-                  onSelectTab={setCommunityTab}
-                  savedScans={workspace?.scans ?? []}
-                />
+                  >
+                    <Strategy
+                      key={
+                        "strategy-" +
+                        initialFormula +
+                        "-" +
+                        initialInstrument +
+                        "-" +
+                        (initialUniversePreset ?? "") +
+                        initialScanWatchlist +
+                        "-" +
+                        initialSectorFilter
+                      }
+                      workspace={workspace}
+                      sessionPending={authenticated === null}
+                      authenticated={isSignedIn && accepted === true}
+                      onRequireAuth={() => setAuthModal("signin")}
+                      reload={reload}
+                      notify={notify}
+                      openAsset={setAsset}
+                      initialFormula={initialFormula}
+                      initialInstrument={initialInstrument}
+                      initialUniversePreset={initialUniversePreset}
+                      initialWatchlistId={initialScanWatchlist}
+                      initialSectorFilter={initialSectorFilter}
+                      onSectorFilterChange={(next) => {
+                        setInitialSectorFilter(next ?? "");
+                        const url = new URL(window.location.href);
+                        if (next) {
+                          url.searchParams.set("sector", next);
+                        } else {
+                          url.searchParams.delete("sector");
+                        }
+                        window.history.replaceState(null, "", url);
+                      }}
+                      panel={strategyPanel}
+                      onPanelChange={selectStrategyPanel}
+                      soulScanSub={soulScanSub}
+                      onSoulScanSubChange={setSoulScanSub}
+                      initialRunId={deepLink.scan}
+                      onOpenCommunityWeb={() => {
+                        setCommunityTab("web");
+                        setCommunitySavedOnly(false);
+                        setCommunityTabNonce((n) => n + 1);
+                        navigate("Community");
+                      }}
+                      onOpenWatchlist={() => selectWorkspaceSub("WATCHLISTS")}
+                    />
+                  </Suspense>
+                </div>
+              )}
+              {visitedViews.Community && (
+                <div
+                  className="ve-tab-pane"
+                  hidden={view !== "Community"}
+                  aria-hidden={view !== "Community"}
+                >
+                  <Suspense
+                    fallback={
+                      <WorkspaceSkeleton
+                        label={TAB_LOADING_LABELS.Community}
+                        kind="community"
+                      />
+                    }
+                  >
+                    <CommunityNetwork
+                      authenticated={isSignedIn && accepted === true}
+                      onRequireAuth={() => setAuthModal("signin")}
+                      notify={notify}
+                      sharedFormula=""
+                      searchQuery={communitySearch}
+                      currentUser={authUser}
+                      profileRevision={profileRevision}
+                      initialTab={communityTab}
+                      initialProfileHandle={initialProfileHandle}
+                      initialThread={deepLink.thread}
+                      initialRoom={deepLink.room}
+                      initialPost={deepLink.post}
+                      initialAnchor={deepLink.anchor}
+                      onOpenNotification={(id) => void openNotification(id)}
+                      savedOnlyRequested={communitySavedOnly}
+                      onSavedOnlyChange={(nextSaved) => {
+                        setCommunitySavedOnly(nextSaved);
+                        const url = new URL(window.location.href);
+                        if (nextSaved) {
+                          url.searchParams.set("view", "community");
+                          url.searchParams.set("tab", "souls");
+                          url.searchParams.set("saved", "1");
+                        } else {
+                          url.searchParams.delete("saved");
+                        }
+                        window.history.replaceState(null, "", url);
+                      }}
+                      tabNonce={communityTabNonce}
+                      onOpenSettings={openSettings}
+                      onOpenAsset={setAsset}
+                      onCopyToStrategy={(formula) => {
+                        setInitialFormula(formula);
+                        setStrategyPanel("scan");
+                        navigate("Strategy", "scan");
+                      }}
+                      onClearSearch={() => setCommunitySearch("")}
+                      onMobileChatActive={setMobileChatActive}
+                      onSelectTab={setCommunityTab}
+                      savedScans={workspace?.scans ?? []}
+                    />
+                  </Suspense>
+                </div>
               )}
             </div>
-          </Suspense>
           </WorkspaceErrorBoundary>
           {authenticated === false &&
             !sessionError &&
@@ -1968,7 +2124,7 @@ export default function X1Workspace() {
           notify={notify}
         />
       )}
-      {authModal && (
+      {authModal && !isSignedIn && (
         <Modal
           title={
             authModal === "register"
@@ -2014,6 +2170,7 @@ export default function X1Workspace() {
               <SettingsView
                 key={settingsSection ?? "all"}
                 initialSection={settingsSection}
+                initialUser={authUser}
                 notify={notify}
                 onProfileSynced={handleProfileSynced}
                 onSignOut={() => void handleSignOut()}

@@ -3151,6 +3151,64 @@ export async function writeMetaCache<T>(
   await writeCache(key, "ohlcv", symbol, value, updatedAt, true);
 }
 
+export const OVERVIEW_BATCH_CACHE_KEYS = Object.freeze([
+  COMMODITIES_CACHE_KEY,
+  `${CACHE_KEY_PREFIX}nifty50_pack_short:0`,
+  FEATURED_NIFTY50_CACHE_KEY,
+  `${CACHE_KEY_PREFIX}history:NSE:NIFTYBEES:1d`,
+  `${CACHE_KEY_PREFIX}history:BSE:SENSEX:1d`,
+  `${CACHE_KEY_PREFIX}history:NSE:BANKBEES:1d`,
+  `${CACHE_KEY_PREFIX}history:NSE:MID150BEES:1d`,
+]);
+
+export function parseMcxQuotesFromBatchRow(
+  rawPayload: string,
+  updatedAt: number,
+  ids: readonly string[],
+  nowMs = Date.now(),
+): Map<string, MarketQuote> {
+  const out = new Map<string, MarketQuote>();
+  try {
+    const parsed = JSON.parse(rawPayload) as {
+      contracts?: IndianMcxCommodityContract[];
+      fetchedAt?: string;
+    };
+    const contracts = Array.isArray(parsed?.contracts) ? parsed.contracts : [];
+    if (contracts.length === 0) return out;
+    const fetchedAt =
+      typeof parsed.fetchedAt === "string"
+        ? parsed.fetchedAt
+        : new Date(updatedAt || nowMs).toISOString();
+    const stale = nowMs - Number(updatedAt || 0) >= MCX_REFRESH_TTL_MS;
+    const todayIso = new Date(nowMs).toISOString().slice(0, 10);
+    for (const rawId of ids) {
+      const entry = resolveMarketSymbol(rawId);
+      if (!entry || entry.exchange !== "MCX" || entry.assetClass !== "FUTURE") {
+        continue;
+      }
+      const contract = pickNearestActiveContract(
+        contracts,
+        entry.providerSymbol,
+        todayIso,
+      );
+      if (!contract) continue;
+      const quote = mcxContractToQuote(
+        entry,
+        contract,
+        fetchedAt,
+        true,
+        stale,
+        nowMs,
+      );
+      out.set(entry.id, quote);
+      if (rawId !== entry.id) out.set(rawId, quote);
+    }
+  } catch {
+    return out;
+  }
+  return out;
+}
+
 export const getHistoricalDailyPrices = getHistoricalOHLCV;
 
 export function isPublicExchangeRedistributionEnabled(

@@ -30,6 +30,10 @@ import {
   evaluateNifty50PackedScan,
   loadNifty50PackedDatasets,
 } from "../market-data/nifty50-pack-scan";
+import {
+  getSectorFilterSymbolSet,
+  resolveSectorFilter,
+} from "../../engines/macro-exposure";
 import { backtestResearch } from "../../engines/backtest";
 import {
   projectResearchSnapshot,
@@ -1847,18 +1851,26 @@ export async function mutateWorkspace(
           (!definition.universePreset &&
             (definition.universe === "CONNECTED_MARKETS" ||
               definition.universe === "NIFTY_500")));
+      const sectorMeta = resolveSectorFilter(definition.sectorFilter);
+      const sectorSymbolSet = getSectorFilterSymbolSet(definition.sectorFilter);
       const packedRun = canUsePackedNifty50
-        ? await evaluateNifty50PackedScan([rule], { minimumBars })
+        ? await evaluateNifty50PackedScan([rule], {
+            minimumBars,
+            ...(sectorSymbolSet ? { allowedSymbols: sectorSymbolSet } : {}),
+          })
         : null;
+      const expectedUniverseCount = sectorMeta ? sectorMeta.symbols.length : 50;
 
-      const data = packedRun
+      const rawData = packedRun
         ? {
             datasets: [] as ResearchUniverse["datasets"],
             excluded: [] as ResearchUniverse["excluded"],
-            discoveredCount: 50,
+            discoveredCount: expectedUniverseCount,
             authorizedCount: packedRun.universeCount,
             asOf: packedRun.asOf,
-            source: `IndianAPI Nifty 50 (${packedRun.universeCount} / 50 cached NSE stocks)`,
+            source: sectorMeta
+              ? `IndianAPI Nifty 50 · ${sectorMeta.shortLabel} (${packedRun.universeCount} / ${expectedUniverseCount} cached NSE stocks)`
+              : `IndianAPI Nifty 50 (${packedRun.universeCount} / 50 cached NSE stocks)`,
             pointInTime: false,
             lineage: [] as ResearchUniverse["lineage"],
             rights: { storage: false, display: true, derivedDisplay: true },
@@ -1871,6 +1883,15 @@ export async function mutateWorkspace(
             traceId,
             rule.dependencies,
           );
+      const data =
+        !packedRun && sectorSymbolSet
+          ? {
+              ...rawData,
+              datasets: rawData.datasets.filter((d) =>
+                sectorSymbolSet.has(d.instrumentId.toUpperCase()),
+              ),
+            }
+          : rawData;
       const datasets = data.datasets;
       if (!packedRun && !datasets.length) {
         throw new HttpError(
@@ -1884,7 +1905,7 @@ export async function mutateWorkspace(
       const preflight = packedRun
         ? (() => {
             const packedReport = packedRun.reports[0];
-            const discovered = 50;
+            const discovered = expectedUniverseCount;
             const excluded = Math.max(0, discovered - packedReport.total);
             return {
               version: packedReport.version,

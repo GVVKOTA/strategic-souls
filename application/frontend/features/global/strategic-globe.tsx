@@ -52,7 +52,20 @@ import {
   SourceLink,
   api,
   type Notice,
+  type WorkspaceState,
 } from "../../components/workspace/shared";
+import {
+  buildEventPulseSignals,
+  computeMacroExposure,
+  findTransmissionForHub,
+  HANDOFF_REPLAY_STAGES,
+  HANDOFF_TOTAL_DURATION_MS,
+  resolveSectorFilter,
+  SUPPLY_CHOKEPOINTS,
+  type CalendarEventPulseInput,
+  type MacroTransmissionHub,
+  type SupplyChokepoint,
+} from "../../../backend/engines/macro-exposure";
 import type { FocusCoords, GlobePointMarker } from "./globe-canvas";
 import {
   MAP_ENTER_GLOBE_ZOOM,
@@ -62,6 +75,7 @@ import {
   type RegionalFocus,
 } from "./globe-projection";
 import type { RegionalEvent } from "./regional-map";
+import VectorGlobe2D from "./vector-globe-2d";
 const GlobeCanvas = lazy(() => import("./globe-canvas"));
 const RegionalMap = lazy(() => import("./regional-map"));
 type ConflictEventItem = {
@@ -89,6 +103,7 @@ type SelectedEntity =
   | null;
 type Props = {
   data: MarketSnapshot | null;
+  workspace?: WorkspaceState | null;
   hazards: NaturalHazardEvent[];
   usgsStatus?: "CONNECTED" | "UNAVAILABLE";
   eonetStatus?: "CONNECTED" | "UNAVAILABLE";
@@ -104,7 +119,7 @@ type Props = {
   onRequireAuth?: () => void;
   onWatchRegionsChange?: (next: WatchRegionsState) => void;
   onOpenAsset: (id: string) => void;
-  onScanSector?: (formula: string) => void;
+  onScanSector?: (formula: string, sectorFilter?: string) => void;
   earthQuality?: "auto" | "balanced" | "reduced";
   focused?: boolean;
   notify: Notice;
@@ -149,6 +164,7 @@ function DeferredGlobe({
 }
 export default function StrategicGlobe({
   data,
+  workspace = null,
   hazards,
   usgsStatus,
   eonetStatus,
@@ -171,6 +187,10 @@ export default function StrategicGlobe({
   const [selectedEntity, setSelectedEntity] = useState<SelectedEntity>(null);
   const [zoom, setZoom] = useState(1.0);
   const [globeMounted, setGlobeMounted] = useState(false);
+  // Default Overview & all mobile viewports to instant 2D Vector Strategic Globe.
+  // 3D WebGL NASA Earth is strictly opt-in inside the focused Macro Globe tab.
+  const [render3D, setRender3D] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
   const [autoRotate, setAutoRotate] = useState(true);
   const [motionOverride, setMotionOverride] = useState(false);
   const [resetToken, setResetToken] = useState(0);
@@ -187,12 +207,28 @@ export default function StrategicGlobe({
     (RegionalFocus & { nonce: number }) | null
   >(null);
   const [full, setFull] = useState(false);
-  // Layer toggles
+  // Layer toggles (Global-to-India arcs ON by default in 2D Macro Globe)
   const [showExchanges, setShowExchanges] = useState(true);
   const [showQuakes, setShowQuakes] = useState(true);
   const [showDisasters, setShowDisasters] = useState(true);
   const [showCountries, setShowCountries] = useState(true);
-  const [showArcs, setShowArcs] = useState(false);
+  const [showArcs, setShowArcs] = useState(true);
+  // Phase 4 state: Transmission/Chokepoint selection, 8:45 AM Handoff Replay, D1 Calendar Pulse, My Exposure
+  const [selectedChokepoint, setSelectedChokepoint] =
+    useState<SupplyChokepoint | null>(null);
+  const [selectedTransmission, setSelectedTransmission] =
+    useState<MacroTransmissionHub | null>(null);
+  const [calendarPulseInputs, setCalendarPulseInputs] = useState<
+    CalendarEventPulseInput[]
+  >([]);
+  const [handoffPlaying, setHandoffPlaying] = useState(false);
+  const [handoffStageIdx, setHandoffStageIdx] = useState<number | null>(null);
+  const [handoffElapsedMs, setHandoffElapsedMs] = useState(0);
+  const [myExposureActive, setMyExposureActive] = useState(false);
+  const [exposureSourcePref, setExposureSourcePref] = useState<
+    "AUTO" | "PORTFOLIO" | "WATCHLIST"
+  >("AUTO");
+  const [reducedMotion, setReducedMotion] = useState(false);
   // On-demand lightweight overlays (closed by default so 3D Earth is dominant)
   const [activePopover, setActivePopover] = useState<
     "explore" | "briefing" | "layers" | null
@@ -203,19 +239,51 @@ export default function StrategicGlobe({
   // Sourced conflicts (ONLY rendered when UCDP/ACLED token is configured on Worker)
   const [conflicts, setConflicts] = useState<ConflictEventItem[]>([]);
   useEffect(() => {
+    const mq = window.matchMedia("(max-width: 768px)");
+    const syncVp = () => {
+      setIsMobileViewport(mq.matches);
+      if (mq.matches) setRender3D(false);
+    };
+    queueMicrotask(syncVp);
+    mq.addEventListener("change", syncVp);
+    return () => mq.removeEventListener("change", syncVp);
+  }, []);
+  const active3DMode = focused && render3D && !isMobileViewport;
+  useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
     const syncMotion = () => {
       const minimal =
         media.matches ||
         document.documentElement.dataset.motion === "minimal" ||
         !!document.querySelector('.x1-app[data-motion="minimal"]');
+      setReducedMotion(minimal);
       if (minimal) setAutoRotate(false);
     };
     queueMicrotask(syncMotion);
     media.addEventListener("change", syncMotion);
     return () => media.removeEventListener("change", syncMotion);
   }, []);
+  // Load D1 Economic Calendar upcoming events for 48h Event Pulse via public edge-cached /api/globe/snapshot
   useEffect(() => {
+    let alive = true;
+    api<{ upcomingCalendarEvents?: CalendarEventPulseInput[] }>(
+      "/api/globe/snapshot",
+    )
+      .then((res) => {
+        if (alive && Array.isArray(res.upcomingCalendarEvents)) {
+          setCalendarPulseInputs(res.upcomingCalendarEvents);
+        }
+      })
+      .catch(() => {
+        /* Pulse gracefully omitted if snapshot unavailable */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  // Gate /api/earth/conflicts strictly behind optional 3D mode (zero disaster/conflict fetches on 2D default)
+  useEffect(() => {
+    if (!active3DMode) return;
     let alive = true;
     api<ConflictApiResponse>("/api/earth/conflicts?period=30d")
       .then((res) => {
@@ -229,7 +297,29 @@ export default function StrategicGlobe({
     return () => {
       alive = false;
     };
-  }, []);
+  }, [active3DMode]);
+  // 4.3 "8:45 AM Handoff" 15-second chronological baton-pass replay timer (5 stages x 3s)
+  useEffect(() => {
+    if (!handoffPlaying) return;
+    const stepMs = reducedMotion ? 3000 : 250;
+    const timer = window.setInterval(() => {
+      setHandoffElapsedMs((prev) => {
+        const next = prev + stepMs;
+        if (next >= HANDOFF_TOTAL_DURATION_MS) {
+          setHandoffPlaying(false);
+          setHandoffStageIdx(HANDOFF_REPLAY_STAGES.length - 1);
+          return HANDOFF_TOTAL_DURATION_MS;
+        }
+        const idx = Math.min(
+          HANDOFF_REPLAY_STAGES.length - 1,
+          Math.floor(next / 3000),
+        );
+        setHandoffStageIdx(idx);
+        return next;
+      });
+    }, stepMs);
+    return () => window.clearInterval(timer);
+  }, [handoffPlaying, reducedMotion]);
   const visibleHazardPoints = useMemo<GlobePointMarker[]>(
     () =>
       hazards
@@ -514,12 +604,117 @@ export default function StrategicGlobe({
     () => globalHubSession(activeHub, effectiveHubMs),
     [activeHub, effectiveHubMs],
   );
+  const eventPulse = useMemo(
+    () => buildEventPulseSignals(calendarPulseInputs, effectiveHubMs),
+    [calendarPulseInputs, effectiveHubMs],
+  );
+  const handoffStage =
+    handoffStageIdx !== null
+      ? (HANDOFF_REPLAY_STAGES[handoffStageIdx] ?? null)
+      : null;
+  // 4.5 Personal "My Exposure" holdings extraction (in-session only, strictly % output)
+  const portfolioHoldingsForExposure = useMemo(() => {
+    const out: { symbol: string; weight: number }[] = [];
+    for (const p of workspace?.portfolios ?? []) {
+      for (const h of p.summary?.holdings ?? []) {
+        if (h.quantity > 0 && h.basis > 0) {
+          out.push({ symbol: h.symbol, weight: h.basis });
+        }
+      }
+    }
+    return out;
+  }, [workspace]);
+  const watchlistHoldingsForExposure = useMemo(() => {
+    const symbols = new Set<string>();
+    for (const r of workspace?.records ?? []) {
+      if (r.kind !== "watchlist") continue;
+      const items = (r.payload as { items?: string[] })?.items ?? [];
+      for (const s of items) {
+        if (typeof s === "string" && s.trim()) symbols.add(s.trim().toUpperCase());
+      }
+    }
+    return Array.from(symbols).map((symbol) => ({ symbol, weight: 1 }));
+  }, [workspace]);
+  const hasPortfolioExposure = portfolioHoldingsForExposure.length > 0;
+  const hasWatchlistExposure = watchlistHoldingsForExposure.length > 0;
+  const resolvedExposureSource: "PORTFOLIO" | "WATCHLIST" =
+    exposureSourcePref === "PORTFOLIO" && hasPortfolioExposure
+      ? "PORTFOLIO"
+      : exposureSourcePref === "WATCHLIST" && hasWatchlistExposure
+        ? "WATCHLIST"
+        : hasPortfolioExposure
+          ? "PORTFOLIO"
+          : "WATCHLIST";
+  const macroExposure = useMemo(
+    () =>
+      computeMacroExposure({
+        source: resolvedExposureSource,
+        holdings:
+          resolvedExposureSource === "PORTFOLIO"
+            ? portfolioHoldingsForExposure
+            : watchlistHoldingsForExposure,
+      }),
+    [
+      resolvedExposureSource,
+      portfolioHoldingsForExposure,
+      watchlistHoldingsForExposure,
+    ],
+  );
+  const activeTransmission = useMemo(() => {
+    if (selectedTransmission) return selectedTransmission;
+    if (selectedChokepoint) {
+      return findTransmissionForHub(selectedChokepoint.id);
+    }
+    return findTransmissionForHub(activeHub.id);
+  }, [selectedTransmission, selectedChokepoint, activeHub.id]);
+  const activePulseForSelection = useMemo(() => {
+    const key = selectedChokepoint?.id ?? activeHub.id;
+    return eventPulse.find((p) => p.hubId === key) ?? null;
+  }, [eventPulse, selectedChokepoint, activeHub.id]);
+
+  const toggleHandoffReplay = () => {
+    if (handoffPlaying) {
+      setHandoffPlaying(false);
+      return;
+    }
+    const restart =
+      handoffStageIdx === null || handoffElapsedMs >= HANDOFF_TOTAL_DURATION_MS;
+    if (restart) {
+      setHandoffStageIdx(0);
+      setHandoffElapsedMs(0);
+    }
+    setHandoffPlaying(true);
+  };
+  const selectHandoffStage = (idx: number) => {
+    const clamped = Math.max(
+      0,
+      Math.min(HANDOFF_REPLAY_STAGES.length - 1, idx),
+    );
+    setHandoffStageIdx(clamped);
+    setHandoffElapsedMs(clamped * 3000);
+    setHandoffPlaying(false);
+    const stage = HANDOFF_REPLAY_STAGES[clamped];
+    const hub = GLOBAL_FINANCIAL_HUBS.find((h) => h.id === stage.activeHubId);
+    if (hub) {
+      setActiveHubId(hub.id);
+      setSelectedChokepoint(null);
+      setSelectedTransmission(findTransmissionForHub(hub.id));
+    }
+  };
+  const resetHandoffReplay = () => {
+    setHandoffPlaying(false);
+    setHandoffStageIdx(null);
+    setHandoffElapsedMs(0);
+  };
+
   const focusFinancialHub = (hub: GlobalFinancialHub) => {
     setActiveHubId(hub.id);
+    setSelectedChokepoint(null);
+    setSelectedTransmission(findTransmissionForHub(hub.id));
     const venue = EXCHANGES.find((v) => v.mic === hub.mic);
-    if (venue) {
+    if (venue && active3DMode) {
       handleSelectExchange(venue);
-    } else {
+    } else if (active3DMode) {
       focusNonceRef.current += 1;
       setFocusCoords({
         lat: hub.lat,
@@ -528,6 +723,22 @@ export default function StrategicGlobe({
         nonce: focusNonceRef.current,
       });
     }
+  };
+  const handleSelectTransmission = (tx: MacroTransmissionHub) => {
+    setSelectedTransmission(tx);
+    const cp = SUPPLY_CHOKEPOINTS.find((c) => c.id === tx.hubId) ?? null;
+    if (cp) {
+      setSelectedChokepoint(cp);
+      setActiveHubId(cp.id);
+      return;
+    }
+    setSelectedChokepoint(null);
+    setActiveHubId(tx.hubId);
+  };
+  const handleSelectChokepoint = (cp: SupplyChokepoint) => {
+    setSelectedChokepoint(cp);
+    setActiveHubId(cp.id);
+    setSelectedTransmission(findTransmissionForHub(cp.id));
   };
   const stableVenues = useMemo(() => [...EXCHANGES], []);
   const handleGlobeMount = useCallback(() => setGlobeMounted(true), []);
@@ -566,9 +777,11 @@ export default function StrategicGlobe({
         <span className="x1-caption">
           {mapReady
             ? "Regional map · Natural Earth · USGS & NASA EONET"
-            : rendererFallback
-              ? "Interactive Global Market Map"
-              : "3D Earth · NASA Blue Marble · USGS & NASA EONET"}
+            : active3DMode
+              ? rendererFallback
+                ? "Interactive Global Market Map"
+                : "3D Earth · NASA Blue Marble · USGS & NASA EONET"
+              : "2D Macro Ripple Engine · Global-to-India Transmission · D1 Calendar Pulse"}
         </span>
       </div>
       <div
@@ -579,34 +792,53 @@ export default function StrategicGlobe({
           (full ? " is-fullscreen" : "")
         }
         data-globe-zoom={zoom.toFixed(2)}
-        data-projection={mapReady ? "regional" : "earth"}
+        data-projection={
+          mapReady ? "regional" : active3DMode ? "earth-3d" : "vector-2d"
+        }
       >
-        {!mapReady && (
-          <DeferredGlobe
-            onMount={handleGlobeMount}
-            venues={stableVenues}
-            selected={selectedExchange}
-            autoRotate={autoRotate && !regional}
-            motionOverride={motionOverride}
-            paused={!!regional}
-            zoom={zoom}
-            resetToken={resetToken}
-            focusCoords={focusCoords}
-            cameraRef={globeCamera}
-            hazardPoints={visibleHazardPoints}
-            countryPoints={visibleCountryPoints}
-            conflictPoints={visibleConflictPoints}
-            selectedMarkerId={selectedMarkerId}
-            showExchanges={showExchanges}
-            showArcs={showArcs}
-            earthQuality={earthQuality}
-            onPause={handleGlobePause}
-            onSelect={handleSelectExchange}
-            onSelectMarker={handleSelectMarker}
-            onZoom={changeZoom}
-            onFallbackChange={setRendererFallback}
-          />
-        )}
+        {!mapReady &&
+          (active3DMode ? (
+            <DeferredGlobe
+              onMount={handleGlobeMount}
+              venues={stableVenues}
+              selected={selectedExchange}
+              autoRotate={autoRotate && !regional}
+              motionOverride={motionOverride}
+              paused={!!regional}
+              zoom={zoom}
+              resetToken={resetToken}
+              focusCoords={focusCoords}
+              cameraRef={globeCamera}
+              hazardPoints={visibleHazardPoints}
+              countryPoints={visibleCountryPoints}
+              conflictPoints={visibleConflictPoints}
+              selectedMarkerId={selectedMarkerId}
+              showExchanges={showExchanges}
+              showArcs={showArcs}
+              earthQuality={earthQuality}
+              onPause={handleGlobePause}
+              onSelect={handleSelectExchange}
+              onSelectMarker={handleSelectMarker}
+              onZoom={changeZoom}
+              onFallbackChange={setRendererFallback}
+            />
+          ) : (
+            <VectorGlobe2D
+              hubSessions={hubSessions}
+              activeHubId={handoffStage?.activeHubId ?? activeHubId}
+              selectedChokepointId={selectedChokepoint?.id ?? null}
+              showArcs={showArcs}
+              eventPulse={eventPulse}
+              handoffStage={handoffStage}
+              handoffPlaying={handoffPlaying}
+              reducedMotion={reducedMotion}
+              myExposureActive={myExposureActive}
+              exposure={authenticated ? macroExposure : null}
+              onSelectHub={focusFinancialHub}
+              onSelectTransmission={handleSelectTransmission}
+              onSelectChokepoint={handleSelectChokepoint}
+            />
+          ))}
         {regional && (
           <div
             className={"x1-regional-layer" + (mapReady ? " is-visible" : "")}
@@ -655,48 +887,84 @@ export default function StrategicGlobe({
           role="toolbar"
           aria-label="Globe tools"
         >
-          <button
-            type="button"
-            className={
-              "x53-globe-pill" +
-              (activePopover === "explore" ? " is-active" : "")
-            }
-            aria-expanded={activePopover === "explore"}
-            onClick={() =>
-              setActivePopover((p) => (p === "explore" ? null : "explore"))
-            }
-          >
-            <Search size={14} aria-hidden="true" />
-            <span>Explore</span>
-          </button>
-          <button
-            type="button"
-            className={
-              "x53-globe-pill" +
-              (activePopover === "briefing" ? " is-active" : "")
-            }
-            aria-expanded={activePopover === "briefing"}
-            onClick={() =>
-              setActivePopover((p) => (p === "briefing" ? null : "briefing"))
-            }
-          >
-            <Sparkles size={14} aria-hidden="true" />
-            <span>Briefing</span>
-          </button>
-          <button
-            type="button"
-            className={
-              "x53-globe-pill" +
-              (activePopover === "layers" ? " is-active" : "")
-            }
-            aria-expanded={activePopover === "layers"}
-            onClick={() =>
-              setActivePopover((p) => (p === "layers" ? null : "layers"))
-            }
-          >
-            <Layers size={14} aria-hidden="true" />
-            <span>Layers</span>
-          </button>
+          {!active3DMode && (
+            <button
+              type="button"
+              className={
+                "x53-globe-pill p4-exposure-btn" +
+                (myExposureActive ? " is-active" : "")
+              }
+              aria-pressed={myExposureActive}
+              data-my-exposure-toggle="1"
+              onClick={() => setMyExposureActive((v) => !v)}
+              title="Overlay your personal Watchlist or Portfolio macro exposure"
+            >
+              <Sparkles size={13} aria-hidden="true" />
+              <span>My Exposure</span>
+            </button>
+          )}
+          {active3DMode && (
+            <>
+              <button
+                type="button"
+                className={
+                  "x53-globe-pill" +
+                  (activePopover === "explore" ? " is-active" : "")
+                }
+                aria-expanded={activePopover === "explore"}
+                onClick={() =>
+                  setActivePopover((p) => (p === "explore" ? null : "explore"))
+                }
+              >
+                <Search size={14} aria-hidden="true" />
+                <span>Explore</span>
+              </button>
+              <button
+                type="button"
+                className={
+                  "x53-globe-pill" +
+                  (activePopover === "briefing" ? " is-active" : "")
+                }
+                aria-expanded={activePopover === "briefing"}
+                onClick={() =>
+                  setActivePopover((p) => (p === "briefing" ? null : "briefing"))
+                }
+              >
+                <Sparkles size={14} aria-hidden="true" />
+                <span>Briefing</span>
+              </button>
+              <button
+                type="button"
+                className={
+                  "x53-globe-pill" +
+                  (activePopover === "layers" ? " is-active" : "")
+                }
+                aria-expanded={activePopover === "layers"}
+                onClick={() =>
+                  setActivePopover((p) => (p === "layers" ? null : "layers"))
+                }
+              >
+                <Layers size={14} aria-hidden="true" />
+                <span>Layers</span>
+              </button>
+            </>
+          )}
+          {focused && !isMobileViewport && (
+            <button
+              type="button"
+              className={"x53-globe-pill" + (active3DMode ? " is-active" : "")}
+              aria-pressed={active3DMode}
+              onClick={() => {
+                setRegional(null);
+                setMapReady(false);
+                setRender3D((v) => !v);
+              }}
+              title="Toggle optional 3D NASA Earth WebGL renderer"
+            >
+              <Compass size={14} aria-hidden="true" />
+              <span>{active3DMode ? "2D Vector" : "3D"}</span>
+            </button>
+          )}
         </div>
         {/* Top-right Info & Accessibility button */}
         <div className="x53-globe-overlay-tr">
@@ -717,8 +985,8 @@ export default function StrategicGlobe({
             <Info size={16} aria-hidden="true" />
           </button>
         </div>
-        {/* Bottom-left Zoom + Rotation + Reset controls (hidden in static fallback mode) */}
-        {!rendererFallback && (
+        {/* Bottom-left Zoom + Rotation + Reset controls (only in active 3D WebGL mode) */}
+        {active3DMode && !rendererFallback && (
           <div
             className="x53-globe-overlay-bl"
             role="group"
@@ -784,13 +1052,15 @@ export default function StrategicGlobe({
         )}
         {/* Subtle gesture hint */}
         <span className="x53-globe-hint" aria-hidden="true">
-          {rendererFallback
-            ? "Interactive 2D Market Map · Click any financial hub"
-            : mapReady
-              ? "Drag to pan · Zoom out to return to 3D"
-              : regional
-                ? "Preparing regional map…"
-                : "Drag · Pinch or double-tap to zoom"}
+          {!active3DMode
+            ? "Tap any hub, arc, or supply chokepoint to inspect India sector transmission"
+            : rendererFallback
+              ? "Interactive 2D Market Map · Click any financial hub"
+              : mapReady
+                ? "Drag to pan · Zoom out to return to 3D"
+                : regional
+                  ? "Preparing regional map…"
+                  : "Drag · Pinch or double-tap to zoom"}
         </span>
         {/* On-demand Popover: Explore / Search */}
         {activePopover === "explore" && (
@@ -1069,11 +1339,186 @@ export default function StrategicGlobe({
           </div>
         )}
       </div>
-      {/* 6 Global Financial Hubs Strip + Glassmorphic Side Panel */}
+      {/* 4.3 "8:45 AM Handoff" Chronological Replay Bar (visible in 2D mode) */}
+      {!active3DMode && (
+        <div
+          className="p4-handoff-bar"
+          role="region"
+          aria-label="8:45 AM Handoff overnight baton-pass replay"
+        >
+          <div className="p4-handoff-bar-head">
+            <div className="p4-handoff-title-group">
+              <button
+                type="button"
+                className={
+                  "p4-handoff-play-mini" +
+                  (handoffPlaying ? " is-playing" : "")
+                }
+                data-handoff-toggle="1"
+                aria-pressed={handoffPlaying}
+                onClick={toggleHandoffReplay}
+                aria-label={
+                  handoffPlaying
+                    ? "Pause 8:45 AM Handoff replay"
+                    : "Play 8:45 AM Handoff 15-second replay"
+                }
+              >
+                {handoffPlaying ? <Pause size={13} /> : <Play size={13} />}
+                <span className="ve-tabular">1.0×</span>
+              </button>
+              <strong className="p4-handoff-heading">8:45 AM Handoff</strong>
+              <span className="p4-handoff-timer ve-tabular">
+                {String(Math.min(15, Math.floor(handoffElapsedMs / 1000))).padStart(2, "0")}s / 15s
+              </span>
+            </div>
+            {handoffStageIdx !== null && (
+              <button
+                type="button"
+                className="p4-handoff-reset"
+                onClick={resetHandoffReplay}
+                aria-label="Reset handoff replay"
+              >
+                <RotateCcw size={12} aria-hidden="true" />
+                <span>Reset</span>
+              </button>
+            )}
+          </div>
+          <div
+            className="p4-handoff-stages"
+            role="group"
+            aria-label="Overnight handoff timeline stages"
+          >
+            {HANDOFF_REPLAY_STAGES.map((stage) => {
+              const isCurrent = handoffStageIdx === stage.index;
+              const isPassed =
+                handoffStageIdx !== null && stage.index < handoffStageIdx;
+              return (
+                <button
+                  key={stage.id}
+                  type="button"
+                  data-handoff-stage-btn={stage.id}
+                  aria-pressed={isCurrent}
+                  className={
+                    "p4-handoff-stage-pill" +
+                    (isCurrent ? " is-active" : isPassed ? " is-passed" : "")
+                  }
+                  onClick={() => selectHandoffStage(stage.index)}
+                >
+                  <span className="p4-handoff-stage-name">{stage.shortLabel}</span>
+                  <span className="p4-handoff-stage-time ve-tabular">
+                    {stage.istTimeLabel}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          {handoffStage && (
+            <p className="p4-handoff-note" role="status" aria-live="polite">
+              <strong>{handoffStage.label}:</strong> {handoffStage.focusNote}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* 4.5 Personal "My Exposure" Overlay Strip */}
+      {!active3DMode && myExposureActive && (
+        <div
+          className="p4-exposure-strip"
+          data-exposure-panel="1"
+          role="region"
+          aria-label="Personal macro exposure overlay"
+        >
+          <div className="p4-exposure-head">
+            <div className="p4-exposure-title-wrap">
+              <span className="x1-kicker">Personal Macro Overlay · Private Session Only</span>
+              {authenticated && macroExposure.symbolCount > 0 ? (
+                <strong className="p4-exposure-summary ve-tabular">
+                  {macroExposure.summaryText}
+                </strong>
+              ) : (
+                <strong className="p4-exposure-summary">
+                  {authenticated
+                    ? "Add Nifty 50 or MCX symbols to your Watchlist or Portfolio to compute macro exposure."
+                    : "Sign in to overlay your private Watchlist or Portfolio macro sensitivity."}
+                </strong>
+              )}
+            </div>
+            <div className="p4-exposure-controls">
+              {authenticated && hasPortfolioExposure && hasWatchlistExposure && (
+                <div className="p4-exposure-source-seg" role="group" aria-label="Exposure source">
+                  <button
+                    type="button"
+                    aria-pressed={resolvedExposureSource === "PORTFOLIO"}
+                    className={
+                      "p4-mini-seg" +
+                      (resolvedExposureSource === "PORTFOLIO" ? " is-active" : "")
+                    }
+                    onClick={() => setExposureSourcePref("PORTFOLIO")}
+                  >
+                    Portfolio
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={resolvedExposureSource === "WATCHLIST"}
+                    className={
+                      "p4-mini-seg" +
+                      (resolvedExposureSource === "WATCHLIST" ? " is-active" : "")
+                    }
+                    onClick={() => setExposureSourcePref("WATCHLIST")}
+                  >
+                    Watchlist
+                  </button>
+                </div>
+              )}
+              {!authenticated && onRequireAuth && (
+                <button
+                  type="button"
+                  className="x1-secondary"
+                  style={{ minHeight: 32, fontSize: "0.78rem" }}
+                  onClick={onRequireAuth}
+                >
+                  Sign in
+                </button>
+              )}
+            </div>
+          </div>
+          {authenticated && macroExposure.buckets.length > 0 && (
+            <>
+              <div className="p4-exposure-bar" aria-hidden="true">
+                {macroExposure.buckets.map((b) => (
+                  <span
+                    key={b.id}
+                    style={{
+                      width: `${b.pct}%`,
+                      backgroundColor: b.color,
+                    }}
+                  />
+                ))}
+              </div>
+              <div className="p4-exposure-legend">
+                {macroExposure.buckets.map((b) => (
+                  <span key={b.id} className="p4-exposure-chip ve-tabular">
+                    <i style={{ backgroundColor: b.color }} aria-hidden="true" />
+                    <span>{b.label}</span>
+                    <strong>{b.pct}%</strong>
+                  </span>
+                ))}
+                <span className="p4-exposure-meta ve-tabular">
+                  {macroExposure.source === "PORTFOLIO"
+                    ? `Weight-based · ${macroExposure.symbolCount} holdings`
+                    : `Equal-weighted · ${macroExposure.symbolCount} watchlist tickers`}
+                </span>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* 4.2 + 4.4 Global Hubs, Supply Chokepoints & Transmission Card */}
       <div
         className="ve-globe-hubs-shell"
         role="region"
-        aria-label="Global financial hubs"
+        aria-label="Global financial hubs and India transmission corridors"
       >
         <div
           className="ve-globe-hubs-bar"
@@ -1081,7 +1526,7 @@ export default function StrategicGlobe({
           aria-label="Key global financial hubs"
         >
           {hubSessions.map(({ hub, session }) => {
-            const active = activeHub.id === hub.id;
+            const active = !selectedChokepoint && activeHub.id === hub.id;
             const tone =
               session.state === "OPEN"
                 ? "is-open"
@@ -1100,7 +1545,7 @@ export default function StrategicGlobe({
                 <span className={"ve-hub-dot " + tone} aria-hidden="true" />
                 <span className="ve-hub-chip-copy">
                   <strong>{hub.city}</strong>
-                  <small>
+                  <small className="ve-tabular">
                     {hub.exchangeLabel} · {session.label}
                   </small>
                 </span>
@@ -1108,65 +1553,221 @@ export default function StrategicGlobe({
             );
           })}
         </div>
-        <div className="ve-globe-hub-panel">
-          <div className="ve-globe-hub-panel-head">
-            <div>
-              <span className="x1-kicker">
-                {activeHub.city}, {activeHub.country} ·{" "}
-                {activeHub.exchangeLabel}
-              </span>
-              <h3 style={{ margin: "2px 0 0", fontSize: "1.02rem" }}>
-                {activeHub.benchmarkLabel}
-              </h3>
-            </div>
-            <span
-              className={
-                "ve-hub-state-pill " +
-                (activeHubSession.state === "OPEN"
-                  ? "is-open"
-                  : activeHubSession.state === "PRE_MARKET" ||
-                      activeHubSession.state === "CLOSING"
-                    ? "is-amber"
-                    : "is-closed")
-              }
-            >
-              {activeHubSession.label} · {activeHubSession.countdown}
-            </span>
+
+        {/* 4.4 Fixed Supply Chokepoints Selector Row */}
+        {!active3DMode && (
+          <div
+            className="p4-chokepoints-bar"
+            role="group"
+            aria-label="4 fixed global supply chokepoints"
+          >
+            <span className="p4-chokepoints-kicker">Supply Chokepoints</span>
+            {SUPPLY_CHOKEPOINTS.map((cp) => {
+              const isSelected = selectedChokepoint?.id === cp.id;
+              return (
+                <button
+                  key={cp.id}
+                  type="button"
+                  data-chokepoint-chip={cp.id}
+                  aria-pressed={isSelected}
+                  className={
+                    "p4-chokepoint-chip" + (isSelected ? " is-active" : "")
+                  }
+                  onClick={() => handleSelectChokepoint(cp)}
+                >
+                  <strong>{cp.name}</strong>
+                  <span>{cp.commodityTag}</span>
+                </button>
+              );
+            })}
           </div>
-          <div className="ve-globe-hub-meta">
-            <span>
-              Local: <strong>{activeHubSession.localTime}</strong> (IST{" "}
-              {activeHubSession.istTime})
-            </span>
-            <span>
-              Macro / FX Cue: <strong>{activeHub.fxCue}</strong>
-            </span>
-            <span>
-              Nifty 50 Link: <strong>{activeHub.impactedNiftySector}</strong>
-            </span>
-          </div>
-          <div className="x1-actions" style={{ flexWrap: "wrap", gap: 8 }}>
-            <button
-              type="button"
-              className="x51-accent-btn"
-              style={{ minHeight: 38, fontSize: "0.84rem", padding: "0 12px" }}
-              onClick={() => onOpenAsset(activeHub.benchmarkId)}
-            >
-              <span>Open Chart</span>
-              <ArrowUpRight size={14} aria-hidden="true" />
-            </button>
-            {onScanSector && (
-              <button
-                type="button"
-                className="x1-secondary"
-                style={{ minHeight: 38, fontSize: "0.84rem" }}
-                onClick={() => onScanSector(activeHub.scanFormula)}
-              >
-                <span>Scan Impacted Nifty 50 Sectors</span>
-                <ArrowRight size={14} aria-hidden="true" />
-              </button>
-            )}
-          </div>
+        )}
+
+        {/* Active Transmission / Chokepoint / Hub Card */}
+        <div
+          className="ve-globe-hub-panel p4-transmission-card"
+          data-transmission-card={
+            selectedChokepoint?.id ?? activeTransmission?.id ?? activeHub.id
+          }
+        >
+          {selectedChokepoint ? (
+            <>
+              <div className="ve-globe-hub-panel-head">
+                <div style={{ minWidth: 0 }}>
+                  <span className="x1-kicker">
+                    Supply Chokepoint · {selectedChokepoint.commodityTag}
+                  </span>
+                  <h3 style={{ margin: "2px 0 0", fontSize: "1.02rem" }}>
+                    {selectedChokepoint.name} → India Transmission
+                  </h3>
+                </div>
+                <span className="ve-hub-state-pill is-amber">
+                  {selectedChokepoint.commodityTag} Watch
+                </span>
+              </div>
+              <p className="p4-transmission-copy">
+                {selectedChokepoint.indiaImpact}
+              </p>
+              <div className="p4-driver-row">
+                {selectedChokepoint.linkedSectors.map((sec) => (
+                  <span key={sec} className="p4-driver-pill">
+                    {sec}
+                  </span>
+                ))}
+              </div>
+              {activePulseForSelection && (
+                <div className="p4-pulse-callout ve-tabular">
+                  <span>
+                    Upcoming 48h Release: <strong>{activePulseForSelection.pillLabel}</strong>{" "}
+                    ({activePulseForSelection.sourceAgency})
+                  </span>
+                  <SourceLink href={activePulseForSelection.primarySourceUrl}>
+                    Official source
+                  </SourceLink>
+                </div>
+              )}
+              <div className="x1-actions" style={{ flexWrap: "wrap", gap: 8 }}>
+                {onScanSector && (
+                  <button
+                    type="button"
+                    className="x51-accent-btn p4-scan-jump-btn"
+                    data-transmission-scan-cta={
+                      selectedChokepoint.sectorFilterKey
+                    }
+                    style={{
+                      minHeight: 38,
+                      fontSize: "0.84rem",
+                      padding: "0 14px",
+                    }}
+                    onClick={() =>
+                      onScanSector(
+                        selectedChokepoint.scanFormula,
+                        selectedChokepoint.sectorFilterKey,
+                      )
+                    }
+                  >
+                    <span>
+                      Scan{" "}
+                      {resolveSectorFilter(selectedChokepoint.sectorFilterKey)
+                        ?.shortLabel ?? "Impacted Nifty 50"}
+                    </span>
+                    <ArrowRight size={14} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="ve-globe-hub-panel-head">
+                <div style={{ minWidth: 0 }}>
+                  <span className="x1-kicker">
+                    {activeTransmission
+                      ? `${activeTransmission.label} → Mumbai Transmission`
+                      : `${activeHub.city}, ${activeHub.country} · ${activeHub.exchangeLabel}`}
+                  </span>
+                  <h3 style={{ margin: "2px 0 0", fontSize: "1.02rem" }}>
+                    {activeTransmission
+                      ? activeTransmission.indiaSectors.join(" · ")
+                      : activeHub.benchmarkLabel}
+                  </h3>
+                </div>
+                <span
+                  className={
+                    "ve-hub-state-pill ve-tabular " +
+                    (activeHubSession.state === "OPEN"
+                      ? "is-open"
+                      : activeHubSession.state === "PRE_MARKET" ||
+                          activeHubSession.state === "CLOSING"
+                        ? "is-amber"
+                        : "is-closed")
+                  }
+                >
+                  {activeHubSession.label} · {activeHubSession.countdown}
+                </span>
+              </div>
+              {activeTransmission && (
+                <>
+                  <p className="p4-transmission-copy">
+                    {activeTransmission.transmissionSummary}
+                  </p>
+                  <div className="p4-driver-row">
+                    {activeTransmission.drivers.map((drv) => (
+                      <span key={drv} className="p4-driver-pill">
+                        {drv}
+                      </span>
+                    ))}
+                  </div>
+                </>
+              )}
+              <div className="ve-globe-hub-meta ve-tabular">
+                <span>
+                  Local: <strong>{activeHubSession.localTime}</strong> (IST{" "}
+                  {activeHubSession.istTime})
+                </span>
+                <span>
+                  Macro / FX Cue: <strong>{activeHub.fxCue}</strong>
+                </span>
+                <span>
+                  Nifty 50 Link:{" "}
+                  <strong>
+                    {activeTransmission
+                      ? activeTransmission.indiaSectors.join(", ")
+                      : activeHub.impactedNiftySector}
+                  </strong>
+                </span>
+              </div>
+              {activePulseForSelection && (
+                <div className="p4-pulse-callout ve-tabular">
+                  <span>
+                    Upcoming 48h Release:{" "}
+                    <strong>{activePulseForSelection.pillLabel}</strong> (
+                    {activePulseForSelection.sourceAgency})
+                  </span>
+                  <SourceLink href={activePulseForSelection.primarySourceUrl}>
+                    Official source
+                  </SourceLink>
+                </div>
+              )}
+              <div className="x1-actions" style={{ flexWrap: "wrap", gap: 8 }}>
+                {onScanSector && (
+                  <button
+                    type="button"
+                    className="x51-accent-btn p4-scan-jump-btn"
+                    data-transmission-scan-cta={
+                      activeTransmission?.sectorFilterKey ?? "banking-fin"
+                    }
+                    style={{
+                      minHeight: 38,
+                      fontSize: "0.84rem",
+                      padding: "0 14px",
+                    }}
+                    onClick={() =>
+                      onScanSector(
+                        activeTransmission?.scanFormula ??
+                          activeHub.scanFormula,
+                        activeTransmission?.sectorFilterKey ?? "banking-fin",
+                      )
+                    }
+                  >
+                    <span>
+                      {activeTransmission?.scanCtaLabel ??
+                        "Scan Impacted Nifty 50 Sectors"}
+                    </span>
+                    <ArrowRight size={14} aria-hidden="true" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="x1-secondary"
+                  style={{ minHeight: 38, fontSize: "0.84rem", padding: "0 12px" }}
+                  onClick={() => onOpenAsset(activeHub.benchmarkId)}
+                >
+                  <span>Open Chart</span>
+                  <ArrowUpRight size={14} aria-hidden="true" />
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </div>
       {/* Compact On-Demand Contextual Marker Drawer (hidden when exchange is already shown in the unified 6-Hub Panel above) */}

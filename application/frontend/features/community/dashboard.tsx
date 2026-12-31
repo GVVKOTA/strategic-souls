@@ -14,6 +14,7 @@ import {
   Pencil,
   Pin,
   Plus,
+  Search,
   Send,
   Settings,
   ShieldCheck,
@@ -43,6 +44,9 @@ type ResearcherProfile = {
   displayName: string;
   bio: string;
   avatar: string;
+  avatarMode?: "PRESET" | "MONOGRAM";
+  avatarMonogram?: string;
+  accentTint?: "EMERALD" | "SILVER" | "AMBER" | "ICE";
 };
 type ResearchRoom = {
   id: string;
@@ -87,6 +91,9 @@ type Post = {
   summary: string;
   authorHandle: string;
   authorAvatar?: string | null;
+  authorAvatarMode?: "PRESET" | "MONOGRAM";
+  authorAvatarMonogram?: string;
+  authorAccentTint?: "EMERALD" | "SILVER" | "AMBER" | "ICE";
   revision: number;
   createdAt: string;
   superCount: number;
@@ -100,6 +107,9 @@ type Comment = {
   parentId: string | null;
   authorHandle: string;
   authorAvatar?: string | null;
+  authorAvatarMode?: "PRESET" | "MONOGRAM";
+  authorAvatarMonogram?: string;
+  authorAccentTint?: "EMERALD" | "SILVER" | "AMBER" | "ICE";
   text: string;
   createdAt: string;
   isMine: boolean;
@@ -114,6 +124,9 @@ type CommunityState = {
     displayName: string;
     role: string;
     avatar: string;
+    avatarMode?: "PRESET" | "MONOGRAM";
+    avatarMonogram?: string;
+    accentTint?: "EMERALD" | "SILVER" | "AMBER" | "ICE";
   }[];
   souls: Soul[];
   revisions: Revision[];
@@ -255,6 +268,7 @@ export default function Community({
     initialRoom && initialAnchor ? "discussion" : "research",
   );
   const [topicFilter, setTopicFilter] = useState<string>("all");
+  const [roomSearchQuery, setRoomSearchQuery] = useState<string>("");
   const [publicRooms, setPublicRooms] = useState<PublicRoomDirectoryItem[]>([]);
   const [loadingPublic, setLoadingPublic] = useState(true);
   const [inboxOpen, setInboxOpen] = useState(false);
@@ -568,17 +582,21 @@ export default function Community({
     }
   }
   const filteredPublicRooms = useMemo(() => {
-    if (topicFilter === "all") return publicRooms;
+    const q = roomSearchQuery.trim().toLowerCase();
     const matchers: Record<string, RegExp> = {
       indian: /nse|bse|india|nifty|sensex|equity|stock/i,
       mcx: /mcx|gold|crude|silver|commodity|future/i,
       fx: /fx|currency|ecb|usd|eur|inr|forex/i,
       macro: /macro|yield|treasury|rate|earth|geo|global/i,
     };
-    const re = matchers[topicFilter];
-    if (!re) return publicRooms;
-    return publicRooms.filter((r) => re.test(`${r.name} ${r.description}`));
-  }, [publicRooms, topicFilter]);
+    const re = topicFilter === "all" ? null : matchers[topicFilter] ?? null;
+    return publicRooms.filter((r) => {
+      const hay = `${r.name} ${r.handle} ${r.description}`;
+      if (re && !re.test(hay)) return false;
+      if (q && !hay.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [publicRooms, topicFilter, roomSearchQuery]);
   const body = data?.body;
   const group = data?.selectedGroup;
   const joinedIds = useMemo(
@@ -658,6 +676,19 @@ export default function Community({
             title="Discoverable Research Rooms"
             kicker="Public Strategy Rooms"
           >
+            <div className="ve-rooms-search-wrap">
+              <label className="ve-rooms-search-field">
+                <Search size={16} aria-hidden="true" />
+                <input
+                  type="search"
+                  value={roomSearchQuery}
+                  onChange={(e) => setRoomSearchQuery(e.target.value)}
+                  maxLength={80}
+                  aria-label="Search Research Rooms"
+                  placeholder="Search rooms by name, @handle, or topic…"
+                />
+              </label>
+            </div>
             <div
               className="x6-comm-chip-rail"
               role="group"
@@ -1224,6 +1255,9 @@ export default function Community({
                                         post.authorHandle,
                                         post.authorAvatar,
                                       )}
+                                      avatarMode={post.authorAvatarMode}
+                                      avatarMonogram={post.authorAvatarMonogram}
+                                      accentTint={post.authorAccentTint}
                                       size={34}
                                       ring
                                       alt=""
@@ -1399,6 +1433,11 @@ export default function Community({
                                                 c.authorHandle,
                                                 c.authorAvatar,
                                               )}
+                                              avatarMode={c.authorAvatarMode}
+                                              avatarMonogram={
+                                                c.authorAvatarMonogram
+                                              }
+                                              accentTint={c.authorAccentTint}
                                               size={24}
                                               alt=""
                                             />
@@ -1642,6 +1681,9 @@ export default function Community({
                 publicProfile.body.handle,
                 publicProfile.body.avatar,
               )}
+              avatarMode={publicProfile.body.avatarMode}
+              avatarMonogram={publicProfile.body.avatarMonogram}
+              accentTint={publicProfile.body.accentTint}
               size={58}
               ring
               alt={`${publicProfile.body.displayName} avatar`}
@@ -1776,6 +1818,9 @@ export default function Community({
                     >
                       <AvatarBadge
                         avatarId={resolveAvatarForHandle(m.handle, m.avatar)}
+                        avatarMode={m.avatarMode}
+                        avatarMonogram={m.avatarMonogram}
+                        accentTint={m.accentTint}
                         size={34}
                         ring
                         alt=""
@@ -2042,6 +2087,9 @@ export default function Community({
                   >
                     <AvatarBadge
                       avatarId={currentUserAvatarId || body?.avatar}
+                      avatarMode={body?.avatarMode}
+                      avatarMonogram={body?.avatarMonogram}
+                      accentTint={body?.accentTint}
                       size={52}
                       ring
                       alt=""

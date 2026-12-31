@@ -1,4 +1,9 @@
 import { getAuthenticatedUser } from "../../../../backend/auth/session";
+import {
+  buildPublicCacheHeaders,
+  PRIVATE_NO_STORE_HEADERS,
+  withPublicEdgeCache,
+} from "../../../../backend/middleware/edge-cache";
 import { aggregateReferences } from "../../../../backend/engines/chart-analytics";
 import type {
   AssetResearch,
@@ -15,14 +20,8 @@ import {
 } from "../../../../src/lib/marketData";
 
 export const dynamic = "force-dynamic";
-const PUBLIC_HEADERS = {
-  "Cache-Control": "public, max-age=60, s-maxage=300",
-  "X-Content-Type-Options": "nosniff",
-};
-const PRIVATE_HEADERS = {
-  "Cache-Control": "public, max-age=60, s-maxage=300",
-  "X-Content-Type-Options": "nosniff",
-};
+const PUBLIC_HEADERS = buildPublicCacheHeaders(["eod-market"]);
+const PRIVATE_HEADERS = PRIVATE_NO_STORE_HEADERS;
 
 function isPublicOfficialId(id: string): boolean {
   return (
@@ -39,7 +38,14 @@ export async function GET(request: Request): Promise<Response> {
     const params = new URL(request.url).searchParams;
     const id = params.get("id");
     if (!id) {
-      return Response.json(await loadOfficialReferences(), { headers: PUBLIC_HEADERS });
+      return await withPublicEdgeCache(
+        request,
+        { tags: ["eod-market"], isPrivate: false },
+        async () =>
+          Response.json(await loadOfficialReferences(), {
+            headers: PUBLIC_HEADERS,
+          }),
+      );
     }
     if (id.length > 80) {
       return Response.json(

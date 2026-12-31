@@ -33,13 +33,39 @@ import {
   evaluateScan,
   FormulaError,
   requiredScanBars,
+  type ScanReport,
 } from "../../../../backend/engines/scan";
 import { researchUniverse } from "../../../../backend/services/market-data/data-service";
 import { evaluateNifty50PackedScan } from "../../../../backend/services/market-data/nifty50-pack-scan";
+import {
+  getSectorFilterSymbolSet,
+  normalizeSectorFilterKey,
+  resolveSectorFilter,
+} from "../../../../backend/engines/macro-exposure";
+import { getLatestSyncHealth } from "../../../../backend/services/market-data/eod-sync-validator";
+import {
+  getActiveMarketRegimeFromD1,
+  getSilentMoneyRotationFromD1,
+  getUserGraveyardForensics,
+  loadLatestEodIndicatorsFromD1,
+  recordGraveyardDnaVector,
+} from "../../../../backend/services/market-data/phase5-edge-service";
+import {
+  buildSixFactorDnaVector,
+  computeNearestMissesFromIndicators,
+  computeSetupAlignmentScore,
+  SOUL_SCAN_EDUCATIONAL_DISCLAIMER,
+  tryEvaluateFastIndicatorScan,
+} from "../../../../backend/engines/graveyard-dna";
+import {
+  buildPublicCacheHeaders,
+  withPublicEdgeCache,
+} from "../../../../backend/middleware/edge-cache";
 import type { Interval } from "../../../../backend/services/market-data/data-types";
 import {
   canAccessExchangeMarketData,
   FEATURED_NIFTY50_CACHE_KEY,
+  isPublicExchangeRedistributionEnabled,
   readMetaCache,
   writeMetaCache,
 } from "../../../../src/lib/marketData";
@@ -48,10 +74,7 @@ export const dynamic = "force-dynamic";
 const MAX_SCAN_BODY_BYTES = 524_288;
 const FEATURED_CACHE_KEY = FEATURED_NIFTY50_CACHE_KEY;
 const FEATURED_CACHE_TTL_MS = 120_000;
-const PUBLIC_CACHE_HEADERS = {
-  "Cache-Control": "public, max-age=60, s-maxage=300",
-  "X-Content-Type-Options": "nosniff",
-};
+const PUBLIC_CACHE_HEADERS = buildPublicCacheHeaders(["eod-market"]);
 
 const DAILY_FEATURED_SCANS = Object.freeze([
   {
@@ -257,11 +280,80 @@ async function handle(request: Request): Promise<Response> {
           { headers },
         );
       }
-      // prettier-ignore
-      const featured = await computeFeaturedDailyCounts(maybeUser?.userId ?? "guest");
-      return Response.json(
-        { ok: true, featured: { ...featured, source: "IndianAPI" } },
-        { headers: { ...PUBLIC_CACHE_HEADERS, "X-Scan-Trace-Id": traceId } },
+      const publicAllowed = isPublicExchangeRedistributionEnabled();
+      return await withPublicEdgeCache(
+        request,
+        {
+          tags: ["eod-market"],
+          isPrivate: Boolean(maybeUser) && !publicAllowed,
+        },
+        async () => {
+          // prettier-ignore
+          const featured = await computeFeaturedDailyCounts(maybeUser?.userId ?? "guest");
+          const [syncHealth, regime, rotationMatrix] = await Promise.all([
+            (async () => {
+              try {
+                return await getLatestSyncHealth(database());
+              } catch {
+                return null;
+              }
+            })(),
+            (async () => {
+              try {
+                return await getActiveMarketRegimeFromD1(database());
+              } catch {
+                return null;
+              }
+            })(),
+            (async () => {
+              try {
+                return await getSilentMoneyRotationFromD1(database());
+              } catch {
+                return null;
+              }
+            })(),
+          ]);
+          const expectedCount = syncHealth?.expectedCount ?? 50;
+          const healthPayload = syncHealth
+            ? {
+                verifiedCount: syncHealth.verifiedCount,
+                expectedCount,
+                cachedCount: featured.universeCount,
+                status: syncHealth.status,
+                tradeDate: syncHealth.tradeDate,
+                badgeLabel:
+                  syncHealth.status === "VERIFIED"
+                    ? `${syncHealth.verifiedCount}/${expectedCount} verified · EOD`
+                    : `${syncHealth.verifiedCount}/${expectedCount} partial · EOD`,
+              }
+            : {
+                verifiedCount: 0,
+                expectedCount,
+                cachedCount: featured.universeCount,
+                status: "UNVERIFIED" as const,
+                tradeDate: null,
+                badgeLabel: `${featured.universeCount}/${expectedCount} cached · EOD`,
+              };
+          return Response.json(
+            {
+              ok: true,
+              regime,
+              rotationMatrix,
+              featured: {
+                ...featured,
+                source: "IndianAPI",
+                syncHealth: healthPayload,
+                regime,
+              },
+            },
+            {
+              headers: {
+                ...PUBLIC_CACHE_HEADERS,
+                "X-Scan-Trace-Id": traceId,
+              },
+            },
+          );
+        },
       );
     }
 
@@ -302,13 +394,154 @@ async function handle(request: Request): Promise<Response> {
             );
           }
           const minBars = requiredScanBars(rule.ast);
-          const packed = await evaluateNifty50PackedScan([rule], {
-            minimumBars: minBars,
-          });
-          let report = packed ? packed.reports[0] : null;
-          let sourceLabel = packed
-            ? `IndianAPI Nifty 50 (${packed.universeCount} / 50 cached NSE stocks)`
-            : "IndianAPI Nifty 50";
+          const sectorFilterKey =
+            typeof guestInput.sectorFilter === "string" &&
+            guestInput.sectorFilter.trim()
+              ? normalizeSectorFilterKey(guestInput.sectorFilter)
+              : null;
+          if (
+            typeof guestInput.sectorFilter === "string" &&
+            guestInput.sectorFilter.trim() &&
+            !sectorFilterKey
+          ) {
+            throw new HttpError(400, "Choose a supported sector filter.");
+          }
+          const sectorMeta = resolveSectorFilter(sectorFilterKey);
+          const sectorSymbolSet = getSectorFilterSymbolSet(sectorFilterKey);
+          const expectedCount = sectorMeta ? sectorMeta.symbols.length : 50;
+          const [indicatorSnap, regime] = await Promise.all([
+            loadLatestEodIndicatorsFromD1(database()).catch(() => ({
+              latestDate: null,
+              latestRows: [],
+              priorRows: [],
+            })),
+            getActiveMarketRegimeFromD1(database()).catch(() => null),
+          ]);
+          const scopedIndicators = sectorSymbolSet
+            ? indicatorSnap.latestRows.filter((row) =>
+                sectorSymbolSet.has(row.symbol.toUpperCase()),
+              )
+            : indicatorSnap.latestRows;
+          const fastPath =
+            scopedIndicators.length > 0
+              ? tryEvaluateFastIndicatorScan(rawFormula, scopedIndicators)
+              : null;
+
+          let report: ScanReport | null = null;
+          let sourceLabel = "IndianAPI Nifty 50";
+          let shortCircuited = false;
+          if (
+            fastPath &&
+            scopedIndicators.length >= Math.min(10, expectedCount)
+          ) {
+            const matchedSet = new Set(
+              fastPath.matchedSymbols.map((s) => s.toUpperCase()),
+            );
+            const asOfDate =
+              indicatorSnap.latestDate ?? new Date().toISOString().slice(0, 10);
+            const rows = scopedIndicators.map((ind) => {
+              const isMatch = matchedSet.has(ind.symbol.toUpperCase());
+              const hasClose =
+                ind.close !== null && Number.isFinite(ind.close) && ind.close > 0;
+              const aboveEma20 =
+                hasClose && ind.ema20 !== null && Number.isFinite(ind.ema20)
+                  ? ind.close! > ind.ema20
+                    ? 1
+                    : 0
+                  : undefined;
+              const changeDirection =
+                ind.changePct !== null && Number.isFinite(ind.changePct)
+                  ? ind.changePct > 0
+                    ? 1
+                    : ind.changePct < 0
+                      ? -1
+                      : 0
+                  : undefined;
+              return {
+                instrumentId: ind.symbol,
+                status: isMatch ? ("PASS" as const) : ("FAIL" as const),
+                asOf: ind.tradeDate || asOfDate,
+                timestamp: ind.tradeDate || asOfDate,
+                latestEventAt: ind.tradeDate || asOfDate,
+                source: "D1 EOD Indicators",
+                value: ind.close ?? undefined,
+                reasons: [
+                  isMatch
+                    ? "Matched precomputed EOD indicator rule"
+                    : "Did not satisfy precomputed EOD indicator rule",
+                ],
+                metrics: {
+                  close: hasClose ? ind.close! : null,
+                  prevClose: ind.prevClose,
+                  changePct: ind.changePct,
+                  open: null,
+                  high: null,
+                  low: null,
+                  volume: ind.volume,
+                  volRatio: ind.volRatio20d,
+                  rsi14: ind.rsi14,
+                  ema20: ind.ema20,
+                  aboveEma20: aboveEma20 ?? null,
+                  ema50: ind.ema50,
+                  aboveEma50:
+                    hasClose && ind.ema50 !== null && Number.isFinite(ind.ema50)
+                      ? ind.close! > ind.ema50
+                        ? 1
+                        : 0
+                      : null,
+                  changeDirection: changeDirection ?? null,
+                  sma20: null,
+                  sma50: null,
+                  distEma20Pct:
+                    hasClose && ind.ema20 !== null && ind.ema20 > 0
+                      ? Math.round(((ind.close! - ind.ema20) / ind.ema20) * 10000) /
+                        100
+                      : null,
+                  distSma50Pct: null,
+                  atr14: ind.atr14,
+                  atrPct: ind.atrPct,
+                  high20: null,
+                  low20: null,
+                  rangePosPct: null,
+                  hasOhlc: ind.ohlcComplete === 1,
+                  barsEvaluated: 200,
+                },
+              };
+            });
+            rows.sort(
+              (a, b) =>
+                (a.status === "PASS" ? 0 : 1) - (b.status === "PASS" ? 0 : 1) ||
+                a.instrumentId.localeCompare(b.instrumentId),
+            );
+            report = {
+              version: "x1-rule-1",
+              formula: rawFormula,
+              asOf: asOfDate,
+              total: rows.length,
+              eligible: rows.length,
+              matches: fastPath.matchedSymbols.length,
+              failed: Math.max(0, rows.length - fastPath.matchedSymbols.length),
+              unknown: 0,
+              results: rows,
+            };
+            sourceLabel = sectorMeta
+              ? `IndianAPI Nifty 50 · ${sectorMeta.shortLabel} (${rows.length} / ${expectedCount} D1 EOD indicators)`
+              : `IndianAPI Nifty 50 (${rows.length} / 50 D1 EOD indicators)`;
+            shortCircuited = true;
+          }
+
+          if (!report) {
+            const packed = await evaluateNifty50PackedScan([rule], {
+              minimumBars: minBars,
+              ...(sectorSymbolSet ? { allowedSymbols: sectorSymbolSet } : {}),
+            });
+            report = packed ? packed.reports[0] : null;
+            sourceLabel = packed
+              ? sectorMeta
+                ? `IndianAPI Nifty 50 · ${sectorMeta.shortLabel} (${packed.universeCount} / ${expectedCount} cached NSE stocks)`
+                : `IndianAPI Nifty 50 (${packed.universeCount} / 50 cached NSE stocks)`
+              : "IndianAPI Nifty 50";
+          }
           if (!report) {
             const data = await researchUniverse("public-read", {
               interval,
@@ -318,8 +551,15 @@ async function handle(request: Request): Promise<Response> {
               traceId,
               cacheOnly: true,
             });
-            report = evaluateScan(rule, data.datasets, data.asOf);
-            sourceLabel = data.source;
+            const filteredDatasets = sectorSymbolSet
+              ? data.datasets.filter((d) =>
+                  sectorSymbolSet.has(d.instrumentId.toUpperCase()),
+                )
+              : data.datasets;
+            report = evaluateScan(rule, filteredDatasets, data.asOf);
+            sourceLabel = sectorMeta
+              ? `${data.source} · ${sectorMeta.shortLabel}`
+              : data.source;
           }
           // Public read-only Nifty 50 preview: breadth summary + all evaluated rows (<= 50 rows), zero DB writes.
           const evaluatedRows = report.results.filter(
@@ -347,6 +587,31 @@ async function handle(request: Request): Promise<Response> {
               rsiCount++;
             }
           }
+          const nearestMisses =
+            report.matches === 0 && scopedIndicators.length > 0
+              ? computeNearestMissesFromIndicators(rawFormula, scopedIndicators, 3)
+              : [];
+          const indicatorBySymbol = new Map(
+            scopedIndicators.map((row) => [row.symbol.toUpperCase(), row]),
+          );
+          const alignmentScores = report.results
+            .filter((r) => r.status === "PASS")
+            .slice(0, 8)
+            .map((r) => {
+              const ind = indicatorBySymbol.get(r.instrumentId.toUpperCase());
+              if (!ind) return null;
+              const vec = buildSixFactorDnaVector(ind);
+              const alignment = computeSetupAlignmentScore(
+                vec,
+                regime?.regimeState ?? null,
+              );
+              return {
+                symbol: ind.symbol,
+                sector: ind.sector,
+                ...alignment,
+              };
+            })
+            .filter(Boolean);
           return Response.json(
             {
               ok: true,
@@ -365,6 +630,19 @@ async function handle(request: Request): Promise<Response> {
                     : null,
               },
               source: sourceLabel,
+              regime,
+              fastPath: fastPath
+                ? {
+                    matched: fastPath.matchedSymbols.length,
+                    evaluated: fastPath.evaluatedCount,
+                    durationMs: fastPath.durationMs,
+                    tradeDate: indicatorSnap.latestDate,
+                    shortCircuited,
+                  }
+                : null,
+              nearestMisses,
+              alignmentScores,
+              disclaimer: SOUL_SCAN_EDUCATIONAL_DISCLAIMER,
             },
             { headers },
           );
@@ -402,6 +680,23 @@ async function handle(request: Request): Promise<Response> {
       if (searchParams.get("soulMemory") === "1") {
         const soulMemory = await buildReconciledSoulMemory(user.userId);
         return Response.json({ soulMemory }, { headers });
+      }
+      if (searchParams.get("forensics") === "1") {
+        const db = database();
+        const [regime, forensics] = await Promise.all([
+          getActiveMarketRegimeFromD1(db).catch(() => null),
+          getUserGraveyardForensics(db, user.userId).catch(() => null),
+        ]);
+        return Response.json(
+          {
+            ok: true,
+            regime,
+            biasMirror: forensics?.biasMirror ?? null,
+            ghostTwins: forensics?.ghostTwins ?? [],
+            disclaimer: SOUL_SCAN_EDUCATIONAL_DISCLAIMER,
+          },
+          { headers },
+        );
       }
       const [jobs, soulMemory] = await Promise.all([
         listActiveMarketScans(user.userId),
@@ -453,6 +748,118 @@ async function handle(request: Request): Promise<Response> {
           : input;
 
     const result = await mutateWorkspace(user.userId, normalizedInput, traceId);
+    let phase5Enrichment: Record<string, unknown> = {};
+    if (
+      action === "run-scan" ||
+      action === "run-watchlist-scan" ||
+      action === "run-draw-scan" ||
+      action === "run-watchlist-draw"
+    ) {
+      try {
+        const db = database();
+        const [indicatorSnap, regime] = await Promise.all([
+          loadLatestEodIndicatorsFromD1(db),
+          getActiveMarketRegimeFromD1(db),
+        ]);
+        const rawFormula = String(normalizedInput.formula ?? "").trim();
+        const secKey =
+          typeof normalizedInput.sectorFilter === "string" &&
+          normalizedInput.sectorFilter.trim()
+            ? normalizeSectorFilterKey(normalizedInput.sectorFilter)
+            : null;
+        const secSet = getSectorFilterSymbolSet(secKey);
+        const scopedIndicators = secSet
+          ? indicatorSnap.latestRows.filter((row) =>
+              secSet.has(row.symbol.toUpperCase()),
+            )
+          : indicatorSnap.latestRows;
+        const fastPath =
+          rawFormula && scopedIndicators.length > 0
+            ? tryEvaluateFastIndicatorScan(rawFormula, scopedIndicators)
+            : null;
+        const resObj = result as Record<string, unknown>;
+        const scanReport = resObj.results as
+          | {
+              matches?: number;
+              results?: { instrumentId?: string; status?: string }[];
+            }
+          | undefined;
+        const passRows = Array.isArray(scanReport?.results)
+          ? scanReport.results.filter((r) => r.status === "PASS")
+          : [];
+        const nearestMisses =
+          (scanReport?.matches ?? passRows.length) === 0 &&
+          rawFormula &&
+          scopedIndicators.length > 0
+            ? computeNearestMissesFromIndicators(rawFormula, scopedIndicators, 3)
+            : [];
+        const indBySym = new Map(
+          scopedIndicators.map((row) => [row.symbol.toUpperCase(), row]),
+        );
+        const alignmentScores = passRows
+          .slice(0, 8)
+          .map((r) => {
+            const sym = String(r.instrumentId ?? "").toUpperCase();
+            const ind = indBySym.get(sym);
+            if (!ind) return null;
+            const vec = buildSixFactorDnaVector(ind);
+            const alignment = computeSetupAlignmentScore(
+              vec,
+              regime.regimeState,
+            );
+            return {
+              symbol: ind.symbol,
+              sector: ind.sector,
+              ...alignment,
+            };
+          })
+          .filter(Boolean);
+
+        const topPassSym = passRows[0]?.instrumentId
+          ? String(passRows[0].instrumentId).toUpperCase()
+          : null;
+        const topIndicator = topPassSym ? (indBySym.get(topPassSym) ?? null) : null;
+        const scanId =
+          typeof resObj.id === "string" && resObj.id ? resObj.id : null;
+        if (scanId && topIndicator) {
+          const vec = buildSixFactorDnaVector(topIndicator);
+          const align = computeSetupAlignmentScore(vec, regime.regimeState);
+          await recordGraveyardDnaVector(db, {
+            scanId,
+            userId: user.userId,
+            symbol: topIndicator.symbol,
+            sector: topIndicator.sector,
+            scanDate: topIndicator.tradeDate,
+            regimeState: regime.regimeState ?? "CHOP",
+            vector: vec,
+            alignmentScore: align.score,
+          });
+        }
+        const forensics = await getUserGraveyardForensics(db, user.userId, {
+          queryIndicator: topIndicator,
+          excludeScanId: scanId ?? undefined,
+          currentRegime: regime.regimeState,
+        });
+        phase5Enrichment = {
+          regime,
+          fastPath: fastPath
+            ? {
+                matched: fastPath.matchedSymbols.length,
+                evaluated: fastPath.evaluatedCount,
+                durationMs: fastPath.durationMs,
+                tradeDate: indicatorSnap.latestDate,
+              }
+            : null,
+          nearestMisses,
+          alignmentScores,
+          ghostTwins: forensics.ghostTwins,
+          biasMirror: forensics.biasMirror,
+          disclaimer: SOUL_SCAN_EDUCATIONAL_DISCLAIMER,
+        };
+      } catch {
+        // Non-blocking Phase 5 enrichment
+      }
+    }
     console.info({
       event: "soul_scan_request",
       traceId,
@@ -460,7 +867,10 @@ async function handle(request: Request): Promise<Response> {
       status: 200,
       durationMs: Date.now() - started,
     });
-    return Response.json({ ok: true, ...result }, { headers });
+    return Response.json(
+      { ok: true, ...result, ...phase5Enrichment },
+      { headers },
+    );
   } catch (err) {
     const status =
       err instanceof HttpError

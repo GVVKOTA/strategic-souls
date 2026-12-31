@@ -142,7 +142,7 @@ test("Worker-safe D1 batching, global lock, owner-free universe GET, and compact
   assert.match(scanRouteSrc, /cacheOnly:\s*true/);
   assert.match(scanRouteSrc, /limit:\s*50/);
   assert.match(scanRouteSrc, /evaluateNifty50PackedScan/);
-  assert.match(scanRouteSrc, /s-maxage=300/);
+  assert.match(scanRouteSrc, /withPublicEdgeCache/);
 
   const universeRouteSrc = readFileSync(
     resolve("app/api/strategy/universe/route.ts"),
@@ -151,7 +151,7 @@ test("Worker-safe D1 batching, global lock, owner-free universe GET, and compact
   assert.doesNotMatch(universeRouteSrc, /export async function POST/);
   assert.doesNotMatch(universeRouteSrc, /isOwnerSubject/);
   assert.match(universeRouteSrc, /NIFTY_50/);
-  assert.match(universeRouteSrc, /s-maxage=300/);
+  assert.match(universeRouteSrc, /withPublicEdgeCache/);
 
   const sharedHistorySrc = readFileSync(
     resolve("backend/services/market-data/shared-history.ts"),

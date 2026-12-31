@@ -26,6 +26,15 @@ import {
   requiredScanBars,
 } from "../../../backend/engines/scan";
 import { computeSignalAnalysis } from "../../../backend/engines/signal-score";
+import { normalizeSectorFilterKey } from "../../../backend/engines/macro-exposure";
+import type { MarketRegimeSnapshot } from "../../../backend/engines/market-regime";
+import {
+  SOUL_SCAN_EDUCATIONAL_DISCLAIMER,
+  type GhostTwinMatch,
+  type NearestMissItem,
+  type RegimeBiasMirrorReceipt,
+  type SetupAlignmentResult,
+} from "../../../backend/engines/graveyard-dna";
 import { NIFTY_50_BY_ID } from "../../../src/lib/nifty50-universe";
 import {
   CLASSIC_50_PRESETS,
@@ -127,6 +136,8 @@ type Props = {
   initialInstrument?: string;
   initialUniversePreset?: ScanUniversePreset;
   initialWatchlistId?: string;
+  initialSectorFilter?: string;
+  onSectorFilterChange?: (next: string | null) => void;
   initialRunId?: string;
   panel: StrategyTab;
   onPanelChange: (panel: StrategyTab) => void;
@@ -218,6 +229,8 @@ export default function Strategy({
   initialInstrument,
   initialUniversePreset,
   initialWatchlistId,
+  initialSectorFilter,
+  onSectorFilterChange,
   initialRunId,
   panel: section,
   onPanelChange,
@@ -226,6 +239,54 @@ export default function Strategy({
   onSoulScanSubChange,
 }: Props) {
   const [scanTier, setScanTier] = useState<ScanTierMode>("CLASSIC");
+  const [marketRegime, setMarketRegime] =
+    useState<MarketRegimeSnapshot | null>(null);
+  const [phase5NearestMisses, setPhase5NearestMisses] = useState<
+    NearestMissItem[]
+  >([]);
+  const [phase5Alignments, setPhase5Alignments] = useState<
+    Array<SetupAlignmentResult & { symbol: string; sector: string }>
+  >([]);
+  const [phase5GhostTwins, setPhase5GhostTwins] = useState<GhostTwinMatch[]>(
+    [],
+  );
+  const [phase5BiasMirror, setPhase5BiasMirror] =
+    useState<RegimeBiasMirrorReceipt | null>(null);
+  const [phase5FastMs, setPhase5FastMs] = useState<number | null>(null);
+  const [sectorFilter, setSectorFilter] = useState<string | null>(() =>
+    normalizeSectorFilterKey(initialSectorFilter),
+  );
+  useEffect(() => {
+    const ctrl = new AbortController();
+    void api<{ regime?: MarketRegimeSnapshot | null }>("/api/pulse", undefined, {
+      signal: ctrl.signal,
+      timeoutMs: 12_000,
+    })
+      .then((res) => {
+        if (!ctrl.signal.aborted && res.regime) setMarketRegime(res.regime);
+      })
+      .catch(() => {});
+    if (authenticated) {
+      void api<{
+        regime?: MarketRegimeSnapshot | null;
+        biasMirror?: RegimeBiasMirrorReceipt | null;
+        ghostTwins?: GhostTwinMatch[];
+      }>("/api/strategy/scan?forensics=1", undefined, {
+        signal: ctrl.signal,
+        timeoutMs: 12_000,
+      })
+        .then((res) => {
+          if (ctrl.signal.aborted) return;
+          if (res.regime) setMarketRegime(res.regime);
+          if (res.biasMirror) setPhase5BiasMirror(res.biasMirror);
+          if (Array.isArray(res.ghostTwins)) {
+            setPhase5GhostTwins(res.ghostTwins);
+          }
+        })
+        .catch(() => {});
+    }
+    return () => ctrl.abort();
+  }, [authenticated]);
   const [advancedEntry, setAdvancedEntry] =
     useState<AdvancedEntryMode>("BUILD");
   // Classic preset + editable formula state (presets themselves stay immutable!)
@@ -1260,12 +1321,31 @@ export default function Strategy({
         results: ScanRun["payload"]["results"];
         breadth?: ScanRun["payload"]["breadth"];
         source?: string;
+        regime?: MarketRegimeSnapshot | null;
+        fastPath?: { durationMs: number } | null;
+        nearestMisses?: NearestMissItem[];
+        alignmentScores?: Array<
+          SetupAlignmentResult & { symbol: string; sector: string }
+        >;
       }>(
         "/api/strategy/scan",
-        { action: "preview-classic", formula: f, interval: activeIv },
+        {
+          action: "preview-classic",
+          formula: f,
+          interval: activeIv,
+          ...(sectorFilter ? { sectorFilter } : {}),
+        },
         { signal: ctrl.signal, timeoutMs: 25_000 },
       );
       if (seq !== runSeqRef.current) return;
+      if (res.regime) setMarketRegime(res.regime);
+      setPhase5FastMs(res.fastPath?.durationMs ?? null);
+      setPhase5NearestMisses(
+        Array.isArray(res.nearestMisses) ? res.nearestMisses : [],
+      );
+      setPhase5Alignments(
+        Array.isArray(res.alignmentScores) ? res.alignmentScores : [],
+      );
       const previewRun: ScanRun = {
         id: res.id || `preview-${seq}`,
         mode: "SIMPLE",
@@ -1409,6 +1489,9 @@ export default function Strategy({
       ...(targetSource === "MY_WATCHLIST" && activeWatchlist
         ? { watchlistId: activeWatchlist.id }
         : {}),
+      ...(targetSource !== "MY_WATCHLIST" && sectorFilter
+        ? { sectorFilter }
+        : {}),
       interval: targetInterval,
       partialPolicy: "ALLOW_UNKNOWN",
       outcome: DEFAULT_OUTCOME,
@@ -1450,12 +1533,35 @@ export default function Strategy({
       scanRequestRef.current = { signature, id: crypto.randomUUID() };
     }
     try {
-      const initial = await api<MarketScanProgress>(
+      const initial = await api<
+        MarketScanProgress & {
+          regime?: MarketRegimeSnapshot | null;
+          fastPath?: { durationMs: number } | null;
+          nearestMisses?: NearestMissItem[];
+          alignmentScores?: Array<
+            SetupAlignmentResult & { symbol: string; sector: string }
+          >;
+          ghostTwins?: GhostTwinMatch[];
+          biasMirror?: RegimeBiasMirrorReceipt | null;
+        }
+      >(
         "/api/strategy/scan",
         { ...request, requestId: scanRequestRef.current.id },
         { signal: ctrl.signal, timeoutMs: 65_000 },
       );
       if (seq !== runSeqRef.current) return;
+      if (initial.regime) setMarketRegime(initial.regime);
+      setPhase5FastMs(initial.fastPath?.durationMs ?? null);
+      setPhase5NearestMisses(
+        Array.isArray(initial.nearestMisses) ? initial.nearestMisses : [],
+      );
+      setPhase5Alignments(
+        Array.isArray(initial.alignmentScores) ? initial.alignmentScores : [],
+      );
+      if (Array.isArray(initial.ghostTwins)) {
+        setPhase5GhostTwins(initial.ghostTwins);
+      }
+      if (initial.biasMirror) setPhase5BiasMirror(initial.biasMirror);
       const res = await waitForMarketScan(initial, ctrl.signal, (status) => {
         if (seq === runSeqRef.current) setActiveJob(status);
       });
@@ -1850,6 +1956,11 @@ export default function Strategy({
       onSelectWatchlistId={setWatchlistId}
       onOpenWatchlist={onOpenWatchlist}
       authenticated={authenticated}
+      sectorFilter={sectorFilter}
+      onClearSectorFilter={() => {
+        setSectorFilter(null);
+        onSectorFilterChange?.(null);
+      }}
     />
   );
   const compactQuotaPill = !authenticated
@@ -1974,13 +2085,14 @@ export default function Strategy({
             ))}
           </div>
           <div
+            className="ge-mode-row"
             style={{
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
               flexWrap: "wrap",
-              gap: 10,
-              paddingBottom: 10,
+              gap: 8,
+              paddingBottom: 8,
               borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
             }}
           >
@@ -2056,6 +2168,20 @@ export default function Strategy({
                     >
                       Soul Scan
                     </h2>
+                    {marketRegime && (
+                      <span
+                        className={
+                          "p5-regime-badge ve-tabular " +
+                          (marketRegime.regimeState
+                            ? `is-${marketRegime.regimeState.toLowerCase()}`
+                            : "is-muted")
+                        }
+                        title={marketRegime.summaryText}
+                        data-regime={marketRegime.regimeState ?? "INSUFFICIENT"}
+                      >
+                        {marketRegime.badgeLabel}
+                      </span>
+                    )}
                     {compactQuotaPill ? (
                       <span
                         className="ve-quota-pill"
@@ -4149,11 +4275,19 @@ export default function Strategy({
                           </>
                         ) : !outcomesWithheld && (res?.eligible ?? 0) > 0 ? (
                           (() => {
-                            const nearMisses = computeNearMisses(
-                              enrichedEvaluated,
-                              scanFormula,
-                              3,
-                            );
+                            const nearMisses =
+                              phase5NearestMisses.length > 0
+                                ? phase5NearestMisses.map((nm) => ({
+                                    instrumentId: nm.symbol,
+                                    symbol: nm.symbol.replace(/^NSE:/, ""),
+                                    close: nm.close,
+                                    gapLabel: nm.distanceLabel,
+                                  }))
+                                : computeNearMisses(
+                                    enrichedEvaluated,
+                                    scanFormula,
+                                    3,
+                                  );
                             const loosenedFormula = loosenFormulaThresholds(
                               scanFormula,
                               0.15,
@@ -4343,6 +4477,149 @@ export default function Strategy({
                         ? "Check Source for the current Nifty 50 readiness and available scope."
                         : `${scanTier === "CLASSIC" ? "Classic" : isDrawMode ? "Pattern Scan" : "Advanced"} mode on ${scanSource === "MY_WATCHLIST" ? "Watchlist" : "Nifty 50"} (${TIMEFRAME_LABEL[interval] ?? interval}) — run a scan to see your Top 8 Picks.`}
                   </Empty>
+                )}
+                {(phase5Alignments.length > 0 ||
+                  phase5GhostTwins.length > 0 ||
+                  phase5BiasMirror ||
+                  marketRegime) && (
+                  <div
+                    className="p5-forensics-shell"
+                    role="region"
+                    aria-label="Soul Scan Forensic Alignment and Bias Mirror"
+                  >
+                    <div className="p5-section-head">
+                      <div className="p5-min0">
+                        <span className="p5-kicker">
+                          Graveyard DNA Forensics · 6-Factor Alignment
+                        </span>
+                        <h4 className="p5-title">
+                          Regime Context, Alignment &amp; Personal Bias Mirror
+                        </h4>
+                      </div>
+                      {phase5FastMs !== null && (
+                        <span className="p5-pill is-muted ve-tabular">
+                          Indicator engine · {phase5FastMs.toFixed(1)} ms
+                        </span>
+                      )}
+                    </div>
+                    <div className="p5-forensics-grid">
+                      {phase5Alignments.length > 0 && (
+                        <div className="p5-card">
+                          <div className="p5-card-head">
+                            <strong className="p5-card-title">
+                              Top-{phase5Alignments.length} Alignment Score
+                            </strong>
+                            <span className="p5-pill is-muted">0–100 Educational</span>
+                          </div>
+                          <div className="p5-align-list">
+                            {phase5Alignments.map((item) => (
+                              <div key={item.symbol} className="p5-align-row">
+                                <div className="p5-min0">
+                                  <strong>{item.symbol.replace(/^NSE:/, "")}</strong>
+                                  <span className="p5-stress-meta">
+                                    {item.sector} ·{" "}
+                                    {item.score >= 70
+                                      ? "High Alignment"
+                                      : item.score >= 45
+                                        ? "Moderate"
+                                        : "Developing"}
+                                  </span>
+                                </div>
+                                <strong className="ve-tabular">
+                                  {item.score}/100
+                                </strong>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      {authenticated && (
+                        <div className="p5-card">
+                          <div className="p5-card-head">
+                            <strong className="p5-card-title">
+                              Ghost Twins (Private DNA Match)
+                            </strong>
+                            <span className="p5-pill is-muted ve-tabular">
+                              {phase5GhostTwins.length}/3 matches
+                            </span>
+                          </div>
+                          {phase5GhostTwins.length === 0 ? (
+                            <p className="p5-summary">
+                              No prior personal Graveyard DNA matches yet — run scans to build your private 6-factor history.
+                            </p>
+                          ) : (
+                            <div className="p5-twin-list">
+                              {phase5GhostTwins.map((twin) => (
+                                <div key={twin.scanId} className="p5-twin-row">
+                                  <div className="p5-min0">
+                                    <strong>
+                                      {twin.symbol.replace(/^NSE:/, "")} ·{" "}
+                                      {twin.scanDate}
+                                    </strong>
+                                    <span className="p5-stress-meta ve-tabular">
+                                      Sim {twin.similarityPct}% · {twin.regimeState}
+                                    </span>
+                                  </div>
+                                  <span className="p5-pair-meta ve-tabular">
+                                    5D{" "}
+                                    {twin.ret5d !== null
+                                      ? `${twin.ret5d >= 0 ? "+" : ""}${twin.ret5d.toFixed(1)}%`
+                                      : "—"}{" "}
+                                    · 10D{" "}
+                                    {twin.ret10d !== null
+                                      ? `${twin.ret10d >= 0 ? "+" : ""}${twin.ret10d.toFixed(1)}%`
+                                      : "—"}{" "}
+                                    · 20D{" "}
+                                    {twin.ret20d !== null
+                                      ? `${twin.ret20d >= 0 ? "+" : ""}${twin.ret20d.toFixed(1)}%`
+                                      : "—"}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                      {authenticated && phase5BiasMirror && (
+                        <div className="p5-card">
+                          <div className="p5-card-head">
+                            <strong className="p5-card-title">
+                              Regime-Aware Personal Bias Mirror
+                            </strong>
+                            <span className="p5-pill is-muted ve-tabular">
+                              n={phase5BiasMirror.sampleSize}
+                            </span>
+                          </div>
+                          <p className="p5-summary">
+                            {phase5BiasMirror.receiptText}
+                          </p>
+                          {phase5BiasMirror.status === "READY" && (
+                            <div className="p5-kpi-row">
+                              <div className="p5-kpi-cell">
+                                <span className="p5-kpi-label">Avg 10D Drift</span>
+                                <strong className="p5-kpi-val ve-tabular">
+                                  {phase5BiasMirror.avgRet10d !== null
+                                    ? `${phase5BiasMirror.avgRet10d >= 0 ? "+" : ""}${phase5BiasMirror.avgRet10d.toFixed(1)}%`
+                                    : "—"}
+                                </strong>
+                              </div>
+                              <div className="p5-kpi-cell">
+                                <span className="p5-kpi-label">Positive Drift</span>
+                                <strong className="p5-kpi-val ve-tabular">
+                                  {phase5BiasMirror.positiveDriftPct !== null
+                                    ? `${phase5BiasMirror.positiveDriftPct.toFixed(0)}%`
+                                    : "—"}
+                                </strong>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    <p className="p5-disclaimer">
+                      <span>{SOUL_SCAN_EDUCATIONAL_DISCLAIMER}</span>
+                    </p>
+                  </div>
                 )}
               </section>
               <details className="ve-soul-memory-footer">

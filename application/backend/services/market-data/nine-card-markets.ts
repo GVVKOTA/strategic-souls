@@ -8,13 +8,22 @@
 import { database, rate } from "../../../database/queries/repository";
 import { HttpError } from "../../middleware/security";
 import { registryInstrument } from "./instrument-registry";
-import type { MarketSnapshot } from "./market-data";
+import {
+  ECB_HISTORY_URL,
+  marketSnapshot,
+  type MarketSnapshot,
+  type OfficialReferenceCache,
+} from "./market-data";
 import { loadOfficialReferences } from "./official-references";
 import {
   canAccessExchangeMarketData,
   getMarketQuotes,
   isPublicExchangeRedistributionEnabled,
+  OVERVIEW_BATCH_CACHE_KEYS,
+  parseMcxQuotesFromBatchRow,
+  type MarketHistoryResult,
   type MarketQuote,
+  type PackedNifty50Shard,
 } from "../../../src/lib/marketData";
 import {
   getIndianExchangeSession,
@@ -557,8 +566,21 @@ export function buildMarketOverviewCards(
           : upper === "MCX:CRUDEOIL"
             ? "MCX Crude Oil Futures (INR)"
             : (entry?.name ?? canonicalId);
+    const fallbackSparkRaw = sharedSparklines.get(canonicalId) ?? null;
+    const fallbackSpark =
+      fallbackSparkRaw && fallbackSparkRaw.length >= 2
+        ? fallbackSparkRaw.slice(-30)
+        : null;
+    const isProxySeries =
+      canonicalId === "NSE:NIFTY" &&
+      fallbackSpark !== null &&
+      sharedSparklines.has("__proxy:NSE:NIFTY");
     const reasonCode = isIndianIndex
-      ? "Indian index quotes are unavailable on the current IndianAPI plan."
+      ? fallbackSpark
+        ? isProxySeries
+          ? "Nifty 50 equal-weight constituent proxy (D1 EOD) · Tap Chart for live TradingView view."
+          : "D1 EOD ETF series · Tap Chart for live TradingView view."
+        : "Indian index quotes are unavailable on the current IndianAPI plan."
       : isMcxCommodity && !exchangeAccessPermitted
         ? "Market data is temporarily unavailable."
         : "Quote temporarily unavailable from IndianAPI.";
@@ -576,9 +598,13 @@ export function buildMarketOverviewCards(
       percentChange: null,
       previousClose: null,
       changeUnit: "%",
-      sparkline: null,
-      sparklinePeriodLabel: null,
-      sparklineReturnPct: null,
+      sparkline: fallbackSpark,
+      sparklinePeriodLabel: fallbackSpark
+        ? isProxySeries
+          ? `${fallbackSpark.length}D EW Proxy`
+          : `${fallbackSpark.length}D EOD`
+        : null,
+      sparklineReturnPct: sparklineReturn(fallbackSpark),
       contractLabel: null,
       marketTimezone: session.timezone,
       isLive: false,
@@ -595,57 +621,285 @@ export function buildMarketOverviewCards(
     };
   });
 }
+function computeEqualWeightBasketSeries(
+  stocks: Record<string, readonly (readonly [string, number, number | null])[]>,
+  limitDays = 30,
+): number[] | null {
+  const dailyRets = new Map<string, number[]>();
+  for (const tuples of Object.values(stocks)) {
+    if (!Array.isArray(tuples) || tuples.length < 2) continue;
+    const recent = tuples.slice(-(limitDays + 2));
+    for (let i = 1; i < recent.length; i++) {
+      const prev = recent[i - 1]?.[1];
+      const cur = recent[i]?.[1];
+      const day = recent[i]?.[0];
+      if (
+        typeof day !== "string" ||
+        typeof prev !== "number" ||
+        typeof cur !== "number" ||
+        !Number.isFinite(prev) ||
+        !Number.isFinite(cur) ||
+        prev <= 0
+      ) {
+        continue;
+      }
+      const r = (cur - prev) / prev;
+      if (!Number.isFinite(r) || Math.abs(r) > 0.5) continue;
+      let bucket = dailyRets.get(day);
+      if (!bucket) {
+        bucket = [];
+        dailyRets.set(day, bucket);
+      }
+      bucket.push(r);
+    }
+  }
+  const dates = [...dailyRets.keys()].sort().slice(-limitDays);
+  if (dates.length < 2) return null;
+  let level = 100;
+  const series: number[] = [100];
+  for (const d of dates) {
+    const arr = dailyRets.get(d)!;
+    const mean = arr.reduce((a, b) => a + b, 0) / arr.length;
+    level *= 1 + mean;
+    series.push(Math.round(level * 100) / 100);
+  }
+  return series.slice(-limitDays);
+}
+function extractOverviewSparklinesFromCache(
+  cacheByKey: ReadonlyMap<string, { payload: string; updatedAt: number }>,
+): Map<string, number[]> {
+  const out = new Map<string, number[]>();
+  const directMap: readonly [canonicalId: string, cacheKey: string][] = [
+    ["NSE:NIFTY", "indianapi:history:NSE:NIFTYBEES:1d"],
+    ["BSE:SENSEX", "indianapi:history:BSE:SENSEX:1d"],
+    ["NSE:BANKNIFTY", "indianapi:history:NSE:BANKBEES:1d"],
+    ["NSE:MIDCPNIFTY", "indianapi:history:NSE:MID150BEES:1d"],
+  ];
+  for (const [canonicalId, cacheKey] of directMap) {
+    const hit = cacheByKey.get(cacheKey);
+    if (!hit) continue;
+    try {
+      const parsed = JSON.parse(hit.payload) as Partial<MarketHistoryResult>;
+      const closes = (parsed.bars ?? [])
+        .map((b) => Number(b.close))
+        .filter((v) => Number.isFinite(v) && v > 0)
+        .slice(-30);
+      if (closes.length >= 2) out.set(canonicalId, closes);
+    } catch {
+      // Ignore malformed cached series
+    }
+  }
+  // Never substitute unlabeled proxies for SENSEX, BANKNIFTY, or MIDCPNIFTY.
+  // Only NSE:NIFTY may expose an explicitly labeled equal-weight Nifty 50 constituent proxy when direct NIFTYBEES is absent.
+  const packRow = cacheByKey.get("indianapi:nifty50_pack_short:0");
+  if (packRow && !out.has("NSE:NIFTY")) {
+    try {
+      const pack = JSON.parse(packRow.payload) as Partial<PackedNifty50Shard>;
+      if (pack?.stocks && typeof pack.stocks === "object") {
+        const s = computeEqualWeightBasketSeries(pack.stocks);
+        if (s) {
+          out.set("NSE:NIFTY", s);
+          out.set("__proxy:NSE:NIFTY", [1]);
+        }
+      }
+    } catch {
+      // Ignore malformed pack
+    }
+  }
+  return out;
+}
+function parseLayoutFromRow(
+  row: { payload: string; version: number; updated_at: string } | null | undefined,
+): MarketLayoutRecord {
+  if (!row) {
+    return {
+      ids: [...DEFAULT_EIGHT_CARD_IDS],
+      version: 0,
+      updatedAt: null,
+      isDefault: true,
+    };
+  }
+  try {
+    const parsed = JSON.parse(row.payload) as { ids?: unknown };
+    const ids = reconcileGlobalMarketIds(parsed.ids);
+    return {
+      ids,
+      version: row.version,
+      updatedAt: row.updated_at,
+      isDefault: ids.every((id, i) => id === DEFAULT_EIGHT_CARD_IDS[i]),
+    };
+  } catch {
+    return {
+      ids: [...DEFAULT_EIGHT_CARD_IDS],
+      version: 0,
+      updatedAt: null,
+      isDefault: true,
+    };
+  }
+}
 export async function getMarketOverviewPayload(
   subject: string | null,
   overrideSnapshot?: MarketSnapshot,
   cacheOnly = true,
 ) {
-  const layoutPromise = getUserMarketLayout(subject);
-  const now = new Date().toISOString();
+  const nowMs = Date.now();
+  const now = new Date(nowMs).toISOString();
   const exchangePermitted = canAccessExchangeMarketData(
     Boolean(subject),
   ).allowed;
-  const marketQuotesPromise = layoutPromise.then(async ({ ids }) => {
-    if (!exchangePermitted) return new Map<string, MarketQuote>();
-    try {
-      // Strictly D1 cache-only on overview requests; Cron + locked bootstrap handle upstream refreshes.
-      return await getMarketQuotes(ids, {
-        includeSparkline: false,
-        cacheOnly: true,
-        concurrency: 4,
-        timeoutMs: 4_800,
-      });
-    } catch {
-      console.warn({
-        event: "market_overview_source_unavailable",
-        source: "indianapi",
-      });
-      return new Map<string, MarketQuote>();
-    }
-  });
-  const [layout, references, liveQuotes] = await Promise.all([
-    layoutPromise,
-    (async () => {
-      try {
-        return overrideSnapshot ?? (await loadOfficialReferences(cacheOnly));
-      } catch {
-        console.warn({
-          event: "market_overview_source_unavailable",
-          source: "official_references",
-        });
-        return {
-          asOf: now,
-          quotes: [],
-          fxHistory: [],
-          yields: [],
-          providers: [],
-          disclosure: "",
-          nextRefreshAfter: now,
-        };
+  let layout: MarketLayoutRecord = {
+    ids: [...DEFAULT_EIGHT_CARD_IDS],
+    version: 0,
+    updatedAt: null,
+    isDefault: true,
+  };
+  let references: MarketSnapshot | null = overrideSnapshot ?? null;
+  let liveQuotes = new Map<string, MarketQuote>();
+  let sharedSparklines = new Map<string, number[]>();
+  let batchSucceeded = false;
+  try {
+    const db = database();
+    if (typeof db.batch === "function") {
+      const keyPlaceholders = OVERVIEW_BATCH_CACHE_KEYS.map(() => "?").join(",");
+      const stmts: D1PreparedStatement[] = [
+        db
+          .prepare(
+            "SELECT source, document, retrieved_at FROM official_reference_cache WHERE source IN ('ECB', 'UST')",
+          ),
+        db
+          .prepare(
+            `SELECT cache_key, payload, updated_at FROM market_data_cache WHERE cache_key IN (${keyPlaceholders})`,
+          )
+          .bind(...OVERVIEW_BATCH_CACHE_KEYS),
+      ];
+      if (subject) {
+        stmts.push(
+          db
+            .prepare(
+              "SELECT payload, version, updated_at FROM x1_records WHERE id=? AND subject=? AND kind=? AND archived=0",
+            )
+            .bind(layoutRecordId(subject), subject, MARKET_LAYOUT_RECORD_KIND),
+        );
       }
-    })(),
-    marketQuotesPromise,
-  ]);
+      const batchResults = (await db.batch(stmts)) as Array<{
+        results?: Record<string, unknown>[];
+      }>;
+      if (
+        !Array.isArray(batchResults?.[0]?.results) ||
+        !Array.isArray(batchResults?.[1]?.results)
+      ) {
+        throw new Error("D1 batch mock omitted SELECT results");
+      }
+      const officialRows = batchResults[0].results;
+      const cacheRows = batchResults[1].results;
+      if (subject) {
+        const layoutRow = batchResults[2]?.results?.[0] as
+          | { payload: string; version: number; updated_at: string }
+          | undefined;
+        layout = parseLayoutFromRow(layoutRow);
+      }
+      const officialBySource = new Map<
+        string,
+        { text: string; retrievedAt: string }
+      >();
+      for (const r of officialRows) {
+        if (typeof r.source === "string" && typeof r.document === "string") {
+          officialBySource.set(r.source, {
+            text: r.document,
+            retrievedAt: String(r.retrieved_at ?? now),
+          });
+        }
+      }
+      if (!references) {
+        const batchedRefCache: OfficialReferenceCache = {
+          async read(url: string) {
+            const key = url === ECB_HISTORY_URL ? "ECB" : "UST";
+            return officialBySource.get(key) ?? null;
+          },
+          async write() {
+            // Read-only overview batch never writes upstream references.
+          },
+        };
+        references = await marketSnapshot(fetch, nowMs, batchedRefCache, cacheOnly);
+      }
+      const cacheByKey = new Map<
+        string,
+        { payload: string; updatedAt: number }
+      >();
+      for (const r of cacheRows) {
+        if (typeof r.cache_key === "string" && typeof r.payload === "string") {
+          cacheByKey.set(r.cache_key, {
+            payload: r.payload,
+            updatedAt: Number(r.updated_at ?? 0),
+          });
+        }
+      }
+      if (exchangePermitted) {
+        const mcxRow = cacheByKey.get("indianapi:commodities:mcx");
+        if (mcxRow) {
+          liveQuotes = parseMcxQuotesFromBatchRow(
+            mcxRow.payload,
+            mcxRow.updatedAt,
+            layout.ids,
+            nowMs,
+          );
+        }
+        sharedSparklines = extractOverviewSparklinesFromCache(cacheByKey);
+      }
+      batchSucceeded = true;
+    }
+  } catch {
+    batchSucceeded = false;
+  }
+  if (!batchSucceeded) {
+    const layoutPromise = getUserMarketLayout(subject);
+    const marketQuotesPromise = layoutPromise.then(async ({ ids }) => {
+      if (!exchangePermitted) return new Map<string, MarketQuote>();
+      try {
+        return await getMarketQuotes(ids, {
+          includeSparkline: false,
+          cacheOnly: true,
+          concurrency: 4,
+          timeoutMs: 4_800,
+        });
+      } catch {
+        return new Map<string, MarketQuote>();
+      }
+    });
+    const [fallbackLayout, fallbackRefs, fallbackQuotes] = await Promise.all([
+      layoutPromise,
+      (async () => {
+        try {
+          return overrideSnapshot ?? (await loadOfficialReferences(cacheOnly));
+        } catch {
+          return {
+            asOf: now,
+            quotes: [],
+            fxHistory: [],
+            yields: [],
+            providers: [],
+            disclosure: "",
+            nextRefreshAfter: now,
+          };
+        }
+      })(),
+      marketQuotesPromise,
+    ]);
+    layout = fallbackLayout;
+    references = fallbackRefs;
+    liveQuotes = fallbackQuotes;
+  }
+  if (!references) {
+    references = {
+      asOf: now,
+      quotes: [],
+      fxHistory: [],
+      yields: [],
+      providers: [],
+      disclosure: "",
+      nextRefreshAfter: now,
+    };
+  }
   const allowedCatalog = DEFAULT_EIGHT_CARD_IDS.map((id) => {
     const i = registryInstrument(id);
     if (i) {
@@ -678,7 +932,7 @@ export async function getMarketOverviewPayload(
       [],
       new Map(),
       new Map(),
-      new Map(),
+      sharedSparklines,
       liveQuotes,
       exchangePermitted,
     ),

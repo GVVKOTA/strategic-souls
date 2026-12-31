@@ -97,11 +97,11 @@ export function evaluateVerdictAndBiases(input: {
   } else if (s.match_count < 3) {
     summaryLine = `Only ${s.match_count} similar historical setup${s.match_count === 1 ? "" : "s"} matched this 6-factor DNA in your Graveyard (${input.buriedCount} total buried). Treat this setup as uncharted territory in your personal log.`;
   } else if (verdict === "PROVEN_EDGE") {
-    summaryLine = `Based on ${s.match_count} similar setups in your Graveyard, your 30D win rate was ${s.win_rate_30d?.toFixed(0)}% with ${fmtSignedPct(s.avg_alpha_30d)} avg benchmark alpha and ${fmtSignedPct(s.median_max_pain_30d)} median max drawdown.`;
+    summaryLine = `Based on ${s.match_count} similar setups in your Graveyard, 30D positive drift was ${s.win_rate_30d?.toFixed(0)}% with ${fmtSignedPct(s.avg_alpha_30d)} avg benchmark alpha and ${fmtSignedPct(s.median_max_pain_30d)} median max drawdown.`;
   } else if (verdict === "REPEAT_TRAP") {
-    summaryLine = `Based on ${s.match_count} similar setups in your Graveyard, this DNA averaged ${fmtSignedPct(s.avg_ret_30d)} over 30D (${fmtSignedPct(s.avg_alpha_30d)} alpha, ${s.win_rate_30d?.toFixed(0)}% win rate) with ${fmtSignedPct(s.median_max_pain_30d)} median max pain.`;
+    summaryLine = `Based on ${s.match_count} similar setups in your Graveyard, this DNA averaged ${fmtSignedPct(s.avg_ret_30d)} over 30D (${fmtSignedPct(s.avg_alpha_30d)} alpha, ${s.win_rate_30d?.toFixed(0)}% positive drift) with ${fmtSignedPct(s.median_max_pain_30d)} median max pain.`;
   } else {
-    summaryLine = `Based on ${s.match_count} similar setups in your Graveyard, past 30D outcomes were mixed: ${s.win_rate_30d?.toFixed(0)}% win rate, ${fmtSignedPct(s.avg_ret_30d)} avg return, and ${fmtSignedPct(s.avg_alpha_30d)} avg benchmark alpha.`;
+    summaryLine = `Based on ${s.match_count} similar setups in your Graveyard, past 30D outcomes were mixed: ${s.win_rate_30d?.toFixed(0)}% positive drift, ${fmtSignedPct(s.avg_ret_30d)} avg return, and ${fmtSignedPct(s.avg_alpha_30d)} avg benchmark alpha.`;
   }
 
   const biases = computePersonalBiasFlags({
@@ -149,7 +149,7 @@ export function computePersonalBiasFlags(input: {
         code: "CHASING_EXTENDED",
         title: "Chasing Extended Moves",
         severity: "ALERT",
-        receipt: `Based on ${extended.length} EXTENDED-momentum setups in your Graveyard, 30D win rate was ${extWin.toFixed(0)}% with ${fmtSignedPct(extAvgAlpha)} avg alpha.`,
+        receipt: `Based on ${extended.length} EXTENDED-momentum setups in your Graveyard, 30D positive drift was ${extWin.toFixed(0)}% with ${fmtSignedPct(extAvgAlpha)} avg alpha.`,
         sample_size: extended.length,
       });
     }
@@ -270,7 +270,7 @@ export function computePersonalBiasFlags(input: {
         title: "Selective Memory Check",
         severity: "INFO",
         receipt:
-          "Backfilled history shows unusually high win rate — log live scans for an unfiltered mirror.",
+          "Backfilled history shows unusually high positive drift — log live scans for an unfiltered mirror.",
         sample_size: backfilled.length,
       });
     }

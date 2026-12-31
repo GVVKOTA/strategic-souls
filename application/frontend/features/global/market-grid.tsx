@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
+  CheckCircle2,
   GripVertical,
   RefreshCw,
   RotateCcw,
@@ -14,22 +15,19 @@ import {
   DEFAULT_EIGHT_CARD_IDS,
   reconcileGlobalMarketIds,
   type MarketLayoutRecord,
+  type MarketOverviewCard,
 } from "../../../backend/services/market-data/nine-card-types";
 import { registryInstrument } from "../../../backend/services/market-data/instrument-registry";
 import { getIndianExchangeSession } from "../../../backend/services/market-data/exchange-calendar";
-import {
-  DASHBOARD_MARKET_CARDS,
-  EMBED_WIDGET_SCRIPT,
-  miniOverviewConfig,
-  tickerTapeConfig,
-  widgetSource,
-} from "../../../backend/integrations/tradingview";
-import { TradingViewEmbed } from "../../components/tradingview-embed";
+import { DASHBOARD_MARKET_CARDS } from "../../../backend/integrations/tradingview";
+import type { MarketRegimeSnapshot } from "../../../backend/engines/market-regime";
 import { api, Modal, type Notice } from "../../components/workspace/shared";
+import { getCachedSWR, setCachedSWR } from "../../lib/tab-swr-cache";
 
-type LayoutResponse = {
+type OverviewResponse = {
   asOf: string;
   layout: MarketLayoutRecord;
+  cards: MarketOverviewCard[];
 };
 
 type Props = {
@@ -51,6 +49,15 @@ type FeaturedPulseItem = {
   eligible: number;
 };
 
+type SyncHealthBadge = {
+  verifiedCount: number;
+  expectedCount: number;
+  cachedCount?: number;
+  status: "VERIFIED" | "PARTIAL" | "DEGRADED" | "UNVERIFIED";
+  tradeDate: string | null;
+  badgeLabel: string;
+};
+
 type GuestMoverPreview = {
   id: string;
   symbol: string;
@@ -60,6 +67,8 @@ type GuestMoverPreview = {
 
 const GUEST_STORAGE_KEY = "ss-v3-guest-market-grid-v2";
 const OVERVIEW_TIMEOUT_MS = 10_000;
+const OVERVIEW_SWR_KEY = "overview:cards:v1";
+const PULSE_SWR_KEY = "overview:pulse:v1";
 
 function guestMarketIds(): string[] {
   try {
@@ -72,6 +81,110 @@ function guestMarketIds(): string[] {
   }
 }
 
+function formatCardPrice(card: MarketOverviewCard | undefined): string | null {
+  if (!card || card.value === null || !Number.isFinite(card.value)) return null;
+  if (card.canonicalId.startsWith("ECB:")) {
+    return `₹${card.value.toLocaleString("en-IN", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 4,
+    })}`;
+  }
+  const prefix = card.currency === "USD" ? "$" : "₹";
+  return `${prefix}${card.value.toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+function InlineSparklineSvg({
+  id,
+  points,
+  positive,
+}: {
+  id: string;
+  points: readonly number[] | null;
+  positive: boolean | null;
+}) {
+  const width = 220;
+  const height = 56;
+  const padX = 4;
+  const padY = 6;
+  const safeId = id.replace(/[^a-zA-Z0-9_-]/g, "_");
+  if (!points || points.length < 2) {
+    return (
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="ve-inline-sparkline"
+        aria-hidden="true"
+      >
+        <line
+          x1={padX}
+          y1={height / 2}
+          x2={width - padX}
+          y2={height / 2}
+          stroke="#27313F"
+          strokeWidth="1.25"
+          strokeDasharray="3 4"
+        />
+      </svg>
+    );
+  }
+  let min = Infinity;
+  let max = -Infinity;
+  for (const p of points) {
+    if (p < min) min = p;
+    if (p > max) max = p;
+  }
+  const span = max - min || 1;
+  const coords = points.map((p, i) => {
+    const x =
+      padX + (i / Math.max(1, points.length - 1)) * (width - padX * 2);
+    const y =
+      height - padY - ((p - min) / span) * (height - padY * 2);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+  const lastCoord = coords[coords.length - 1].split(",");
+  const areaPath = `M ${coords[0]} L ${coords.slice(1).join(" L ")} L ${(
+    width - padX
+  ).toFixed(1)},${height} L ${padX},${height} Z`;
+  const stroke =
+    positive === true
+      ? "#42CF91"
+      : positive === false
+        ? "#EF666A"
+        : "#76C0FF";
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      className="ve-inline-sparkline"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={`spark-grad-${safeId}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={stroke} stopOpacity="0.24" />
+          <stop offset="100%" stopColor={stroke} stopOpacity="0.01" />
+        </linearGradient>
+      </defs>
+      <path d={areaPath} fill={`url(#spark-grad-${safeId})`} />
+      <polyline
+        fill="none"
+        stroke={stroke}
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        points={coords.join(" ")}
+      />
+      <circle
+        cx={lastCoord[0]}
+        cy={lastCoord[1]}
+        r="2.4"
+        fill={stroke}
+      />
+    </svg>
+  );
+}
+
 export default function MarketOverviewGrid({
   authenticated,
   onOpenAsset,
@@ -81,14 +194,29 @@ export default function MarketOverviewGrid({
   onCelebration,
   notify,
 }: Props) {
-  const [layout, setLayout] = useState<MarketLayoutRecord>({
-    ids: [...DEFAULT_EIGHT_CARD_IDS],
-    version: 0,
-    updatedAt: null,
-    isDefault: true,
-  });
+  const cachedOverview = getCachedSWR<OverviewResponse>(OVERVIEW_SWR_KEY)?.data ?? null;
+  const cachedPulse = getCachedSWR<{
+    items: FeaturedPulseItem[];
+    syncHealth: SyncHealthBadge | null;
+    regime?: MarketRegimeSnapshot | null;
+  }>(PULSE_SWR_KEY)?.data ?? null;
+  const [layout, setLayout] = useState<MarketLayoutRecord>(
+    cachedOverview?.layout ?? {
+      ids: [...DEFAULT_EIGHT_CARD_IDS],
+      version: 0,
+      updatedAt: null,
+      isDefault: true,
+    },
+  );
+  const [cardsById, setCardsById] = useState<Record<string, MarketOverviewCard>>(
+    () => {
+      const map: Record<string, MarketOverviewCard> = {};
+      for (const c of cachedOverview?.cards ?? []) map[c.canonicalId] = c;
+      return map;
+    },
+  );
   const [nowMs, setNowMs] = useState<number>(0);
-  const [reloadKey, setReloadKey] = useState(0);
+  const [refreshingOverview, setRefreshingOverview] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [draftIds, setDraftIds] = useState<string[]>([
     ...DEFAULT_EIGHT_CARD_IDS,
@@ -98,29 +226,57 @@ export default function MarketOverviewGrid({
   const [saving, setSaving] = useState(false);
   const [saveBadge, setSaveBadge] = useState("");
   const [showAllMarkets, setShowAllMarkets] = useState(false);
-  const [pulseItems, setPulseItems] = useState<FeaturedPulseItem[]>([]);
-  const [pulseLoading, setPulseLoading] = useState(true);
+  const [pulseItems, setPulseItems] = useState<FeaturedPulseItem[]>(
+    cachedPulse?.items ?? [],
+  );
+  const [syncHealth, setSyncHealth] = useState<SyncHealthBadge | null>(
+    cachedPulse?.syncHealth ?? null,
+  );
+  const [regime, setRegime] = useState<MarketRegimeSnapshot | null>(
+    cachedPulse?.regime ?? null,
+  );
+  const [pulseLoading, setPulseLoading] = useState(!cachedPulse);
   const [guestMovers, setGuestMovers] = useState<GuestMoverPreview[]>([]);
   const abortRef = useRef<AbortController | null>(null);
 
+  const loadPulse = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const res = await api<{
+        regime?: MarketRegimeSnapshot | null;
+        featured?: {
+          items?: FeaturedPulseItem[];
+          syncHealth?: SyncHealthBadge | null;
+          regime?: MarketRegimeSnapshot | null;
+        };
+      }>("/api/pulse", undefined, { signal, timeoutMs: OVERVIEW_TIMEOUT_MS });
+      if (signal?.aborted) return;
+      const items = Array.isArray(res.featured?.items)
+        ? res.featured.items.slice(0, 3)
+        : [];
+      const health = res.featured?.syncHealth ?? null;
+      const nextRegime = res.regime ?? res.featured?.regime ?? null;
+      setPulseItems(items);
+      setSyncHealth(health);
+      setRegime(nextRegime);
+      setCachedSWR(
+        PULSE_SWR_KEY,
+        { items, syncHealth: health, regime: nextRegime },
+        { staleAfterMs: 120_000, isPrivate: false },
+      );
+    } catch {
+      // Keep cached pulse state on transient failure.
+    } finally {
+      if (!signal?.aborted) setPulseLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     const ctrl = new AbortController();
-    void api<{ featured?: { items?: FeaturedPulseItem[] } }>(
-      "/api/strategy/scan?featured=1",
-      undefined,
-      { signal: ctrl.signal, timeoutMs: OVERVIEW_TIMEOUT_MS },
-    )
-      .then((res) => {
-        if (!ctrl.signal.aborted && Array.isArray(res.featured?.items)) {
-          setPulseItems(res.featured.items.slice(0, 3));
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!ctrl.signal.aborted) setPulseLoading(false);
-      });
+    queueMicrotask(() => {
+      if (!ctrl.signal.aborted) void loadPulse(ctrl.signal);
+    });
     return () => ctrl.abort();
-  }, []);
+  }, [loadPulse]);
 
   useEffect(() => {
     if (authenticated) return;
@@ -174,51 +330,72 @@ export default function MarketOverviewGrid({
     return () => window.clearTimeout(timer);
   }, [saveBadge]);
 
-  const loadLayout = useCallback(async () => {
+  const loadOverview = useCallback(async () => {
     abortRef.current?.abort();
-    if (!authenticated) {
-      const ids = guestMarketIds();
-      setLayout({
-        ids,
-        version: 0,
-        updatedAt: null,
-        isDefault: ids.every((id, i) => id === DEFAULT_EIGHT_CARD_IDS[i]),
-      });
-      setDraftIds(ids);
-      return;
-    }
     const ctrl = new AbortController();
     abortRef.current = ctrl;
+    setRefreshingOverview(true);
     try {
-      const res = await api<LayoutResponse>(
-        "/api/market/overview?layoutOnly=1",
-        undefined,
-        {
-          signal: ctrl.signal,
-          timeoutMs: OVERVIEW_TIMEOUT_MS,
-        },
-      );
+      const endpoint = authenticated
+        ? "/api/market/overview"
+        : "/api/market/overview?source=public-cache";
+      const res = await api<OverviewResponse>(endpoint, undefined, {
+        signal: ctrl.signal,
+        timeoutMs: OVERVIEW_TIMEOUT_MS,
+      });
       if (ctrl.signal.aborted) return;
-      const orderedIds = reconcileGlobalMarketIds(res.layout?.ids);
-      setLayout({ ...res.layout, ids: orderedIds });
+      const orderedIds = authenticated
+        ? reconcileGlobalMarketIds(res.layout?.ids)
+        : guestMarketIds();
+      const nextLayout: MarketLayoutRecord = authenticated
+        ? { ...res.layout, ids: orderedIds }
+        : {
+            ids: orderedIds,
+            version: 0,
+            updatedAt: null,
+            isDefault: orderedIds.every(
+              (id, i) => id === DEFAULT_EIGHT_CARD_IDS[i],
+            ),
+          };
+      setLayout(nextLayout);
       setDraftIds(orderedIds);
+      const nextMap: Record<string, MarketOverviewCard> = {};
+      for (const c of res.cards ?? []) {
+        nextMap[c.canonicalId] = c;
+      }
+      setCardsById(nextMap);
+      setCachedSWR(
+        OVERVIEW_SWR_KEY,
+        { asOf: res.asOf, layout: nextLayout, cards: res.cards ?? [] },
+        { staleAfterMs: 120_000, isPrivate: authenticated },
+      );
     } catch {
-      // Keep current layout cleanly if layout fetch fails
+      if (!authenticated && !ctrl.signal.aborted) {
+        const ids = guestMarketIds();
+        setLayout({
+          ids,
+          version: 0,
+          updatedAt: null,
+          isDefault: ids.every((id, i) => id === DEFAULT_EIGHT_CARD_IDS[i]),
+        });
+        setDraftIds(ids);
+      }
+    } finally {
+      if (!ctrl.signal.aborted) setRefreshingOverview(false);
     }
   }, [authenticated]);
 
   useEffect(() => {
     let alive = true;
     queueMicrotask(() => {
-      if (alive) void loadLayout();
+      if (alive) void loadOverview();
     });
     return () => {
       alive = false;
       abortRef.current?.abort();
     };
-  }, [loadLayout]);
+  }, [loadOverview]);
 
-  const pulseConfig = useMemo(() => tickerTapeConfig(), []);
   const nseSession = nowMs > 0 ? getIndianExchangeSession("NSE", nowMs) : null;
   const sessionText =
     nseSession?.state === "OPEN"
@@ -233,6 +410,21 @@ export default function MarketOverviewGrid({
             ? "Closed (Weekend) · IST"
             : "Closed · IST";
   const isLiveSession = nseSession?.state === "OPEN";
+
+  const orderedCards = useMemo(
+    () =>
+      layout.ids.map((id) => ({
+        id,
+        meta: DASHBOARD_MARKET_CARDS[id] ?? {
+          canonicalId: id,
+          tvSymbol: id,
+          title: registryInstrument(id)?.label ?? id,
+          venue: id.split(":")[0] ?? "MARKET",
+        },
+        card: cardsById[id],
+      })),
+    [layout.ids, cardsById],
+  );
 
   function openCustomize() {
     setDraftIds([...layout.ids]);
@@ -313,7 +505,7 @@ export default function MarketOverviewGrid({
         err instanceof Error ? err.message : "Could not save market grid.";
       notify(msg, true);
       if (/updated elsewhere|409|conflict/i.test(msg)) {
-        await loadLayout();
+        await loadOverview();
       }
     } finally {
       setSaving(false);
@@ -354,10 +546,10 @@ export default function MarketOverviewGrid({
               </span>
             ) : nowMs > 0 ? (
               <span
-                className="x1-caption"
-                title="Official TradingView live display widgets"
+                className="x1-caption ve-tabular"
+                title="Instant D1 EOD cache snapshots · Interactive charts mount on tap"
               >
-                TradingView ·{" "}
+                D1 EOD ·{" "}
                 {new Date(nowMs).toLocaleTimeString("en-IN", {
                   timeZone: "Asia/Kolkata",
                   hour: "2-digit",
@@ -373,9 +565,11 @@ export default function MarketOverviewGrid({
               className="x1-secondary x53-toolbar-btn ss-x3-refresh-btn"
               onClick={() => {
                 setNowMs(Date.now());
-                setReloadKey((k) => k + 1);
+                void loadOverview();
+                void loadPulse();
               }}
-              aria-label="Refresh TradingView market widgets"
+              disabled={refreshingOverview}
+              aria-label="Refresh market overview snapshots"
             >
               <RefreshCw
                 size={14}
@@ -397,9 +591,9 @@ export default function MarketOverviewGrid({
         </div>
       </div>
 
-      {/* Zone 1: Market Pulse Bar & Unclipped Ticker Tape */}
+      {/* Zone 1: Instant Native D1 Market Strip (zero blocking third-party iframes) */}
       <div
-        className="ve-market-pulse-bar ve-tv-pulse-bar"
+        className="ve-market-pulse-bar ve-native-ticker-bar"
         role="region"
         aria-label="Today's Market Pulse"
       >
@@ -428,26 +622,53 @@ export default function MarketOverviewGrid({
             <span>{sessionText}</span>
           </span>
         )}
-        <div className="ve-tv-ticker-wrap">
-          <div className="ve-tv-ticker-clip">
-            <TradingViewEmbed
-              scriptUrl={EMBED_WIDGET_SCRIPT.tickerTape}
-              config={pulseConfig}
-              title="Market Pulse Ticker Tape"
-              height={48}
-              compact
-              nonInteractive
-              reloadKey={reloadKey}
-              fallbackHref="https://www.tradingview.com/markets/"
-              fallbackLabel="TradingView Markets"
-            />
+        <div className="ve-ticker-mask-wrap">
+          <div
+            className="ve-native-ticker-strip"
+            role="list"
+            aria-label="Overview market strip"
+          >
+            {orderedCards.map(({ id, meta, card }) => {
+              const priceLabel = formatCardPrice(card);
+              const delta =
+                card?.percentChange !== null && card?.percentChange !== undefined
+                  ? card.percentChange
+                  : card?.sparklineReturnPct ?? null;
+              return (
+                <button
+                  key={`ticker-${id}`}
+                  type="button"
+                  role="listitem"
+                  className="ve-native-ticker-chip"
+                  onClick={() => onOpenAsset(id)}
+                  title={`Open ${meta.title} interactive chart`}
+                >
+                  <span className="ve-native-ticker-name">{meta.title}</span>
+                  {priceLabel ? (
+                    <span className="ve-tabular ve-native-ticker-val">
+                      {priceLabel}
+                    </span>
+                  ) : null}
+                  {delta !== null && Number.isFinite(delta) ? (
+                    <span
+                      className={
+                        "ve-tabular ve-native-ticker-chg " +
+                        (delta >= 0 ? "is-pos" : "is-neg")
+                      }
+                    >
+                      {delta >= 0 ? "+" : ""}
+                      {delta.toFixed(2)}%
+                    </span>
+                  ) : (
+                    <span className="ve-native-ticker-sub">Chart ↗</span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
-        <span
-          className="ve-tv-attr-pill"
-          aria-label="Market tape display by TradingView"
-        >
-          TradingView
+        <span className="ve-tv-attr-pill" aria-label="Cached D1 EOD snapshots">
+          D1 EOD
         </span>
       </div>
 
@@ -464,7 +685,7 @@ export default function MarketOverviewGrid({
               </span>
               <p className="ve-guest-value-prop">
                 Screen all 50 NSE Nifty 50 stocks with deterministic rules,
-                0–100 Conviction scores, and live global market cues — zero
+                0–100 Conviction scores, and verified global market cues — zero
                 fabricated prices.
               </p>
             </div>
@@ -509,7 +730,10 @@ export default function MarketOverviewGrid({
                   >
                     <strong>{m.symbol}</strong>
                     <span className="ve-tabular">
-                      ₹{m.value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                      ₹
+                      {m.value.toLocaleString("en-IN", {
+                        maximumFractionDigits: 2,
+                      })}
                     </span>
                     <span
                       className={
@@ -527,16 +751,50 @@ export default function MarketOverviewGrid({
         </section>
       )}
 
-      {/* Zone 2: Hero Command Strip (Today's Nifty 50 Pulse + Launch Soul Scan CTA) */}
+      {/* Zone 2: Hero Command Strip (Today's Nifty 50 Pulse + Verified EOD Badge + Launch Soul Scan CTA) */}
       <div
         className="ve-hero-command-strip"
         role="region"
         aria-label="Today's Nifty 50 Pulse"
       >
         <div className="ve-hero-pulse-group">
-          <span className="ve-hero-pulse-kicker">
-            Today&apos;s Nifty 50 Pulse
-          </span>
+          <div className="ve-hero-pulse-header">
+            <span className="ve-hero-pulse-kicker">
+              Today&apos;s Nifty 50 Pulse
+            </span>
+            {syncHealth && (
+              <span
+                className={
+                  "ve-sync-verified-pill ve-tabular " +
+                  (syncHealth.status === "VERIFIED"
+                    ? "is-verified"
+                    : "is-partial")
+                }
+                title={
+                  syncHealth.tradeDate
+                    ? `Post-EOD completeness check for ${syncHealth.tradeDate}`
+                    : "Post-EOD completeness check"
+                }
+              >
+                <CheckCircle2 size={12} aria-hidden="true" />
+                <span>{syncHealth.badgeLabel}</span>
+              </span>
+            )}
+            {regime && (
+              <span
+                className={
+                  "p5-regime-badge ve-tabular " +
+                  (regime.regimeState
+                    ? `is-${regime.regimeState.toLowerCase()}`
+                    : "is-muted")
+                }
+                title={regime.summaryText}
+                data-regime={regime.regimeState ?? "INSUFFICIENT"}
+              >
+                {regime.badgeLabel}
+              </span>
+            )}
+          </div>
           <div className="ve-hero-pulse-pills">
             {pulseLoading ? (
               <>
@@ -555,10 +813,10 @@ export default function MarketOverviewGrid({
                       ? onLaunchPulseScan(item.formula)
                       : onOpenStrategyScan?.()
                   }
-                  title={`Open ${item.label} in Soul Scan (${item.matched} of ${item.eligible} Nifty 50 stocks)`}
+                  title={`Open ${item.label} in Soul Scan (${item.matched} of ${item.eligible} evaluated Nifty 50 stocks)`}
                 >
                   <span className="ve-hero-kpi-label">{item.label}</span>
-                  <strong className="ve-hero-kpi-val">
+                  <strong className="ve-hero-kpi-val ve-tabular">
                     {item.matched}/{item.eligible || 50}
                   </strong>
                 </button>
@@ -586,7 +844,7 @@ export default function MarketOverviewGrid({
         )}
       </div>
 
-      {/* Zone 3: Market Cards Grid (4x2 desktop, 2x4 tablet, 1-col mobile; zero duplicate titles) */}
+      {/* Zone 3: Instant Inline SVG Sparkline Market Cards Grid (zero blocking iframes; TradingView mounts ONLY on Chart tap) */}
       <div
         className={
           "x51-market-grid ss-v3-market-grid-8 ve-tv-card-grid" +
@@ -595,17 +853,30 @@ export default function MarketOverviewGrid({
         id="x11-market-cards"
         aria-label="Market overview tiles"
       >
-        {layout.ids.map((id, idx) => {
-          const meta = DASHBOARD_MARKET_CARDS[id] ?? {
-            canonicalId: id,
-            tvSymbol: id,
-            title: registryInstrument(id)?.label ?? id,
-            venue: id.split(":")[0] ?? "MARKET",
-          };
+        {orderedCards.map(({ id, meta, card }, idx) => {
+          const priceLabel = formatCardPrice(card);
+          const dailyDelta =
+            card?.percentChange !== null && card?.percentChange !== undefined
+              ? card.percentChange
+              : null;
+          const sparkDelta =
+            dailyDelta !== null
+              ? dailyDelta
+              : card?.sparklineReturnPct !== null &&
+                  card?.sparklineReturnPct !== undefined
+                ? card.sparklineReturnPct
+                : null;
+          const isPositive =
+            sparkDelta !== null ? sparkDelta >= 0 : null;
+          const periodLabel =
+            card?.sparklinePeriodLabel ??
+            (card?.sourceObservedAtUTC
+              ? card.sourceObservedAtUTC.slice(0, 10)
+              : "D1 EOD");
           return (
             <article
               key={id}
-              className="x51-mcard ss-v3-mcard ss-v31-mcard ss-x3-tilt-card ve-tv-mcard"
+              className="x51-mcard ss-v3-mcard ss-v31-mcard ss-x3-tilt-card ve-tv-mcard ve-svg-mcard"
               style={{ "--stagger-i": Math.min(idx, 7) } as React.CSSProperties}
             >
               <button
@@ -614,25 +885,58 @@ export default function MarketOverviewGrid({
                 aria-label={`Open ${meta.title} interactive chart`}
                 onClick={() => onOpenAsset(id)}
               />
-              <div className="ve-tv-mcard-head">
-                <div className="ve-tv-mcard-id">
-                  <span className="x51-mcard-venue">{meta.venue}</span>
+              <div className="ve-tv-mcard-head ve-svg-mcard-head">
+                <div className="ve-tv-mcard-id ve-svg-mcard-heading-group">
+                  <strong className="ve-svg-mcard-title">{meta.title}</strong>
+                  <span className="x51-mcard-venue ve-svg-mcard-venue-sub">
+                    {meta.venue} ·{" "}
+                    <span className="ve-svg-mcard-period ve-tabular">
+                      {periodLabel}
+                    </span>
+                  </span>
                 </div>
                 <span className="ve-tv-mcard-open" aria-hidden="true">
                   <span>Chart</span>
                   <ArrowUpRight size={13} aria-hidden="true" />
                 </span>
               </div>
-              <div className="ve-tv-mcard-body">
-                <TradingViewEmbed
-                  scriptUrl={EMBED_WIDGET_SCRIPT.miniOverview}
-                  config={miniOverviewConfig(meta.tvSymbol)}
-                  title={`${meta.title} (${meta.tvSymbol})`}
-                  height={166}
-                  nonInteractive
-                  reloadKey={reloadKey}
-                  fallbackHref={widgetSource("chart", meta.tvSymbol)}
-                  fallbackLabel="Open chart"
+              <div className="ve-svg-mcard-body">
+                <div className="ve-svg-mcard-price-row">
+                  {priceLabel ? (
+                    <span className="ve-svg-mcard-price ve-tabular">
+                      {priceLabel}
+                    </span>
+                  ) : (
+                    <span className="ve-svg-mcard-price is-sub ve-tabular">
+                      {sparkDelta !== null
+                        ? `${sparkDelta >= 0 ? "+" : ""}${sparkDelta.toFixed(2)}%`
+                        : "EOD Chart"}
+                    </span>
+                  )}
+                  {priceLabel && sparkDelta !== null ? (
+                    <span
+                      className={
+                        "ve-svg-mcard-delta ve-tabular " +
+                        (sparkDelta >= 0 ? "is-pos" : "is-neg")
+                      }
+                    >
+                      {sparkDelta >= 0 ? "+" : ""}
+                      {sparkDelta.toFixed(2)}%
+                    </span>
+                  ) : !priceLabel ? (
+                    <span className="ve-svg-mcard-caption">
+                      {card?.sparkline
+                        ? card.sparklinePeriodLabel?.includes("Proxy")
+                          ? "Nifty 50 EW proxy"
+                          : "D1 EOD"
+                        : "Tap Chart ↗"}
+                    </span>
+                  ) : null}
+                </div>
+                <InlineSparklineSvg
+                  id={id}
+                  points={card?.sparkline ?? null}
+                  positive={isPositive}
                 />
               </div>
             </article>
@@ -708,7 +1012,7 @@ export default function MarketOverviewGrid({
                       gap: 4,
                     }}
                   >
-                    <span className="x1-caption">#{idx + 1}</span>
+                    <span className="x1-caption ve-tabular">#{idx + 1}</span>
                     <GripVertical size={13} aria-hidden="true" />
                   </div>
                   <strong

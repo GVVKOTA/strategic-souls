@@ -291,7 +291,7 @@ export default function GraveyardEchoPanel({
       ],
       stats: [
         {
-          label: "30D Win Rate",
+          label: "30D Positive Drift",
           value: s.win_rate_30d !== null ? `${s.win_rate_30d.toFixed(0)}%` : "—",
           tone:
             s.win_rate_30d !== null
@@ -499,7 +499,7 @@ export default function GraveyardEchoPanel({
 
                 <div className="ge-kpi-grid">
                   <div className="ge-kpi-tile">
-                    <span className="ge-kpi-label">30D Win Rate</span>
+                    <span className="ge-kpi-label">30D Positive Drift</span>
                     <span className="ge-kpi-value">
                       {echo.ghost_summary.win_rate_30d !== null
                         ? `${echo.ghost_summary.win_rate_30d.toFixed(0)}%`

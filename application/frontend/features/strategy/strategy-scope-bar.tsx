@@ -1,5 +1,6 @@
 "use client";
 import type { ScanUniversePreset } from "../../../backend/services/research/research";
+import { resolveSectorFilter } from "../../../backend/engines/macro-exposure";
 import type { UniverseReadinessView } from "./market-scan-client";
 
 export type X3Timeframe = "30m" | "1h" | "3h" | "6h" | "1d";
@@ -47,6 +48,8 @@ type Props = {
   onSelectWatchlistId: (id: string) => void;
   onOpenWatchlist?: () => void;
   authenticated: boolean;
+  sectorFilter?: string | null;
+  onClearSectorFilter?: () => void;
 };
 
 function formatEodShortDate(rawDate: string | null | undefined): string {
@@ -77,9 +80,12 @@ export default function StrategyScopeBar({
   onSelectWatchlistId,
   onOpenWatchlist,
   authenticated,
+  sectorFilter = null,
+  onClearSectorFilter,
 }: Props) {
   const isWatchlist = scanSource === "MY_WATCHLIST";
   const isClassic = scanTier === "CLASSIC";
+  const activeSector = !isWatchlist ? resolveSectorFilter(sectorFilter) : null;
   const timeframeOptions = isClassic
     ? CLASSIC_TIMEFRAME_OPTIONS
     : X3_TIMEFRAME_OPTIONS;
@@ -139,17 +145,51 @@ export default function StrategyScopeBar({
               </span>
             </div>
           )}
-        {!isWatchlist && universeReadiness?.coverage && (
-          <div style={{ marginTop: 4 }}>
-            <span
-              className="ve-eod-status-pill"
-              title={`${universeReadiness.source || "IndianAPI"} · ${universeReadiness.coverage.loaded ?? universeReadiness.coverage.fetched ?? 0}/${universeReadiness.coverage.mapped ?? universeReadiness.coverage.expected ?? 50} cached · Daily Close + Volume`}
-            >
-              Nifty 50
-              {universeReadiness.coverage.latestDate
-                ? ` · EOD ${formatEodShortDate(universeReadiness.coverage.latestDate)}`
-                : " · EOD Daily"}
+        {activeSector && (
+          <div
+            className="p4-sector-filter-chip"
+            data-sector-filter={activeSector.key}
+            role="status"
+          >
+            <span className="p4-sector-filter-text">
+              Sector Filter: <strong>{activeSector.shortLabel}</strong>{" "}
+              <span className="ve-tabular">
+                ({activeSector.symbols.length}/50)
+              </span>
             </span>
+            {onClearSectorFilter && (
+              <button
+                type="button"
+                className="p4-sector-filter-clear"
+                aria-label={`Clear ${activeSector.shortLabel} sector filter`}
+                onClick={onClearSectorFilter}
+              >
+                ×
+              </button>
+            )}
+          </div>
+        )}
+        {!isWatchlist && (universeReadiness?.coverage || (isClassic && dailyOnlyScope)) && (
+          <div className="ve-scope-pills-inline">
+            {universeReadiness?.coverage && (
+              <span
+                className="ve-eod-status-pill"
+                title={`${universeReadiness.source || "IndianAPI"} · ${universeReadiness.coverage.loaded ?? universeReadiness.coverage.fetched ?? 0}/${universeReadiness.coverage.mapped ?? universeReadiness.coverage.expected ?? 50} cached · Daily Close + Volume`}
+              >
+                Nifty 50
+                {universeReadiness.coverage.latestDate
+                  ? ` · EOD ${formatEodShortDate(universeReadiness.coverage.latestDate)}`
+                  : " · EOD Daily"}
+              </span>
+            )}
+            {isClassic && dailyOnlyScope && (
+              <span
+                className="ve-eod-status-pill ve-daily-tf-pill"
+                title="Daily (1D) on current plan"
+              >
+                Daily (1D)
+              </span>
+            )}
           </div>
         )}
         {isWatchlist && watchlists.length > 1 && (
@@ -194,48 +234,50 @@ export default function StrategyScopeBar({
           </div>
         )}
       </div>
-      <div className="x54-field-group">
-        {!isClassic && (
-          <div className="x54-field-label">
-            <span>Timeframe</span>
-          </div>
-        )}
-        {dailyOnlyScope ? (
-          <div
-            className="ve-daily-tf-row"
-            role="group"
-            aria-label="Scan timeframe"
-          >
-            <span
-              className="ve-eod-status-pill ve-daily-tf-pill"
-              title="Daily (1D) on current plan"
+      {!(isClassic && dailyOnlyScope && !isWatchlist) && (
+        <div className="x54-field-group">
+          {!isClassic && (
+            <div className="x54-field-label">
+              <span>Timeframe</span>
+            </div>
+          )}
+          {dailyOnlyScope ? (
+            <div
+              className="ve-daily-tf-row"
+              role="group"
+              aria-label="Scan timeframe"
             >
-              Daily (1D)
-            </span>
-          </div>
-        ) : (
-          <div
-            className={isClassic ? "ss-x3-tf-grid-3" : "ss-x3-tf-grid-5"}
-            role="group"
-            aria-label="Scan timeframe"
-          >
-            {timeframeOptions.map((tf) => (
-              <button
-                key={tf.value}
-                type="button"
-                aria-pressed={interval === tf.value}
-                title={`${tf.label} (${tf.windowHint})`}
-                className={
-                  "ss-v3-seg-btn" + (interval === tf.value ? " is-active" : "")
-                }
-                onClick={() => onSelectInterval(tf.value)}
+              <span
+                className="ve-eod-status-pill ve-daily-tf-pill"
+                title="Daily (1D) on current plan"
               >
-                {tf.label}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+                Daily (1D)
+              </span>
+            </div>
+          ) : (
+            <div
+              className={isClassic ? "ss-x3-tf-grid-3" : "ss-x3-tf-grid-5"}
+              role="group"
+              aria-label="Scan timeframe"
+            >
+              {timeframeOptions.map((tf) => (
+                <button
+                  key={tf.value}
+                  type="button"
+                  aria-pressed={interval === tf.value}
+                  title={`${tf.label} (${tf.windowHint})`}
+                  className={
+                    "ss-v3-seg-btn" + (interval === tf.value ? " is-active" : "")
+                  }
+                  onClick={() => onSelectInterval(tf.value)}
+                >
+                  {tf.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -118,7 +118,15 @@ async function read<T>(
 function Identity({ body }: { body: ChatBody }) {
   return (
     <span className="x2-social-identity">
-      <AvatarBadge avatarId={body.avatar} size={36} ring alt="" />
+      <AvatarBadge
+        avatarId={body.avatar}
+        avatarMode={body.avatarMode}
+        avatarMonogram={body.avatarMonogram}
+        accentTint={body.accentTint}
+        size={36}
+        ring
+        alt=""
+      />
       <span>
         <strong>{body.displayName}</strong>
         <small>@{body.handle}</small>
@@ -1415,6 +1423,9 @@ type Discussion = {
   deletedAt: string | null;
   authorHandle: string;
   authorAvatar?: string | null;
+  authorAvatarMode?: "PRESET" | "MONOGRAM";
+  authorAvatarMonogram?: string;
+  authorAccentTint?: "EMERALD" | "SILVER" | "AMBER" | "ICE";
   isMine: number;
 };
 type GroupNetwork = {
@@ -1617,7 +1628,14 @@ export function GroupNetworkPanel({
               <small
                 style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
               >
-                <AvatarBadge avatarId={d.authorAvatar} size={22} alt="" />
+                <AvatarBadge
+                  avatarId={d.authorAvatar}
+                  avatarMode={d.authorAvatarMode}
+                  avatarMonogram={d.authorAvatarMonogram}
+                  accentTint={d.authorAccentTint}
+                  size={22}
+                  alt=""
+                />
                 <button
                   type="button"
                   className="x1-text-button"

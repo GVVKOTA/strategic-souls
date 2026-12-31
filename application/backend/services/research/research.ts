@@ -10,6 +10,20 @@ import {
   type ScanDataset,
   type SimpleRule,
 } from "../../engines/scan";
+const ALLOWED_SECTOR_FILTER_KEYS = new Set([
+  "it-pharma",
+  "metals-auto",
+  "asia-handoff",
+  "crude-energy",
+  "banking-fin",
+  "it",
+  "pharma",
+  "metals",
+  "auto",
+  "energy",
+  "fmcg",
+  "infra",
+]);
 export const RESEARCH_VERSION = "x2-research-1";
 export const SCAN_UNIVERSE_PRESETS = [
   "MARKET",
@@ -135,6 +149,7 @@ export type ResearchDefinition = {
   universe: "ECB_DAILY" | "CONNECTED_MARKETS" | "NIFTY_500";
   universePreset?: ScanUniversePreset;
   watchlistId?: string;
+  sectorFilter?: string;
   interval: "30m" | "1h" | "3h" | "6h" | "1d" | "1wk" | "1mo";
   partialPolicy: "STRICT" | "ALLOW_UNKNOWN";
   outcome: OutcomeDefinition;
@@ -338,6 +353,18 @@ export function validateResearch(
   if (!Number.isInteger(outcome.horizon))
     throw new Error("Horizon must use whole eligible sessions.");
   const instrumentIds = validateScanInstrumentIds(input.instrumentIds);
+  const rawSector =
+    typeof input.sectorFilter === "string"
+      ? input.sectorFilter.trim().toLowerCase()
+      : "";
+  const sectorFilter = rawSector
+    ? ALLOWED_SECTOR_FILTER_KEYS.has(rawSector)
+      ? rawSector
+      : null
+    : null;
+  if (rawSector && !sectorFilter) {
+    throw new Error("Choose a supported sector filter.");
+  }
   return {
     name,
     description,
@@ -350,6 +377,7 @@ export function validateResearch(
     /^[A-Za-z0-9_-]{1,80}$/.test(input.watchlistId)
       ? { watchlistId: input.watchlistId }
       : {}),
+    ...(sectorFilter ? { sectorFilter } : {}),
     interval: interval as ResearchDefinition["interval"],
     partialPolicy,
     outcome,

@@ -287,11 +287,13 @@ export function SourceLink({
 export function Modal({
   title,
   children,
+  footer,
   onClose,
   className = "",
 }: {
   title: string;
   children: ReactNode;
+  footer?: ReactNode;
   onClose: () => void;
   className?: string;
 }) {
@@ -324,7 +326,8 @@ export function Modal({
           <X size={20} />
         </button>
       </header>
-      {children}
+      <div className="x1-dialog-body ve-dark-scroll">{children}</div>
+      {footer ? <footer className="x1-dialog-footer">{footer}</footer> : null}
     </dialog>
   );
 }

@@ -582,10 +582,9 @@ test("V3.1 UI & Release Contracts: zero 'Last available', clean chart-first Asse
     "Repetitive 'Last available' badge must be removed",
   );
   assert.doesNotMatch(gridSrc, /SharedLiveClock|Live market clock/);
-  assert.match(gridSrc, /TradingViewEmbed/);
-  assert.match(gridSrc, /tickerTapeConfig/);
-  assert.match(gridSrc, /miniOverviewConfig/);
-  assert.match(gridSrc, /layoutOnly=1/);
+  assert.doesNotMatch(gridSrc, /TradingViewEmbed/);
+  assert.match(gridSrc, /InlineSparklineSvg/);
+  assert.match(gridSrc, /layoutOnly:\s*true/);
   const assetSrc = readFileSync(
     "frontend/features/global/asset-terminal.tsx",
     "utf8",

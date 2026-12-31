@@ -1791,9 +1791,33 @@ export function evaluateScan(
                 "Percentage change is undefined from zero.",
               );
             value = (numeric(ev(args[0], i)) / before - 1) * 100;
-          } else if (name === "sma")
-            value = history(args[0], i, n).reduce((s, x) => s + x, 0) / n;
-          else if (name === "ema") value = ema(args[0], i, n);
+          } else if (name === "sma") {
+            if (
+              args[0].kind === "field" &&
+              args[0].name === "volume" &&
+              n >= 10
+            ) {
+              if (i - n + 1 < 0)
+                throw new MissingData(
+                  `At least ${n} eligible observations are required.`,
+                );
+              let volSum = 0;
+              let volCount = 0;
+              for (let j = i - n + 1; j <= i; j++) {
+                const rawV = observations[j]?.volume;
+                if (typeof rawV === "number" && Number.isFinite(rawV) && rawV > 0) {
+                  volSum += rawV;
+                  volCount++;
+                }
+              }
+              const minPositiveSessions = Math.max(1, n - 2);
+              if (volCount < minPositiveSessions)
+                throw new MissingData("volume: positive volume is required.");
+              value = volSum / volCount;
+            } else {
+              value = history(args[0], i, n).reduce((s, x) => s + x, 0) / n;
+            }
+          } else if (name === "ema") value = ema(args[0], i, n);
           else if (name === "rsi") {
             const values = seededHistory(args[0], i);
             if (values.length < n + 1)

@@ -136,6 +136,7 @@ export async function evaluateNifty50PackedScan(
     minimumBars: number;
     asOf?: string;
     includeResults?: boolean;
+    allowedSymbols?: ReadonlySet<string>;
   },
 ): Promise<{
   tier: PackedNifty50Tier;
@@ -180,6 +181,12 @@ export async function evaluateNifty50PackedScan(
 
     const shardDatasets: ScanDataset[] = [];
     for (const [id, tuples] of entries) {
+      if (
+        options.allowedSymbols &&
+        !options.allowedSymbols.has(id.toUpperCase())
+      ) {
+        continue;
+      }
       if (!Array.isArray(tuples) || tuples.length === 0) continue;
       const ds = unpackTuplesToDataset(id, tuples, knownAtIso);
       if (ds.observations.length === 0) continue;

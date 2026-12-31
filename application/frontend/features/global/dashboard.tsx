@@ -60,6 +60,7 @@ import EconomicCalendar, {
   type EconomicEventChartContext,
 } from "./economic-calendar";
 import PortfolioAllocation from "./portfolio-allocation";
+import PortfolioRiskPanel from "./portfolio-risk-panel";
 import MarketIntelligenceNews from "./market-intelligence";
 import SectorExplorer from "./sector-explorer";
 import DailyMarketPulse from "./daily-pulse";
@@ -118,6 +119,7 @@ type Props = {
       | "ECB_DAILY"
       | "CUSTOM_CSV",
     watchlistId?: string,
+    sectorFilter?: string,
   ) => void;
   openAsset: (id: string, panel?: "alerts") => void;
   openEventChart?: (ctx: EconomicEventChartContext) => void;
@@ -577,10 +579,65 @@ export default function Global({
     ],
     [data, authenticated, catalog],
   );
-  const filtered = useMemo(
-    () => searchCanonicalInstruments(search, registry, { limit: 40 }),
-    [registry, search],
-  );
+  const [dirCategory, setDirCategory] = useState<
+    "INDIA_EQUITY" | "INDICES" | "FX_MACRO"
+  >("INDIA_EQUITY");
+  const classifyDirectoryItem = (item: {
+    id: string;
+    kind?: string;
+    assetClass?: string;
+    market?: string;
+  }): "INDIA_EQUITY" | "INDICES" | "FX_MACRO" => {
+    const idU = item.id.toUpperCase();
+    const cls = `${item.assetClass ?? ""} ${item.kind ?? ""}`.toUpperCase();
+    if (
+      idU.startsWith("ECB:") ||
+      idU.startsWith("UST:") ||
+      idU.startsWith("FX:") ||
+      /FX|CURRENCY|FOREX|YIELD|TREASURY|BOND|RATE|MACRO|COMMODITY|GOLD|CRUDE|SILVER/.test(
+        cls,
+      ) ||
+      idU.startsWith("MCX:")
+    ) {
+      return "FX_MACRO";
+    }
+    if (
+      /INDEX|INDICES|ETF/.test(cls) ||
+      idU === "NSE:NIFTY" ||
+      idU === "BSE:SENSEX" ||
+      idU === "NSE:BANKNIFTY" ||
+      idU === "NSE:MIDCPNIFTY" ||
+      idU.startsWith("INDEX:")
+    ) {
+      return "INDICES";
+    }
+    if (idU.startsWith("NSE:") || idU.startsWith("BSE:")) {
+      return "INDIA_EQUITY";
+    }
+    return "FX_MACRO";
+  };
+  const filtered = useMemo(() => {
+    const categoryPool = registry.filter(
+      (item) => classifyDirectoryItem(item) === dirCategory,
+    );
+    const trimmed = search.trim();
+    if (!trimmed) {
+      const seen = new Set<string>();
+      const deduped: typeof categoryPool = [];
+      for (const item of categoryPool) {
+        const key = item.id.toUpperCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        deduped.push(item);
+      }
+      return deduped.slice(0, 40);
+    }
+    const inCategory = searchCanonicalInstruments(trimmed, categoryPool, {
+      limit: 40,
+    });
+    if (inCategory.length > 0) return inCategory;
+    return searchCanonicalInstruments(trimmed, registry, { limit: 40 });
+  }, [registry, search, dirCategory]);
   const [txDefaultKind, setTxDefaultKind] = useState<string>("BUY");
   const [txQuantity, setTxQuantity] = useState<string>("");
   const [txPrice, setTxPrice] = useState<string>("");
@@ -588,10 +645,34 @@ export default function Global({
   const [txDate, setTxDate] = useState<string>("");
   const [txErrors, setTxErrors] = useState<Record<string, string>>({});
   const [txPickerOpen, setTxPickerOpen] = useState(false);
-  const formatIstSlash = (iso: string) => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
-    const [y, m, d] = iso.split("-");
-    return `${d}/${m}/${y}`;
+  const formatWatchlistDate = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) return "—";
+    const datePart = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed);
+    if (datePart) {
+      const year = Number(datePart[1]);
+      const month = Number(datePart[2]) - 1;
+      const day = Number(datePart[3]);
+      const utcDate = new Date(Date.UTC(year, month, day));
+      if (!Number.isNaN(utcDate.getTime())) {
+        return new Intl.DateTimeFormat("en-IN", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+          timeZone: "UTC",
+        }).format(utcDate);
+      }
+    }
+    const parsedMs = Date.parse(trimmed);
+    if (Number.isFinite(parsedMs)) {
+      return new Intl.DateTimeFormat("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        timeZone: "Asia/Kolkata",
+      }).format(new Date(parsedMs));
+    }
+    return trimmed;
   };
   const todayIstIso = () =>
     new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(
@@ -946,20 +1027,31 @@ export default function Global({
                         )}
                       </strong>
                     </div>
-                    <div>
+                    <div className="ve-pw-metric-cell">
                       <small>
                         {portfolio.summary.cash < 0
                           ? "Funding"
                           : "Recorded cash"}
                       </small>
-                      <strong>
-                        {portfolio.summary.cash < 0
-                          ? "Not recorded"
-                          : formatCurrency(
-                              portfolio.summary.cash,
-                              portfolio.payload.currency,
-                            )}
-                      </strong>
+                      {portfolio.summary.cash < 0 ? (
+                        <button
+                          type="button"
+                          className="ve-inline-funding-cta"
+                          onClick={() => {
+                            onGlobalViewChange("PORTFOLIO");
+                            openEditor("transaction", "DEPOSIT");
+                          }}
+                        >
+                          + Log Funding / Trade
+                        </button>
+                      ) : (
+                        <strong>
+                          {formatCurrency(
+                            portfolio.summary.cash,
+                            portfolio.payload.currency,
+                          )}
+                        </strong>
+                      )}
                     </div>
                   </div>
                 ) : authenticated ? (
@@ -1180,6 +1272,7 @@ export default function Global({
           {/* BLOCK C: Strategic Globe */}
           <StrategicGlobe
             data={data}
+            workspace={workspace}
             hazards={intel?.hazards.events ?? []}
             usgsStatus={intel?.hazards.usgsStatus}
             eonetStatus={intel?.hazards.eonetStatus}
@@ -1195,7 +1288,9 @@ export default function Global({
               )
             }
             onOpenAsset={openAsset}
-            onScanSector={(formula) => analyze(formula)}
+            onScanSector={(formula, sectorFilter) =>
+              analyze(formula, "", undefined, undefined, sectorFilter)
+            }
             earthQuality={earthQuality}
             notify={notify}
           />
@@ -1277,6 +1372,15 @@ export default function Global({
             key={(authenticated ? "member" : "guest") + globalView}
             data={data}
             onOpenAsset={openAsset}
+            onScanSector={(formula, sectorKey) =>
+              analyze(
+                formula,
+                undefined,
+                "INDIAN_EQUITIES",
+                undefined,
+                sectorKey,
+              )
+            }
             initialCompare={globalView === "COMPARE"}
             onCloseInitialCompare={() => onGlobalViewChange("DASHBOARD")}
           />
@@ -1308,6 +1412,7 @@ export default function Global({
         <div className="x53-focused-stack">
           <StrategicGlobe
             data={data}
+            workspace={workspace}
             hazards={intel?.hazards.events ?? []}
             usgsStatus={intel?.hazards.usgsStatus}
             eonetStatus={intel?.hazards.eonetStatus}
@@ -1323,7 +1428,9 @@ export default function Global({
               )
             }
             onOpenAsset={openAsset}
-            onScanSector={(formula) => analyze(formula)}
+            onScanSector={(formula, sectorFilter) =>
+              analyze(formula, "", undefined, undefined, sectorFilter)
+            }
             earthQuality={earthQuality}
             focused
             notify={notify}
@@ -1470,7 +1577,7 @@ export default function Global({
                                   ? `₹${number(qItem.value)}`
                                   : `${number(qItem.value)} ${qItem.currency}`}{" "}
                               ·{" "}
-                              {formatIstSlash(qItem.latestDate ?? "")}
+                              {formatWatchlistDate(qItem.latestDate ?? "")}
                             </span>
                           ) : quotesHydrating ? (
                             <span
@@ -1600,13 +1707,39 @@ export default function Global({
             })()}
           </Panel>
           <Panel title="Find an instrument" kicker="Instrument directory">
+            <div
+              className="ve-dir-tabs"
+              role="tablist"
+              aria-label="Instrument directory categories"
+            >
+              {(
+                [
+                  ["INDIA_EQUITY", "India Equity"],
+                  ["INDICES", "Indices"],
+                  ["FX_MACRO", "FX & Macro"],
+                ] as const
+              ).map(([catId, catLabel]) => (
+                <button
+                  key={catId}
+                  type="button"
+                  role="tab"
+                  aria-selected={dirCategory === catId}
+                  className={
+                    "ve-dir-tab" + (dirCategory === catId ? " is-active" : "")
+                  }
+                  onClick={() => setDirCategory(catId)}
+                >
+                  {catLabel}
+                </button>
+              ))}
+            </div>
             <label className="x1-search">
               <Search size={17} />
               <input
                 aria-label="Search instruments"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search stocks, indices, commodities, FX…"
+                placeholder="Search NSE Nifty 50, indices, commodities, FX…"
               />
             </label>
             <div className="x1-search-results">
@@ -1765,7 +1898,7 @@ export default function Global({
                         style={{ padding: 0, fontSize: "0.78rem" }}
                         onClick={() => openEditor("transaction", "DEPOSIT")}
                       >
-                        + Record cash deposit
+                        + Log Funding / Trade
                       </button>
                     ) : (
                       "Net manual cash ledger"
@@ -1800,6 +1933,10 @@ export default function Global({
                   quantity: h.quantity,
                   basis: h.basis,
                 }))}
+              />
+              <PortfolioRiskPanel
+                authenticated={authenticated}
+                holdingsVersionKey={`${portfolio.id}:${portfolio.summary.holdings.map((h) => `${h.symbol}:${h.quantity}:${h.basis}`).join("|")}`}
               />
               <Panel title="Live & completed-session valuation">
                 {scopedQuoteError && <p role="status">{scopedQuoteError}</p>}
@@ -2060,7 +2197,7 @@ export default function Global({
                         .map((t) => (
                           <tr key={t.id}>
                             <td style={{ whiteSpace: "nowrap" }}>
-                              {formatIstSlash(t.payload.date)}
+                              {formatWatchlistDate(t.payload.date)}
                             </td>
                             <td>{t.payload.kind}</td>
                             <td>{t.payload.symbol || "Cash"}</td>
@@ -2544,7 +2681,7 @@ export default function Global({
                       )}
                       <label>
                         Transaction date (
-                        {formatIstSlash(txDate || todayIstIso())} IST)
+                        {formatWatchlistDate(txDate || todayIstIso())} IST)
                         <input
                           name="date"
                           type="date"

@@ -15,6 +15,18 @@ import {
   getIndianStateByCode,
   normalizeStoredStateCode,
 } from "../profile/indian-states";
+import {
+  DEFAULT_PUBLIC_AVATAR_IDENTITY,
+  getCanonicalPublicProfile,
+  loadPublicAvatarIdentityMap,
+} from "../profile/public-profile";
+import type { AccentTintId, AvatarMode } from "../profile/identity-engine";
+import {
+  loadInvalidationGatesByPostIds,
+  saveSoulInvalidationGate,
+  validateInvalidationGateInput,
+  type SoulInvalidationGateRecord,
+} from "../market-data/phase5-edge-service";
 const CONSENT_VERSION = "2026-11-14-v4";
 export type PostAudience = "PUBLIC" | "FOLLOWERS" | "GROUP";
 export type PublishedSoulCard = {
@@ -22,6 +34,9 @@ export type PublishedSoulCard = {
   authorHandle: string;
   authorDisplayName: string;
   authorAvatarId: string;
+  authorAvatarMode?: AvatarMode;
+  authorAvatarMonogram?: string;
+  authorAccentTint?: AccentTintId;
   authorGenderSymbol: "MALE" | "FEMALE" | "HIDDEN";
   scanId: string;
   soulVersion: number;
@@ -51,6 +66,7 @@ export type PublishedSoulCard = {
   shareCount: number;
   savedByMe: boolean;
   isMine: boolean;
+  invalidationGate?: SoulInvalidationGateRecord | null;
 };
 export type PostInsightsSnapshot = {
   postId: string;
@@ -581,7 +597,12 @@ export async function previewSoulPublish(
 export async function publishSoulFromScan(
   subject: string,
   input: Record<string, unknown>,
-): Promise<{ postId: string; replayed: boolean; audience: PostAudience }> {
+): Promise<{
+  postId: string;
+  replayed: boolean;
+  audience: PostAudience;
+  invalidationGate?: SoulInvalidationGateRecord | null;
+}> {
   await rate(subject + ":x51-publish-soul", 20, 60_000);
   const bodyRow = await requireBodyForNetwork(subject);
   const scanId = id(input.scanId, "Scan");
@@ -677,6 +698,33 @@ export async function publishSoulFromScan(
           parsedPayload.description ??
             `Published ${safe.mode} Soul Scan on ${safe.timeframe}.`,
         ).slice(0, 400);
+  let validatedGate: ReturnType<typeof validateInvalidationGateInput> = null;
+  if (input.invalidationGate !== undefined && input.invalidationGate !== null) {
+    try {
+      validatedGate = validateInvalidationGateInput(input.invalidationGate);
+    } catch (err) {
+      throw new HttpError(
+        400,
+        err instanceof Error
+          ? err.message
+          : "Invalid Thesis Invalidation Gate configuration.",
+      );
+    }
+    if (validatedGate && safe.matchedSymbols.length > 0) {
+      const normalizedMatches = new Set(
+        safe.matchedSymbols.map((s) => {
+          const upper = s.trim().toUpperCase();
+          return upper.includes(":") ? upper : `NSE:${upper}`;
+        }),
+      );
+      if (!normalizedMatches.has(validatedGate.symbol)) {
+        throw new HttpError(
+          400,
+          "Thesis Invalidation Gate symbol must be one of the scan's matched symbols.",
+        );
+      }
+    }
+  }
   const postId = crypto.randomUUID();
   const createdAt = nowIso();
   await db
@@ -721,7 +769,35 @@ export async function publishSoulFromScan(
   if (!saved) {
     throw new HttpError(503, "Publish could not be confirmed; retry safely.");
   }
-  return { postId: saved.id, replayed: false, audience: saved.audience };
+  let savedGate: SoulInvalidationGateRecord | null = null;
+  if (validatedGate) {
+    try {
+      savedGate = await saveSoulInvalidationGate(db, {
+        postId: saved.id,
+        authorSubject: subject,
+        symbol: validatedGate.symbol,
+        gateKind: validatedGate.gateKind,
+        thresholdPrice: validatedGate.thresholdPrice,
+        nowIso: createdAt,
+      });
+    } catch (err) {
+      console.warn({
+        event: "soul_invalidation_gate_save_error",
+        postId: saved.id,
+        error: err instanceof Error ? err.name : "UnknownError",
+      });
+      throw new HttpError(
+        503,
+        "Published Soul saved, but Thesis Invalidation Gate could not be persisted. Retry gate setup.",
+      );
+    }
+  }
+  return {
+    postId: saved.id,
+    replayed: false,
+    audience: saved.audience,
+    invalidationGate: savedGate,
+  };
 }
 function escapeLikePattern(raw: string): string {
   return raw.replace(/[\\%_]/g, (ch) => "\\" + ch);
@@ -916,6 +992,13 @@ export async function listWebSouls(
       }
     >();
   const metaCache = new Map<string, "MALE" | "FEMALE" | "HIDDEN">();
+  const avatarIdMap = await loadPublicAvatarIdentityMap(
+    (rows.results ?? []).map((r) => r.author_subject),
+  );
+  const invalidationGateMap = await loadInvalidationGatesByPostIds(
+    db,
+    (rows.results ?? []).map((r) => r.id),
+  ).catch(() => new Map<string, SoulInvalidationGateRecord>());
   const items: (PublishedSoulCard & { _following: boolean })[] = [];
   for (const r of rows.results ?? []) {
     let matchedSymbols: string[] = [];
@@ -940,11 +1023,16 @@ export async function listWebSouls(
       gs = (await readExtendedProfileMeta(r.author_subject)).genderSymbol;
       metaCache.set(r.author_subject, gs);
     }
+    const visual =
+      avatarIdMap.get(r.author_subject) ?? DEFAULT_PUBLIC_AVATAR_IDENTITY;
     items.push({
       id: r.id,
       authorHandle: r.author_handle,
       authorDisplayName: r.author_display_name,
       authorAvatarId: normalizeAvatarId(r.author_avatar),
+      authorAvatarMode: visual.avatarMode,
+      authorAvatarMonogram: visual.avatarMonogram,
+      authorAccentTint: visual.accentTint,
       authorGenderSymbol: gs,
       scanId: r.scan_id,
       soulVersion: r.soul_version,
@@ -977,6 +1065,7 @@ export async function listWebSouls(
       shareCount: Number(r.share_count ?? 0),
       savedByMe: !!r.saved_by_me,
       isMine: r.author_subject === viewerSubject,
+      invalidationGate: invalidationGateMap.get(r.id) ?? null,
       _following: !!r.following_author,
     });
   }
@@ -1084,7 +1173,7 @@ export async function getPostComments(
   }
   const rows = await database()
     .prepare(
-      `SELECT c.id, c.post_id AS postId, c.author_handle AS authorHandle, b.avatar AS authorAvatar,
+      `SELECT c.id, c.post_id AS postId, c.author_subject AS authorSubject, c.author_handle AS authorHandle, b.avatar AS authorAvatar,
               c.content AS text, c.created_at AS createdAt, (c.author_subject = ?) AS isMine
        FROM x51_web_soul_comments c
        JOIN x1_bodies b ON b.subject = c.author_subject
@@ -1106,18 +1195,33 @@ export async function getPostComments(
     .all<{
       id: string;
       postId: string;
+      authorSubject: string;
       authorHandle: string;
       authorAvatar: string;
       text: string;
       createdAt: string;
       isMine: number;
     }>();
+  const commentAvatarMap = await loadPublicAvatarIdentityMap(
+    (rows.results ?? []).map((c) => c.authorSubject),
+  );
   return {
-    comments: (rows.results ?? []).map((c) => ({
-      ...c,
-      authorAvatar: normalizeAvatarId(c.authorAvatar),
-      isMine: !!c.isMine,
-    })),
+    comments: (rows.results ?? []).map((c) => {
+      const visual =
+        commentAvatarMap.get(c.authorSubject) ?? DEFAULT_PUBLIC_AVATAR_IDENTITY;
+      return {
+        id: c.id,
+        postId: c.postId,
+        authorHandle: c.authorHandle,
+        authorAvatar: normalizeAvatarId(c.authorAvatar),
+        authorAvatarMode: visual.avatarMode,
+        authorAvatarMonogram: visual.avatarMonogram,
+        authorAccentTint: visual.accentTint,
+        text: c.text,
+        createdAt: c.createdAt,
+        isMine: !!c.isMine,
+      };
+    }),
   };
 }
 /**
@@ -1280,102 +1384,17 @@ export async function getPublicResearcherProfile(
   viewerSubject: string | null,
   rawHandle: string,
 ) {
-  const handle = bodyHandle(rawHandle);
-  const db = database();
-  const target = await db
-    .prepare(
-      "SELECT subject, handle, display_name, bio, avatar FROM x1_bodies WHERE handle=?",
-    )
-    .bind(handle)
-    .first<{
-      subject: string;
-      handle: string;
-      display_name: string;
-      bio: string;
-      avatar: string;
-    }>();
-  if (!target) throw new HttpError(404, "Body ID not found.");
-  const isMe = viewerSubject === target.subject;
-  if (
-    !isMe &&
-    viewerSubject &&
-    (await isBlocked(viewerSubject, target.subject))
-  ) {
-    throw new HttpError(404, "Body ID not found.");
-  }
-  const prefs = await db
-    .prepare(
-      "SELECT discoverable, messages FROM x2_social_preferences WHERE subject=?",
-    )
-    .bind(target.subject)
-    .first<{ discoverable: number; messages: string }>();
-  const discoverable = !!prefs?.discoverable;
-  let followState: "NONE" | "PENDING" | "ACTIVE" = "NONE";
-  if (viewerSubject && !isMe) {
-    const f = await db
-      .prepare(
-        "SELECT state FROM x51_follows WHERE follower_subject=? AND target_subject=?",
-      )
-      .bind(viewerSubject, target.subject)
-      .first<{ state: string }>();
-    if (f?.state === "ACTIVE") followState = "ACTIVE";
-    else if (f?.state === "PENDING") followState = "PENDING";
-  }
-  // Non-discoverable profiles can only be opened by self, active followers, or shared group members
-  if (!isMe && !discoverable && followState !== "ACTIVE") {
-    const sharedGroup = viewerSubject
-      ? await db
-          .prepare(
-            "SELECT 1 FROM x1_memberships a JOIN x1_memberships b ON b.group_id=a.group_id WHERE a.subject=? AND b.subject=? LIMIT 1",
-          )
-          .bind(viewerSubject, target.subject)
-          .first()
-      : null;
-    if (!sharedGroup) {
-      throw new HttpError(404, "Body ID not found or profile is private.");
-    }
-  }
-  const [ext, counts, feed] = await Promise.all([
-    readExtendedProfileMeta(target.subject),
-    getSocialCounts(target.subject),
-    listWebSouls(viewerSubject, { authorHandle: target.handle }),
-  ]);
-  return {
-    profile: {
-      handle: target.handle,
-      displayName: target.display_name,
-      bio: target.bio,
-      avatarId: normalizeAvatarId(target.avatar),
-      stateCode: ext.stateCode,
-      stateName: ext.stateName,
-      age: ext.showAge ? ext.age : null,
-      genderSymbol: ext.genderSymbol,
-      bannerPresetId: ext.bannerPresetId,
-      bannerPosition: ext.bannerPosition,
-      bannerOverlay: ext.bannerOverlay,
-      instagramHandle: ext.instagramHandle,
-      websiteUrl: ext.websiteUrl,
-      researchInterests: ext.researchInterests,
-      discoverable,
-      isMe,
-      followState,
-      canMessage: !isMe && (prefs?.messages ?? "REQUESTS") !== "NONE",
-      counts: {
-        ...counts,
-        // Never leak hidden GROUP or FOLLOWERS post totals to non-owner viewers
-        publishedSouls: isMe ? counts.publishedSouls : feed.posts.length,
-      },
-      pinnedSouls: feed.posts.filter((p) => p.pinned).slice(0, 3),
-      posts: feed.posts,
-      // Explicitly never exposes portfolioValue, email, or private Graveyard
-      portfolioValueVisibility: "PRIVATE_HIDDEN",
-    },
-  };
+  return getCanonicalPublicProfile(viewerSubject, rawHandle, {
+    deps: { getSocialCounts, listWebSouls },
+  });
 }
 export type PublicResearcherSearchItem = {
   handle: string;
   displayName: string;
   avatarId: string;
+  avatarMode: AvatarMode;
+  avatarMonogram: string;
+  accentTint: AccentTintId;
   bio: string;
   followers: number;
   publishedSouls: number;
@@ -1432,21 +1451,31 @@ export async function searchPublicResearchers(
       publishedSouls: number;
       followState: string | null;
     }>();
-  const items: PublicResearcherSearchItem[] = (rows.results ?? []).map((r) => ({
-    handle: r.handle,
-    displayName: r.displayName,
-    avatarId: normalizeAvatarId(r.avatar),
-    bio: r.bio,
-    followers: Number(r.followers ?? 0),
-    publishedSouls: Number(r.publishedSouls ?? 0),
-    followState:
-      r.followState === "ACTIVE"
-        ? "ACTIVE"
-        : r.followState === "PENDING"
-          ? "PENDING"
-          : "NONE",
-    isMe: r.subject === viewerSubject,
-  }));
+  const searchAvatarMap = await loadPublicAvatarIdentityMap(
+    (rows.results ?? []).map((r) => r.subject),
+  );
+  const items: PublicResearcherSearchItem[] = (rows.results ?? []).map((r) => {
+    const visual =
+      searchAvatarMap.get(r.subject) ?? DEFAULT_PUBLIC_AVATAR_IDENTITY;
+    return {
+      handle: r.handle,
+      displayName: r.displayName,
+      avatarId: normalizeAvatarId(r.avatar),
+      avatarMode: visual.avatarMode,
+      avatarMonogram: visual.avatarMonogram,
+      accentTint: visual.accentTint,
+      bio: r.bio,
+      followers: Number(r.followers ?? 0),
+      publishedSouls: Number(r.publishedSouls ?? 0),
+      followState:
+        r.followState === "ACTIVE"
+          ? "ACTIVE"
+          : r.followState === "PENDING"
+            ? "PENDING"
+            : "NONE",
+      isMe: r.subject === viewerSubject,
+    };
+  });
   items.sort((a, b) => {
     const rank = (h: string) =>
       h.toLowerCase() === cleaned
@@ -1474,6 +1503,9 @@ export async function listProfileConnections(
     handle: string;
     displayName: string;
     avatarId: string;
+    avatarMode: AvatarMode;
+    avatarMonogram: string;
+    accentTint: AccentTintId;
     bio: string;
     followState: "NONE" | "PENDING" | "ACTIVE";
     isMe: boolean;
@@ -1559,22 +1591,32 @@ export async function listProfileConnections(
       discoverable: number;
       followState: string | null;
     }>();
+  const connAvatarMap = await loadPublicAvatarIdentityMap(
+    (rows.results ?? []).map((r) => r.subject),
+  );
   return {
     handle: target.handle,
     kind,
-    profiles: (rows.results ?? []).map((r) => ({
-      handle: r.handle,
-      displayName: r.displayName,
-      avatarId: normalizeAvatarId(r.avatar),
-      bio: r.bio,
-      followState:
-        r.followState === "ACTIVE"
-          ? "ACTIVE"
-          : r.followState === "PENDING"
-            ? "PENDING"
-            : "NONE",
-      isMe: r.subject === viewerSubject,
-    })),
+    profiles: (rows.results ?? []).map((r) => {
+      const visual =
+        connAvatarMap.get(r.subject) ?? DEFAULT_PUBLIC_AVATAR_IDENTITY;
+      return {
+        handle: r.handle,
+        displayName: r.displayName,
+        avatarId: normalizeAvatarId(r.avatar),
+        avatarMode: visual.avatarMode,
+        avatarMonogram: visual.avatarMonogram,
+        accentTint: visual.accentTint,
+        bio: r.bio,
+        followState:
+          r.followState === "ACTIVE"
+            ? "ACTIVE"
+            : r.followState === "PENDING"
+              ? "PENDING"
+              : "NONE",
+        isMe: r.subject === viewerSubject,
+      };
+    }),
   };
 }
 export async function getPendingFollowRequests(subject: string) {
@@ -1601,12 +1643,22 @@ export async function getPendingFollowRequests(subject: string) {
       avatar: string;
       createdAt: string;
     }>();
-  return (rows.results ?? []).map((r) => ({
-    handle: r.handle,
-    displayName: r.displayName,
-    avatarId: normalizeAvatarId(r.avatar),
-    createdAt: r.createdAt,
-  }));
+  const reqAvatarMap = await loadPublicAvatarIdentityMap(
+    (rows.results ?? []).map((r) => r.followerSubject),
+  );
+  return (rows.results ?? []).map((r) => {
+    const visual =
+      reqAvatarMap.get(r.followerSubject) ?? DEFAULT_PUBLIC_AVATAR_IDENTITY;
+    return {
+      handle: r.handle,
+      displayName: r.displayName,
+      avatarId: normalizeAvatarId(r.avatar),
+      avatarMode: visual.avatarMode,
+      avatarMonogram: visual.avatarMonogram,
+      accentTint: visual.accentTint,
+      createdAt: r.createdAt,
+    };
+  });
 }
 export async function mutateResearchNetwork(
   subject: string,

@@ -1,4 +1,9 @@
 import { getAuthenticatedUser } from "../../../../backend/auth/session";
+import {
+  buildPublicCacheHeaders,
+  PRIVATE_NO_STORE_HEADERS,
+  withPublicEdgeCache,
+} from "../../../../backend/middleware/edge-cache";
 import { HttpError } from "../../../../backend/middleware/security";
 import {
   NSE_SECTOR_INDICES,
@@ -8,6 +13,7 @@ import {
   canAccessExchangeMarketData,
   getHistoricalDailyPrices,
   getMarketQuotes,
+  isPublicExchangeRedistributionEnabled,
   mapWithConcurrency,
   MARKET_REGISTRY,
   STARTER_SCAN_UNIVERSE,
@@ -69,28 +75,33 @@ function isRecentCompletedSession(
 }
 
 export async function GET(request: Request) {
-  const headers = {
-    "Cache-Control": "public, max-age=60, s-maxage=300",
-    "X-Content-Type-Options": "nosniff",
-  };
-  try {
-    const params = new URL(request.url).searchParams;
-    const period = params.get("period") ?? "1D";
-    const sectorId = params.get("sector");
-    const starterGroups = buildStarterSectorGroups();
-    const user = await getAuthenticatedUser(request).catch(() => null);
-    if (!canAccessExchangeMarketData(Boolean(user)).allowed) {
-      return Response.json(
-        {
-          quotes: [],
-          groups: starterGroups,
-          industryQuotes: [],
-          status:
-            "Sign in to view IndianAPI NSE sector quotes (public exchange redistribution is disabled).",
-        },
-        { headers },
-      );
-    }
+  const publicAllowed = isPublicExchangeRedistributionEnabled();
+  const user = await getAuthenticatedUser(request).catch(() => null);
+  const isPrivate = Boolean(user) && !publicAllowed;
+  const headers = isPrivate
+    ? PRIVATE_NO_STORE_HEADERS
+    : buildPublicCacheHeaders(["eod-market"]);
+  return await withPublicEdgeCache(
+    request,
+    { tags: ["eod-market"], isPrivate },
+    async () => {
+      try {
+        const params = new URL(request.url).searchParams;
+        const period = params.get("period") ?? "1D";
+        const sectorId = params.get("sector");
+        const starterGroups = buildStarterSectorGroups();
+        if (!canAccessExchangeMarketData(Boolean(user)).allowed) {
+          return Response.json(
+            {
+              quotes: [],
+              groups: starterGroups,
+              industryQuotes: [],
+              status:
+                "Sign in to view IndianAPI NSE sector quotes (public exchange redistribution is disabled).",
+            },
+            { headers: PRIVATE_NO_STORE_HEADERS },
+          );
+        }
 
     if (period !== "1D") {
       if (period !== "1W" && period !== "1M" && period !== "YTD") {
@@ -222,15 +233,20 @@ export async function GET(request: Request) {
       },
       { headers },
     );
-  } catch (error) {
-    return Response.json(
-      {
-        error:
-          error instanceof HttpError
-            ? error.message
-            : "Sector quotes unavailable.",
-      },
-      { status: error instanceof HttpError ? error.status : 503, headers },
-    );
-  }
+      } catch (error) {
+        return Response.json(
+          {
+            error:
+              error instanceof HttpError
+                ? error.message
+                : "Sector quotes unavailable.",
+          },
+          {
+            status: error instanceof HttpError ? error.status : 503,
+            headers: PRIVATE_NO_STORE_HEADERS,
+          },
+        );
+      }
+    },
+  );
 }

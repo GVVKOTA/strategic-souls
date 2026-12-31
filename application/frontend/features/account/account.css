@@ -75,8 +75,10 @@
   position: absolute;
   top: calc(100% + 10px);
   right: 0;
+  left: auto;
   width: min(312px, calc(100vw - 24px));
-  max-height: min(520px, calc(100dvh - 88px));
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 80px);
   overflow-y: auto;
   background: var(--x1-surface-1);
   border: 1px solid var(--x1-divider-strong);

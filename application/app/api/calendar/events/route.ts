@@ -1,11 +1,16 @@
 import { getAuthenticatedUser } from "../../../../backend/auth/session";
 import {
+  buildPublicCacheHeaders,
+  PRIVATE_NO_STORE_HEADERS,
+  withPublicEdgeCache,
+} from "../../../../backend/middleware/edge-cache";
+import {
   body,
   HttpError,
   protectMutation,
 } from "../../../../backend/middleware/security";
 import {
-  getEconomicCalendarEvents,
+  getEconomicCalendarEventsFromD1,
   isOfficialEconomicEventId,
 } from "../../../../backend/services/market-data/economic-calendar";
 import { database, rate } from "../../../../database/queries/repository";
@@ -68,29 +73,39 @@ export async function GET(request: Request): Promise<Response> {
       ? (rawRange as "today" | "week" | "upcoming" | "all")
       : "upcoming";
     const user = await getAuthenticatedUser(request).catch(() => null);
-    const data = getEconomicCalendarEvents({
-      range,
-      country: params.get("country") ?? "ALL",
-      importance: params.get("importance") ?? "ALL",
-      category: params.get("category") ?? "ALL",
-    });
-    const reminderIds = user
-      ? await getUserCalendarReminders(user.userId)
-      : [];
-    return Response.json(
-      {
-        ...data,
-        reminderIds,
-        reminderNotice:
-          "Saved event reminders appear as in-app markers only; background email/push delivery is not active.",
-      },
-      {
-        headers: {
-          "Cache-Control": user
-            ? "private, no-store"
-            : "public, max-age=300, stale-while-revalidate=600",
-          "X-Content-Type-Options": "nosniff",
-        },
+    return await withPublicEdgeCache(
+      request,
+      { tags: ["calendar"], isPrivate: Boolean(user) },
+      async () => {
+        const db = (() => {
+          try {
+            return database();
+          } catch {
+            return null;
+          }
+        })();
+        const data = await getEconomicCalendarEventsFromD1(db, {
+          range,
+          country: params.get("country") ?? "ALL",
+          importance: params.get("importance") ?? "ALL",
+          category: params.get("category") ?? "ALL",
+        });
+        const reminderIds = user
+          ? await getUserCalendarReminders(user.userId)
+          : [];
+        return Response.json(
+          {
+            ...data,
+            reminderIds,
+            reminderNotice:
+              "Saved event reminders appear as in-app markers only; background email/push delivery is not active.",
+          },
+          {
+            headers: user
+              ? PRIVATE_NO_STORE_HEADERS
+              : buildPublicCacheHeaders(["calendar"]),
+          },
+        );
       },
     );
   } catch (err) {

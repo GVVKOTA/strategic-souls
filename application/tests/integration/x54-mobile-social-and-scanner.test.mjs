@@ -624,7 +624,7 @@ test("X5.4 UI source invariants: dashboard copy removed, Soul name blank, no sea
   ]
     .map((p) => readFileSync(p, "utf8"))
     .join("\n");
-  assert.match(settingsSrc, /x54-optional-grid/);
-  assert.match(settingsSrc, /x56-banner-grid/);
+  assert.match(settingsSrc, /p3-edit-tabs/);
+  assert.match(settingsSrc, /p3-banner-grid/);
   assert.match(settingsSrc, /legacyPrivateProfile/);
 });

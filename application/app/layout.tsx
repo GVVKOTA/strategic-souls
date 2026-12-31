@@ -8,6 +8,9 @@ import "../frontend/styles/x51.css";
 import "../frontend/styles/ss-v3.css";
 import "../frontend/styles/visual-excellence.css";
 export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
   themeColor: "#070809",
   colorScheme: "dark",
 };

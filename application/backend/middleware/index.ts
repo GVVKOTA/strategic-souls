@@ -1,6 +1,8 @@
 import handler from "vinext/server/fetch-handler";
 import { refreshSharedHistory } from "../services/market-data/shared-history";
 import { loadOfficialReferences } from "../services/market-data/official-references";
+import { runPostEodIndicatorsAndValidation } from "../services/market-data/eod-sync-validator";
+import { refreshEconomicCalendarInD1 } from "../services/market-data/economic-calendar";
 import {
   processMarketScanBatch,
   reapExpiredScanJobs,
@@ -13,7 +15,16 @@ import {
 import { clearExpiredReports } from "../services/market-data/company-reports";
 import { maybeRunLockedBootstrapRefresh } from "../../src/lib/marketData";
 import { runGraveyardAutoGraderCron } from "../services/graveyard/autoGraderCron";
+import {
+  autoPruneOldUnpinnedGraveyardScans,
+  computeAndPersistMarketRegime,
+  evaluateActiveSoulInvalidationGates,
+} from "../services/market-data/phase5-edge-service";
 import { database } from "../../database/queries/repository";
+import {
+  purgePublicEdgeCache,
+  type WorkersExecutionContextLike,
+} from "./edge-cache";
 
 const PUBLIC_RATE_WINDOW_MS = 60_000;
 const PUBLIC_RATE_MAX = 120;
@@ -23,6 +34,13 @@ function checkPublicReadRateLimit(request: Request, pathname: string): Response 
   if (request.method !== "GET") return null;
   const isRateLimitedRead =
     pathname.startsWith("/api/market/") ||
+    pathname === "/api/overview" ||
+    pathname === "/api/pulse" ||
+    pathname === "/api/calendar" ||
+    pathname === "/api/calendar/events" ||
+    pathname === "/api/instruments" ||
+    pathname === "/api/scan/presets" ||
+    pathname === "/api/globe/snapshot" ||
     pathname === "/api/strategy/universe" ||
     pathname === "/api/strategy/scan" ||
     pathname === "/api/compare";
@@ -64,11 +82,32 @@ function checkPublicReadRateLimit(request: Request, pathname: string): Response 
 }
 
 const worker = {
-  async scheduled(controller: ScheduledController) {
+  async scheduled(
+    controller: ScheduledController,
+    env?: Cloudflare.Env,
+    ctx?: ExecutionContext,
+  ) {
     const startedAt = new Date().toISOString();
+    const typedCtx = ctx as unknown as WorkersExecutionContextLike | undefined;
+    const rawEnv = env as unknown as Record<string, string | undefined> | undefined;
     if (controller.cron === "30 18 * * *") {
-      // 00:00 Asia/Kolkata (IST) daily active SOUL MEMORY reset; preserves GRAVEYARD archive.
+      // 00:00 Asia/Kolkata (IST) daily active SOUL MEMORY reset + calendar pruning; preserves GRAVEYARD archive.
       await resetExpiredSoulMemoryDailyState(Date.now());
+      const calRes = await refreshEconomicCalendarInD1(database()).catch(() => null);
+      if (calRes) {
+        await purgePublicEdgeCache({
+          tags: ["calendar"],
+          ctx: typedCtx,
+          zoneId: rawEnv?.CF_ZONE_ID,
+          purgeToken: rawEnv?.CF_CACHE_PURGE_TOKEN,
+        }).catch(() => {});
+        await recordSystemHeartbeat("calendar_refresh", {
+          status: "OK",
+          startedAt,
+          succeededAt: new Date().toISOString(),
+          detail: calRes,
+        }).catch(() => {});
+      }
       await recordSystemHeartbeat("soul_memory_ist_midnight_reset", {
         status: "OK",
         startedAt,
@@ -81,6 +120,58 @@ const worker = {
       // 3 staggered waves keep each Worker invocation safely under the 50-subrequest limit.
       try {
         await refreshSharedHistory();
+        const eodSummary = await runPostEodIndicatorsAndValidation(
+          database(),
+        ).catch(() => null);
+        const regimeSummary = await computeAndPersistMarketRegime(
+          database(),
+        ).catch(() => null);
+        if (regimeSummary) {
+          await recordSystemHeartbeat("market_regime_engine", {
+            status: "OK",
+            startedAt,
+            succeededAt: new Date().toISOString(),
+            detail: {
+              status: regimeSummary.status,
+              regimeState: regimeSummary.regimeState,
+              tradeDate: regimeSummary.tradeDate,
+              universeCount: regimeSummary.universeCount,
+            },
+          }).catch(() => {});
+        }
+        const invalidationSummary = await evaluateActiveSoulInvalidationGates(
+          database(),
+        ).catch(() => null);
+        if (invalidationSummary) {
+          await recordSystemHeartbeat("soul_invalidation_engine", {
+            status: "OK",
+            startedAt,
+            succeededAt: new Date().toISOString(),
+            detail: invalidationSummary,
+          }).catch(() => {});
+        }
+        const pruneSummary = await autoPruneOldUnpinnedGraveyardScans(
+          database(),
+        ).catch(() => null);
+        if (pruneSummary) {
+          await recordSystemHeartbeat("graveyard_auto_prune", {
+            status: "OK",
+            startedAt,
+            succeededAt: new Date().toISOString(),
+            detail: pruneSummary,
+          }).catch(() => {});
+        }
+        const calendarSummary = await refreshEconomicCalendarInD1(
+          database(),
+        ).catch(() => null);
+        if (calendarSummary) {
+          await recordSystemHeartbeat("calendar_refresh", {
+            status: "OK",
+            startedAt,
+            succeededAt: new Date().toISOString(),
+            detail: calendarSummary,
+          }).catch(() => {});
+        }
         await runLiveSoulMemoryEvaluation().catch(() => null);
         const graveyardSummary = await runGraveyardAutoGraderCron(database()).catch(
           () => null,
@@ -94,10 +185,25 @@ const worker = {
           }).catch(() => {});
         }
         await clearExpiredReports();
+        // Surgical edge cache purge strictly AFTER D1 writes complete.
+        await purgePublicEdgeCache({
+          tags: ["eod-market", "calendar", "instruments", "presets", "globe"],
+          ctx: typedCtx,
+          zoneId: rawEnv?.CF_ZONE_ID,
+          purgeToken: rawEnv?.CF_CACHE_PURGE_TOKEN,
+        }).catch(() => {});
         await recordSystemHeartbeat("shared_history_refresh", {
           status: "OK",
           startedAt,
           succeededAt: new Date().toISOString(),
+          detail: eodSummary
+            ? {
+                verifiedCount: eodSummary.health.verifiedCount,
+                expectedCount: eodSummary.health.expectedCount,
+                status: eodSummary.health.status,
+                tradeDate: eodSummary.health.tradeDate,
+              }
+            : undefined,
         });
       } catch (err) {
         await recordSystemHeartbeat("shared_history_refresh", {
@@ -153,17 +259,8 @@ const worker = {
     const limited = checkPublicReadRateLimit(request, url.pathname);
     if (limited) return limited;
 
-    // On first boot (0/50) or >24h stale cache, kick off at most ONE locked global refresh in background.
-    // Once Nifty 50 is fresh in D1, this is a zero-upstream-call fast no-op.
-    if (
-      request.method === "GET" &&
-      (url.pathname === "/api/market/overview" ||
-        url.pathname === "/api/strategy/universe" ||
-        url.pathname === "/api/market/health")
-    ) {
-      ctx.waitUntil(maybeRunLockedBootstrapRefresh().catch(() => {}));
-    }
-
+    // Quota-locked data architecture: zero end-user HTTP requests may ever trigger live
+    // IndianAPI calls. All EOD market-data ingestion runs strictly inside scheduled Cron.
     let response: Response;
     try {
       response = await handler.fetch(request, env, ctx);

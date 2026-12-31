@@ -32,6 +32,10 @@ type Props = {
   displayName?: string | null;
   handle?: string | null;
   avatarId?: string | null;
+  avatarMode?: "PRESET" | "MONOGRAM";
+  avatarMonogram?: string;
+  accentTint?: "EMERALD" | "SILVER" | "AMBER" | "ICE";
+  portfolioShowcaseMode?: "PRIVATE" | "ALLOCATION_ONLY" | "WEIGHTS_AND_NOTES";
   genderSymbol?: "MALE" | "FEMALE" | "HIDDEN";
   instagramHandle?: string;
   counts?: { followers: number; following: number; publishedSouls: number };
@@ -58,6 +62,10 @@ export default function AccountQuickPanel({
   displayName,
   handle,
   avatarId,
+  avatarMode = "PRESET",
+  avatarMonogram = "",
+  accentTint = "EMERALD",
+  portfolioShowcaseMode = "PRIVATE",
   genderSymbol = "HIDDEN",
   instagramHandle = "",
   counts,
@@ -120,6 +128,9 @@ export default function AccountQuickPanel({
             <div className="x6-quick-header">
               <AvatarBadge
                 avatarId={avatarId}
+                avatarMode={avatarMode}
+                avatarMonogram={avatarMonogram}
+                accentTint={accentTint}
                 size={48}
                 ring
                 alt={`${displayName || "Researcher"} avatar`}
@@ -133,7 +144,12 @@ export default function AccountQuickPanel({
                   {handle ? `@${handle}` : "No @handle set yet"}
                 </span>
                 <span className="x6-quick-status">
-                  {discoverable ? "Discoverable profile" : "Private profile"} · Portfolio hidden
+                  {discoverable ? "Public profile" : "Private profile"} ·{" "}
+                  {portfolioShowcaseMode === "ALLOCATION_ONLY"
+                    ? "Allocation only"
+                    : portfolioShowcaseMode === "WEIGHTS_AND_NOTES"
+                      ? "Weights & notes"
+                      : "Portfolio hidden"}
                 </span>
               </div>
             </div>

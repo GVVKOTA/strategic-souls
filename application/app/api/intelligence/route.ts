@@ -19,17 +19,19 @@ import {
   getWatchRegions,
   mutateWatchRegions,
 } from "../../../backend/services/user/preferences-store";
+import {
+  buildPublicCacheHeaders,
+  PRIVATE_NO_STORE_HEADERS,
+  withPublicEdgeCache,
+} from "../../../backend/middleware/edge-cache";
 import { rate } from "../../../database/queries/repository";
 export const dynamic = "force-dynamic";
 function json(data: unknown, status = 200, isPrivate = true): Response {
   return Response.json(data, {
     status,
-    headers: {
-      "Cache-Control": isPrivate
-        ? "private, no-store"
-        : "public, max-age=120, stale-while-revalidate=300",
-      "X-Content-Type-Options": "nosniff",
-    },
+    headers: isPrivate
+      ? PRIVATE_NO_STORE_HEADERS
+      : buildPublicCacheHeaders(["globe", "eod-market"]),
   });
 }
 function readWorkerSecrets(): Record<string, string | undefined> {
@@ -48,25 +50,31 @@ function readWorkerSecrets(): Record<string, string | undefined> {
 export async function GET(request: Request): Promise<Response> {
   try {
     const user = await getAuthenticatedUser(request).catch(() => null);
-    const [hazards, news, watchRegions] = await Promise.all([
-      fetchNaturalHazards(),
-      fetchMarketIntelligenceNews(readWorkerSecrets()),
-      user ? getWatchRegions(user.userId) : Promise.resolve(null),
-    ]);
-    const briefing = buildDailyWorldBriefing(hazards.events);
-    return json(
-      {
-        asOfUTC: new Date().toISOString(),
-        news,
-        hazards,
-        briefing,
-        sectors: NSE_SECTOR_INDICES,
-        countries: COUNTRY_PROFILES,
-        geopoliticsPathways: GEOPOLITICS_MARKET_PATHWAYS,
-        watchRegions,
+    return await withPublicEdgeCache(
+      request,
+      { tags: ["globe", "eod-market"], isPrivate: Boolean(user) },
+      async () => {
+        const [hazards, news, watchRegions] = await Promise.all([
+          fetchNaturalHazards(),
+          fetchMarketIntelligenceNews(readWorkerSecrets()),
+          user ? getWatchRegions(user.userId) : Promise.resolve(null),
+        ]);
+        const briefing = buildDailyWorldBriefing(hazards.events);
+        return json(
+          {
+            asOfUTC: new Date().toISOString(),
+            news,
+            hazards,
+            briefing,
+            sectors: NSE_SECTOR_INDICES,
+            countries: COUNTRY_PROFILES,
+            geopoliticsPathways: GEOPOLITICS_MARKET_PATHWAYS,
+            watchRegions,
+          },
+          200,
+          Boolean(user),
+        );
       },
-      200,
-      Boolean(user),
     );
   } catch (err) {
     return json(

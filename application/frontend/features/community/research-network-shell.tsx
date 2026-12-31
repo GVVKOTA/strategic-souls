@@ -145,6 +145,9 @@ type SoulComment = {
   postId: string;
   authorHandle: string;
   authorAvatar: string;
+  authorAvatarMode?: "PRESET" | "MONOGRAM";
+  authorAvatarMonogram?: string;
+  authorAccentTint?: "EMERALD" | "SILVER" | "AMBER" | "ICE";
   text: string;
   createdAt: string;
   isMine: boolean;
@@ -158,6 +161,9 @@ type Props = {
   currentUser?: {
     displayName?: string;
     avatarId?: string;
+    avatarMode?: "PRESET" | "MONOGRAM";
+    avatarMonogram?: string;
+    accentTint?: "EMERALD" | "SILVER" | "AMBER" | "ICE";
     handle?: string | null;
     bio?: string;
     discoverable?: boolean;
@@ -219,6 +225,11 @@ export default function ResearchNetworkShell({
   const [publishAudience, setPublishAudience] = useState<
     "PUBLIC" | "FOLLOWERS"
   >("PUBLIC");
+  const [publishGateKind, setPublishGateKind] = useState<
+    "NONE" | "CLOSE_BELOW_EMA50" | "CLOSE_BELOW_PRICE"
+  >("NONE");
+  const [publishGateSymbol, setPublishGateSymbol] = useState("");
+  const [publishGatePrice, setPublishGatePrice] = useState("");
   const [publishingSetup, setPublishingSetup] = useState(false);
   const [confirmDeletePostId, setConfirmDeletePostId] = useState<string | null>(
     null,
@@ -1017,11 +1028,48 @@ export default function ResearchNetworkShell({
     setPublishTitle(first?.name ?? "");
     setPublishThesis("");
     setPublishAudience("PUBLIC");
+    setPublishGateKind("NONE");
+    const firstMatchSym =
+      first?.payload.results?.results?.find((r) => r.status === "PASS")
+        ?.instrumentId ?? "";
+    setPublishGateSymbol(firstMatchSym);
+    setPublishGatePrice("");
     setPublishModalOpen(true);
   }
   async function handlePublishSetupSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!publishScanId || !publishTitle.trim() || publishingSetup) return;
+    let invalidationGate:
+      | {
+          symbol: string;
+          gateKind: "CLOSE_BELOW_EMA50" | "CLOSE_BELOW_PRICE";
+          thresholdPrice?: number;
+        }
+      | undefined;
+    if (publishGateKind !== "NONE") {
+      const cleanSym = publishGateSymbol.trim().toUpperCase();
+      if (!cleanSym) {
+        notify("Select a symbol for the Thesis Invalidation Gate.", true);
+        return;
+      }
+      if (publishGateKind === "CLOSE_BELOW_PRICE") {
+        const numPrice = Number(publishGatePrice);
+        if (!Number.isFinite(numPrice) || numPrice <= 0) {
+          notify("Enter a positive price threshold for the Invalidation Gate.", true);
+          return;
+        }
+        invalidationGate = {
+          symbol: cleanSym,
+          gateKind: "CLOSE_BELOW_PRICE",
+          thresholdPrice: numPrice,
+        };
+      } else {
+        invalidationGate = {
+          symbol: cleanSym,
+          gateKind: "CLOSE_BELOW_EMA50",
+        };
+      }
+    }
     setPublishingSetup(true);
     try {
       await api<{ postId: string; replayed: boolean }>(
@@ -1034,6 +1082,7 @@ export default function ResearchNetworkShell({
             publishThesis.trim() ||
             `Published setup from ${publishTitle.trim()}.`,
           audience: publishAudience,
+          ...(invalidationGate ? { invalidationGate } : {}),
           idempotencyKey: `pub_${publishScanId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 28)}_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`,
         },
       );
@@ -1129,6 +1178,9 @@ export default function ResearchNetworkShell({
             >
               <AvatarBadge
                 avatarId={avatarId}
+                avatarMode={currentUser?.avatarMode ?? "PRESET"}
+                avatarMonogram={currentUser?.avatarMonogram ?? ""}
+                accentTint={currentUser?.accentTint ?? "EMERALD"}
                 displayName={displayName}
                 size={40}
                 ring
@@ -1196,6 +1248,9 @@ export default function ResearchNetworkShell({
               >
                 <AvatarBadge
                   avatarId={person.avatarId}
+                  avatarMode={person.avatarMode}
+                  avatarMonogram={person.avatarMonogram}
+                  accentTint={person.accentTint}
                   displayName={person.displayName}
                   size={38}
                 />
@@ -1617,6 +1672,9 @@ export default function ResearchNetworkShell({
                           >
                             <AvatarBadge
                               avatarId={post.authorAvatarId}
+                              avatarMode={post.authorAvatarMode}
+                              avatarMonogram={post.authorAvatarMonogram}
+                              accentTint={post.authorAccentTint}
                               size={36}
                               ring
                               alt=""
@@ -1634,6 +1692,21 @@ export default function ResearchNetworkShell({
                             {post.pinned && (
                               <span className="x51-pill x51-pill-blue">
                                 Pinned
+                              </span>
+                            )}
+                            {post.invalidationGate?.status === "INVALIDATED" && (
+                              <span className="p5-invalidated-badge ve-tabular">
+                                {post.invalidationGate.badgeLabel ??
+                                  `INVALIDATED · ${post.invalidationGate.invalidatedDate ?? "EOD"}`}
+                              </span>
+                            )}
+                            {post.invalidationGate?.status === "ACTIVE" && (
+                              <span className="p5-gate-active-pill ve-tabular">
+                                Gate:{" "}
+                                {post.invalidationGate.gateKind ===
+                                "CLOSE_BELOW_EMA50"
+                                  ? `${post.invalidationGate.symbol.replace(/^NSE:/, "")} < EMA50`
+                                  : `${post.invalidationGate.symbol.replace(/^NSE:/, "")} < ₹${post.invalidationGate.thresholdPrice ?? ""}`}
                               </span>
                             )}
                             <span className="x51-pill ve-strategy-tag-pill">
@@ -1951,7 +2024,14 @@ export default function ResearchNetworkShell({
                         const chosen = publishableScans.find(
                           (s) => s.id === nextId,
                         );
-                        if (chosen) setPublishTitle(chosen.name);
+                        if (chosen) {
+                          setPublishTitle(chosen.name);
+                          const sym =
+                            chosen.payload.results?.results?.find(
+                              (r) => r.status === "PASS",
+                            )?.instrumentId ?? "";
+                          setPublishGateSymbol(sym);
+                        }
                       }}
                     >
                       {publishableScans.map((s) => (
@@ -1997,6 +2077,66 @@ export default function ResearchNetworkShell({
                       <option value="FOLLOWERS">Followers only</option>
                     </select>
                   </label>
+                  <div className="p5-gate-box">
+                    <div className="p5-gate-head">
+                      <strong>Thesis Invalidation Gate (5s Setup)</strong>
+                      <span className="x1-caption">
+                        Nightly EOD check — marks INVALIDATED without deleting Soul
+                      </span>
+                    </div>
+                    <div className="p5-gate-row">
+                      <label className="p5-min0">
+                        Rule
+                        <select
+                          value={publishGateKind}
+                          onChange={(e) =>
+                            setPublishGateKind(
+                              e.target.value as
+                                | "NONE"
+                                | "CLOSE_BELOW_EMA50"
+                                | "CLOSE_BELOW_PRICE",
+                            )
+                          }
+                        >
+                          <option value="NONE">No automated gate</option>
+                          <option value="CLOSE_BELOW_EMA50">
+                            Close &lt; EMA50
+                          </option>
+                          <option value="CLOSE_BELOW_PRICE">
+                            Close &lt; Price (₹)
+                          </option>
+                        </select>
+                      </label>
+                      {publishGateKind !== "NONE" && (
+                        <label className="p5-min0">
+                          NSE Symbol
+                          <input
+                            type="text"
+                            value={publishGateSymbol}
+                            onChange={(e) =>
+                              setPublishGateSymbol(e.target.value)
+                            }
+                            placeholder="e.g. NSE:RELIANCE"
+                          />
+                        </label>
+                      )}
+                      {publishGateKind === "CLOSE_BELOW_PRICE" && (
+                        <label className="p5-min0">
+                          Invalidation Price (₹)
+                          <input
+                            type="number"
+                            step="0.05"
+                            min="0.05"
+                            value={publishGatePrice}
+                            onChange={(e) =>
+                              setPublishGatePrice(e.target.value)
+                            }
+                            placeholder="e.g. 1240"
+                          />
+                        </label>
+                      )}
+                    </div>
+                  </div>
                   <div className="x1-actions">
                     <button
                       type="button"
@@ -2180,7 +2320,14 @@ export default function ResearchNetworkShell({
                         openResearcherProfile(c.authorHandle);
                       }}
                     >
-                      <AvatarBadge avatarId={c.authorAvatar} size={24} alt="" />
+                      <AvatarBadge
+                        avatarId={c.authorAvatar}
+                        avatarMode={c.authorAvatarMode}
+                        avatarMonogram={c.authorAvatarMonogram}
+                        accentTint={c.authorAccentTint}
+                        size={24}
+                        alt=""
+                      />
                       <strong style={{ fontSize: "0.84rem" }}>
                         @{c.authorHandle}
                       </strong>

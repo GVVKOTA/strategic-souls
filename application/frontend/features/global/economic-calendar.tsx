@@ -16,15 +16,19 @@ import {
 } from "lucide-react";
 import {
   buildEventIcs,
+  computeNextReleaseCountdown,
   type EconomicEvent,
+  type NextReleaseCountdown,
 } from "../../../backend/services/market-data/economic-calendar";
 import { api, type Notice } from "../../components/workspace/shared";
+import { getCachedSWR, setCachedSWR } from "../../lib/tab-swr-cache";
 type CalendarResponse = {
   asOfUTC: string;
   lastVerifiedAtUTC: string;
   defaultTimezone: string;
   events: EconomicEvent[];
   reminderIds: string[];
+  nextRelease?: NextReleaseCountdown | null;
   disclosure: string;
   reminderNotice: string;
 };
@@ -165,19 +169,39 @@ export default function EconomicCalendar({
   );
   const [country, setCountry] = useState<string>("ALL");
   const [timeZone, setTimeZone] = useState<string>("Asia/Kolkata");
-  const [events, setEvents] = useState<EconomicEvent[]>([]);
-  const [reminderIds, setReminderIds] = useState<string[]>([]);
-  const [lastVerified, setLastVerified] = useState<string | null>(null);
+  const cacheKey = `calendar:${authenticated ? "member" : "public"}:${range}:${country}`;
+  const cachedCal = getCachedSWR<CalendarResponse>(cacheKey)?.data ?? null;
+  const [events, setEvents] = useState<EconomicEvent[]>(cachedCal?.events ?? []);
+  const [reminderIds, setReminderIds] = useState<string[]>(
+    cachedCal?.reminderIds ?? [],
+  );
+  const [nextRelease, setNextRelease] = useState<NextReleaseCountdown | null>(
+    cachedCal?.nextRelease ?? null,
+  );
+  const [lastVerified, setLastVerified] = useState<string | null>(
+    cachedCal?.lastVerifiedAtUTC ?? null,
+  );
   const [expandedId, setExpandedId] = useState<string | null>(
     initialEventId ?? null,
   );
   const [showAll, setShowAll] = useState(!!initialEventId);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!cachedCal);
   const [loadError, setLoadError] = useState("");
   const [busyReminder, setBusyReminder] = useState<string | null>(null);
   const loadCalendar = useCallback(
     async (signal?: AbortSignal) => {
-      setLoading(true);
+      const existing = getCachedSWR<CalendarResponse>(cacheKey)?.data ?? null;
+      if (existing) {
+        setEvents(existing.events);
+        setReminderIds(existing.reminderIds ?? []);
+        setNextRelease(
+          existing.nextRelease ?? computeNextReleaseCountdown(existing.events),
+        );
+        setLastVerified(existing.lastVerifiedAtUTC ?? null);
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
       setLoadError("");
       try {
         const qs = new URLSearchParams({
@@ -190,22 +214,32 @@ export default function EconomicCalendar({
           { signal },
         );
         if (signal?.aborted) return;
+        const resolvedNext =
+          res.nextRelease ?? computeNextReleaseCountdown(res.events);
         setEvents(res.events);
         setReminderIds(res.reminderIds ?? []);
+        setNextRelease(resolvedNext);
         setLastVerified(res.lastVerifiedAtUTC ?? null);
+        setCachedSWR(
+          cacheKey,
+          { ...res, nextRelease: resolvedNext },
+          { staleAfterMs: 120_000, isPrivate: authenticated },
+        );
       } catch (err) {
         if (signal?.aborted) return;
         const msg =
           err instanceof Error
             ? err.message
             : "Could not load Economic Calendar.";
-        setLoadError(msg);
-        notify(msg, true);
+        if (!existing) {
+          setLoadError(msg);
+          notify(msg, true);
+        }
       } finally {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [range, country, notify],
+    [range, country, notify, cacheKey, authenticated],
   );
   useEffect(() => {
     const controller = new AbortController();
@@ -273,14 +307,26 @@ export default function EconomicCalendar({
       aria-labelledby={compactHeader ? undefined : "x53-calendar-heading"}
     >
       <div className="x53-cal-header">
-        <div>
+        <div style={{ minWidth: 0 }}>
           {!compactHeader && (
             <h2 id="x53-calendar-heading">Economic Calendar</h2>
           )}
-          <p className="x51-section-sub">
-            Official agency schedules (RBI, MoSPI, FOMC, BLS, BEA, EIA, ECB) ·
-            Verified coverage through Mar 2027
-          </p>
+          <div className="ve-cal-subrow">
+            <p className="x51-section-sub" style={{ margin: 0 }}>
+              Official agency schedules (RBI, MoSPI, FOMC, BLS, BEA, EIA, ECB)
+            </p>
+            {nextRelease && (
+              <span
+                className="ve-cal-countdown-pill ve-tabular"
+                title={`${nextRelease.title} (${nextRelease.scheduledDate})`}
+              >
+                <Clock size={12} aria-hidden="true" />
+                <span>
+                  {nextRelease.label} · {nextRelease.canonicalSourceId}
+                </span>
+              </span>
+            )}
+          </div>
         </div>
         {onViewCalendar ? (
           <button

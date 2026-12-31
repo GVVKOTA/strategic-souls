@@ -283,7 +283,7 @@ export async function runGraveyardBackfill(input: {
   const buriedTotal = profileRow?.buried_scans ?? 0;
   const topPatternNote =
     buriedTotal >= 6
-      ? `Unlocked ${tier === "FULL_FORENSICS" ? "Full Forensics" : "Pattern Lock"} with ${buriedTotal} graded 30D setups (${profileRow?.overall_win_rate_30d?.toFixed(0) ?? "N/A"}% win rate).`
+      ? `Unlocked ${tier === "FULL_FORENSICS" ? "Full Forensics" : "Pattern Lock"} with ${buriedTotal} graded 30D setups (${profileRow?.overall_win_rate_30d?.toFixed(0) ?? "N/A"}% 30D positive drift).`
       : `${buriedTotal} of 6 graded 30D setups logged — add ${Math.max(0, 6 - buriedTotal)} more to unlock Pattern Lock.`;
 
   return {

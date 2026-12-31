@@ -238,9 +238,9 @@ html[data-motion="minimal"] .x55-skel-card {
 }
 .x54-profile-sheet {
   position: relative;
-  width: 100%;
-  max-width: 560px;
-  max-height: 90dvh;
+  width: min(960px, calc(100vw - 24px));
+  max-width: 960px;
+  max-height: 85dvh;
   background: var(--x1-surface-1);
   border: 1px solid var(--x51-hairline-strong);
   border-radius: 18px;
@@ -249,6 +249,46 @@ html[data-motion="minimal"] .x55-skel-card {
   overflow: hidden;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
   animation: x54SheetIn 180ms ease-out;
+}
+.x54-profile-desktop-grid {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.x54-profile-identity-col,
+.x54-profile-content-col {
+  min-width: 0;
+}
+@media (min-width: 900px) {
+  .x54-profile-sheet {
+    width: min(960px, calc(100vw - 32px));
+    max-width: 960px;
+    max-height: 85dvh;
+  }
+  .x54-profile-desktop-grid {
+    display: grid;
+    grid-template-columns: 330px minmax(0, 1fr);
+    align-items: start;
+    min-height: 100%;
+  }
+  .x54-profile-identity-col {
+    border-right: 1px solid var(--x51-hairline);
+    background: var(--x1-surface-1);
+    position: sticky;
+    top: 0;
+  }
+  .x54-profile-content-col {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+}
+@media (max-width: 899px) {
+  .x54-profile-sheet {
+    width: min(560px, calc(100vw - 16px));
+    max-width: 100%;
+    max-height: 88dvh;
+  }
 }
 @keyframes x54SheetIn {
   from {
@@ -349,13 +389,28 @@ html[data-motion="minimal"] .x55-skel-card {
   flex: 1 1 auto;
   -webkit-overflow-scrolling: touch;
 }
-/* Banner + Avatar Overlap */
-.x54-profile-banner {
+/* Banner + Avatar Overlap (locked max-h 168px) */
+.x54-profile-banner,
+.p3-locked-banner {
   position: relative;
   width: 100%;
-  height: 136px;
+  height: 112px;
+  max-height: 168px;
   background-size: cover;
   background-position: center;
+  overflow: hidden;
+}
+@media (min-width: 640px) {
+  .x54-profile-banner,
+  .p3-locked-banner {
+    height: 144px;
+  }
+}
+@media (min-width: 1024px) {
+  .x54-profile-banner,
+  .p3-locked-banner {
+    height: 160px;
+  }
 }
 .x54-profile-banner-veil {
   position: absolute;

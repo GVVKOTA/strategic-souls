@@ -2,6 +2,11 @@ import { account, database, rate, visibleNotices } from "../../../database/queri
 import { HttpError } from "../../middleware/security";
 import { bodyHandle, field, id } from "./community-model";
 import { mutateCommunity } from "./community";
+import {
+  DEFAULT_PUBLIC_AVATAR_IDENTITY,
+  loadPublicAvatarIdentityMap,
+  type PublicAvatarIdentity,
+} from "../profile/public-profile";
 type Profile = {
   subject: string;
   handle: string;
@@ -46,12 +51,18 @@ const ownBody = (subject: string) =>
     )
     .bind(subject)
     .first<Profile>();
-const publicBody = (p: Profile) => ({
-  handle: p.handle,
-  displayName: p.display_name,
-  bio: p.bio,
-  avatar: p.avatar,
-});
+const publicBody = (p: Profile, visual?: PublicAvatarIdentity) => {
+  const v = visual ?? DEFAULT_PUBLIC_AVATAR_IDENTITY;
+  return {
+    handle: p.handle,
+    displayName: p.display_name,
+    bio: p.bio,
+    avatar: p.avatar,
+    avatarMode: v.avatarMode,
+    avatarMonogram: v.avatarMonogram,
+    accentTint: v.accentTint,
+  };
+};
 const blockedSQL = (viewer: string, target: string) =>
   database()
     .prepare(
@@ -265,7 +276,13 @@ export async function searchSocial(
         pattern,
       )
     : [];
-  const pageBodies = bodies.slice(0, 20).map(publicBody);
+  const bodySlice = bodies.slice(0, 20);
+  const bodyVisuals = await loadPublicAvatarIdentityMap(
+    bodySlice.map((b) => b.subject),
+  );
+  const pageBodies = bodySlice.map((b) =>
+    publicBody(b, bodyVisuals.get(b.subject)),
+  );
   if (!after) {
     pageBodies.sort((a, b) => {
       const aExact = a.handle.toLowerCase() === q ? 0 : a.handle.toLowerCase().startsWith(q) ? 1 : 2;
@@ -284,9 +301,9 @@ export async function searchSocial(
 async function inbox(subject: string, q = "") {
   if (q.length > 80) throw new HttpError(400, "Search at most 80 characters.");
   const pat = "%" + q.replace(/[!%_]/g, "!$&").toLowerCase() + "%";
-  return query(
+  const rows = await query<{ _peerSubject: string } & Record<string, unknown>>(
     `SELECT c.id,c.state,c.created_at AS createdAt,c.updated_at AS updatedAt,
-            b.handle,b.display_name AS displayName,b.avatar,
+            b.subject AS _peerSubject,b.handle,b.display_name AS displayName,b.avatar,
             (c.requested_by=?) AS requestedByMe,
             COALESCE(v.muted,0) AS muted,
             COALESCE(v.hidden,0) AS hidden,
@@ -316,6 +333,18 @@ async function inbox(subject: string, q = "") {
     pat,
     pat,
   );
+  const visuals = await loadPublicAvatarIdentityMap(
+    rows.map((r) => r._peerSubject),
+  );
+  return rows.map(({ _peerSubject, ...r }) => {
+    const v = visuals.get(_peerSubject) ?? DEFAULT_PUBLIC_AVATAR_IDENTITY;
+    return {
+      ...r,
+      avatarMode: v.avatarMode,
+      avatarMonogram: v.avatarMonogram,
+      accentTint: v.accentTint,
+    };
+  });
 }
 async function invitationInbox(subject: string, handle: string) {
   return query(
@@ -387,11 +416,12 @@ async function threadView(subject: string, params: URLSearchParams) {
     )
     .bind(c.id, subject)
     .first();
+  const peerVisuals = await loadPublicAvatarIdentityMap([p.subject]);
   return {
     id: c.id,
     state: c.state,
     requestedByMe: c.requested_by === subject,
-    peer: publicBody(p),
+    peer: publicBody(p, peerVisuals.get(p.subject)),
     preferences: views ?? { muted: 0, hidden: 0 },
     messages: projected.reverse(),
     nextBefore:
@@ -406,13 +436,25 @@ async function groupView(subject: string, params: URLSearchParams) {
       )
       .bind(g.id)
       .first();
-  const rows = await query(
-    `SELECT d.id,d.parent_id AS parentId,d.content AS text,d.source_url AS sourceUrl,d.source_as_of AS sourceAsOf,d.created_at AS createdAt,d.deleted_at AS deletedAt,b.handle AS authorHandle,b.avatar AS authorAvatar,(d.author=?) AS isMine FROM x2_discussions d JOIN x1_bodies b ON b.subject=d.author WHERE d.group_id=? AND (d.created_at||'|'||d.id)<? ORDER BY d.created_at DESC,d.id DESC LIMIT 41`,
+  const rows = await query<{ _authorSubject: string } & Record<string, unknown>>(
+    `SELECT d.id,d.parent_id AS parentId,d.content AS text,d.source_url AS sourceUrl,d.source_as_of AS sourceAsOf,d.created_at AS createdAt,d.deleted_at AS deletedAt,d.author AS _authorSubject,b.handle AS authorHandle,b.avatar AS authorAvatar,(d.author=?) AS isMine FROM x2_discussions d JOIN x1_bodies b ON b.subject=d.author WHERE d.group_id=? AND (d.created_at||'|'||d.id)<? ORDER BY d.created_at DESC,d.id DESC LIMIT 41`,
     subject,
     g.id,
     cursor(params.get("before")),
   );
   const page = rows.slice(0, 40);
+  const discVisuals = await loadPublicAvatarIdentityMap(
+    page.map((d) => d._authorSubject),
+  );
+  const enrichedDiscussions = page.reverse().map(({ _authorSubject, ...d }) => {
+    const v = discVisuals.get(_authorSubject) ?? DEFAULT_PUBLIC_AVATAR_IDENTITY;
+    return {
+      ...d,
+      authorAvatarMode: v.avatarMode,
+      authorAvatarMonogram: v.avatarMonogram,
+      authorAccentTint: v.accentTint,
+    };
+  });
   const requests = ["OWNER", "ADMIN"].includes(g.role)
     ? await query(
         "SELECT b.handle,b.display_name AS displayName,r.created_at AS createdAt FROM x2_join_requests r JOIN x1_bodies b ON b.subject=r.subject WHERE r.group_id=? AND r.state='PENDING' ORDER BY r.created_at LIMIT 30",
@@ -422,7 +464,7 @@ async function groupView(subject: string, params: URLSearchParams) {
   return {
     group: g,
     settings,
-    discussions: page.reverse(),
+    discussions: enrichedDiscussions,
     requests,
     nextBefore:
       rows.length > 40 ? String(rows[39].createdAt) + "|" + rows[39].id : null,
@@ -468,8 +510,9 @@ export async function getSocial(
       target.subject,
       subject,
     );
+    const targetVisuals = await loadPublicAvatarIdentityMap([target.subject]);
     return {
-      body: publicBody(target),
+      body: publicBody(target, targetVisuals.get(target.subject)),
       isMe: target.subject === subject,
       canMessage:
         target.subject !== subject &&
@@ -479,10 +522,22 @@ export async function getSocial(
     };
   }
   const notices = await visibleNotices(subject, 50);
-  const blocks = await query(
-    "SELECT b.handle,b.display_name AS displayName,b.avatar,b.bio FROM x2_blocks z JOIN x1_bodies b ON b.subject=z.target WHERE z.subject=? ORDER BY b.handle LIMIT 100",
+  const blocksRaw = await query<{ _subject: string } & Record<string, unknown>>(
+    "SELECT b.subject AS _subject,b.handle,b.display_name AS displayName,b.avatar,b.bio FROM x2_blocks z JOIN x1_bodies b ON b.subject=z.target WHERE z.subject=? ORDER BY b.handle LIMIT 100",
     subject,
   );
+  const blockVisuals = await loadPublicAvatarIdentityMap(
+    blocksRaw.map((b) => b._subject),
+  );
+  const blocks = blocksRaw.map(({ _subject, ...b }) => {
+    const v = blockVisuals.get(_subject) ?? DEFAULT_PUBLIC_AVATAR_IDENTITY;
+    return {
+      ...b,
+      avatarMode: v.avatarMode,
+      avatarMonogram: v.avatarMonogram,
+      accentTint: v.accentTint,
+    };
+  });
   const marks = await query<{
     kind: string;
     target_id: string;
@@ -494,19 +549,28 @@ export async function getSocial(
   const bookmarks = [];
   for (const mark of marks) {
     try {
-      bookmarks.push({
-        kind: mark.kind,
-        createdAt: mark.created_at,
-        ...(mark.kind === "BODY"
-          ? { body: publicBody(await resolveBody(subject, mark.target_id)) }
-          : { soul: await soul(subject, mark.target_id) }),
-      });
+      if (mark.kind === "BODY") {
+        const resolved = await resolveBody(subject, mark.target_id);
+        const vis = await loadPublicAvatarIdentityMap([resolved.subject]);
+        bookmarks.push({
+          kind: mark.kind,
+          createdAt: mark.created_at,
+          body: publicBody(resolved, vis.get(resolved.subject)),
+        });
+      } else {
+        bookmarks.push({
+          kind: mark.kind,
+          createdAt: mark.created_at,
+          soul: await soul(subject, mark.target_id),
+        });
+      }
     } catch {
       /* Revoked/opted-out content is not exposed by a stale bookmark. */
     }
   }
+  const ownVis = await loadPublicAvatarIdentityMap([p.subject]);
   return {
-    body: publicBody(p),
+    body: publicBody(p, ownVis.get(p.subject)),
     preferences: await preferences(subject),
     inbox: await inbox(subject),
     groups: await query(

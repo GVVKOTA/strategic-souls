@@ -366,7 +366,7 @@ export default function BuryYourPastModal({
                   <span className="ge-kpi-value">{result.buried_added}</span>
                 </div>
                 <div className="ge-kpi-tile">
-                  <span className="ge-kpi-label">30D Win Rate</span>
+                  <span className="ge-kpi-label">30D Positive Drift</span>
                   <span className="ge-kpi-value">
                     {result.profile.overall_win_rate_30d !== null
                       ? `${result.profile.overall_win_rate_30d.toFixed(0)}%`

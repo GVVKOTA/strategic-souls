@@ -1,0 +1,85 @@
+import {
+  sqliteTable,
+  text,
+  integer,
+  real,
+  primaryKey,
+  index,
+} from "drizzle-orm/sqlite-core";
+
+export const eodIndicators = sqliteTable(
+  "eod_indicators",
+  {
+    symbol: text("symbol").notNull(),
+    tradeDate: text("trade_date").notNull(),
+    sector: text("sector").notNull().default("Unclassified"),
+    close: real("close"),
+    prevClose: real("prev_close"),
+    changePct: real("change_pct"),
+    volume: real("volume"),
+    ohlcComplete: integer("ohlc_complete").notNull().default(0),
+    ema20: real("ema20"),
+    ema50: real("ema50"),
+    ema200: real("ema200"),
+    rsi14: real("rsi14"),
+    atr14: real("atr14"),
+    atrPct: real("atr_pct"),
+    volRatio20d: real("vol_ratio_20d"),
+    dist52wHighPct: real("dist_52w_high_pct"),
+    rs5dVsNifty: real("rs_5d_vs_nifty"),
+    rs20dVsNifty: real("rs_20d_vs_nifty"),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.symbol, t.tradeDate] }),
+    index("idx_eod_indicators_symbol_date").on(t.symbol, t.tradeDate),
+    index("idx_eod_indicators_sector_date").on(t.sector, t.tradeDate),
+    index("idx_eod_indicators_date").on(t.tradeDate),
+  ],
+);
+
+export const syncHealth = sqliteTable(
+  "sync_health",
+  {
+    id: text("id").primaryKey(),
+    syncType: text("sync_type").notNull().default("NIFTY50_EOD"),
+    tradeDate: text("trade_date").notNull(),
+    expectedCount: integer("expected_count").notNull().default(50),
+    verifiedCount: integer("verified_count").notNull().default(0),
+    closeValidCount: integer("close_valid_count").notNull().default(0),
+    volumeValidCount: integer("volume_valid_count").notNull().default(0),
+    ohlcCompleteCount: integer("ohlc_complete_count").notNull().default(0),
+    indicatorCount: integer("indicator_count").notNull().default(0),
+    status: text("status").notNull().default("PARTIAL"),
+    gapsJson: text("gaps_json").notNull().default("[]"),
+    checkedAt: text("checked_at").notNull(),
+  },
+  (t) => [
+    index("idx_sync_health_type_checked").on(t.syncType, t.checkedAt),
+  ],
+);
+
+export const economicCalendarEvents = sqliteTable(
+  "economic_calendar_events",
+  {
+    eventId: text("event_id").primaryKey(),
+    canonicalSourceId: text("canonical_source_id").notNull(),
+    sourceAgency: text("source_agency").notNull(),
+    primarySourceUrl: text("primary_source_url").notNull(),
+    country: text("country").notNull(),
+    category: text("category").notNull(),
+    title: text("title").notNull(),
+    description: text("description").notNull(),
+    scheduledAtUtc: text("scheduled_at_utc"),
+    scheduledDate: text("scheduled_date").notNull(),
+    sourceTimezone: text("source_timezone").notNull(),
+    announcedDateOnly: integer("announced_date_only").notNull().default(0),
+    importance: text("importance").notNull().default("MEDIUM"),
+    status: text("status").notNull().default("SCHEDULED"),
+    previous: text("previous"),
+    revisionNote: text("revision_note"),
+    lastVerifiedAtUtc: text("last_verified_at_utc").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (t) => [index("idx_econ_calendar_date").on(t.scheduledDate)],
+);

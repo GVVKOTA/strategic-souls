@@ -13,6 +13,9 @@ export type AuthSessionResponse = {
     email: string;
     authProvider: "email" | "google";
     avatarId?: string;
+    avatarMode?: "PRESET" | "MONOGRAM";
+    avatarMonogram?: string;
+    accentTint?: "EMERALD" | "SILVER" | "AMBER" | "ICE";
     handle?: string | null;
     bio?: string;
     discoverable?: boolean;
@@ -21,6 +24,13 @@ export type AuthSessionResponse = {
     genderSymbol?: "MALE" | "FEMALE" | "HIDDEN";
     instagramHandle?: string;
     bannerPresetId?: string;
+    deskStatus?: string;
+    onMyDesk?: Array<{ symbol: string; tag: "Studying" | "Watching" | "Macro" | "Base" }>;
+    portfolioShowcaseMode?: "PRIVATE" | "ALLOCATION_ONLY" | "WEIGHTS_AND_NOTES";
+    showSoulPrintDna?: boolean;
+    foundingSoulNumber?: number | null;
+    researchInterests?: string[];
+    handleCooldownDaysRemaining?: number;
     portfolioBackdrop?: {
       presetId: string;
       position: "top" | "center" | "bottom";

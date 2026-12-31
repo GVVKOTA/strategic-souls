@@ -1,12 +1,14 @@
 import {
+  buildPublicCacheHeaders,
+  PRIVATE_NO_STORE_HEADERS,
+  withPublicEdgeCache,
+} from "../../../../backend/middleware/edge-cache";
+import {
   getConflictIntelligence,
   type ConflictPeriod,
 } from "../../../../backend/services/earth/conflicts";
 export const dynamic = "force-dynamic";
-const HEADERS = {
-  "Cache-Control": "public, max-age=120, stale-while-revalidate=300",
-  "X-Content-Type-Options": "nosniff",
-};
+const HEADERS = buildPublicCacheHeaders(["globe"]);
 const VALID_PERIODS = new Set<ConflictPeriod>(["7d", "30d", "90d", "365d"]);
 export async function GET(request: Request): Promise<Response> {
   try {
@@ -15,19 +17,25 @@ export async function GET(request: Request): Promise<Response> {
     if (!VALID_PERIODS.has(rawPeriod)) {
       return Response.json(
         { error: "Invalid period. Use 7d, 30d, 90d, or 365d." },
-        { status: 400, headers: HEADERS },
+        { status: 400, headers: PRIVATE_NO_STORE_HEADERS },
       );
     }
     const country = (params.get("country") ?? "").trim().slice(0, 60);
     const category = (params.get("category") ?? "ALL").trim().slice(0, 40);
     const search = (params.get("q") ?? "").trim().slice(0, 80);
-    const payload = await getConflictIntelligence({
-      period: rawPeriod,
-      country,
-      category,
-      search,
-    });
-    return Response.json(payload, { status: 200, headers: HEADERS });
+    return await withPublicEdgeCache(
+      request,
+      { tags: ["globe"], isPrivate: false },
+      async () => {
+        const payload = await getConflictIntelligence({
+          period: rawPeriod,
+          country,
+          category,
+          search,
+        });
+        return Response.json(payload, { status: 200, headers: HEADERS });
+      },
+    );
   } catch {
     return Response.json(
       {
@@ -37,7 +45,7 @@ export async function GET(request: Request): Promise<Response> {
         hotspots: [],
         error: "Unable to load conflict intelligence right now.",
       },
-      { status: 503, headers: { "Cache-Control": "no-store" } },
+      { status: 503, headers: PRIVATE_NO_STORE_HEADERS },
     );
   }
 }

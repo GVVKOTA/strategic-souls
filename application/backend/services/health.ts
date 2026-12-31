@@ -21,6 +21,29 @@ export type MarketDataHealthStatus = {
   circuitOpen: boolean;
   estimatedRemainingCredits: number;
 };
+export type D1TableCounts = {
+  marketDataCache: number | null;
+  eodIndicators: number | null;
+  syncHealth: number | null;
+  economicCalendarEvents: number | null;
+  graveyardScans: number | null;
+  x1Scans: number | null;
+};
+export type HealthDiagnostics = {
+  lastEodSyncAt: string | null;
+  nifty50Completeness: {
+    verifiedCount: number;
+    expectedCount: number;
+    status: "VERIFIED" | "PARTIAL" | "DEGRADED" | "UNKNOWN";
+    tradeDate: string | null;
+    gapCount: number;
+  };
+  d1TableCounts: D1TableCounts;
+  lastCronStatus: Record<
+    string,
+    { status: string; lastRunAt: string; lastOkAt: string | null }
+  >;
+};
 export type HealthCheckPayload = {
   status: "ok" | "degraded";
   service: "strategic-souls";
@@ -30,6 +53,7 @@ export type HealthCheckPayload = {
   buildCommit: string | null;
   workerVersionId: string | null;
   provenance: "IDENTIFIED" | "UNAVAILABLE";
+  diagnostics?: HealthDiagnostics;
   checks: {
     worker: { ok: true };
     database: { checked: boolean; ok: boolean; latencyMs: number | null };
@@ -53,8 +77,121 @@ const HEARTBEAT_MAX_AGE_MINUTES: Record<string, number> = {
   soul_memory_ist_midnight_reset: 26 * 60, // Daily at 00:00 IST with 2h grace
   shared_history_refresh: 80 * 60, // Post-NSE-close Mon–Fri + weekend grace
   market_scan_worker: 45, // Periodic 15m scan worker / reaper
+  calendar_refresh: 26 * 60, // Daily automated economic calendar refresh & prune
 };
 const DEFAULT_HEARTBEAT_MAX_AGE_MINUTES = 120;
+async function safeCount(
+  db: MinimalD1Like,
+  table: string,
+): Promise<number | null> {
+  try {
+    const row = await db
+      .prepare(`SELECT count(*) AS cnt FROM ${table}`)
+      .first<{ cnt: number }>();
+    return typeof row?.cnt === "number" && Number.isFinite(row.cnt)
+      ? row.cnt
+      : null;
+  } catch {
+    return null;
+  }
+}
+async function inspectDiagnostics(
+  db: MinimalD1Like,
+  heartbeats: HealthCheckPayload["checks"]["heartbeats"],
+  marketData?: MarketDataHealthStatus,
+): Promise<HealthDiagnostics> {
+  const [
+    marketDataCache,
+    eodIndicators,
+    syncHealthCount,
+    economicCalendarEvents,
+    graveyardScans,
+    x1Scans,
+    latestSyncRow,
+  ] = await Promise.all([
+    safeCount(db, "market_data_cache"),
+    safeCount(db, "eod_indicators"),
+    safeCount(db, "sync_health"),
+    safeCount(db, "economic_calendar_events"),
+    safeCount(db, "graveyard_scans"),
+    safeCount(db, "x1_scans"),
+    (async () => {
+      try {
+        return await db
+          .prepare(
+            `SELECT trade_date, expected_count, verified_count, status, gaps_json, checked_at
+             FROM sync_health
+             WHERE sync_type = 'NIFTY50_EOD'
+             ORDER BY checked_at DESC
+             LIMIT 1`,
+          )
+          .first<{
+            trade_date: string;
+            expected_count: number;
+            verified_count: number;
+            status: "VERIFIED" | "PARTIAL" | "DEGRADED";
+            gaps_json: string;
+            checked_at: string;
+          }>();
+      } catch {
+        return null;
+      }
+    })(),
+  ]);
+  const lastCronStatus: HealthDiagnostics["lastCronStatus"] = {};
+  for (const task of heartbeats?.tasks ?? []) {
+    lastCronStatus[task.taskName] = {
+      status: task.lastStatus,
+      lastRunAt: task.lastRunAt,
+      lastOkAt: task.lastOkAt,
+    };
+  }
+  let gapCount = 0;
+  if (latestSyncRow?.gaps_json) {
+    try {
+      const parsed = JSON.parse(latestSyncRow.gaps_json);
+      if (Array.isArray(parsed)) gapCount = parsed.length;
+    } catch {
+      gapCount = 0;
+    }
+  }
+  const eodHeartbeat = heartbeats?.tasks.find(
+    (t) => t.taskName === "shared_history_refresh",
+  );
+  const verifiedCount = latestSyncRow
+    ? Number(latestSyncRow.verified_count ?? 0)
+    : Number(marketData?.onLatestBarDateCount ?? marketData?.cachedNifty50 ?? 0);
+  const expectedCount = latestSyncRow
+    ? Number(latestSyncRow.expected_count ?? 50)
+    : Number(marketData?.totalNifty50 ?? 50);
+  const status: HealthDiagnostics["nifty50Completeness"]["status"] = latestSyncRow
+    ? latestSyncRow.status
+    : verifiedCount >= expectedCount && expectedCount > 0
+      ? "VERIFIED"
+      : verifiedCount > 0
+        ? "PARTIAL"
+        : "UNKNOWN";
+  return {
+    lastEodSyncAt:
+      latestSyncRow?.checked_at ?? eodHeartbeat?.lastOkAt ?? null,
+    nifty50Completeness: {
+      verifiedCount,
+      expectedCount,
+      status,
+      tradeDate: latestSyncRow?.trade_date ?? marketData?.latestBarDate ?? null,
+      gapCount,
+    },
+    d1TableCounts: {
+      marketDataCache,
+      eodIndicators,
+      syncHealth: syncHealthCount,
+      economicCalendarEvents,
+      graveyardScans,
+      x1Scans,
+    },
+    lastCronStatus,
+  };
+}
 async function inspectHeartbeats(
   db: MinimalD1Like,
   nowMs: number,
@@ -120,6 +257,7 @@ export async function evaluateHealthReadiness(input: {
   buildCommit: string | null;
   workerVersionId: string | null;
   includeHeartbeats?: boolean;
+  includeDiagnostics?: boolean;
   marketData?: MarketDataHealthStatus;
   now?: Date;
 }): Promise<{ statusCode: 200 | 503; body: HealthCheckPayload }> {
@@ -163,6 +301,10 @@ export async function evaluateHealthReadiness(input: {
     dbOk && input.db && input.includeHeartbeats === true
       ? await inspectHeartbeats(input.db, nowDate.getTime())
       : undefined;
+  const diagnostics =
+    dbOk && input.db && input.includeDiagnostics === true
+      ? await inspectDiagnostics(input.db, heartbeats, input.marketData)
+      : undefined;
   return {
     statusCode: dbOk ? 200 : 503,
     body: {
@@ -174,6 +316,7 @@ export async function evaluateHealthReadiness(input: {
       buildCommit: input.buildCommit,
       workerVersionId: input.workerVersionId,
       provenance,
+      ...(diagnostics ? { diagnostics } : {}),
       checks: {
         worker: { ok: true },
         database: { checked: true, ok: dbOk, latencyMs },

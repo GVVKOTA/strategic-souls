@@ -19,6 +19,23 @@ import {
   normalizeStoredStateCode,
   parseIndianStateCode,
 } from "./indian-states";
+import {
+  checkHandleCooldown,
+  FOUNDING_SOUL_CAP,
+  isFreshWithinDays,
+  normalizeAccentTint,
+  normalizeAvatarMode,
+  normalizeHoldingNotes,
+  normalizeMonogram,
+  normalizeOnMyDesk,
+  normalizeShowcaseMode,
+  normalizeStrictHandle,
+  type AccentTintId,
+  type AvatarMode,
+  type HoldingNoteEntry,
+  type OnMyDeskItem,
+  type PortfolioShowcaseMode,
+} from "./identity-engine";
 async function getSocialCounts(subject: string): Promise<{
   followers: number;
   following: number;
@@ -78,6 +95,19 @@ export type UiPreferences = {
 export type StoredProfileRecord = {
   avatarKind: "preset";
   avatarPresetId: string;
+  avatarMode?: AvatarMode;
+  avatarMonogram?: string;
+  accentTint?: AccentTintId;
+  deskStatusText?: string;
+  deskStatusUpdatedAt?: string | null;
+  onMyDesk?: OnMyDeskItem[];
+  onMyDeskUpdatedAt?: string | null;
+  portfolioShowcaseMode?: PortfolioShowcaseMode;
+  showSoulPrintDna?: boolean;
+  pinnedSoulId?: string | null;
+  handleChangedAt?: string | null;
+  foundingSoulNumber?: number | null;
+  holdingNotes?: Record<string, HoldingNoteEntry>;
   bannerPresetId?: string;
   bannerPosition?: BannerPosition;
   bannerOverlay?: number;
@@ -107,6 +137,22 @@ export type UserProfileSnapshot = {
   bio: string;
   avatarKind: "preset";
   avatarId: string;
+  avatarMode: AvatarMode;
+  avatarMonogram: string;
+  accentTint: AccentTintId;
+  deskStatus: string;
+  deskStatusUpdatedAt: string | null;
+  onMyDesk: OnMyDeskItem[];
+  onMyDeskUpdatedAt: string | null;
+  portfolioShowcaseMode: PortfolioShowcaseMode;
+  showSoulPrintDna: boolean;
+  pinnedSoulId: string | null;
+  handleChangedAt: string | null;
+  handleCooldownDaysRemaining: number;
+  foundingSoulNumber: number | null;
+  holdingNotes: Record<string, HoldingNoteEntry>;
+  watchlistSymbols: string[];
+  portfolioSymbols: string[];
   bannerPresetId: string;
   bannerPosition: BannerPosition;
   bannerOverlay: number;
@@ -276,6 +322,35 @@ async function readStoredProfileRecord(
     return {
       avatarKind: "preset",
       avatarPresetId: normalizeAvatarId(parsed.avatarPresetId),
+      avatarMode: normalizeAvatarMode(parsed.avatarMode),
+      avatarMonogram: normalizeMonogram(parsed.avatarMonogram),
+      accentTint: normalizeAccentTint(parsed.accentTint),
+      deskStatusText:
+        typeof parsed.deskStatusText === "string"
+          ? parsed.deskStatusText.trim().slice(0, 64)
+          : "",
+      deskStatusUpdatedAt:
+        typeof parsed.deskStatusUpdatedAt === "string"
+          ? parsed.deskStatusUpdatedAt
+          : null,
+      onMyDesk: normalizeOnMyDesk(parsed.onMyDesk),
+      onMyDeskUpdatedAt:
+        typeof parsed.onMyDeskUpdatedAt === "string"
+          ? parsed.onMyDeskUpdatedAt
+          : null,
+      portfolioShowcaseMode: normalizeShowcaseMode(parsed.portfolioShowcaseMode),
+      showSoulPrintDna: parsed.showSoulPrintDna !== false,
+      pinnedSoulId:
+        typeof parsed.pinnedSoulId === "string" ? parsed.pinnedSoulId : null,
+      handleChangedAt:
+        typeof parsed.handleChangedAt === "string"
+          ? parsed.handleChangedAt
+          : null,
+      foundingSoulNumber:
+        typeof parsed.foundingSoulNumber === "number"
+          ? parsed.foundingSoulNumber
+          : null,
+      holdingNotes: normalizeHoldingNotes(parsed.holdingNotes),
       bannerPresetId: resolveBannerPreset(
         typeof parsed.bannerPresetId === "string" ? parsed.bannerPresetId : null,
       ).id,
@@ -426,9 +501,270 @@ async function resolveOrBackfillAvatarId(
   }
   return assigned;
 }
+export async function ensureFoundingSoulNumber(
+  subject: string,
+): Promise<number | null> {
+  const db = database();
+  try {
+    const existing = await db
+      .prepare("SELECT seq FROM phase3_founding_souls WHERE subject = ? LIMIT 1")
+      .bind(subject)
+      .first<{ seq: number }>();
+    if (existing && Number.isInteger(existing.seq)) {
+      return existing.seq <= FOUNDING_SOUL_CAP ? existing.seq : null;
+    }
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO phase3_founding_souls (subject, assigned_at)
+         SELECT ?, ?
+         WHERE (SELECT count(*) FROM phase3_founding_souls) < ?`,
+      )
+      .bind(subject, new Date().toISOString(), FOUNDING_SOUL_CAP)
+      .run();
+    const row = await db
+      .prepare("SELECT seq FROM phase3_founding_souls WHERE subject = ? LIMIT 1")
+      .bind(subject)
+      .first<{ seq: number }>();
+    if (!row || row.seq > FOUNDING_SOUL_CAP) return null;
+    return row.seq;
+  } catch {
+    return null;
+  }
+}
+
+async function readPhase3Identity(subject: string, fallback: StoredProfileRecord | null) {
+  const db = database();
+  const row = await db
+    .prepare(
+      `SELECT avatar_mode, avatar_monogram, accent_tint, desk_status_text,
+              desk_status_updated_at, on_my_desk_json, on_my_desk_updated_at,
+              portfolio_showcase_mode, show_soul_print_dna, pinned_soul_id,
+              handle_changed_at, founding_soul_number, holding_notes_json
+       FROM phase3_profile_identity WHERE subject = ? LIMIT 1`,
+    )
+    .bind(subject)
+    .first<{
+      avatar_mode: string;
+      avatar_monogram: string;
+      accent_tint: string;
+      desk_status_text: string;
+      desk_status_updated_at: string | null;
+      on_my_desk_json: string;
+      on_my_desk_updated_at: string | null;
+      portfolio_showcase_mode: string;
+      show_soul_print_dna: number;
+      pinned_soul_id: string | null;
+      handle_changed_at: string | null;
+      founding_soul_number: number | null;
+      holding_notes_json: string;
+    }>()
+    .catch(() => null);
+  const parseJson = (raw: string | undefined): unknown => {
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  };
+  const rawDesk = String(row?.desk_status_text ?? fallback?.deskStatusText ?? "").trim().slice(0, 64);
+  const rawDeskAt = row?.desk_status_updated_at ?? fallback?.deskStatusUpdatedAt ?? null;
+  const rawOnDesk = normalizeOnMyDesk(
+    row ? parseJson(row.on_my_desk_json) : fallback?.onMyDesk,
+  );
+  const rawOnDeskAt = row?.on_my_desk_updated_at ?? fallback?.onMyDeskUpdatedAt ?? null;
+  const nowMs = Date.now();
+  const foundingNum =
+    row?.founding_soul_number ??
+    fallback?.foundingSoulNumber ??
+    (await ensureFoundingSoulNumber(subject));
+  const handleChangedAt = row?.handle_changed_at ?? fallback?.handleChangedAt ?? null;
+  const cooldown = checkHandleCooldown(handleChangedAt, nowMs);
+  return {
+    avatarMode: normalizeAvatarMode(row?.avatar_mode ?? fallback?.avatarMode),
+    avatarMonogram: normalizeMonogram(row?.avatar_monogram ?? fallback?.avatarMonogram),
+    accentTint: normalizeAccentTint(row?.accent_tint ?? fallback?.accentTint),
+    deskStatus: rawDesk && isFreshWithinDays(rawDeskAt, 7, nowMs) ? rawDesk : "",
+    deskStatusUpdatedAt: rawDesk && isFreshWithinDays(rawDeskAt, 7, nowMs) ? rawDeskAt : null,
+    onMyDesk: rawOnDesk.length > 0 && isFreshWithinDays(rawOnDeskAt, 7, nowMs) ? rawOnDesk : [],
+    onMyDeskUpdatedAt:
+      rawOnDesk.length > 0 && isFreshWithinDays(rawOnDeskAt, 7, nowMs) ? rawOnDeskAt : null,
+    portfolioShowcaseMode: normalizeShowcaseMode(
+      row?.portfolio_showcase_mode ?? fallback?.portfolioShowcaseMode,
+    ),
+    showSoulPrintDna:
+      row !== null
+        ? row.show_soul_print_dna !== 0
+        : fallback?.showSoulPrintDna !== false,
+    pinnedSoulId: row?.pinned_soul_id ?? fallback?.pinnedSoulId ?? null,
+    handleChangedAt,
+    handleCooldownDaysRemaining: cooldown.daysRemaining,
+    foundingSoulNumber: foundingNum,
+    holdingNotes: normalizeHoldingNotes(
+      row ? parseJson(row.holding_notes_json) : fallback?.holdingNotes,
+    ),
+  };
+}
+
+async function upsertPhase3Identity(
+  subject: string,
+  values: {
+    avatarMode: AvatarMode;
+    avatarMonogram: string;
+    accentTint: AccentTintId;
+    deskStatusText: string;
+    deskStatusUpdatedAt: string | null;
+    onMyDesk: OnMyDeskItem[];
+    onMyDeskUpdatedAt: string | null;
+    portfolioShowcaseMode: PortfolioShowcaseMode;
+    showSoulPrintDna: boolean;
+    pinnedSoulId: string | null;
+    handleChangedAt: string | null;
+    foundingSoulNumber: number | null;
+    holdingNotes: Record<string, HoldingNoteEntry>;
+    updatedAt: string;
+  },
+): Promise<void> {
+  await database()
+    .prepare(
+      `INSERT INTO phase3_profile_identity (
+         subject, avatar_mode, avatar_monogram, accent_tint,
+         desk_status_text, desk_status_updated_at,
+         on_my_desk_json, on_my_desk_updated_at,
+         portfolio_showcase_mode, show_soul_print_dna, pinned_soul_id,
+         handle_changed_at, founding_soul_number, holding_notes_json, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(subject) DO UPDATE SET
+         avatar_mode = excluded.avatar_mode,
+         avatar_monogram = excluded.avatar_monogram,
+         accent_tint = excluded.accent_tint,
+         desk_status_text = excluded.desk_status_text,
+         desk_status_updated_at = excluded.desk_status_updated_at,
+         on_my_desk_json = excluded.on_my_desk_json,
+         on_my_desk_updated_at = excluded.on_my_desk_updated_at,
+         portfolio_showcase_mode = excluded.portfolio_showcase_mode,
+         show_soul_print_dna = excluded.show_soul_print_dna,
+         pinned_soul_id = excluded.pinned_soul_id,
+         handle_changed_at = excluded.handle_changed_at,
+         founding_soul_number = COALESCE(phase3_profile_identity.founding_soul_number, excluded.founding_soul_number),
+         holding_notes_json = excluded.holding_notes_json,
+         updated_at = excluded.updated_at`,
+    )
+    .bind(
+      subject,
+      values.avatarMode,
+      values.avatarMonogram,
+      values.accentTint,
+      values.deskStatusText,
+      values.deskStatusUpdatedAt,
+      JSON.stringify(values.onMyDesk),
+      values.onMyDeskUpdatedAt,
+      values.portfolioShowcaseMode,
+      values.showSoulPrintDna ? 1 : 0,
+      values.pinnedSoulId,
+      values.handleChangedAt,
+      values.foundingSoulNumber,
+      JSON.stringify(values.holdingNotes),
+      values.updatedAt,
+    )
+    .run()
+    .catch(() => {
+      // Older minimal test fixtures without 0029 fall back cleanly to x1_records payload
+    });
+}
+
+async function loadOwnerDeskAndPortfolioSymbols(subject: string): Promise<{
+  watchlistSymbols: string[];
+  portfolioSymbols: string[];
+}> {
+  const db = database();
+  const [wlRes, txRes] = await Promise.all([
+    db
+      .prepare(
+        "SELECT payload FROM x1_records WHERE subject = ? AND kind = 'watchlist' AND archived = 0 LIMIT 15",
+      )
+      .bind(subject)
+      .all<{ payload: string }>()
+      .catch(() => ({ results: [] })),
+    db
+      .prepare(
+        "SELECT payload FROM x1_effective_ledger WHERE subject = ? LIMIT 500",
+      )
+      .bind(subject)
+      .all<{ payload: string }>()
+      .catch(() => ({ results: [] })),
+  ]);
+  const wl = new Set<string>();
+  for (const r of wlRes.results ?? []) {
+    try {
+      const p = JSON.parse(r.payload) as { items?: unknown };
+      if (Array.isArray(p.items)) {
+        for (const s of p.items) {
+          if (typeof s === "string" && s.trim()) wl.add(s.trim().toUpperCase());
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+  const pf = new Set<string>();
+  for (const r of txRes.results ?? []) {
+    try {
+      const p = JSON.parse(r.payload) as { kind?: string; symbol?: string };
+      if (p.kind === "BUY" && typeof p.symbol === "string" && p.symbol.trim()) {
+        pf.add(p.symbol.trim().toUpperCase());
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return {
+    watchlistSymbols: [...wl].slice(0, 60),
+    portfolioSymbols: [...pf].slice(0, 60),
+  };
+}
+
+export async function checkHandleAvailability(
+  rawHandle: string,
+  viewerSubject: string | null,
+): Promise<{
+  valid: boolean;
+  available: boolean;
+  normalized: string;
+  reason?: string;
+}> {
+  const cleaned = rawHandle.trim().replace(/^@+/, "").toLowerCase();
+  const normalized = normalizeStrictHandle(cleaned);
+  if (!normalized) {
+    return {
+      valid: false,
+      available: false,
+      normalized: cleaned,
+      reason: "Use 3–20 lowercase letters, numbers, or underscores.",
+    };
+  }
+  const row = await database()
+    .prepare("SELECT subject FROM x1_bodies WHERE lower(handle) = ? LIMIT 1")
+    .bind(normalized)
+    .first<{ subject: string }>()
+    .catch(() => null);
+  if (!row || (viewerSubject && row.subject === viewerSubject)) {
+    return { valid: true, available: true, normalized };
+  }
+  return {
+    valid: true,
+    available: false,
+    normalized,
+    reason: "That @handle is already claimed.",
+  };
+}
+
 /** Fast summary used by /api/auth/session so top-right header renders real persisted avatar immediately. */
 export async function getSessionProfileMeta(subject: string): Promise<{
   avatarId: string;
+  avatarMode: AvatarMode;
+  avatarMonogram: string;
+  accentTint: AccentTintId;
   handle: string | null;
   bio: string;
   discoverable: boolean;
@@ -444,6 +780,13 @@ export async function getSessionProfileMeta(subject: string): Promise<{
   bannerPosition: BannerPosition;
   portfolioBackdrop: PortfolioBackdropSettings;
   defaultPostAudience: "PUBLIC" | "FOLLOWERS" | "GROUP";
+  deskStatus: string;
+  onMyDesk: OnMyDeskItem[];
+  portfolioShowcaseMode: PortfolioShowcaseMode;
+  showSoulPrintDna: boolean;
+  foundingSoulNumber: number | null;
+  researchInterests: string[];
+  handleCooldownDaysRemaining: number;
   counts: { followers: number; following: number; publishedSouls: number };
   preferences: UiPreferences;
 }> {
@@ -471,14 +814,16 @@ export async function getSessionProfileMeta(subject: string): Promise<{
       .catch(() => null),
     getSocialCounts(subject),
   ]);
-  const avatarId = await resolveOrBackfillAvatarId(
-    subject,
-    stored?.avatarPresetId,
-    bodyRow?.avatar,
-  );
+  const [avatarId, p3] = await Promise.all([
+    resolveOrBackfillAvatarId(subject, stored?.avatarPresetId, bodyRow?.avatar),
+    readPhase3Identity(subject, stored),
+  ]);
   const stateEntry = getIndianStateByCode(stored?.stateCode ?? null);
   return {
     avatarId,
+    avatarMode: p3.avatarMode,
+    avatarMonogram: p3.avatarMonogram,
+    accentTint: p3.accentTint,
     handle: bodyRow?.handle ?? null,
     bio: bodyRow?.bio ?? "",
     discoverable: !!prefsRow?.discoverable,
@@ -495,6 +840,13 @@ export async function getSessionProfileMeta(subject: string): Promise<{
     portfolioBackdrop:
       stored?.portfolioBackdrop ?? { ...DEFAULT_PORTFOLIO_BACKDROP },
     defaultPostAudience: stored?.defaultPostAudience ?? "PUBLIC",
+    deskStatus: p3.deskStatus,
+    onMyDesk: p3.onMyDesk,
+    portfolioShowcaseMode: p3.portfolioShowcaseMode,
+    showSoulPrintDna: p3.showSoulPrintDna,
+    foundingSoulNumber: p3.foundingSoulNumber,
+    researchInterests: (stored?.researchInterests ?? []).slice(0, 5),
+    handleCooldownDaysRemaining: p3.handleCooldownDaysRemaining,
     counts,
     preferences: stored?.preferences ?? { ...DEFAULT_UI_PREFERENCES },
   };
@@ -547,11 +899,11 @@ export async function getPrivateProfile(user: {
         .catch(() => ({ results: [] })),
       getSocialCounts(subject),
     ]);
-  const avatarId = await resolveOrBackfillAvatarId(
-    subject,
-    stored?.avatarPresetId,
-    bodyRow?.avatar,
-  );
+  const [avatarId, p3, ownerSymbols] = await Promise.all([
+    resolveOrBackfillAvatarId(subject, stored?.avatarPresetId, bodyRow?.avatar),
+    readPhase3Identity(subject, stored),
+    loadOwnerDeskAndPortfolioSymbols(subject),
+  ]);
   const stateEntry = getIndianStateByCode(stored?.stateCode ?? null);
   const social: SocialSettingsSnapshot = socialRow
     ? {
@@ -572,6 +924,22 @@ export async function getPrivateProfile(user: {
     bio: bodyRow?.bio ?? "",
     avatarKind: "preset",
     avatarId,
+    avatarMode: p3.avatarMode,
+    avatarMonogram: p3.avatarMonogram,
+    accentTint: p3.accentTint,
+    deskStatus: p3.deskStatus,
+    deskStatusUpdatedAt: p3.deskStatusUpdatedAt,
+    onMyDesk: p3.onMyDesk,
+    onMyDeskUpdatedAt: p3.onMyDeskUpdatedAt,
+    portfolioShowcaseMode: p3.portfolioShowcaseMode,
+    showSoulPrintDna: p3.showSoulPrintDna,
+    pinnedSoulId: p3.pinnedSoulId,
+    handleChangedAt: p3.handleChangedAt,
+    handleCooldownDaysRemaining: p3.handleCooldownDaysRemaining,
+    foundingSoulNumber: p3.foundingSoulNumber,
+    holdingNotes: p3.holdingNotes,
+    watchlistSymbols: ownerSymbols.watchlistSymbols,
+    portfolioSymbols: ownerSymbols.portfolioSymbols,
     bannerPresetId: stored?.bannerPresetId ?? DEFAULT_BANNER_ID,
     bannerPosition: stored?.bannerPosition ?? "center",
     bannerOverlay: stored?.bannerOverlay ?? 0.65,
@@ -690,6 +1058,31 @@ export async function mutatePrivateProfile(
         400,
         "Choose one of the 60 official Strategic Souls avatar presets.",
       );
+    }
+    const existingP3 = await readPhase3Identity(subject, existingRecord);
+    let nextHandleChangedAt = existingP3.handleChangedAt;
+    if (existingBody && rawHandle && existingBody.handle !== rawHandle) {
+      if (!normalizeStrictHandle(rawHandle)) {
+        throw new HttpError(
+          400,
+          "Handle must be 3–20 lowercase letters, numbers, or underscores.",
+        );
+      }
+      const cooldown = checkHandleCooldown(existingP3.handleChangedAt);
+      if (!cooldown.allowed) {
+        throw new HttpError(
+          429,
+          `You can change your @handle once every 14 days. Try again in ${cooldown.daysRemaining} day${cooldown.daysRemaining === 1 ? "" : "s"}.`,
+        );
+      }
+      nextHandleChangedAt = now;
+    } else if (!existingBody && rawHandle) {
+      if (!normalizeStrictHandle(rawHandle)) {
+        throw new HttpError(
+          400,
+          "Handle must be 3–20 lowercase letters, numbers, or underscores.",
+        );
+      }
     }
     await db.batch([
       db
@@ -826,6 +1219,64 @@ export async function mutatePrivateProfile(
         );
       }
     }
+    const nextAvatarMode =
+      input.avatarMode !== undefined
+        ? normalizeAvatarMode(input.avatarMode)
+        : existingP3.avatarMode;
+    const nextAvatarMonogram =
+      input.avatarMonogram !== undefined
+        ? normalizeMonogram(input.avatarMonogram)
+        : existingP3.avatarMonogram;
+    if (nextAvatarMode === "MONOGRAM" && nextAvatarMonogram.length < 1) {
+      throw new HttpError(
+        400,
+        "Enter 1–3 uppercase letters or numbers for your Monogram avatar.",
+      );
+    }
+    const nextAccentTint =
+      input.accentTint !== undefined
+        ? normalizeAccentTint(input.accentTint)
+        : existingP3.accentTint;
+    const nextDeskStatusText =
+      input.deskStatus !== undefined
+        ? String(input.deskStatus ?? "").trim().replace(/\s+/g, " ").slice(0, 64)
+        : existingP3.deskStatus;
+    const nextDeskStatusUpdatedAt =
+      input.deskStatus !== undefined
+        ? nextDeskStatusText
+          ? now
+          : null
+        : existingP3.deskStatusUpdatedAt;
+    const nextOnMyDesk =
+      input.onMyDesk !== undefined
+        ? normalizeOnMyDesk(input.onMyDesk)
+        : existingP3.onMyDesk;
+    const nextOnMyDeskUpdatedAt =
+      input.onMyDesk !== undefined
+        ? nextOnMyDesk.length > 0
+          ? now
+          : null
+        : existingP3.onMyDeskUpdatedAt;
+    const nextShowcaseMode =
+      input.portfolioShowcaseMode !== undefined
+        ? normalizeShowcaseMode(input.portfolioShowcaseMode)
+        : existingP3.portfolioShowcaseMode;
+    const nextShowSoulPrintDna =
+      typeof input.showSoulPrintDna === "boolean"
+        ? input.showSoulPrintDna
+        : existingP3.showSoulPrintDna;
+    const nextPinnedSoulId =
+      input.pinnedSoulId !== undefined
+        ? typeof input.pinnedSoulId === "string" && input.pinnedSoulId.trim()
+          ? input.pinnedSoulId.trim().slice(0, 80)
+          : null
+        : existingP3.pinnedSoulId;
+    const nextHoldingNotes =
+      input.holdingNotes !== undefined
+        ? normalizeHoldingNotes(input.holdingNotes)
+        : existingP3.holdingNotes;
+    const foundingNumber =
+      existingP3.foundingSoulNumber ?? (await ensureFoundingSoulNumber(subject));
     await Promise.all([
       db
         .prepare("UPDATE auth_users SET avatar_id = ?, updated_at = ? WHERE id = ?")
@@ -845,6 +1296,22 @@ export async function mutatePrivateProfile(
         .bind(subject, nextStateCode, nextBannerId, nextBannerPos, now)
         .run()
         .catch(() => {}),
+      upsertPhase3Identity(subject, {
+        avatarMode: nextAvatarMode,
+        avatarMonogram: nextAvatarMonogram,
+        accentTint: nextAccentTint,
+        deskStatusText: nextDeskStatusText,
+        deskStatusUpdatedAt: nextDeskStatusUpdatedAt,
+        onMyDesk: nextOnMyDesk,
+        onMyDeskUpdatedAt: nextOnMyDeskUpdatedAt,
+        portfolioShowcaseMode: nextShowcaseMode,
+        showSoulPrintDna: nextShowSoulPrintDna,
+        pinnedSoulId: nextPinnedSoulId,
+        handleChangedAt: nextHandleChangedAt,
+        foundingSoulNumber: foundingNumber,
+        holdingNotes: nextHoldingNotes,
+        updatedAt: now,
+      }),
     ]);
     await upsertStoredProfileRecord(subject, {
       ...(existingRecord ?? {
@@ -855,6 +1322,19 @@ export async function mutatePrivateProfile(
       }),
       avatarKind: "preset",
       avatarPresetId: currentAvatarId,
+      avatarMode: nextAvatarMode,
+      avatarMonogram: nextAvatarMonogram,
+      accentTint: nextAccentTint,
+      deskStatusText: nextDeskStatusText,
+      deskStatusUpdatedAt: nextDeskStatusUpdatedAt,
+      onMyDesk: nextOnMyDesk,
+      onMyDeskUpdatedAt: nextOnMyDeskUpdatedAt,
+      portfolioShowcaseMode: nextShowcaseMode,
+      showSoulPrintDna: nextShowSoulPrintDna,
+      pinnedSoulId: nextPinnedSoulId,
+      handleChangedAt: nextHandleChangedAt,
+      foundingSoulNumber: foundingNumber,
+      holdingNotes: nextHoldingNotes,
       bannerPresetId: nextBannerId,
       bannerPosition: nextBannerPos,
       bannerOverlay: nextBannerOverlay,
@@ -867,6 +1347,64 @@ export async function mutatePrivateProfile(
       researchInterests: nextInterests,
       updatedAt: now,
     });
+    if (
+      input.social &&
+      typeof input.social === "object" &&
+      !Array.isArray(input.social)
+    ) {
+      const s = input.social as Record<string, unknown>;
+      const currentSocial = await db
+        .prepare(
+          "SELECT discoverable, messages, receipts, notifications FROM x2_social_preferences WHERE subject = ?",
+        )
+        .bind(subject)
+        .first<{
+          discoverable: number;
+          messages: string;
+          receipts: number;
+          notifications: number;
+        }>()
+        .catch(() => null);
+      const discoverable =
+        typeof s.discoverable === "boolean"
+          ? s.discoverable
+          : !!(currentSocial?.discoverable ?? 1);
+      const messages =
+        s.messages === "REQUESTS" ||
+        s.messages === "GROUPS" ||
+        s.messages === "NONE"
+          ? s.messages
+          : currentSocial?.messages ?? "REQUESTS";
+      const receipts =
+        typeof s.receipts === "boolean"
+          ? s.receipts
+          : !!(currentSocial?.receipts ?? 0);
+      const notifications =
+        typeof s.notifications === "boolean"
+          ? s.notifications
+          : !!(currentSocial?.notifications ?? 1);
+      await db
+        .prepare(
+          `INSERT INTO x2_social_preferences (subject, discoverable, messages, receipts, notifications, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(subject) DO UPDATE SET
+             discoverable = excluded.discoverable,
+             messages = excluded.messages,
+             receipts = excluded.receipts,
+             notifications = excluded.notifications,
+             updated_at = excluded.updated_at`,
+        )
+        .bind(
+          subject,
+          discoverable ? 1 : 0,
+          messages,
+          receipts ? 1 : 0,
+          notifications ? 1 : 0,
+          now,
+        )
+        .run()
+        .catch(() => {});
+    }
     return getPrivateProfile({ ...user, displayName });
   }
   if (action === "update-preferences") {

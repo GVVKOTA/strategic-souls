@@ -319,7 +319,7 @@ export default function GraveyardVault({
                   </span>
                 </div>
                 <div className="ge-kpi-tile">
-                  <span className="ge-kpi-label">30D Win Rate</span>
+                  <span className="ge-kpi-label">30D Positive Drift</span>
                   <span className="ge-kpi-value">
                     {data.profile.overall_win_rate_30d !== null
                       ? `${data.profile.overall_win_rate_30d.toFixed(0)}%`
@@ -379,7 +379,7 @@ export default function GraveyardVault({
                       {data.strongest_dna.label}
                     </strong>
                     <p className="ge-subtitle ge-num">
-                      {data.strongest_dna.win_rate_30d.toFixed(0)}% win rate ·{" "}
+                      {data.strongest_dna.win_rate_30d.toFixed(0)}% positive drift ·{" "}
                       <span className="ge-pos">
                         {fmtSigned(data.strongest_dna.avg_alpha_30d)} alpha
                       </span>{" "}
@@ -407,7 +407,7 @@ export default function GraveyardVault({
                       {data.costliest_trap.label}
                     </strong>
                     <p className="ge-subtitle ge-num">
-                      {data.costliest_trap.win_rate_30d.toFixed(0)}% win rate ·{" "}
+                      {data.costliest_trap.win_rate_30d.toFixed(0)}% positive drift ·{" "}
                       <span className="ge-neg">
                         {fmtSigned(data.costliest_trap.avg_alpha_30d)} alpha
                       </span>{" "}

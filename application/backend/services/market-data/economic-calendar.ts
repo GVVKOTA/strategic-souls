@@ -402,6 +402,105 @@ const OFFICIAL_SCHEDULE_ENTRIES: readonly RawScheduleEntry[] = [
     localTime: "10:00",
     importance: "HIGH",
   },
+  {
+    id: "mospi-iip-2027-02-12",
+    source: "MOSPI",
+    country: "IN",
+    category: "GDP",
+    title: "India Index of Industrial Production (IIP — December 2026)",
+    description: "MoSPI official monthly industrial output growth release.",
+    date: "2027-02-12",
+    localTime: "16:00",
+    importance: "MEDIUM",
+  },
+  {
+    id: "mospi-cpi-2027-02-12",
+    source: "MOSPI",
+    country: "IN",
+    category: "INFLATION",
+    title: "India CPI Retail Inflation (January 2027)",
+    description: "MoSPI All-India Combined Consumer Price Index.",
+    date: "2027-02-12",
+    localTime: "16:00",
+    importance: "HIGH",
+  },
+  {
+    id: "bls-cpi-2027-02-10",
+    source: "BLS",
+    country: "US",
+    category: "INFLATION",
+    title: "US Consumer Price Index (CPI — January 2027)",
+    description: "Monthly U.S. headline and core CPI inflation release.",
+    date: "2027-02-10",
+    localTime: "08:30",
+    importance: "HIGH",
+  },
+  {
+    id: "bls-nfp-2027-03-05",
+    source: "BLS",
+    country: "US",
+    category: "EMPLOYMENT",
+    title: "US Employment Situation (February 2027)",
+    description: "Monthly U.S. Bureau of Labor Statistics nonfarm payrolls and unemployment report.",
+    date: "2027-03-05",
+    localTime: "08:30",
+    importance: "HIGH",
+  },
+  {
+    id: "mospi-cpi-2027-03-12",
+    source: "MOSPI",
+    country: "IN",
+    category: "INFLATION",
+    title: "India CPI Retail Inflation & IIP (February 2027)",
+    description: "MoSPI All-India Combined CPI inflation and Index of Industrial Production release.",
+    date: "2027-03-12",
+    localTime: "16:00",
+    importance: "HIGH",
+  },
+  {
+    id: "fomc-rate-2027-03-17",
+    source: "FOMC",
+    country: "US",
+    category: "CENTRAL_BANK",
+    title: "Federal Reserve FOMC Policy Statement & SEP",
+    description: "FOMC monetary policy rate decision and quarterly Summary of Economic Projections.",
+    date: "2027-03-17",
+    localTime: "14:00",
+    importance: "HIGH",
+  },
+  {
+    id: "rbi-mpc-2027-04-09",
+    source: "RBI",
+    country: "IN",
+    category: "CENTRAL_BANK",
+    title: "RBI Monetary Policy Committee (MPC) Policy Statement",
+    description: "Reserve Bank of India bi-monthly policy decision (April 2027 cycle).",
+    date: "2027-04-09",
+    localTime: "10:00",
+    importance: "HIGH",
+  },
+  {
+    id: "mospi-cpi-2027-04-12",
+    source: "MOSPI",
+    country: "IN",
+    category: "INFLATION",
+    title: "India CPI Retail Inflation & IIP (March 2027)",
+    description: "MoSPI All-India Combined CPI inflation and IIP industrial output release.",
+    date: "2027-04-12",
+    localTime: "16:00",
+    importance: "HIGH",
+  },
+  {
+    id: "fomc-rate-2027-04-28",
+    source: "FOMC",
+    country: "US",
+    category: "CENTRAL_BANK",
+    title: "Federal Reserve FOMC Policy Statement",
+    description: "Scheduled April FOMC interest rate policy decision.",
+    date: "2027-04-28",
+    localTime: "14:00",
+    importance: "HIGH",
+  },
 ];
 const COUNTRY_LABELS: Record<EconomicCountry, string> = {
   IN: "India",
@@ -555,6 +654,318 @@ export function buildEventIcs(event: EconomicEvent): string {
   );
   return lines.join("\r\n") + "\r\n";
 }
+export type NextReleaseCountdown = {
+  eventId: string;
+  title: string;
+  sourceAgency: string;
+  canonicalSourceId: EconomicEvent["canonicalSourceId"];
+  scheduledDate: string;
+  daysUntil: number;
+  label: string;
+};
+export function computeNextReleaseCountdown(
+  events: readonly EconomicEvent[],
+  nowMs = Date.now(),
+): NextReleaseCountdown | null {
+  const istToday = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(nowMs));
+  const todayMidnightMs = Date.parse(`${istToday}T00:00:00.000Z`);
+  const upcoming = events.find((ev) => {
+    if (ev.status === "RELEASED" || ev.status === "CANCELLED") return false;
+    if (ev.announcedDateOnly || !ev.scheduledAtUTC) {
+      return ev.scheduledDate >= istToday;
+    }
+    return Date.parse(ev.scheduledAtUTC) >= nowMs;
+  });
+  if (!upcoming) return null;
+  const targetMidnightMs = Date.parse(`${upcoming.scheduledDate}T00:00:00.000Z`);
+  const daysUntil = Number.isFinite(targetMidnightMs) && Number.isFinite(todayMidnightMs)
+    ? Math.max(0, Math.round((targetMidnightMs - todayMidnightMs) / 86_400_000))
+    : 0;
+  const label =
+    daysUntil === 0
+      ? "Next release today"
+      : `Next release in ${daysUntil}d`;
+  return {
+    eventId: upcoming.eventId,
+    title: upcoming.title,
+    sourceAgency: upcoming.sourceAgency,
+    canonicalSourceId: upcoming.canonicalSourceId,
+    scheduledDate: upcoming.scheduledDate,
+    daysUntil,
+    label,
+  };
+}
 export function isOfficialEconomicEventId(eventId: string): boolean {
   return OFFICIAL_SCHEDULE_ENTRIES.some((e) => e.id === eventId);
+}
+type MockCalendarD1Stmt = {
+  bind: (...args: unknown[]) => MockCalendarD1Stmt;
+  all: <T = Record<string, unknown>>() => Promise<{ results?: T[] }>;
+  run: () => Promise<{ meta?: { changes?: number } }>;
+};
+type CalendarD1Like =
+  | D1Database
+  | {
+      prepare: (sql: string) => MockCalendarD1Stmt;
+      batch: (stmts: MockCalendarD1Stmt[]) => Promise<unknown[]>;
+    };
+/**
+ * Automated Worker Cron calendar refresh:
+ * - Upserts verified statutory releases (RBI MPC, MoSPI CPI/IIP, US BLS/FOMC, BEA, EIA, ECB) into D1.
+ * - Auto-prunes past events older than `retainPastDays` (default 14 days).
+ * - Never fabricates wall-clock times for `announcedDateOnly` entries.
+ */
+export async function refreshEconomicCalendarInD1(
+  db: CalendarD1Like,
+  options: { nowMs?: number; retainPastDays?: number } = {},
+): Promise<{ upserted: number; pruned: number; asOfUTC: string }> {
+  const nowMs = options.nowMs ?? Date.now();
+  const retainPastDays = options.retainPastDays ?? 14;
+  const nowIso = new Date(nowMs).toISOString();
+  const cutoffDate = new Date(nowMs - retainPastDays * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  const all = getEconomicCalendarEvents({ range: "all", nowMs }).events;
+  const active = all.filter((ev) => ev.scheduledDate >= cutoffDate);
+  let pruned = 0;
+  try {
+    const pruneRes = await db
+      .prepare("DELETE FROM economic_calendar_events WHERE scheduled_date < ?")
+      .bind(cutoffDate)
+      .run();
+    pruned = Number(pruneRes?.meta?.changes ?? 0);
+    const stmts = active.map((ev) =>
+      db
+        .prepare(
+          `INSERT INTO economic_calendar_events (
+            event_id, canonical_source_id, source_agency, primary_source_url,
+            country, category, title, description, scheduled_at_utc, scheduled_date,
+            source_timezone, announced_date_only, importance, status, previous,
+            revision_note, last_verified_at_utc, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(event_id) DO UPDATE SET
+            status = excluded.status,
+            scheduled_at_utc = excluded.scheduled_at_utc,
+            scheduled_date = excluded.scheduled_date,
+            announced_date_only = excluded.announced_date_only,
+            previous = excluded.previous,
+            revision_note = excluded.revision_note,
+            last_verified_at_utc = excluded.last_verified_at_utc,
+            updated_at = excluded.updated_at`,
+        )
+        .bind(
+          ev.eventId,
+          ev.canonicalSourceId,
+          ev.sourceAgency,
+          ev.primarySourceUrl,
+          ev.country,
+          ev.category,
+          ev.title,
+          ev.description,
+          ev.scheduledAtUTC,
+          ev.scheduledDate,
+          ev.sourceTimezone,
+          ev.announcedDateOnly ? 1 : 0,
+          ev.importance,
+          ev.status,
+          ev.previous,
+          ev.revisionNote,
+          nowIso,
+          nowIso,
+        ),
+    );
+    if (stmts.length > 0) {
+      await (db.batch as (items: unknown[]) => Promise<unknown[]>)(stmts);
+    }
+    return { upserted: active.length, pruned, asOfUTC: nowIso };
+  } catch {
+    return { upserted: 0, pruned: 0, asOfUTC: nowIso };
+  }
+}
+function filterEconomicEvents(
+  allEvents: readonly EconomicEvent[],
+  options: {
+    range?: "today" | "week" | "upcoming" | "all";
+    country?: string;
+    importance?: string;
+    category?: string;
+    nowMs: number;
+  },
+): EconomicEvent[] {
+  const { nowMs } = options;
+  const istToday = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(nowMs));
+  const weekEndMs = nowMs + 7 * 86_400_000;
+  const countryFilter = (options.country ?? "ALL").toUpperCase();
+  const impFilter = (options.importance ?? "ALL").toUpperCase();
+  const catFilter = (options.category ?? "ALL").toUpperCase();
+  const range = options.range ?? "upcoming";
+  return [...allEvents]
+    .sort((a, b) => {
+      const ta = a.scheduledAtUTC ?? `${a.scheduledDate}T23:59:59.000Z`;
+      const tb = b.scheduledAtUTC ?? `${b.scheduledDate}T23:59:59.000Z`;
+      return ta.localeCompare(tb) || a.eventId.localeCompare(b.eventId);
+    })
+    .filter((ev) => {
+      if (countryFilter !== "ALL") {
+        if (countryFilter === "GLOBAL") {
+          if (ev.country !== "GLOBAL" && ev.country !== "EU") return false;
+        } else if (ev.country !== countryFilter) {
+          return false;
+        }
+      }
+      if (impFilter !== "ALL" && ev.importance !== impFilter) return false;
+      if (catFilter !== "ALL" && ev.category !== catFilter) return false;
+      const evMs = ev.scheduledAtUTC
+        ? Date.parse(ev.scheduledAtUTC)
+        : Date.parse(`${ev.scheduledDate}T18:29:59.000Z`);
+      if (range === "today") {
+        const evIstDay = ev.scheduledAtUTC
+          ? new Intl.DateTimeFormat("en-CA", {
+              timeZone: "Asia/Kolkata",
+              year: "numeric",
+              month: "2-digit",
+              day: "2-digit",
+            }).format(new Date(evMs))
+          : ev.scheduledDate;
+        return evIstDay === istToday;
+      }
+      if (range === "week") {
+        return evMs >= nowMs - 86_400_000 && evMs <= weekEndMs;
+      }
+      if (range === "upcoming") {
+        return (
+          ev.status !== "RELEASED" &&
+          ev.status !== "CANCELLED" &&
+          (ev.announcedDateOnly ? ev.scheduledDate >= istToday : evMs >= nowMs)
+        );
+      }
+      return true;
+    });
+}
+export async function getEconomicCalendarEventsFromD1(
+  db: CalendarD1Like | null,
+  options: {
+    range?: "today" | "week" | "upcoming" | "all";
+    country?: string;
+    importance?: string;
+    category?: string;
+    nowMs?: number;
+  } = {},
+) {
+  const nowMs = options.nowMs ?? Date.now();
+  const base = getEconomicCalendarEvents({ ...options, nowMs });
+  if (db) {
+    try {
+      const res = await db
+        .prepare(
+          `SELECT event_id, canonical_source_id, source_agency, primary_source_url,
+                  country, category, title, description, scheduled_at_utc, scheduled_date,
+                  source_timezone, announced_date_only, importance, status, previous,
+                  revision_note, last_verified_at_utc
+           FROM economic_calendar_events
+           ORDER BY scheduled_date ASC, event_id ASC`,
+        )
+        .bind()
+        .all<Record<string, unknown>>();
+      const rows = res.results ?? [];
+      if (rows.length > 0) {
+        const d1Events: EconomicEvent[] = rows.map((r) => {
+          const countryRaw = String(r.country ?? "GLOBAL").toUpperCase();
+          const country: EconomicCountry =
+            countryRaw === "IN" ||
+            countryRaw === "US" ||
+            countryRaw === "EU" ||
+            countryRaw === "GLOBAL"
+              ? countryRaw
+              : "GLOBAL";
+          const scheduledAtUTC =
+            typeof r.scheduled_at_utc === "string" && r.scheduled_at_utc.length > 0
+              ? r.scheduled_at_utc
+              : null;
+          const announcedDateOnly =
+            Number(r.announced_date_only) === 1 || scheduledAtUTC === null;
+          const rawStatus = String(r.status ?? "SCHEDULED") as EconomicEventStatus;
+          const status: EconomicEventStatus =
+            rawStatus === "SCHEDULED" &&
+            scheduledAtUTC &&
+            Date.parse(scheduledAtUTC) < nowMs
+              ? "RELEASED"
+              : rawStatus;
+          return {
+            eventId: String(r.event_id),
+            canonicalSourceId: String(
+              r.canonical_source_id,
+            ) as EconomicEvent["canonicalSourceId"],
+            sourceAgency: String(r.source_agency ?? ""),
+            primarySourceUrl: String(r.primary_source_url ?? ""),
+            country,
+            countryLabel: COUNTRY_LABELS[country],
+            category: String(r.category ?? "CENTRAL_BANK") as EconomicCategory,
+            title: String(r.title ?? ""),
+            description: String(r.description ?? ""),
+            scheduledAtUTC: announcedDateOnly ? null : scheduledAtUTC,
+            scheduledDate: String(r.scheduled_date ?? ""),
+            sourceTimezone: String(r.source_timezone ?? "UTC"),
+            announcedDateOnly,
+            importance: String(r.importance ?? "MEDIUM") as EconomicImportance,
+            status,
+            actual: null,
+            actualPublishedAtUTC: null,
+            previous: typeof r.previous === "string" ? r.previous : null,
+            consensus: null,
+            consensusSource: null,
+            revisionNote:
+              typeof r.revision_note === "string" ? r.revision_note : null,
+            lastVerifiedAtUTC: String(
+              r.last_verified_at_utc ?? base.lastVerifiedAtUTC,
+            ),
+            licenseScope: "PUBLIC_OFFICIAL_SCHEDULE" as const,
+          };
+        });
+        const latestVer =
+          d1Events
+            .map((e) => e.lastVerifiedAtUTC)
+            .filter(Boolean)
+            .sort()
+            .at(-1) ?? base.lastVerifiedAtUTC;
+        const filtered = filterEconomicEvents(d1Events, { ...options, nowMs });
+        const upcomingAll = filterEconomicEvents(d1Events, {
+          range: "upcoming",
+          country: options.country,
+          category: options.category,
+          nowMs,
+        });
+        const nextRelease = computeNextReleaseCountdown(upcomingAll, nowMs);
+        return {
+          ...base,
+          lastVerifiedAtUTC: latestVer,
+          events: filtered,
+          nextRelease,
+        };
+      }
+    } catch {
+      // Fallback transparently to verified statutory schedule if 0028 table is not yet created.
+    }
+  }
+  const upcomingAll = getEconomicCalendarEvents({
+    range: "upcoming",
+    country: options.country,
+    category: options.category,
+    nowMs,
+  }).events;
+  const nextRelease = computeNextReleaseCountdown(upcomingAll, nowMs);
+  return {
+    ...base,
+    nextRelease,
+  };
 }

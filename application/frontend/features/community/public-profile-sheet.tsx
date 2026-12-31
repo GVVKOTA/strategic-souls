@@ -6,7 +6,9 @@ import {
   Bookmark,
   Check,
   Copy,
+  Download,
   ExternalLink,
+  Eye,
   Flag,
   Link2,
   MessageSquare,
@@ -17,6 +19,7 @@ import {
   QrCode,
   RefreshCw,
   Settings,
+  Shield,
   ShieldBan,
   Trash2,
   UserCheck,
@@ -24,7 +27,20 @@ import {
   X,
 } from "lucide-react";
 import { resolveBannerPreset } from "../../../backend/services/profile/banners";
+import {
+  ACCENT_TINT_CONFIG,
+  SEBI_PORTFOLIO_SHOWCASE_DISCLAIMER,
+  type AccentTintId,
+  type AvatarMode,
+  type DnaWaveResult,
+  type OnMyDeskItem,
+  type PortfolioShowcaseMode,
+  type SebiSafePortfolioShowcase,
+  type SoulPrintDay,
+  type TerminalBadge,
+} from "../../../backend/services/profile/identity-engine";
 import AvatarBadge from "../account/avatar-badge";
+import { downloadOrShareProfileCard } from "./share-card-exporter";
 import {
   api,
   copyTextSafe,
@@ -61,12 +77,27 @@ export type PublicSoulItem = {
   shareCount?: number;
   savedByMe: boolean;
   isMine: boolean;
+  invalidationGate?: {
+    id: string;
+    postId: string;
+    symbol: string;
+    gateKind: "CLOSE_BELOW_PRICE" | "CLOSE_BELOW_EMA50";
+    thresholdPrice: number | null;
+    status: "ACTIVE" | "INVALIDATED";
+    invalidatedDate: string | null;
+    breachClose: number | null;
+    breachReference: number | null;
+    badgeLabel: string | null;
+  } | null;
 };
 export type CanonicalPublicProfile = {
   handle: string;
   displayName: string;
   bio: string;
   avatarId: string;
+  avatarMode?: AvatarMode;
+  avatarMonogram?: string;
+  accentTint?: AccentTintId;
   stateCode?: string | null;
   stateName?: string | null;
   age: number | null;
@@ -79,8 +110,21 @@ export type CanonicalPublicProfile = {
   researchInterests: string[];
   discoverable: boolean;
   isMe: boolean;
+  viewAsPublic?: boolean;
   followState: "NONE" | "PENDING" | "ACTIVE";
   canMessage: boolean;
+  deskStatus?: string | null;
+  onMyDesk?: OnMyDeskItem[];
+  showSoulPrintDna?: boolean;
+  soulPrint30d?: SoulPrintDay[];
+  dnaWave?: DnaWaveResult | null;
+  researcherDna?: string | null;
+  foundingSoulNumber?: number | null;
+  foundingSoulBadge?: string | null;
+  terminalBadges?: TerminalBadge[];
+  portfolioShowcaseMode?: PortfolioShowcaseMode;
+  portfolioShowcase?: SebiSafePortfolioShowcase | null;
+  pinnedSoulId?: string | null;
   counts: {
     followers: number;
     following: number;
@@ -94,6 +138,9 @@ type ConnectionPerson = {
   handle: string;
   displayName: string;
   avatarId: string;
+  avatarMode?: AvatarMode;
+  avatarMonogram?: string;
+  accentTint?: AccentTintId;
   bio: string;
   followState: "NONE" | "PENDING" | "ACTIVE";
   isMe: boolean;
@@ -161,7 +208,14 @@ export default function PublicProfileSheet({
     "loading" | "ready" | "not_found" | "error"
   >("loading");
   const [errorMsg, setErrorMsg] = useState("");
-  const [tab, setTab] = useState<"souls" | "pinned" | "about">("souls");
+  const [tab, setTab] = useState<"souls" | "portfolio" | "pulse" | "saved">(
+    "souls",
+  );
+  const [viewAsPublic, setViewAsPublic] = useState(false);
+  const [ownerActualIsMe, setOwnerActualIsMe] = useState(false);
+  const [shareCardBusy, setShareCardBusy] = useState(false);
+  const [savedSouls, setSavedSouls] = useState<PublicSoulItem[]>([]);
+  const [savedLoading, setSavedLoading] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
   const [messageBusy, setMessageBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -207,14 +261,17 @@ export default function PublicProfileSheet({
     setConnections([]);
     try {
       const res = await api<{ profile: CanonicalPublicProfile }>(
-        `/api/community/network?view=profile&handle=${encodeURIComponent(requestedHandle)}`,
+        `/api/profile/${encodeURIComponent(requestedHandle)}${viewAsPublic ? "?asPublic=1" : ""}`,
         undefined,
         { signal: controller.signal },
       );
       if (controller.signal.aborted || seq !== profileSeqRef.current) return;
       setProfile(res.profile);
+      if (res.profile.isMe) setOwnerActualIsMe(true);
       setStatus("ready");
-      setTab("souls");
+      setTab((prev) =>
+        prev === "portfolio" && !res.profile.portfolioShowcase ? "souls" : prev,
+      );
     } catch (err) {
       if (controller.signal.aborted || seq !== profileSeqRef.current) return;
       const msg =
@@ -227,7 +284,41 @@ export default function PublicProfileSheet({
       setErrorMsg(msg);
       setProfile(null);
     }
-  }, [normalizedHandle]);
+  }, [normalizedHandle, viewAsPublic]);
+  useEffect(() => {
+    if (tab !== "saved" || !ownerActualIsMe || viewAsPublic) return;
+    const ctrl = new AbortController();
+    queueMicrotask(() => setSavedLoading(true));
+    void api<{ posts?: PublicSoulItem[] }>(
+      "/api/community/network?view=web&saved=1",
+      undefined,
+      { signal: ctrl.signal },
+    )
+      .then((res) => {
+        if (!ctrl.signal.aborted) setSavedSouls(res.posts ?? []);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!ctrl.signal.aborted) setSavedLoading(false);
+      });
+    return () => ctrl.abort();
+  }, [tab, ownerActualIsMe, viewAsPublic]);
+  async function handleExportShareCard() {
+    if (!profile || shareCardBusy) return;
+    setShareCardBusy(true);
+    try {
+      const res = await downloadOrShareProfileCard(profile);
+      notify(
+        res.method === "share"
+          ? "Share card opened."
+          : `Saved high-DPI PNG share card (${Math.round(res.bytes / 1024)} KB).`,
+      );
+    } catch {
+      notify("Could not generate share card PNG.", true);
+    } finally {
+      setShareCardBusy(false);
+    }
+  }
   useEffect(() => {
     let alive = true;
     queueMicrotask(() => {
@@ -559,8 +650,13 @@ export default function PublicProfileSheet({
     window.setTimeout(() => setCopiedLink(false), 2000);
   }
   const banner = profile ? resolveBannerPreset(profile.bannerPresetId) : null;
+  const accentTint =
+    ACCENT_TINT_CONFIG[profile?.accentTint ?? "EMERALD"] ??
+    ACCENT_TINT_CONFIG.EMERALD;
+  const pinnedSignature = profile?.pinnedSouls?.[0] ?? null;
   const visibleSouls =
-    tab === "pinned" ? (profile?.pinnedSouls ?? []) : (profile?.posts ?? []);
+    tab === "saved" ? savedSouls : (profile?.posts ?? []);
+  const allocPalette = ["#6EE7B7", "#76C0FF", "#CBD5E1", "#F59E0B", "#94A3B8"];
   return (
     <div
       className="x54-profile-overlay"
@@ -591,6 +687,36 @@ export default function PublicProfileSheet({
             {profile ? `@${profile.handle}` : `@${normalizedHandle}`}
           </div>
           <div className="x54-profile-topbar-right">
+            {ownerActualIsMe && (
+              <button
+                type="button"
+                className={
+                  "p3-topbar-toggle-btn" + (viewAsPublic ? " is-active" : "")
+                }
+                aria-pressed={viewAsPublic}
+                onClick={() => {
+                  setViewAsPublic((v) => !v);
+                  if (!viewAsPublic && tab === "saved") setTab("souls");
+                }}
+                title="Toggle public visitor preview"
+              >
+                <Eye size={14} aria-hidden="true" />
+                <span>{viewAsPublic ? "Exit Public" : "View as Public"}</span>
+              </button>
+            )}
+            {profile?.isMe && !viewAsPublic && (
+              <button
+                type="button"
+                className={
+                  "x54-icon-circle" + (tab === "saved" ? " is-active-icon" : "")
+                }
+                aria-label="Saved Souls (private to you)"
+                aria-pressed={tab === "saved"}
+                onClick={() => setTab((t) => (t === "saved" ? "souls" : "saved"))}
+              >
+                <Bookmark size={16} aria-hidden="true" />
+              </button>
+            )}
             {profile?.isMe && onOpenSettings ? (
               <button
                 type="button"
@@ -710,34 +836,55 @@ export default function PublicProfileSheet({
             </div>
           )}
           {status === "ready" && profile && banner && (
-            <>
-              {/* Hero Banner + Overlapping Ringed Avatar */}
-              <div
-                className="x54-profile-banner"
-                style={{
-                  backgroundImage: banner.gradient,
-                  backgroundSize: "cover",
-                  backgroundPosition: profile.bannerPosition || "center",
-                }}
-              >
+            <div className="x54-profile-desktop-grid">
+              <div className="x54-profile-identity-col">
+                {/* Hero Banner (max-h-168px locked) + Deterministic DNA Wave SVG + Overlapping Ringed Avatar */}
                 <div
-                  className="x54-profile-banner-veil"
+                  className="x54-profile-banner p3-locked-banner"
                   style={{
-                    background: banner.safeZoneScrim,
-                    opacity: Math.max(
-                      0.35,
-                      Math.min(0.88, profile.bannerOverlay * 0.8),
-                    ),
+                    backgroundImage: banner.gradient,
+                    backgroundSize: "cover",
+                    backgroundPosition: profile.bannerPosition || "center",
                   }}
-                />
-              </div>
-              <div className="x54-profile-identity">
+                >
+                  <div
+                    className="x54-profile-banner-veil"
+                    style={{
+                      background: banner.safeZoneScrim,
+                      opacity: Math.max(
+                        0.35,
+                        Math.min(0.88, profile.bannerOverlay * 0.8),
+                      ),
+                    }}
+                  />
+                  {profile.showSoulPrintDna !== false && profile.dnaWave && (
+                    <svg
+                      className="p3-dna-wave-overlay"
+                      viewBox="0 0 600 60"
+                      preserveAspectRatio="none"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d={profile.dnaWave.svgPath}
+                        fill="none"
+                        stroke={accentTint.hex}
+                        strokeOpacity="0.48"
+                        strokeWidth="1.2"
+                      />
+                    </svg>
+                  )}
+                </div>
+                <div className="x54-profile-identity">
                 <div className="x54-profile-avatar-row">
                   <div className="x54-profile-avatar-ring">
                     <AvatarBadge
                       avatarId={profile.avatarId}
+                      avatarMode={profile.avatarMode}
+                      avatarMonogram={profile.avatarMonogram}
+                      accentTint={profile.accentTint}
                       displayName={profile.displayName}
                       size={82}
+                      ring
                     />
                   </div>
                   <div className="x54-profile-quick-actions">
@@ -758,12 +905,21 @@ export default function PublicProfileSheet({
                         )}
                         <button
                           type="button"
-                          className="x54-btn-ghost"
+                          className="x54-btn-ghost p3-share-card-btn"
+                          disabled={shareCardBusy}
+                          aria-label="Download high-DPI Share Card PNG"
+                          onClick={() => void handleExportShareCard()}
+                        >
+                          <Download size={14} aria-hidden="true" />
+                          <span>{shareCardBusy ? "Exporting…" : "Share Card"}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="x54-btn-icon"
                           aria-label="Share profile QR code"
                           onClick={() => setQrOpen((v) => !v)}
                         >
                           <QrCode size={16} aria-hidden="true" />
-                          <span>Share</span>
                         </button>
                       </>
                     ) : (
@@ -808,6 +964,15 @@ export default function PublicProfileSheet({
                         )}
                         <button
                           type="button"
+                          className="x54-btn-icon p3-share-card-btn"
+                          disabled={shareCardBusy}
+                          aria-label="Download Share Card PNG"
+                          onClick={() => void handleExportShareCard()}
+                        >
+                          <Download size={15} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
                           className="x54-btn-icon"
                           aria-label="Share profile QR and link"
                           onClick={() => setQrOpen((v) => !v)}
@@ -848,9 +1013,14 @@ export default function PublicProfileSheet({
                         <span className="x54-profile-handle">
                           @{profile.handle}
                         </span>
+                        {profile.foundingSoulBadge && (
+                          <span className="p3-terminal-badge is-founding ve-tabular">
+                            {profile.foundingSoulBadge}
+                          </span>
+                        )}
                         {!profile.discoverable && profile.isMe && (
                           <span className="x54-profile-private-pill">
-                            Legacy private
+                            Private
                           </span>
                         )}
                       </div>
@@ -865,9 +1035,38 @@ export default function PublicProfileSheet({
                       </span>
                     )}
                   </div>
+                  {profile.deskStatus && (
+                    <span className="p3-desk-status-pill">
+                      {profile.deskStatus}
+                    </span>
+                  )}
                   {profile.bio && (
                     <p className="x54-profile-bio">{profile.bio}</p>
                   )}
+                  {(profile.onMyDesk?.length ?? 0) > 0 && (
+                    <div
+                      className="p3-on-desk-row"
+                      aria-label="On My Desk watchlist radar"
+                    >
+                      <span className="p3-on-desk-kicker">On My Desk</span>
+                      {profile.onMyDesk!.map((item) => (
+                        <span key={item.symbol} className="p3-on-desk-chip">
+                          <strong>
+                            {item.symbol.includes(":")
+                              ? item.symbol.split(":")[1]
+                              : item.symbol}
+                          </strong>
+                          <small>{item.tag}</small>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {profile.showSoulPrintDna !== false &&
+                    profile.researcherDna && (
+                      <div className="p3-dna-tag-line">
+                        <span>DNA · {profile.researcherDna}</span>
+                      </div>
+                    )}
                   {(profile.researchInterests.length > 0 ||
                     profile.instagramHandle ||
                     profile.websiteUrl) && (
@@ -939,6 +1138,22 @@ export default function PublicProfileSheet({
                     <span>Following</span>
                   </button>
                 </div>
+                {profile.showSoulPrintDna !== false &&
+                  (profile.soulPrint30d?.length ?? 0) > 0 && (
+                    <div
+                      className="p3-soul-print-bar"
+                      title="30-Day Soul Print activity barcode"
+                      aria-label="30-Day Soul Print activity barcode"
+                    >
+                      {profile.soulPrint30d!.map((d) => (
+                        <span
+                          key={d.date}
+                          className={`p3-soul-tick is-lvl-${d.level}`}
+                          title={d.date}
+                        />
+                      ))}
+                    </div>
+                  )}
                 {/* Inline Confirm Block / Report / QR Drawers */}
                 {confirmBlock && !profile.isMe && (
                   <div
@@ -1044,12 +1259,14 @@ export default function PublicProfileSheet({
                   </div>
                 )}
               </div>
-              {/* Profile Content Tabs: Souls | Pinned | About */}
-              <div
-                className="x54-profile-tabs"
-                role="tablist"
-                aria-label="Profile sections"
-              >
+              </div>
+              <div className="x54-profile-content-col">
+                {/* Profile Content Tabs: Souls | Portfolio (opt-in only) | Pulse */}
+                <div
+                  className="x54-profile-tabs"
+                  role="tablist"
+                  aria-label="Profile sections"
+                >
                 <button
                   type="button"
                   role="tab"
@@ -1061,33 +1278,45 @@ export default function PublicProfileSheet({
                 >
                   Souls ({profile.posts.length})
                 </button>
+                {profile.portfolioShowcase && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === "portfolio"}
+                    className={
+                      "x54-profile-tab" +
+                      (tab === "portfolio" ? " is-active" : "")
+                    }
+                    onClick={() => setTab("portfolio")}
+                  >
+                    Portfolio
+                  </button>
+                )}
                 <button
                   type="button"
                   role="tab"
-                  aria-selected={tab === "pinned"}
+                  aria-selected={tab === "pulse"}
                   className={
-                    "x54-profile-tab" + (tab === "pinned" ? " is-active" : "")
+                    "x54-profile-tab" + (tab === "pulse" ? " is-active" : "")
                   }
-                  onClick={() => setTab("pinned")}
+                  onClick={() => setTab("pulse")}
                 >
-                  Pinned ({profile.pinnedSouls.length})
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === "about"}
-                  className={
-                    "x54-profile-tab" + (tab === "about" ? " is-active" : "")
-                  }
-                  onClick={() => setTab("about")}
-                >
-                  About
+                  Pulse
                 </button>
               </div>
               <div className="x54-profile-tab-body">
-                {(tab === "souls" || tab === "pinned") &&
-                  (visibleSouls.length > 0 ? (
+                {(tab === "souls" || tab === "saved") &&
+                  (tab === "saved" && savedLoading ? (
+                    <p className="x1-caption" style={{ padding: 12 }}>
+                      Loading saved Souls…
+                    </p>
+                  ) : visibleSouls.length > 0 ? (
                     <div className="x54-profile-soul-list">
+                      {tab === "souls" && pinnedSignature && (
+                        <div className="p3-signature-kicker">
+                          Pinned Signature Soul
+                        </div>
+                      )}
                       {visibleSouls.map((post) => (
                         <article
                           key={post.id}
@@ -1099,6 +1328,21 @@ export default function PublicProfileSheet({
                               {post.pinned && (
                                 <span className="x54-mini-pill is-blue">
                                   Pinned
+                                </span>
+                              )}
+                              {post.invalidationGate?.status === "INVALIDATED" && (
+                                <span className="p5-invalidated-badge ve-tabular">
+                                  {post.invalidationGate.badgeLabel ??
+                                    `INVALIDATED · ${post.invalidationGate.invalidatedDate ?? "EOD"}`}
+                                </span>
+                              )}
+                              {post.invalidationGate?.status === "ACTIVE" && (
+                                <span className="p5-gate-active-pill ve-tabular">
+                                  Gate:{" "}
+                                  {post.invalidationGate.gateKind ===
+                                  "CLOSE_BELOW_EMA50"
+                                    ? `${post.invalidationGate.symbol.replace(/^NSE:/, "")} < EMA50`
+                                    : `${post.invalidationGate.symbol.replace(/^NSE:/, "")} < ₹${post.invalidationGate.thresholdPrice ?? ""}`}
                                 </span>
                               )}
                               <span className="x54-mini-pill">
@@ -1221,27 +1465,160 @@ export default function PublicProfileSheet({
                   ) : (
                     <div className="x54-profile-empty">
                       <strong>
-                        {tab === "pinned"
-                          ? "No pinned Souls yet"
+                        {tab === "saved"
+                          ? "No saved Souls yet"
                           : "No published Souls yet"}
                       </strong>
                       <p>
-                        {tab === "pinned"
-                          ? profile.isMe
-                            ? "Pin up to 3 published Souls from the Souls tab to highlight your core setups."
-                            : `@${profile.handle} has not pinned any Souls yet.`
+                        {tab === "saved"
+                          ? "Bookmark Souls across the Community feed to review them privately here."
                           : profile.isMe
                             ? "Run a scan in Strategy and publish it to share your research methodology."
                             : `@${profile.handle} has not published public Souls yet.`}
                       </p>
                     </div>
                   ))}
-                {tab === "about" && (
-                  <div className="x54-profile-about">
-                    <div className="x54-about-card">
-                      <h4>Researcher Bio</h4>
-                      <p>{profile.bio || "No bio written yet."}</p>
+                {tab === "portfolio" && profile.portfolioShowcase && (
+                  <div className="p3-portfolio-showcase">
+                    <div className="p3-portfolio-top-pills">
+                      <span className="p3-terminal-badge">
+                        {profile.portfolioShowcase.tiltSummary}
+                      </span>
+                      {profile.portfolioShowcase.sharedRadarCount > 0 && (
+                        <span className="p3-terminal-badge is-founding ve-tabular">
+                          {profile.portfolioShowcase.sharedRadarCount}{" "}
+                          {profile.portfolioShowcase.sharedRadarCount === 1
+                            ? "ticker"
+                            : "tickers"}{" "}
+                          in your Watchlist
+                        </span>
+                      )}
                     </div>
+                    <div className="p3-portfolio-kpi-strip">
+                      <div className="p3-portfolio-kpi">
+                        <small>Top-3 Concentration</small>
+                        <strong className="ve-tabular">
+                          {profile.portfolioShowcase.top3ConcentrationPct.toFixed(
+                            1,
+                          )}
+                          %
+                        </strong>
+                      </div>
+                      <div className="p3-portfolio-kpi">
+                        <small>Holdings</small>
+                        <strong className="ve-tabular">
+                          {profile.portfolioShowcase.holdingCount}
+                        </strong>
+                      </div>
+                    </div>
+                    {profile.portfolioShowcase.sectorAllocation.length > 0 && (
+                      <div className="p3-alloc-bar-wrap">
+                        <div className="p3-section-label">
+                          Sector Allocation (%)
+                        </div>
+                        <div className="p3-alloc-bar">
+                          {profile.portfolioShowcase.sectorAllocation.map(
+                            (s, idx) => (
+                              <span
+                                key={s.label}
+                                style={{
+                                  width: `${Math.max(2, s.weightPct)}%`,
+                                  background:
+                                    allocPalette[idx % allocPalette.length],
+                                }}
+                                title={`${s.label}: ${s.weightPct.toFixed(1)}%`}
+                              />
+                            ),
+                          )}
+                        </div>
+                        <div className="p3-alloc-legend">
+                          {profile.portfolioShowcase.sectorAllocation.map(
+                            (s, idx) => (
+                              <span key={s.label} className="p3-alloc-item">
+                                <i
+                                  style={{
+                                    background:
+                                      allocPalette[idx % allocPalette.length],
+                                  }}
+                                />
+                                <span>{s.label}</span>
+                                <strong className="ve-tabular">
+                                  {s.weightPct.toFixed(1)}%
+                                </strong>
+                              </span>
+                            ),
+                          )}
+                        </div>
+                      </div>
+                    )}
+                    {profile.portfolioShowcase.assetAllocation.length > 0 && (
+                      <div className="p3-alloc-bar-wrap">
+                        <div className="p3-section-label">
+                          Asset Class Split (%)
+                        </div>
+                        <div className="p3-alloc-legend">
+                          {profile.portfolioShowcase.assetAllocation.map(
+                            (a, idx) => (
+                              <span key={a.label} className="p3-alloc-item">
+                                <i
+                                  style={{
+                                    background:
+                                      allocPalette[idx % allocPalette.length],
+                                  }}
+                                />
+                                <span>{a.label}</span>
+                                <strong className="ve-tabular">
+                                  {a.weightPct.toFixed(1)}%
+                                </strong>
+                              </span>
+                            ),
+                          )}
+                        </div>
+                      </div>
+                    )}
+                    {profile.portfolioShowcase.mode === "WEIGHTS_AND_NOTES" &&
+                      (profile.portfolioShowcase.holdings?.length ?? 0) > 0 && (
+                        <div className="p3-weights-list">
+                          {profile.portfolioShowcase.holdings!.map((h) => (
+                            <div key={h.symbol} className="p3-weight-row">
+                              <div className="p3-weight-main">
+                                <strong>
+                                  {h.symbol.includes(":")
+                                    ? h.symbol.split(":")[1]
+                                    : h.symbol}
+                                </strong>
+                                <span className="p3-terminal-badge">
+                                  {h.role}
+                                </span>
+                                <span className="p3-weight-pct ve-tabular">
+                                  {h.weightPct.toFixed(1)}%
+                                </span>
+                              </div>
+                              {h.note && (
+                                <p className="p3-weight-note">{h.note}</p>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    <p className="p3-sebi-disclaimer">
+                      <Shield size={12} aria-hidden="true" />
+                      <span>
+                        {profile.portfolioShowcase.disclaimer ||
+                          SEBI_PORTFOLIO_SHOWCASE_DISCLAIMER}
+                      </span>
+                    </p>
+                  </div>
+                )}
+                {tab === "pulse" && (
+                  <div className="x54-profile-about">
+                    {profile.showSoulPrintDna !== false &&
+                      profile.researcherDna && (
+                        <div className="x54-about-card">
+                          <h4>Researcher DNA</h4>
+                          <p>{profile.researcherDna}</p>
+                        </div>
+                      )}
                     {profile.researchInterests.length > 0 && (
                       <div className="x54-about-card">
                         <h4>Focus Areas</h4>
@@ -1254,19 +1631,39 @@ export default function PublicProfileSheet({
                         </div>
                       </div>
                     )}
+                    {(profile.terminalBadges?.length ?? 0) > 0 && (
+                      <div className="x54-about-card">
+                        <h4>Terminal Badges</h4>
+                        <div className="x54-profile-tags">
+                          {profile.terminalBadges!.map((b) => (
+                            <span
+                              key={b.id}
+                              className={
+                                "p3-terminal-badge ve-tabular" +
+                                (b.kind === "FOUNDING" ? " is-founding" : "")
+                              }
+                            >
+                              {b.label}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     <div className="x54-about-card">
                       <h4>Privacy Boundary</h4>
                       <p className="x1-caption" style={{ margin: 0 }}>
                         Public researcher profiles show only intentionally
-                        shared identity details and published Souls. Portfolio
-                        values, watchlists, Scan History, email, and direct
-                        messages stay strictly private.
+                        shared identity details and published Souls. Monetary
+                        portfolio balances, quantities, buy prices, Scan
+                        History, email, and direct messages remain strictly
+                        private.
                       </p>
                     </div>
                   </div>
                 )}
               </div>
-            </>
+              </div>
+            </div>
           )}
         </div>
         {/* Permitted Followers / Following Sub-Sheet */}
@@ -1318,6 +1715,9 @@ export default function PublicProfileSheet({
                   >
                     <AvatarBadge
                       avatarId={person.avatarId}
+                      avatarMode={person.avatarMode}
+                      avatarMonogram={person.avatarMonogram}
+                      accentTint={person.accentTint}
                       displayName={person.displayName}
                       size={42}
                     />

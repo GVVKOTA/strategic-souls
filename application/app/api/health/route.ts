@@ -58,6 +58,7 @@ export async function GET(request: Request): Promise<Response> {
     buildCommit,
     workerVersionId,
     includeHeartbeats: true,
+    includeDiagnostics: true,
     marketData,
   });
   return Response.json(result.body, {

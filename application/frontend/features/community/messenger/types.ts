@@ -1,8 +1,15 @@
 import { previewMessageWithCards } from "../../../../backend/services/community/card-attachments";
+import type {
+  AccentTintId,
+  AvatarMode,
+} from "../../../../backend/services/profile/identity-engine";
 export type ChatBody = {
   handle: string;
   displayName: string;
   avatar: string;
+  avatarMode?: AvatarMode;
+  avatarMonogram?: string;
+  accentTint?: AccentTintId;
   bio: string;
 };
 export type SharedSoulRef = {
@@ -20,6 +27,9 @@ export type InboxThread = {
   handle: string;
   displayName: string;
   avatar?: string;
+  avatarMode?: AvatarMode;
+  avatarMonogram?: string;
+  accentTint?: AccentTintId;
   state: string;
   requestedByMe: number;
   unread: number;

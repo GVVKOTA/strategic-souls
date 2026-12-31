@@ -71,6 +71,9 @@ export default function ChatHeader({
         >
           <AvatarBadge
             avatarId={thread.peer.avatar}
+            avatarMode={thread.peer.avatarMode}
+            avatarMonogram={thread.peer.avatarMonogram}
+            accentTint={thread.peer.accentTint}
             displayName={thread.peer.displayName}
             size={38}
           />

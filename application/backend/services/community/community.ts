@@ -2,6 +2,7 @@ import { account, database, rate } from '../../../database/queries/repository';
 import { HttpError } from '../../middleware/security';
 import { compileFormula } from '../../engines/scan';
 import { avatar, bodyHandle, canAdmin, canWrite, COMMUNITY_LIMITS, field, id, assignableRole, revisionNumber, type GroupRole } from './community-model';
+import { DEFAULT_PUBLIC_AVATAR_IDENTITY, loadPublicAvatarIdentityMap, type PublicAvatarIdentity } from '../profile/public-profile';
 const CONSENT_VERSION = '2026-11-14-v4';
 type ProfileRow = { subject: string; handle: string; display_name: string; bio: string; avatar: string; created_at: string; updated_at: string };
 type MemberRow = { group_id: string; role: GroupRole; owner_subject: string; name: string; description: string; created_at: string };
@@ -9,7 +10,21 @@ type SoulRow = { id: string; group_id: string; revision: number; revision_id: st
 type PostRow = { id: string; group_id: string; soul_id: string; revision: number; revision_id: string; hidden_at: string | null };
 const stamp = () => new Date().toISOString();
 const digest = async (text: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), n => n.toString(16).padStart(2, '0')).join('');
-const publicBody = (row: ProfileRow | null) => row ? { handle: row.handle, displayName: row.display_name, bio: row.bio, avatar: row.avatar, createdAt: row.created_at, updatedAt: row.updated_at } : null;
+const publicBody = (row: ProfileRow | null, visual?: PublicAvatarIdentity) => {
+  if (!row) return null;
+  const v = visual ?? DEFAULT_PUBLIC_AVATAR_IDENTITY;
+  return {
+    handle: row.handle,
+    displayName: row.display_name,
+    bio: row.bio,
+    avatar: row.avatar,
+    avatarMode: v.avatarMode,
+    avatarMonogram: v.avatarMonogram,
+    accentTint: v.accentTint,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+};
 const jsonRule = (value: string) => JSON.parse(value) as ReturnType<typeof compileFormula>;
 export async function communityBody(subject: string): Promise<ProfileRow | null> {
   return database().prepare('SELECT * FROM x1_bodies WHERE subject=?').bind(subject).first<ProfileRow>();
@@ -44,8 +59,9 @@ export async function getCommunity(subject: string, selectedId?: string | null, 
   const db = database(), profile = await communityBody(subject);
   const groups = await db.prepare('SELECT g.id,g.name,g.description,g.created_at AS createdAt,m.role,b.handle AS ownerHandle FROM x1_groups g JOIN x1_memberships m ON m.group_id=g.id JOIN x1_bodies b ON b.subject=g.owner_subject WHERE m.subject=? ORDER BY g.created_at DESC,g.id LIMIT 31').bind(subject).all();
   const selected = selectedId ? await membership(subject, selectedId) : null;
+  const ownVisualMap = profile ? await loadPublicAvatarIdentityMap([profile.subject]) : new Map<string, PublicAvatarIdentity>();
   const base = {
-    body: publicBody(profile), groups: groups.results.slice(0, COMMUNITY_LIMITS.groupsPerBody),
+    body: publicBody(profile, profile ? ownVisualMap.get(profile.subject) : undefined), groups: groups.results.slice(0, COMMUNITY_LIMITS.groupsPerBody),
     selectedGroup: selected ? { id: selected.group_id, name: selected.name, description: selected.description, role: selected.role, visibility: 'GROUP', createdAt: selected.created_at } : null,
     members: [], souls: [], revisions: [], posts: [], pinnedItems: [] as Record<string, unknown>[], comments: [], invitations: [], reports: [],
     capabilities: { publicPublishing: false, photoUpload: false, siteAudience: 'UNCHANGED', canEdit: !!selected && canWrite(selected.role), canPublish: !!selected && canAdmin(selected.role), canInvite: !!selected && canAdmin(selected.role), canPin: !!selected && canAdmin(selected.role) },
@@ -58,13 +74,18 @@ export async function getCommunity(subject: string, selectedId?: string | null, 
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\|[a-zA-Z0-9_-]{8,80}$/.test(before)) throw new HttpError(400, 'Post cursor is invalid.');
     cursor = before;
   }
-  const members = await db.prepare('SELECT b.handle,b.display_name AS displayName,b.avatar,m.role,m.joined_at AS joinedAt FROM x1_memberships m JOIN x1_bodies b ON b.subject=m.subject WHERE m.group_id=? ORDER BY CASE m.role WHEN \'OWNER\' THEN 0 WHEN \'ADMIN\' THEN 1 WHEN \'EDITOR\' THEN 2 ELSE 3 END,b.handle LIMIT 100').bind(group).all();
+  const members = await db.prepare('SELECT m.subject AS _subject,b.handle,b.display_name AS displayName,b.avatar,m.role,m.joined_at AS joinedAt FROM x1_memberships m JOIN x1_bodies b ON b.subject=m.subject WHERE m.group_id=? ORDER BY CASE m.role WHEN \'OWNER\' THEN 0 WHEN \'ADMIN\' THEN 1 WHEN \'EDITOR\' THEN 2 ELSE 3 END,b.handle LIMIT 100').bind(group).all<{ _subject: string; handle: string; displayName: string; avatar: string; role: string; joinedAt: string }>();
   const souls = await db.prepare('SELECT s.id,s.group_id AS groupId,s.revision,s.state,s.created_at AS createdAt,s.updated_at AS updatedAt,r.title,r.formula,r.summary,r.rule,r.author_handle AS authorHandle FROM x1_group_souls s JOIN x1_soul_revisions r ON r.id=s.revision_id WHERE s.group_id=? ORDER BY s.updated_at DESC,s.id LIMIT 50').bind(group).all<{ rule: string } & Record<string, unknown>>();
   const revisions = await db.prepare('SELECT r.id,r.soul_id AS soulId,r.revision,r.title,r.formula,r.summary,r.rule,r.change_note AS changeNote,r.author_handle AS authorHandle,r.created_at AS createdAt FROM x1_soul_revisions r JOIN x1_group_souls s ON s.id=r.soul_id WHERE s.group_id=? ORDER BY r.created_at DESC,r.id DESC LIMIT 100').bind(group).all<{ rule: string } & Record<string, unknown>>();
-  const posts = await db.prepare('SELECT p.id,p.group_id AS groupId,p.soul_id AS soulId,p.revision,p.created_at AS createdAt,p.author_handle AS authorHandle,ab.avatar AS authorAvatar,p.hidden_at AS hiddenAt,r.title,r.formula,r.summary,(SELECT count(*) FROM x1_supers x WHERE x.post_id=p.id) AS superCount,(SELECT count(*) FROM x1_comments c WHERE c.post_id=p.id AND c.deleted_at IS NULL) AS commentCount,EXISTS(SELECT 1 FROM x1_supers x WHERE x.post_id=p.id AND x.subject=?) AS supered FROM x1_group_posts p JOIN x1_soul_revisions r ON r.id=p.revision_id LEFT JOIN x1_bodies ab ON ab.subject=p.author_subject WHERE p.group_id=? AND (p.hidden_at IS NULL OR ?=1) AND (p.created_at || \'|\' || p.id)<? ORDER BY p.created_at DESC,p.id DESC LIMIT 51').bind(subject, group, canAdmin(selected.role) ? 1 : 0, cursor).all<{ id: string; createdAt: string; supered: number } & Record<string, unknown>>();
+  const posts = await db.prepare('SELECT p.id,p.group_id AS groupId,p.soul_id AS soulId,p.revision,p.created_at AS createdAt,p.author_subject AS _authorSubject,p.author_handle AS authorHandle,ab.avatar AS authorAvatar,p.hidden_at AS hiddenAt,r.title,r.formula,r.summary,(SELECT count(*) FROM x1_supers x WHERE x.post_id=p.id) AS superCount,(SELECT count(*) FROM x1_comments c WHERE c.post_id=p.id AND c.deleted_at IS NULL) AS commentCount,EXISTS(SELECT 1 FROM x1_supers x WHERE x.post_id=p.id AND x.subject=?) AS supered FROM x1_group_posts p JOIN x1_soul_revisions r ON r.id=p.revision_id LEFT JOIN x1_bodies ab ON ab.subject=p.author_subject WHERE p.group_id=? AND (p.hidden_at IS NULL OR ?=1) AND (p.created_at || \'|\' || p.id)<? ORDER BY p.created_at DESC,p.id DESC LIMIT 51').bind(subject, group, canAdmin(selected.role) ? 1 : 0, cursor).all<{ id: string; createdAt: string; supered: number; _authorSubject: string } & Record<string, unknown>>();
   const visiblePosts = posts.results.slice(0, COMMUNITY_LIMITS.readPage);
   // Comments use the same bounded post page rather than exposing comments from another page/group.
-  const comments = visiblePosts.length ? await db.prepare(`SELECT c.id,c.post_id AS postId,c.parent_id AS parentId,c.author_handle AS authorHandle,cb.avatar AS authorAvatar,c.content AS text,c.created_at AS createdAt,c.edited_at AS editedAt,c.deleted_at AS deletedAt,(c.author_subject=?) AS isMine FROM x1_comments c JOIN x1_group_posts p ON p.id=c.post_id LEFT JOIN x1_bodies cb ON cb.subject=c.author_subject WHERE p.group_id=? AND c.post_id IN (${visiblePosts.map(() => '?').join(',')}) ORDER BY c.created_at,c.id LIMIT 201`).bind(subject, group, ...visiblePosts.map(p => p.id)).all() : { results: [] };
+  const comments = visiblePosts.length ? await db.prepare(`SELECT c.id,c.post_id AS postId,c.parent_id AS parentId,c.author_subject AS _authorSubject,c.author_handle AS authorHandle,cb.avatar AS authorAvatar,c.content AS text,c.created_at AS createdAt,c.edited_at AS editedAt,c.deleted_at AS deletedAt,(c.author_subject=?) AS isMine FROM x1_comments c JOIN x1_group_posts p ON p.id=c.post_id LEFT JOIN x1_bodies cb ON cb.subject=c.author_subject WHERE p.group_id=? AND c.post_id IN (${visiblePosts.map(() => '?').join(',')}) ORDER BY c.created_at,c.id LIMIT 201`).bind(subject, group, ...visiblePosts.map(p => p.id)).all<{ _authorSubject: string } & Record<string, unknown>>() : { results: [] as ({ _authorSubject: string } & Record<string, unknown>)[] };
+  const visualMap = await loadPublicAvatarIdentityMap([
+    ...members.results.map(m => m._subject),
+    ...visiblePosts.map(p => p._authorSubject),
+    ...comments.results.map(c => c._authorSubject),
+  ]);
   const invitations = canAdmin(selected.role) ? await db.prepare('SELECT id,invited_handle AS invitedHandle,role,created_at AS createdAt,expires_at AS expiresAt,accepted_at AS acceptedAt,revoked_at AS revokedAt FROM x1_invitations WHERE group_id=? ORDER BY created_at DESC LIMIT 50').bind(group).all() : { results: [] };
   const reports = canAdmin(selected.role) ? await db.prepare('SELECT r.id,r.post_id AS postId,r.reason,r.created_at AS createdAt,r.resolved_at AS resolvedAt FROM x1_reports r JOIN x1_group_posts p ON p.id=r.post_id WHERE p.group_id=? ORDER BY r.created_at DESC LIMIT 50').bind(group).all() : { results: [] };
   let pinnedItems: Record<string, unknown>[] = [];
@@ -76,9 +97,23 @@ export async function getCommunity(subject: string, selectedId?: string | null, 
   }
   const last = visiblePosts.at(-1);
   return {
-    ...base, members: members.results, souls: souls.results.map(row => ({ ...row, rule: jsonRule(row.rule) })),
+    ...base,
+    members: members.results.map(({ _subject, ...m }) => {
+      const v = visualMap.get(_subject) ?? DEFAULT_PUBLIC_AVATAR_IDENTITY;
+      return { ...m, avatarMode: v.avatarMode, avatarMonogram: v.avatarMonogram, accentTint: v.accentTint };
+    }),
+    souls: souls.results.map(row => ({ ...row, rule: jsonRule(row.rule) })),
     revisions: revisions.results.map(row => ({ ...row, rule: jsonRule(row.rule) })),
-    posts: visiblePosts.map(row => ({ ...row, supered: !!row.supered })), pinnedItems, comments: comments.results.slice(0, COMMUNITY_LIMITS.commentsPage), invitations: invitations.results, reports: reports.results,
+    posts: visiblePosts.map(({ _authorSubject, ...row }) => {
+      const v = visualMap.get(_authorSubject) ?? DEFAULT_PUBLIC_AVATAR_IDENTITY;
+      return { ...row, supered: !!row.supered, authorAvatarMode: v.avatarMode, authorAvatarMonogram: v.avatarMonogram, authorAccentTint: v.accentTint };
+    }),
+    pinnedItems,
+    comments: comments.results.slice(0, COMMUNITY_LIMITS.commentsPage).map(({ _authorSubject, ...c }) => {
+      const v = visualMap.get(_authorSubject) ?? DEFAULT_PUBLIC_AVATAR_IDENTITY;
+      return { ...c, authorAvatarMode: v.avatarMode, authorAvatarMonogram: v.avatarMonogram, authorAccentTint: v.accentTint };
+    }),
+    invitations: invitations.results, reports: reports.results,
     pagination: { ...base.pagination, nextPostBefore: posts.results.length > COMMUNITY_LIMITS.readPage && last ? `${last.createdAt}|${last.id}` : null, commentsTruncated: comments.results.length > COMMUNITY_LIMITS.commentsPage },
   };
 }

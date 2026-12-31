@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   Search,
   X,
@@ -542,6 +543,87 @@ export default function UniversalSearch({
     (history.favorites.length > 0 ||
       history.recents.length > 0 ||
       history.optedOut);
+  const portalRef = useRef<HTMLDivElement>(null);
+  const [portalStyle, setPortalStyle] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
+  const portalOpen = showHistoryDropdown || showResults;
+  const updatePortalPosition = useCallback(() => {
+    const anchor = containerRef.current;
+    if (!anchor || typeof window === "undefined") return;
+    const rect = anchor.getBoundingClientRect();
+    const margin = 12;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const desiredWidth = Math.min(Math.max(rect.width, 320), vw - margin * 2);
+    const left = Math.max(
+      margin,
+      Math.min(rect.left, vw - desiredWidth - margin),
+    );
+    const top = Math.max(margin, rect.bottom + 8);
+    const maxHeight = Math.max(200, Math.min(480, vh - top - 16));
+    setPortalStyle({ top, left, width: desiredWidth, maxHeight });
+  }, []);
+  useEffect(() => {
+    if (!portalOpen) return;
+    queueMicrotask(updatePortalPosition);
+    const onResizeOrScroll = () => updatePortalPosition();
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (
+        containerRef.current?.contains(target) ||
+        portalRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setFocused(false);
+    };
+    window.addEventListener("resize", onResizeOrScroll);
+    window.addEventListener("scroll", onResizeOrScroll, true);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("resize", onResizeOrScroll);
+      window.removeEventListener("scroll", onResizeOrScroll, true);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [portalOpen, updatePortalPosition]);
+  const handleDropdownKeyDown = useCallback(
+    (event: React.KeyboardEvent) => {
+      if (event.key === "Escape" && focused) {
+        event.preventDefault();
+        inputRef.current?.focus();
+        setFocused(false);
+        return;
+      }
+      if (
+        !showResults ||
+        (event.key !== "ArrowDown" && event.key !== "ArrowUp")
+      ) {
+        return;
+      }
+      const root = portalRef.current ?? containerRef.current;
+      if (!root) return;
+      const results = Array.from(
+        root.querySelectorAll<HTMLButtonElement>(".x2-search-result"),
+      );
+      const index = results.indexOf(event.target as HTMLButtonElement);
+      if (event.target !== inputRef.current && index === -1) return;
+      if (!results.length) return;
+      event.preventDefault();
+      const next =
+        event.key === "ArrowDown"
+          ? index + 1
+          : index === -1
+            ? results.length - 1
+            : index - 1;
+      (results[next] ?? inputRef.current)?.focus();
+    },
+    [focused, showResults],
+  );
   useEffect(() => {
     const onShortcut = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
@@ -558,38 +640,17 @@ export default function UniversalSearch({
       className="x2-omnisearch"
       ref={containerRef}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget))
-          setFocused(false);
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && focused) {
-          event.preventDefault();
-          inputRef.current?.focus();
-          setFocused(false);
+        const nextFocus = event.relatedTarget as Node | null;
+        if (
+          nextFocus &&
+          (event.currentTarget.contains(nextFocus) ||
+            portalRef.current?.contains(nextFocus))
+        ) {
           return;
         }
-        if (
-          !showResults ||
-          (event.key !== "ArrowDown" && event.key !== "ArrowUp")
-        )
-          return;
-        const results = Array.from(
-          event.currentTarget.querySelectorAll<HTMLButtonElement>(
-            ".x2-search-result",
-          ),
-        );
-        const index = results.indexOf(event.target as HTMLButtonElement);
-        if (event.target !== inputRef.current && index === -1) return;
-        if (!results.length) return;
-        event.preventDefault();
-        const next =
-          event.key === "ArrowDown"
-            ? index + 1
-            : index === -1
-              ? results.length - 1
-              : index - 1;
-        (results[next] ?? inputRef.current)?.focus();
+        setFocused(false);
       }}
+      onKeyDown={handleDropdownKeyDown}
     >
       <Search size={18} aria-hidden="true" />
       <input
@@ -627,13 +688,38 @@ export default function UniversalSearch({
           <X size={16} />
         </button>
       )}
-      {/* [11] Smart Search History & Pinned Favorites when focused with empty query */}
-      {showHistoryDropdown && (
-        <div
-          className="x2-search-results"
-          role="region"
-          aria-label="Recent searches and favorites"
-        >
+      {/* [11] Smart Search History & Pinned Favorites portaled to body for zero clipping */}
+      {showHistoryDropdown &&
+        typeof document !== "undefined" &&
+        portalStyle &&
+        createPortal(
+          <div
+            ref={portalRef}
+            data-search-portal="true"
+            className="x2-search-results ve-search-portal ve-dark-scroll"
+            role="region"
+            aria-label="Recent searches and favorites"
+            style={{
+              position: "fixed",
+              top: portalStyle.top,
+              left: portalStyle.left,
+              width: portalStyle.width,
+              maxHeight: portalStyle.maxHeight,
+              zIndex: 120,
+            }}
+            onKeyDown={handleDropdownKeyDown}
+            onBlur={(event) => {
+              const nextFocus = event.relatedTarget as Node | null;
+              if (
+                nextFocus &&
+                (containerRef.current?.contains(nextFocus) ||
+                  portalRef.current?.contains(nextFocus))
+              ) {
+                return;
+              }
+              setFocused(false);
+            }}
+          >
           {history.favorites.length > 0 && (
             <div>
               <div className="x52-search-history-head">
@@ -765,15 +851,41 @@ export default function UniversalSearch({
               {history.optedOut ? "Resume history" : "Pause history"}
             </button>
           </div>
-        </div>
-      )}
-      {showResults && (
-        <div
-          className="x2-search-results"
-          id={resultsId}
-          role="region"
-          aria-label="Universal search results"
-        >
+          </div>,
+          document.body,
+        )}
+      {showResults &&
+        typeof document !== "undefined" &&
+        portalStyle &&
+        createPortal(
+          <div
+            ref={portalRef}
+            data-search-portal="true"
+            className="x2-search-results ve-search-portal ve-dark-scroll"
+            id={resultsId}
+            role="region"
+            aria-label="Universal search results"
+            style={{
+              position: "fixed",
+              top: portalStyle.top,
+              left: portalStyle.left,
+              width: portalStyle.width,
+              maxHeight: portalStyle.maxHeight,
+              zIndex: 120,
+            }}
+            onKeyDown={handleDropdownKeyDown}
+            onBlur={(event) => {
+              const nextFocus = event.relatedTarget as Node | null;
+              if (
+                nextFocus &&
+                (containerRef.current?.contains(nextFocus) ||
+                  portalRef.current?.contains(nextFocus))
+              ) {
+                return;
+              }
+              setFocused(false);
+            }}
+          >
           <div className="x2-scope">
             <span>
               {totalCount} {totalCount === 1 ? "match" : "matches"}
@@ -920,8 +1032,9 @@ export default function UniversalSearch({
           {!pending && !failed && totalCount === 0 && (
             <p role="status">No results found</p>
           )}
-        </div>
-      )}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

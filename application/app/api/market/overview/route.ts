@@ -1,5 +1,10 @@
 import { getAuthenticatedUser } from "../../../../backend/auth/session";
 import {
+  buildPublicCacheHeaders,
+  PRIVATE_NO_STORE_HEADERS,
+  withPublicEdgeCache,
+} from "../../../../backend/middleware/edge-cache";
+import {
   body,
   HttpError,
   protectMutation,
@@ -10,7 +15,11 @@ import {
   getUserMarketLayout,
   saveUserMarketLayout,
 } from "../../../../backend/services/market-data/nine-card-markets";
-import { rate } from "../../../../database/queries/repository";
+import {
+  getActiveMarketRegimeFromD1,
+  getSilentMoneyRotationFromD1,
+} from "../../../../backend/services/market-data/phase5-edge-service";
+import { database, rate } from "../../../../database/queries/repository";
 export const dynamic = "force-dynamic";
 export async function GET(request: Request): Promise<Response> {
   const startedAt = Date.now();
@@ -26,24 +35,47 @@ export async function GET(request: Request): Promise<Response> {
           asOf: new Date().toISOString(),
           layout,
           cards: [],
-          disclosure: "Dashboard market displays are powered by official TradingView widgets (0 exchange API credits).",
+          disclosure: "Dashboard market cards render from D1 EOD cache (0 live exchange API credits).",
         },
         {
-          headers: {
-            "Cache-Control": "private, no-store",
-            "X-Content-Type-Options": "nosniff",
-          },
+          headers: PRIVATE_NO_STORE_HEADERS,
         },
       );
     }
-    // Strict D1-only reads: public & user overview loads never trigger upstream IndianAPI calls.
-    const payload = await getMarketOverviewPayload(user?.userId ?? null, undefined, true);
-    return Response.json(payload, {
-      headers: {
-        "Cache-Control": user ? "private, no-store" : "public, max-age=60, s-maxage=300",
-        "X-Content-Type-Options": "nosniff",
+    return await withPublicEdgeCache(
+      request,
+      {
+        tags: ["eod-market"],
+        isPrivate: Boolean(user),
       },
-    });
+      async () => {
+        // Strict D1-only reads: public & user overview loads never trigger upstream IndianAPI calls.
+        const db = (() => {
+          try {
+            return database();
+          } catch {
+            return null;
+          }
+        })();
+        const [payload, regime, rotationMatrix] = await Promise.all([
+          getMarketOverviewPayload(user?.userId ?? null, undefined, true),
+          getActiveMarketRegimeFromD1(db).catch(() => null),
+          getSilentMoneyRotationFromD1(db).catch(() => null),
+        ]);
+        return Response.json(
+          {
+            ...payload,
+            ...(regime ? { regime } : {}),
+            ...(rotationMatrix ? { rotationMatrix } : {}),
+          },
+          {
+            headers: user
+              ? PRIVATE_NO_STORE_HEADERS
+              : buildPublicCacheHeaders(["eod-market"]),
+          },
+        );
+      },
+    );
   } catch (err) {
     const status = err instanceof HttpError ? err.status : 503;
     const ray = request.headers.get("cf-ray");

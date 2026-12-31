@@ -12,6 +12,7 @@ import type {
   QuantitativeEnvelope,
 } from "../../../backend/engines/analytics";
 import type { MarketSnapshot } from "../../../backend/services/market-data/market-data";
+import type { SilentMoneyRotationMatrix } from "../../../backend/engines/market-regime";
 import {
   AssetPicker,
   useAssetCatalog,
@@ -49,6 +50,7 @@ function formatQualityLabel(quality: string, qualityLabel?: string): string {
 type Props = {
   data: MarketSnapshot | null;
   onOpenAsset: (id: string) => void;
+  onScanSector?: (formula: string, sectorKey: string) => void;
   initialCompare?: boolean;
   onCloseInitialCompare?: () => void;
 };
@@ -181,9 +183,12 @@ function ComparisonSvgChart({ comp }: { comp: AssetComparisonResult }) {
 export default function SectorExplorer({
   data,
   onOpenAsset,
+  onScanSector,
   initialCompare,
   onCloseInitialCompare,
 }: Props) {
+  const [rotationMatrix, setRotationMatrix] =
+    useState<SilentMoneyRotationMatrix | null>(null);
   const [expandedSectorId, setExpandedSectorId] = useState<string | null>(null);
   const [textMode, setTextMode] = useState(false);
   // [13] Quick Asset Comparison Modal state
@@ -251,6 +256,21 @@ export default function SectorExplorer({
       window.clearInterval(timer);
     };
   }, [data?.asOf]);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    void api<{ rotationMatrix?: SilentMoneyRotationMatrix | null }>(
+      "/api/pulse",
+      undefined,
+      { signal: ctrl.signal, timeoutMs: 15_000 },
+    )
+      .then((res) => {
+        if (!ctrl.signal.aborted && res.rotationMatrix) {
+          setRotationMatrix(res.rotationMatrix);
+        }
+      })
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, []);
   useEffect(() => {
     if (!expandedSectorId || heatPeriod === "1D") return;
     const controller = new AbortController();
@@ -413,6 +433,95 @@ export default function SectorExplorer({
       : "Last cached session";
   return (
     <section aria-labelledby="x52-sectors-heading">
+      <div
+        className="p5-rotation-shell"
+        role="region"
+        aria-label="Silent Money Rotation Matrix"
+      >
+        <div className="p5-section-head">
+          <div className="p5-min0">
+            <span className="p5-kicker">
+              Silent Money Rotation Matrix · 5D Thrust vs 20D RS (Nifty 50)
+            </span>
+            <h3 className="p5-title">Institutional Sector Rotation Quadrants</h3>
+          </div>
+          {rotationMatrix?.tradeDate && (
+            <span className="p5-pill is-muted ve-tabular">
+              EOD {rotationMatrix.tradeDate}
+            </span>
+          )}
+        </div>
+        {!rotationMatrix || rotationMatrix.status !== "READY" ? (
+          <p className="x1-caption" style={{ margin: "6px 0 0" }}>
+            {rotationMatrix?.note ??
+              "Loading sector breadth thrust and relative strength from D1 EOD indicators…"}
+          </p>
+        ) : (
+          <div className="p5-quadrant-grid">
+            {(
+              [
+                ["ROTATING_IN", "Rotating In", "5D Thrust rising, early RS turn"],
+                ["LEADING", "Leading", "Positive 20D RS + sustained thrust"],
+                ["EXTENDED", "Extended", "Positive RS, cooling short-term thrust"],
+                ["LAGGARD", "Laggard", "Negative RS & weak breadth thrust"],
+              ] as const
+            ).map(([quadKey, quadLabel, quadDesc]) => {
+              const items = rotationMatrix.sectors.filter(
+                (s) => s.quadrant === quadKey,
+              );
+              return (
+                <div
+                  key={quadKey}
+                  className={`p5-quadrant-card is-${quadKey.toLowerCase()}`}
+                >
+                  <div className="p5-quadrant-head">
+                    <strong>{quadLabel}</strong>
+                    <span className="p5-quadrant-count ve-tabular">
+                      {items.length}
+                    </span>
+                  </div>
+                  <p className="p5-quadrant-sub">{quadDesc}</p>
+                  {items.length === 0 ? (
+                    <span className="p5-quadrant-empty">No sectors in quadrant</span>
+                  ) : (
+                    <div className="p5-quadrant-chips">
+                      {items.map((sec) => (
+                        <button
+                          key={sec.sectorKey}
+                          type="button"
+                          className="p5-rotation-chip"
+                          onClick={() =>
+                            onScanSector?.(
+                              "close > ema(close, 20)",
+                              sec.sectorKey,
+                            )
+                          }
+                          title={`Jump to Soul Scan filtered to ${sec.label} (${sec.stockCount} stocks)`}
+                        >
+                          <div className="p5-rotation-chip-top">
+                            <strong>{sec.label}</strong>
+                            <span className="p5-rotation-jump">Scan ↗</span>
+                          </div>
+                          <div className="p5-rotation-chip-metrics ve-tabular">
+                            <span>
+                              5D {sec.breadthThrust5d >= 0 ? "+" : ""}
+                              {sec.breadthThrust5d.toFixed(1)}%
+                            </span>
+                            <span>
+                              20D RS {sec.rs20dVsNifty >= 0 ? "+" : ""}
+                              {sec.rs20dVsNifty.toFixed(1)}%
+                            </span>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
       <div className="x52-section-center">
         <h2 id="x52-sectors-heading">NSE Sector Explorer &amp; Heatmaps</h2>
         <p>

@@ -193,8 +193,9 @@ test("P1/P2 UI contracts: holiday market pulse, Formula Lab notice, Portfolio de
   assert.ok(pulseSrc.includes("getIndianExchangeSession"));
   assert.ok(pulseSrc.includes("Closed (Holiday)"));
   assert.ok(
-    pulseSrc.includes("TradingViewEmbed") &&
-      pulseSrc.includes("tickerTapeConfig"),
+    !pulseSrc.includes("TradingViewEmbed") &&
+      pulseSrc.includes("ve-native-ticker-bar") &&
+      pulseSrc.includes("InlineSparklineSvg"),
   );
 
   const formulaSrc = readFileSync(
